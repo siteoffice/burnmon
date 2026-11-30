@@ -319,8 +319,10 @@ func BuildSnapshot(events []schema.Event, cfg *pricing.Config, now time.Time, bu
 			BusinessCost:  headlineForEvents(turns, cfg),
 			CacheHitRatio: hitRatio,
 		}
+		// A Cowork (Cloud) transcript keeps the CLI entrypoint sdk-cli, but
+		// nobody runs it as `claude -p`: it is never an unattended run.
 		for _, t := range turns {
-			if t.Entrypoint == "sdk-cli" {
+			if t.Entrypoint == "sdk-cli" && s.Agent != coworkCloudAgent {
 				s.Unattended = true
 				break
 			}

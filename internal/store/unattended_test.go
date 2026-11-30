@@ -39,6 +39,27 @@ func TestEntrypointRoundTripAndUpsertKeepsIt(t *testing.T) {
 	}
 }
 
+// Lane A run E, repair C1: a Cowork (Cloud) session carries the entrypoint
+// sdk-cli but is never an unattended run, so it gets no row.
+func TestUnattendedSessionsSkipsCoworkCloud(t *testing.T) {
+	st := openUnattended(t)
+	base := time.Date(2026, 11, 30, 10, 0, 0, 0, time.UTC)
+	ev := func(agent, surface, sess string) schema.Event {
+		return schema.Event{Vendor: "anthropic", Agent: agent, Surface: surface, SessionID: sess,
+			RequestID: "r1", Model: "claude-x", Entrypoint: "sdk-cli", At: base.Add(time.Minute), Input: 5, Output: 5}
+	}
+	if err := st.UpsertEvents([]schema.Event{ev("cowork-cloud", "cloud", "cloud1"), ev("claude-code", "cli", "head")}); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := st.UnattendedSessions(base, base.Add(10*time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 1 || rows[0].SessionID != "head" {
+		t.Fatalf("want only the claude -p run head, got %+v", rows)
+	}
+}
+
 func TestUnattendedSessions(t *testing.T) {
 	st := openUnattended(t)
 	base := time.Date(2026, 11, 30, 10, 0, 0, 0, time.UTC)

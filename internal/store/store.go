@@ -928,7 +928,8 @@ type UnattendedSession struct {
 }
 
 // UnattendedSessions returns the groups of every top-level session that has a
-// turn with entrypoint sdk-cli (a `claude -p` run) and whose newest real turn
+// turn with entrypoint sdk-cli (a `claude -p` run, never a Cowork (Cloud)
+// session, which keeps that entrypoint) and whose newest real turn
 // lies in [from, to]. A subagent's rows (parent_id set) are counted into their
 // parent's group, so a run's totals include its subagents, and a subagent never
 // has a group of its own. Totals cover the whole session, not the window. The
@@ -942,7 +943,7 @@ SELECT vendor, CASE WHEN parent_id <> '' THEN parent_id ELSE session_id END AS r
 FROM events
 WHERE `+real+` AND (vendor, CASE WHEN parent_id <> '' THEN parent_id ELSE session_id END) IN (
 	SELECT vendor, session_id FROM events
-	WHERE entrypoint = 'sdk-cli' AND parent_id = '' AND at >= ? AND `+real+`
+	WHERE entrypoint = 'sdk-cli' AND agent <> 'cowork-cloud' AND parent_id = '' AND at >= ? AND `+real+`
 	GROUP BY vendor, session_id
 	HAVING MAX(at) <= ?)
 GROUP BY vendor, root, model`,
