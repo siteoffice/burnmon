@@ -63,10 +63,10 @@ func TestUnattendedSessions(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(rows) != 1 {
-		t.Fatalf("want only session head, got %+v", rows)
+		t.Fatalf("want only session head (its subagent counted in), got %+v", rows)
 	}
 	r := rows[0]
-	if r.SessionID != "head" || r.Count != 2 || r.Input != 30 || r.Output != 12 || r.Project != `C:\a\proj` {
+	if r.SessionID != "head" || r.Count != 3 || r.Input != 31 || r.Output != 13 || r.Project != `C:\a\proj` {
 		t.Fatalf("totals wrong: %+v", r)
 	}
 	if !r.MaxAt.Equal(base.Add(3 * time.Minute)) {

@@ -200,7 +200,7 @@ func TestR8FileMigratesEverySwitch(t *testing.T) {
 	if !got.Plain || !got.Scrollbar {
 		t.Errorf("Plain %v Scrollbar %v, want true true", got.Plain, got.Scrollbar)
 	}
-	onlyOn(t, "standard", got.Standard, "waits", "agents_map", "sessions", "recent_unattended", "git", "todo")
+	onlyOn(t, "standard", got.Standard, "waits", "agents_map", "sessions", "git", "todo")
 	onlyOn(t, "plain", got.PlainSet, "outcomes", "burn", "sessions", "processes", "git")
 	if err := Save(path, got); err != nil {
 		t.Fatal(err)
@@ -224,7 +224,8 @@ func TestR8FileMigratesEverySwitch(t *testing.T) {
 	}
 }
 
-// An R8 file keeps what it showed: the R8 defaults migrate to every part on in
+// An R8 file keeps what it showed: the R8 defaults migrate to every part but
+// the new Recent unattended runs pane (an old file never showed it) on in
 // Standard and the five old panels in Plain, not to the 2026-11-16 install
 // layout (a saved file wins, nothing is migrated to it).
 func TestR8DefaultsMigrateToTheOldLayout(t *testing.T) {
@@ -233,7 +234,7 @@ func TestR8DefaultsMigrateToTheOldLayout(t *testing.T) {
 	five := map[string]bool{Waits: true, Outcomes: true, Burn: true, AgentsMap: true, Sessions: true}
 	want := State{
 		Scrollbar:   true,
-		Standard:    listOf(func(string) bool { return true }),
+		Standard:    listOf(func(id string) bool { return id != RecentUnattended }),
 		PlainSet:    listOf(func(id string) bool { return five[id] }),
 		Controls:    controlsOf(func(string) bool { return false }),
 		SectionsPct: defaultPct(DefaultSectionsPct),
@@ -255,7 +256,7 @@ func TestR8FileWithOneListMissing(t *testing.T) {
 	if !reflect.DeepEqual(got.PlainSet, listOf(func(id string) bool { return five[id] })) {
 		t.Errorf("plain = %v, want the R8 Plain defaults", got.PlainSet)
 	}
-	off := map[string]bool{"burn": true, "burn_30min": true, "vendor_strip": true, "activity": true, "heatmap": true, "turn_ticker": true}
+	off := map[string]bool{"recent_unattended": true, "burn": true, "burn_30min": true, "vendor_strip": true, "activity": true, "heatmap": true, "turn_ticker": true}
 	for _, id := range IDs {
 		if got.Standard[id] == off[id] {
 			t.Errorf("standard %s = %v", id, got.Standard[id])

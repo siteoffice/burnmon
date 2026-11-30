@@ -25,7 +25,7 @@ func TestRecentUnattendedBody(t *testing.T) {
 	body := idleFn(t, "secBodyRecentUnattended")
 	for _, want := range []string{
 		"snap.recent_unattended",
-		"'Ended','Project','Model','Turns','Tokens','Price at list'",
+		"'Ended','Project','Model','Turns','Tokens', secState.plain ? 'Price at list' : 'API price equiv.'",
 		`title="`,
 		"secDur(",
 		"No unattended runs in the last ",

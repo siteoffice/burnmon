@@ -259,7 +259,6 @@ func migrateR8(plain bool, standard, plainSet map[string]bool) State {
 	for _, id := range []string{Processes, System, ProcessGroups} {
 		std[id] = standard[Processes]
 	}
-	std[RecentUnattended] = standard[Sessions]
 	std[Todo] = true
 	pl[Burn] = plainSet[Burn]
 	pl[Processes] = plainSet[Processes]

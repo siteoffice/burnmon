@@ -73,3 +73,34 @@ func TestBuildRecentUnattendedCapsAtFifty(t *testing.T) {
 		t.Fatalf("len %d first %v err %v", len(got), got, err)
 	}
 }
+
+// A `claude -p` run with a subagent: the subagent writes its own trail (its own
+// session id, parent_id set). The run's row carries the subagent's turns,
+// tokens and cost, and the subagent never gets a row of its own.
+func TestBuildRecentUnattendedAddsSubagentToParent(t *testing.T) {
+	now := time.Date(2026, 11, 30, 20, 0, 0, 0, time.UTC)
+	cfg := testConfig()
+	at := now.Add(-2 * time.Hour)
+	solo := headlessEvent("solo", at, "")
+	parent := headlessEvent("parent", at, "")
+	child := headlessEvent("agent-1", at.Add(-time.Minute), "parent")
+	got, err := BuildRecentUnattended(recentStore(t, []schema.Event{solo, parent, child}), cfg, now)
+	if err != nil || len(got) != 2 {
+		t.Fatalf("want 2 rows (solo, parent), got %+v err %v", got, err)
+	}
+	var p, s RecentUnattended
+	for _, r := range got {
+		switch r.SessionID {
+		case "parent":
+			p = r
+		case "solo":
+			s = r
+		}
+	}
+	if p.Turns != 2 || p.Tokens != 300 {
+		t.Fatalf("parent row should carry the subagent: %+v", p)
+	}
+	if s.Turns != 1 || s.Tokens != 150 || p.CostUSD <= s.CostUSD {
+		t.Fatalf("solo row or cost wrong: solo %+v parent %+v", s, p)
+	}
+}

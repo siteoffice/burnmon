@@ -4388,7 +4388,7 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
       return '<tr>' + '<td title="' + esc(fmtLocalDateKey(d) + ' ' + fmtHMS(d)) + '">' + esc(ago) + '</td>' + cell(secBase(x.project)) + cell(x.model || '-') +
         cell(String(x.turns || 0), 'num') + cell(fmtTokens(x.tokens), 'num') + cell(fmtCost(x.cost_usd), 'num') + '</tr>';
     }).join('');
-    var head = ['Ended','Project','Model','Turns','Tokens','Price at list'];
+    var head = ['Ended','Project','Model','Turns','Tokens', secState.plain ? 'Price at list' : 'API price equiv.'];
     var cols = [14, 26, 24, 9, 12, 15];
     return '<div class="seclist seclist-tbl recunat"><table><colgroup>' + cols.map(function(w){ return '<col style="width:' + w + '%">'; }).join('') + '</colgroup><thead><tr>' +
       head.map(function(h, i){ return '<th' + (i < 3 ? ' style="text-align:left"' : '') + ' title="' + esc(h) + '">' + esc(h) + '</th>'; }).join('') +

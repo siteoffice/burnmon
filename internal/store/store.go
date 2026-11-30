@@ -929,22 +929,23 @@ type UnattendedSession struct {
 
 // UnattendedSessions returns the groups of every top-level session that has a
 // turn with entrypoint sdk-cli (a `claude -p` run) and whose newest real turn
-// lies in [from, to]. Subagent sessions (parent_id set) are left out. Totals
-// cover the whole session, not the window. The claude adapter's synthetic
-// tool-only events are excluded, as in SessionTotals.
+// lies in [from, to]. A subagent's rows (parent_id set) are counted into their
+// parent's group, so a run's totals include its subagents, and a subagent never
+// has a group of its own. Totals cover the whole session, not the window. The
+// claude adapter's synthetic tool-only events are excluded, as in SessionTotals.
 func (s *Store) UnattendedSessions(from, to time.Time) ([]UnattendedSession, error) {
 	const real = `NOT (model = '' AND input = 0 AND output = 0)`
 	rows, err := s.readDB.Query(`
-SELECT vendor, session_id, model,
+SELECT vendor, CASE WHEN parent_id <> '' THEN parent_id ELSE session_id END AS root, model,
 	SUM(input), SUM(COALESCE(cache_write,0)), SUM(COALESCE(cache_read,0)), SUM(output),
 	SUM(COALESCE(reasoning,0)), COUNT(*), MIN(at), MAX(at), MAX(project)
 FROM events
-WHERE `+real+` AND (vendor, session_id) IN (
+WHERE `+real+` AND (vendor, CASE WHEN parent_id <> '' THEN parent_id ELSE session_id END) IN (
 	SELECT vendor, session_id FROM events
-	WHERE entrypoint = 'sdk-cli' AND parent_id = '' AND `+real+`
+	WHERE entrypoint = 'sdk-cli' AND parent_id = '' AND at >= ? AND `+real+`
 	GROUP BY vendor, session_id
-	HAVING MAX(at) >= ? AND MAX(at) <= ?)
-GROUP BY vendor, session_id, model`,
+	HAVING MAX(at) <= ?)
+GROUP BY vendor, root, model`,
 		from.UTC().Format(time.RFC3339Nano), to.UTC().Format(time.RFC3339Nano))
 	if err != nil {
 		return nil, err
