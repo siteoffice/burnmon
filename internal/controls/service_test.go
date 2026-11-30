@@ -1045,6 +1045,30 @@ func TestDeadParentChainRefusesStopAndAttachOnly(t *testing.T) {
 	}
 }
 
+// A parent that exits between the preview and the press is caught at Run,
+// because Run reads a fresh Self.
+func TestRunRefusesWhenParentExitsAfterPreview(t *testing.T) {
+	requireWindowsPaths(t)
+	old := controlsGOOS
+	controlsGOOS = "windows"
+	defer func() { controlsGOOS = old }()
+	r := newRig(t)
+	p, err := r.preview(Stop, "ab12")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.mu.Lock()
+	r.self.EndedAtDeadParent = true
+	r.mu.Unlock()
+	res, err := r.confirm(p.Token)
+	if err == nil || !strings.Contains(err.Error(), WhyDeadParent) || !strings.Contains(res.Refused, WhyDeadParent) {
+		t.Fatalf("%v %+v", err, res)
+	}
+	if r.runner.calls() != 0 {
+		t.Fatal("ran")
+	}
+}
+
 func TestRootChainKeepsStopAllowed(t *testing.T) {
 	old := controlsGOOS
 	controlsGOOS = "windows"

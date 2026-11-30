@@ -420,6 +420,9 @@ func TestCurrentSelfMarksDeadParentEnd(t *testing.T) {
 	}
 	for name, env := range map[string]selfEnv{
 		"root":     goodEnv(),
+		"living ancestor with parent 0": {pid: 100, exeDir: goodEnv().exeDir, procs: func() (map[uint32]procInfo, error) {
+			return map[uint32]procInfo{100: {90, "b.exe"}, 90: {0, "shell.exe"}}, nil
+		}, created: ct(map[uint32]int{100: 20, 90: 10})},
 		"parent 0": {pid: 100, exeDir: goodEnv().exeDir, procs: func() (map[uint32]procInfo, error) { return map[uint32]procInfo{100: {0, "b.exe"}}, nil }, created: ct(map[uint32]int{100: 20})},
 	} {
 		s, err := currentSelf(env)
