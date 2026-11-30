@@ -191,6 +191,10 @@ type Config struct {
 	// "runningWindow" constant).
 	LiveRunningWindowMinutes float64 `json:"live_running_window_minutes"`
 
+	// RecentUnattendedHours is how far back the Now page lists finished
+	// `claude -p` runs; zero or absent means the 24-hour default.
+	RecentUnattendedHours float64 `json:"recent_unattended_hours"`
+
 	// ClaudeCodeCacheTTLMinutes is the prompt-cache lifetime insight's
 	// re-prefill rule (v0.2 I2) uses to infer a "gap since the previous turn
 	// exceeded the cache TTL" cause. Zero or absent means the compiled-in
@@ -311,6 +315,15 @@ func (c *Config) RunningWindowSeconds() float64 {
 		return c.LiveRunningWindowMinutes * 60
 	}
 	return DefaultRunningWindow
+}
+
+// UnattendedHours returns how many hours the recent unattended runs list
+// looks back, falling back to 24.
+func (c *Config) UnattendedHours() float64 {
+	if c.RecentUnattendedHours > 0 {
+		return c.RecentUnattendedHours
+	}
+	return 24
 }
 
 // ContextWindow returns model's context window in tokens and whether it is

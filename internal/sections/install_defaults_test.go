@@ -15,12 +15,12 @@ var wantInstallSections = map[string]map[string]int{
 
 var wantInstallPanes = map[string]map[string]int{
 	ModeStandard: {
-		"status_row1": 60, "sessions": 40,
+		"status_row1": 60, "sessions": 40, "recent_unattended": 15,
 		"burn_30min": 40, "vendor_strip": 20, "activity_heatmap": 20, "turn_ticker": 20,
 		"system": 50, "process_groups": 50, "processes": 20,
 	},
 	ModePlain: {
-		"status_row1": 60, "sessions": 40,
+		"status_row1": 60, "sessions": 40, "recent_unattended": 15,
 		"burn_30min": 50, "vendor_strip": 50, "activity_heatmap": 20, "turn_ticker": 20,
 		"system": 100, "process_groups": 50, "processes": 20,
 	},

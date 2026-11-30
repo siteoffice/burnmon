@@ -418,6 +418,8 @@ body.plain .secpanel .secbody{font-size:13.5px}
 .seclist::-webkit-scrollbar-thumb:hover{background:var(--sb-hover)}
 .seclist-tbl{max-height:none}
 .seclist > table{flex:0 0 auto; width:100%}
+.recunat table{table-layout:fixed}
+.recunat td, .recunat th{overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
 .sectier{flex:0 0 auto; font:700 10px/1.4 var(--mono); letter-spacing:.06em; text-transform:uppercase; color:var(--dim)}
 .sectier.blocked{color:var(--amber)}
 /* The Done header opens and closes its group; the mark shows which, and screen readers get aria-expanded instead. */
@@ -579,7 +581,7 @@ body.plain #mapOverlay{font-size:13.5px}
 #secSizeGrid input.pctlow{border-color:var(--amber)}
 /* Every pane clips to its box (second look 2026-11-15); pctWhole hides the
    rows its edge would cut and puts one "+N more" line in their place. */
-#secRow1 > .secpanel, #secPanels > [data-sec="sessions"], .burnchart, #burnLegend, #sessionCards, #vendorStripPanel,
+#secRow1 > .secpanel, #secPanels > [data-sec="sessions"], #secPanels > [data-sec="recent_unattended"], .burnchart, #burnLegend, #sessionCards, #vendorStripPanel,
 #activityHeatmapRow > *, #turnTickerPanel, .cpubox, .histwrap, #processGroupsPanel, .sysbottom > *, #processesHost > *,
 #todoPanel{overflow:hidden}
 .pct-cut{display:none !important}
@@ -3407,6 +3409,7 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
   var PCT_PANES = [
     { id:'status_row1', label:'Waits on you, Outcomes, Burn, Git, Agents map', section:'status', parts:['waits','outcomes','burn','git','agents_map'] },
     { id:'sessions', label:'Sessions', section:'status', parts:['sessions'] },
+    { id:'recent_unattended', label:'Recent unattended runs', section:'status', parts:['recent_unattended'] },
     { id:'burn_30min', label:'Burn last 30 min', section:'sessions_30min', parts:['burn_30min'] },
     { id:'vendor_strip', label:'Vendor strip', section:'sessions_30min', parts:['vendor_strip'] },
     { id:'activity_heatmap', label:'Activity and Heatmap', section:'sessions_30min', parts:['activity','heatmap'] },
@@ -3423,9 +3426,9 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
     standard: { status:15, sessions_30min:40, processes_30min:45, todo:10 },
     plain: { status:15, sessions_30min:40, processes_30min:45, todo:10 } };
   var PCT_DEFAULT_PANES = {
-    standard: { status_row1:60, sessions:40, burn_30min:40, vendor_strip:20, activity_heatmap:20, turn_ticker:20,
+    standard: { status_row1:60, sessions:40, recent_unattended:15, burn_30min:40, vendor_strip:20, activity_heatmap:20, turn_ticker:20,
       system:50, process_groups:50, processes:20 },
-    plain: { status_row1:60, sessions:40, burn_30min:50, vendor_strip:50, activity_heatmap:20, turn_ticker:20,
+    plain: { status_row1:60, sessions:40, recent_unattended:15, burn_30min:50, vendor_strip:50, activity_heatmap:20, turn_ticker:20,
       system:100, process_groups:50, processes:20 } };
   function pctDefaults(d){ return { standard: Object.assign({}, d.standard), plain: Object.assign({}, d.plain) }; }
   // Whole pixels per key that add up to the room: each key ends at the rounded running sum.
@@ -3542,6 +3545,7 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
     var q = function(s){ return document.querySelector(s); };
     var m = {
       status_row1: [[q('#secRow1')], 0], sessions: [[q('#secPanels > [data-sec="sessions"]')], 0],
+      recent_unattended: [[q('#secPanels > [data-sec="recent_unattended"]')], 0],
       burn_30min: [[q('.burnchart'), q('#burnLegend'), q('#sessionCards')], 0],
       vendor_strip: [[q('#vendorStripPanel')], 0], activity_heatmap: [[q('#activityHeatmapRow')], 0],
       turn_ticker: [[q('#turnTickerPanel')], 0],
@@ -3652,7 +3656,7 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
   // scrolls in its own box (Waits, Outcomes, Sessions) keeps scrolling. It
   // runs after each layout pass and, through a MutationObserver, after each
   // render of a pane; the observer is off while it changes the page.
-  var PCT_PANE_BOXES = '#secRow1 > .secpanel, #secPanels > [data-sec="sessions"], .burnchart, #burnLegend, #sessionCards, #vendorStripPanel, ' +
+  var PCT_PANE_BOXES = '#secRow1 > .secpanel, #secPanels > [data-sec="sessions"], #secPanels > [data-sec="recent_unattended"], .burnchart, #burnLegend, #sessionCards, #vendorStripPanel, ' +
     '#activityHeatmapRow > *, #turnTickerPanel, .cpubox, .histwrap, #processGroupsPanel, .sysbottom > *, #processesHost > *, #todoPanel';
   function pctVisible(e){ var c = getComputedStyle(e); return c.display !== 'none' && c.visibility !== 'hidden' && e.getClientRects().length > 0; }
   function pctScrolls(e){ var o = getComputedStyle(e).overflowY; return o === 'auto' || o === 'scroll'; }
@@ -3936,10 +3940,10 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
   // plus file age); a file that is not current draws no old numbers. Plain
   // Mode means plain words, a page that fits the window and the Plain list
   // of sections; it makes no model call.
-  var SEC_ORDER = ['waits','outcomes','burn','git','agents_map','sessions'];
+  var SEC_ORDER = ['waits','outcomes','burn','git','agents_map','sessions','recent_unattended'];
   var SEC_TITLE = {
     waits:['Waits on you','Needs you'], outcomes:['Outcomes','Results'], burn:['Burn','Token use'],
-    agents_map:['Agents map','Who works with whom'], sessions:['Sessions','Running sessions'],
+    agents_map:['Agents map','Who works with whom'], sessions:['Sessions','Running sessions'], recent_unattended:['Recent unattended runs','Recent runs without you'],
     processes:['Processes','Programs running'], git:['Git','Code changes']
   };
   var SEC_STATE_PLAIN = {
@@ -4372,6 +4376,24 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
     return '<div class="seclist seclist-tbl">' + '<table><thead><tr>' + head.map(function(h, i){ return '<th' + (i < 3 ? ' style="text-align:left"' : '') + '>' + esc(h) + '</th>'; }).join('') +
       '</tr></thead><tbody>' + rows + '</tbody></table>' + '</div>';
   }
+  // Lane A run E: finished `claude -p` runs of the last hours (snapshot field
+  // recent_unattended, built in internal/live). Fixed table, cells clip with an
+  // ellipsis and carry the full text as hover text, so nothing scrolls sideways.
+  function secBodyRecentUnattended(snap){
+    var all = snap.recent_unattended || [], hours = snap.recent_unattended_hours || 24;
+    if(!all.length) return '<div>' + esc('No unattended runs in the last ' + hours + ' h.') + '</div>';
+    function cell(txt, cls){ return '<td' + (cls ? ' class="' + cls + '"' : '') + ' title="' + esc(txt) + '">' + esc(txt) + '</td>'; }
+    var rows = all.map(function(x){
+      var d = new Date(x.ended), ago = secDur((Date.now() - d.getTime()) / 1000) + ' ago';
+      return '<tr>' + '<td title="' + esc(fmtLocalDateKey(d) + ' ' + fmtHMS(d)) + '">' + esc(ago) + '</td>' + cell(secBase(x.project)) + cell(x.model || '-') +
+        cell(String(x.turns || 0), 'num') + cell(fmtTokens(x.tokens), 'num') + cell(fmtCost(x.cost_usd), 'num') + '</tr>';
+    }).join('');
+    var head = ['Ended','Project','Model','Turns','Tokens','Price at list'];
+    var cols = [14, 26, 24, 9, 12, 15];
+    return '<div class="seclist seclist-tbl recunat"><table><colgroup>' + cols.map(function(w){ return '<col style="width:' + w + '%">'; }).join('') + '</colgroup><thead><tr>' +
+      head.map(function(h, i){ return '<th' + (i < 3 ? ' style="text-align:left"' : '') + ' title="' + esc(h) + '">' + esc(h) + '</th>'; }).join('') +
+      '</tr></thead><tbody>' + rows + '</tbody></table></div>';
+  }
   function secBodyProcesses(snap){
     var p = snap.processes || [], bad = (snap.sources || []).filter(function(s){ return s.name === 'sysmon' && !s.ok; });
     var html = bad.length ? '<div class="secnotice warn">' + esc(secState.plain ? 'The program list is not available right now.' : 'sysmon: ' + (bad[0].error || 'not ok')) + '</div>' : '';
@@ -4386,9 +4408,9 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
   }
 
   function secPartOn(id){ return !!secState.parts[id]; }
-  var SEC_NEEDS_SNAPSHOT = { waits:1, outcomes:1, burn:1, sessions:1, processes:1 };
+  var SEC_NEEDS_SNAPSHOT = { waits:1, outcomes:1, burn:1, sessions:1, recent_unattended:1, processes:1 };
   var SEC_BODY = { waits:secBodyWaits, outcomes:secBodyOutcomes, burn:secBodyBurn, agents_map:secBodyAgents,
-    sessions:secBodySessions, processes:secBodyProcesses, git:secBodyGit };
+    sessions:secBodySessions, recent_unattended:secBodyRecentUnattended, processes:secBodyProcesses, git:secBodyGit };
 
   // The Plain toggle on the Export line. The state is in its text, so colour
   // is not the only signal.
@@ -4502,7 +4524,7 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
       var body;
       if(SEC_NEEDS_SNAPSHOT[id] && !snap) body = secStub(secState.plain ? 'No current numbers yet.' : 'No current snapshot.');
       else body = SEC_BODY[id](snap);
-      var p = secPanel(id, body, id === 'sessions');
+      var p = secPanel(id, body, id === 'sessions' || id === 'recent_unattended');
       if(n < 5) row1 += p; else rest += p;
     });
     var ph = document.getElementById('processesHost');

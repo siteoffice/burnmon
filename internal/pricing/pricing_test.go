@@ -1,10 +1,26 @@
 package pricing
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
 )
+
+func TestUnattendedHoursDefault(t *testing.T) {
+	var c Config
+	if got := c.UnattendedHours(); got != 24 {
+		t.Fatalf("absent = %v, want 24", got)
+	}
+	c.RecentUnattendedHours = 6
+	if got := c.UnattendedHours(); got != 6 {
+		t.Fatalf("set = %v, want 6", got)
+	}
+	var j Config
+	if err := json.Unmarshal([]byte(`{"recent_unattended_hours": 6}`), &j); err != nil || j.UnattendedHours() != 6 {
+		t.Fatalf("json key not read: %v %v", j.RecentUnattendedHours, err)
+	}
+}
 
 // TestOwnerForEmptyRulesMeansNoOwner guards P6's default: an empty Owners
 // table means one owner, no owner column shown anywhere, so OwnerFor must

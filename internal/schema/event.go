@@ -37,6 +37,11 @@ type Event struct {
 	// SessionID. See the Step 1 plan's "Decisions locked in" section.
 	Title string
 
+	// Entrypoint is the transcript's own entrypoint marker ("sdk-cli" for a
+	// `claude -p` run, "cli" for an interactive one), "" when the trail has none
+	// or the vendor writes none. Only the claude adapter fills it.
+	Entrypoint string
+
 	Input       int64  // fresh input
 	CacheWrite  *int64 // nil when the vendor has no such class
 	CacheRead   *int64

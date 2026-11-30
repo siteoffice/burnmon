@@ -7,7 +7,7 @@ import (
 )
 
 var wantIDs = []string{
-	"waits", "outcomes", "burn", "git", "agents_map", "sessions",
+	"waits", "outcomes", "burn", "git", "agents_map", "sessions", "recent_unattended",
 	"burn_30min", "vendor_strip", "activity", "heatmap", "turn_ticker",
 	"system", "process_groups", "processes",
 	"todo",
@@ -39,6 +39,7 @@ func TestFourGroupsInOrder(t *testing.T) {
 		{ID: "status", Label: "Status", Parts: []Part{
 			{"waits", "Waits on you"}, {"outcomes", "Outcomes"}, {"burn", "Burn"},
 			{"git", "Git"}, {"agents_map", "Agents map"}, {"sessions", "Sessions"},
+			{"recent_unattended", "Recent unattended runs"},
 		}},
 		{ID: "sessions_30min", Label: "Sessions last 30 min", Parts: []Part{
 			{"burn_30min", "Burn last 30 min"}, {"vendor_strip", "Vendor strip"},
@@ -134,8 +135,8 @@ func TestNormalizeFillsAndDrops(t *testing.T) {
 	if _, ok := got.Standard["nonsense"]; ok {
 		t.Error("unknown part kept")
 	}
-	if len(got.Standard) != 15 || len(got.PlainSet) != 15 {
-		t.Errorf("%d and %d parts, want 15 each", len(got.Standard), len(got.PlainSet))
+	if len(got.Standard) != 16 || len(got.PlainSet) != 16 {
+		t.Errorf("%d and %d parts, want 16 each", len(got.Standard), len(got.PlainSet))
 	}
 }
 
@@ -199,7 +200,7 @@ func TestR8FileMigratesEverySwitch(t *testing.T) {
 	if !got.Plain || !got.Scrollbar {
 		t.Errorf("Plain %v Scrollbar %v, want true true", got.Plain, got.Scrollbar)
 	}
-	onlyOn(t, "standard", got.Standard, "waits", "agents_map", "sessions", "git", "todo")
+	onlyOn(t, "standard", got.Standard, "waits", "agents_map", "sessions", "recent_unattended", "git", "todo")
 	onlyOn(t, "plain", got.PlainSet, "outcomes", "burn", "sessions", "processes", "git")
 	if err := Save(path, got); err != nil {
 		t.Fatal(err)

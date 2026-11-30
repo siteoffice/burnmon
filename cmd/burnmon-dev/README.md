@@ -288,10 +288,10 @@ earlier seven-section layout is migrated in memory and written in the new shape 
 
 ### Sections, Plain mode and the Overall scrollbar
 
-The window is 15 switchable parts in four groups. The gear dialog has one list of part switches per mode.
+The window is 16 switchable parts in four groups. The gear dialog has one list of part switches per mode.
 A fresh install starts in Standard with these parts on. Standard: Waits on you, Agents map, Sessions, Burn last
 30 min, Vendor strip, Activity, Heatmap, Turn ticker, System and Process groups. Plain: Waits on you, Agents
-map, Sessions, Burn last 30 min, Vendor strip and System, in plain words. Outcomes, Burn, Git, Processes and To Do
+map, Sessions, Burn last 30 min, Vendor strip and System, in plain words. Outcomes, Burn, Git, Recent unattended runs, Processes and To Do
 are off in both modes, and so is every control (Stop included). Plain mode makes no model call. The Overall
 scrollbar switch (`overall_scrollbar`) is off by default; switched on, it lets the page scroll instead of
 dropping parts that do not fit, and a note counts the sections a small window hides. A saved
@@ -305,6 +305,7 @@ dropping parts that do not fit, and a note counts the sections a small window hi
 | `git` | Git | Status |
 | `agents_map` | Agents map | Status |
 | `sessions` | Sessions | Status |
+| `recent_unattended` | Recent unattended runs | Status |
 | `burn_30min` | Burn last 30 min | Sessions last 30 min |
 | `vendor_strip` | Vendor strip | Sessions last 30 min |
 | `activity` | Activity | Sessions last 30 min |
@@ -341,9 +342,9 @@ that count.
 - A fresh install starts with these numbers, one set per mode. A part that is hidden at install keeps its
   number, so it has a size when you tick it. Sections, both modes: Status 15, `sessions_30min` 40,
   `processes_30min` 45, To Do 10 (hidden). The shown sections add up to 100, and so do the shown panes of each
-  section. Panes, Standard: `status_row1` 60, `sessions` 40, `burn_30min` 40, `vendor_strip` 20,
+  section. Panes, Standard: `status_row1` 60, `sessions` 40, `recent_unattended` 15 (hidden), `burn_30min` 40, `vendor_strip` 20,
   `activity_heatmap` 20, `turn_ticker` 20, `system` 50, `process_groups` 50, `processes` 20 (hidden). Panes,
-  Plain: `status_row1` 60, `sessions` 40, `burn_30min` 50, `vendor_strip` 50, `activity_heatmap` 20 (hidden),
+  Plain: `status_row1` 60, `sessions` 40, `recent_unattended` 15 (hidden), `burn_30min` 50, `vendor_strip` 50, `activity_heatmap` 20 (hidden),
   `turn_ticker` 20 (hidden), `system` 100, `process_groups` 50 (hidden), `processes` 20 (hidden).
 - From 1600 px wide, Sessions and Processes sit side by side on one row. The row takes the sum of their two
   percents, and Status and To Do keep theirs. The total line then says "wide layout: Sessions and Processes share

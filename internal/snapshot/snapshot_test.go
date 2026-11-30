@@ -146,6 +146,34 @@ func TestEmptyListsEncodeAsArraysNotNull(t *testing.T) {
 	}
 }
 
+func TestRecentUnattendedAlwaysPresent(t *testing.T) {
+	b, err := json.Marshal(Build(Input{Now: t0, TickSeconds: 5}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		t.Fatal(err)
+	}
+	if got := string(m["recent_unattended"]); got != "[]" {
+		t.Fatalf("recent_unattended = %s, want []", got)
+	}
+	s := Build(Input{Now: t0, TickSeconds: 5, RecentUnattended: []live.RecentUnattended{
+		{Vendor: "anthropic", SessionID: "x", Ended: "e", Project: "p", Model: "m", Turns: 2, Tokens: 3, CostUSD: 0.5}}})
+	b, _ = json.Marshal(s)
+	var l struct {
+		R []map[string]any `json:"recent_unattended"`
+	}
+	if err := json.Unmarshal(b, &l); err != nil || len(l.R) != 1 {
+		t.Fatalf("list not written: %s", b)
+	}
+	for _, k := range []string{"vendor", "session_id", "ended", "project", "model", "turns", "tokens", "cost_usd"} {
+		if _, ok := l.R[0][k]; !ok {
+			t.Fatalf("key %s missing in %s", k, b)
+		}
+	}
+}
+
 func TestWriteThenReadBack(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "sub", "snapshot.json")
 	want := buildFixture()

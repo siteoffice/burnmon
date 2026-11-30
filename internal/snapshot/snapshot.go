@@ -130,6 +130,12 @@ type Snapshot struct {
 	// per group. Every number a page shows for "waiting" reads it.
 	WaitCounts waits.Counts `json:"wait_counts"`
 
+	// Lane A run E, added to version 1 as a new field only: finished `claude -p`
+	// runs of the last hours, newest first. Always an array.
+	RecentUnattended []live.RecentUnattended `json:"recent_unattended"`
+	// RecentUnattendedHours is the look-back of that list (setting recent_unattended_hours).
+	RecentUnattendedHours float64 `json:"recent_unattended_hours"`
+
 	// R10, added to version 1 as new fields only: the entries of the last
 	// finished "claude agents --json" poll. BurnMon Dev uses them to decide
 	// which control buttons show; cwd and name are never written.
@@ -190,6 +196,10 @@ type Input struct {
 	// R10: the last agent view poll, in the order claude gave it.
 	AgentSessions []AgentSession
 
+	// Lane A run E: from live.BuildRecentUnattended, and the look-back it used.
+	RecentUnattended      []live.RecentUnattended
+	RecentUnattendedHours float64
+
 	// B8: the writer's agent view state; nil leaves agent_view out.
 	AgentView *AgentViewStatus
 }
@@ -211,19 +221,21 @@ func ageSeconds(now, t time.Time) int64 {
 // lists, so the file always encodes them as arrays.
 func Build(in Input) Snapshot {
 	s := Snapshot{
-		SchemaVersion: SchemaVersion,
-		WrittenAt:     utc(in.Now),
-		TickSeconds:   in.TickSeconds,
-		Sources:       append([]Source{}, in.Sources...),
-		Sessions:      []Session{},
-		Processes:     []Process{},
-		WaitsOnYou:    []Wait{},
-		Nodes:         append([]graph.Node{}, in.Graph.Nodes...),
-		Edges:         append([]graph.Edge{}, in.Graph.Edges...),
-		WaitItems:     append([]waits.Item{}, in.WaitItems...),
-		OutcomeItems:  append([]waits.Item{}, in.OutcomeItems...),
-		WaitCounts:    waits.CountOf(in.WaitItems),
-		AgentSessions: append([]AgentSession{}, in.AgentSessions...),
+		SchemaVersion:         SchemaVersion,
+		WrittenAt:             utc(in.Now),
+		TickSeconds:           in.TickSeconds,
+		Sources:               append([]Source{}, in.Sources...),
+		Sessions:              []Session{},
+		Processes:             []Process{},
+		WaitsOnYou:            []Wait{},
+		Nodes:                 append([]graph.Node{}, in.Graph.Nodes...),
+		Edges:                 append([]graph.Edge{}, in.Graph.Edges...),
+		WaitItems:             append([]waits.Item{}, in.WaitItems...),
+		OutcomeItems:          append([]waits.Item{}, in.OutcomeItems...),
+		WaitCounts:            waits.CountOf(in.WaitItems),
+		AgentSessions:         append([]AgentSession{}, in.AgentSessions...),
+		RecentUnattended:      append([]live.RecentUnattended{}, in.RecentUnattended...),
+		RecentUnattendedHours: in.RecentUnattendedHours,
 	}
 	if in.AgentView != nil {
 		av := *in.AgentView

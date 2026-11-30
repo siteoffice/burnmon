@@ -227,6 +227,7 @@ func (Adapter) Parse(path string, from int64) ([]schema.Event, []schema.ToolCall
 	cwd := ""
 	title := ""
 	parentID := ""
+	entrypoint := ""
 	type turn struct {
 		key                      string
 		ts                       string
@@ -274,6 +275,11 @@ func (Adapter) Parse(path string, from int64) ([]schema.Event, []schema.ToolCall
 		if cwd == "" {
 			if c, ok := obj["cwd"].(string); ok && c != "" {
 				cwd = c
+			}
+		}
+		if entrypoint == "" {
+			if ep, ok := obj["entrypoint"].(string); ok {
+				entrypoint = ep
 			}
 		}
 		// A subagent's trail (<parent>\subagents\agent-<id>.jsonl) carries
@@ -408,7 +414,7 @@ func (Adapter) Parse(path string, from int64) ([]schema.Event, []schema.ToolCall
 		t := calls[k]
 		e := schema.Event{
 			Vendor: "anthropic", Agent: agentFor(surface), Surface: surface,
-			SessionID: sessionID, ParentID: parentID, RequestID: k, Project: cwd, Title: title,
+			SessionID: sessionID, ParentID: parentID, RequestID: k, Project: cwd, Title: title, Entrypoint: entrypoint,
 			Model: t.model, Input: t.fresh, Output: t.o,
 		}
 		if t.cacheW > 0 {
