@@ -42,6 +42,12 @@ type Event struct {
 	// or the vendor writes none. Only the claude adapter fills it.
 	Entrypoint string
 
+	// LongPrompt is nil for a real event: pricing then reads the prompt length
+	// from the token classes below. An aggregate row that sums many requests
+	// (Sessions list, unattended runs) sets it to the long-prompt tier its
+	// group was split by, since the sum is not one request's prompt length.
+	LongPrompt *bool
+
 	Input       int64  // fresh input
 	CacheWrite  *int64 // nil when the vendor has no such class
 	CacheRead   *int64

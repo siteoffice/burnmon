@@ -54,9 +54,9 @@ func BuildRecentUnattended(st *store.Store, cfg *pricing.Config, now time.Time) 
 		}
 		u.Turns += int(r.Count)
 		u.Tokens += r.Input + r.CacheWrite + r.CacheRead + r.Output
-		cw, cr := r.CacheWrite, r.CacheRead
+		cw, cr, long := r.CacheWrite, r.CacheRead, r.LongPrompt
 		ev := schema.Event{Vendor: r.Vendor, Model: r.Model,
-			Input: r.Input, CacheWrite: &cw, CacheRead: &cr, Output: r.Output}
+			Input: r.Input, CacheWrite: &cw, CacheRead: &cr, Output: r.Output, LongPrompt: &long}
 		if _, _, _, unpriced := cfg.EventCost(ev); unpriced {
 			u.NoPrice = true
 		}

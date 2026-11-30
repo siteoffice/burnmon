@@ -723,10 +723,11 @@ func ApplySessionTotals(sessions []*Session, st *store.Store, cfg *pricing.Confi
 				if start.IsZero() || r.MinAt.Before(start) {
 					start = r.MinAt
 				}
-				cw, cr := r.CacheWrite, r.CacheRead
+				cw, cr, long := r.CacheWrite, r.CacheRead, r.LongPrompt
 				ev := schema.Event{
 					Vendor: r.Vendor, Model: r.Model,
 					Input: r.Input, CacheWrite: &cw, CacheRead: &cr, Output: r.Output,
+					LongPrompt: &long,
 				}
 				// EventCost (v0.3.1): the same per-vendor book routing
 				// turnCost above uses, fixing the same bug here (a

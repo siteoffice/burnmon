@@ -25,6 +25,23 @@ type AnthropicModelRate struct {
 	CacheWrite1h float64 `json:"cache_write_1h"`
 	CacheRead    float64 `json:"cache_read"`
 	Out          float64 `json:"out"`
+	// Over holds the rates a request pays when its prompt is longer than
+	// LongPromptTokens (Claude Haiku 5.5 only today). Nil means one tier.
+	Over *AnthropicTierRate `json:"over_100k,omitempty"`
+}
+
+// LongPromptTokens is the prompt length above which a model's Over rates apply
+// to every token of the request. The prompt length of a request is its input,
+// cache-write and cache-read tokens together (pricing page, 2026-12-01).
+const LongPromptTokens = 100_000
+
+// AnthropicTierRate is one price tier, USD per million tokens.
+type AnthropicTierRate struct {
+	In           float64 `json:"in"`
+	CacheWrite5m float64 `json:"cache_write_5m"`
+	CacheWrite1h float64 `json:"cache_write_1h"`
+	CacheRead    float64 `json:"cache_read"`
+	Out          float64 `json:"out"`
 }
 
 // AnthropicAPIBook is the Anthropic API list-price book: C1's first kind,
