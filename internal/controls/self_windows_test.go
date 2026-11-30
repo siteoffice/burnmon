@@ -234,8 +234,11 @@ func TestWalkChain(t *testing.T) {
 			map[uint32]int{100: 30, 2752: 20, 35380: 10}, []int{2752, 35380, 31040}, true, true},
 		{"dead parent above a living parent with unreadable start time", map[uint32]procInfo{100: {90, "x.exe"}, 90: {80, "cmd.exe"}},
 			map[uint32]int{100: 30}, []int{90, 80}, true, false},
-		// Pins the known gap: pid 80 may still run, but toolhelp keeps no parent
-		// pid for the exited 90, so 80 cannot be found and is not listed.
+		// pid 80 may still run, but toolhelp keeps no parent pid for the exited
+		// 90, so 80 cannot be found and is not listed. The gap is closed for Stop
+		// and Attach by Self.EndedAtDeadParent (see TestCurrentSelfMarksDeadParentEnd
+		// and TestDeadParentChainRefusesStopAndAttachOnly). It does not matter
+		// for gate controls, which do not act on a process.
 		{"living grandparent above a dead parent is not listed", map[uint32]procInfo{100: {90, "x.exe"}, 80: {70, "claude.exe"}},
 			map[uint32]int{100: 30, 80: 10}, []int{90}, true, true},
 		{"dead parent above a reused living parent", map[uint32]procInfo{100: {90, "x.exe"}, 90: {80, "cmd.exe"}},
@@ -404,4 +407,24 @@ func TestRefusesShortNameOfParent(t *testing.T) {
 		t.Skip("8.3 short names are disabled on this volume")
 	}
 	mustRefuseContains(t, Self{PID: 10, ExeDir: exe}, short)
+}
+
+func TestCurrentSelfMarksDeadParentEnd(t *testing.T) {
+	dead := goodEnv()
+	dead.procs = func() (map[uint32]procInfo, error) {
+		return map[uint32]procInfo{100: {90, "b.exe"}, 90: {80, "cmd.exe"}}, nil
+	}
+	s, err := currentSelf(dead)
+	if err != nil || !s.EndedAtDeadParent {
+		t.Fatalf("dead parent end: %+v %v", s, err)
+	}
+	for name, env := range map[string]selfEnv{
+		"root":     goodEnv(),
+		"parent 0": {pid: 100, exeDir: goodEnv().exeDir, procs: func() (map[uint32]procInfo, error) { return map[uint32]procInfo{100: {0, "b.exe"}}, nil }, created: ct(map[uint32]int{100: 20})},
+	} {
+		s, err := currentSelf(env)
+		if err != nil || s.EndedAtDeadParent {
+			t.Fatalf("%s: %+v %v", name, s, err)
+		}
+	}
 }

@@ -21,6 +21,10 @@ type Self struct {
 	ExeDir        string
 	ChainComplete bool // the walk reached a root (pid 0, a login/system process) or a parent that has exited
 	ChainVerified bool // every parent link was checked by creation time
+	// EndedAtDeadParent is true when the walk ended at a parent that has
+	// exited, not at pid 0 or a root process. A living ancestor above that
+	// parent is then unknown, so the controls that act on a process refuse.
+	EndedAtDeadParent bool
 }
 
 const (

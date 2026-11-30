@@ -56,6 +56,11 @@ const (
 // never-self needs the ancestor walk, which exists on Windows only.
 const WhyAgentOffWindows = "needs the process tree check, Windows only"
 
+// WhyDeadParent is the reason Stop and Attach are off when the process chain
+// ended at a parent that has exited: a living ancestor above it is unknown.
+// Gate controls and Close sprint do not act on a process, so they ignore it.
+const WhyDeadParent = "needs the full process tree, and a parent of this program has exited"
+
 // Service ties previews, fresh checks, the audit file and the runner together.
 type Service struct {
 	Env       Env
@@ -162,6 +167,9 @@ func (s *Service) assess() (Availability, Self) {
 		why := global
 		if why == "" {
 			why = s.unusable(c)
+		}
+		if why == "" && !isGate(c) && c != CloseSprint && self.EndedAtDeadParent {
+			why = WhyDeadParent
 		}
 		if why == "" && !sw[c] {
 			why = whyOff

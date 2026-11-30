@@ -181,11 +181,13 @@ func isRootProc(exe string) bool {
 //
 // Decision for exited parents: a parent that has exited is not in the
 // toolhelp table, so its own parent cannot be read and the walk ends there,
-// complete. Every living ancestor below it was checked. Known gap: the walk
-// cannot see past a dead parent, so a living grandparent above it (for
-// example the session that started a shell which then exited) is not in the
-// ancestor list, and Self.Refuses cannot skip that session by its pid. Only
-// the working folder rule covers it. The dead parent's pid is still
+// complete. Every living ancestor below it was checked. The walk cannot see
+// past a dead parent, so a living grandparent above it (for example the
+// session that started a shell which then exited) is not in the ancestor
+// list. The gap is closed where it matters: currentSelf sets
+// Self.EndedAtDeadParent and the service keeps Stop and Attach off, the only
+// controls that act on a process. Gate controls and Close sprint do not
+// act on a process, so the gap does not matter for them. The dead parent's pid is still
 // recorded (a reused pid then refuses, which is the safe direction). This is
 // what lets a Herdr pane pass: its chain ends at a parent that has exited.
 // A parent that is alive but was created after its child has a reused pid: it
@@ -257,7 +259,14 @@ func currentSelf(env selfEnv) (Self, error) {
 		return Self{}, errors.New("cannot read own start time")
 	}
 	anc, complete, verified := walkChain(uint32(env.pid), procs, env.created)
-	s := Self{PID: env.pid, Ancestors: anc, ExeDir: dir, ChainComplete: complete, ChainVerified: verified}
+	// The walk ended at a dead parent when its last ancestor is not in the
+	// table. A chain that ends at pid 0 or a root process ends at a living one.
+	dead := false
+	if n := len(anc); n > 0 {
+		_, alive := procs[uint32(anc[n-1])]
+		dead = !alive
+	}
+	s := Self{PID: env.pid, Ancestors: anc, ExeDir: dir, ChainComplete: complete, ChainVerified: verified, EndedAtDeadParent: dead}
 	if !complete {
 		return s, errors.New("ancestor chain incomplete")
 	}
