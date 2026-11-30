@@ -1009,3 +1009,73 @@ func TestPanickingAgentViewDoesNotLeavePreviewLocked(t *testing.T) {
 		t.Fatalf("preview after a panic: %v", err)
 	}
 }
+
+// A chain that ended at a parent that has exited keeps Stop and Attach off,
+// because a living ancestor above the dead parent is unknown. Gate controls
+// and Close sprint do not act on a process, so they stay as they were.
+func TestDeadParentChainRefusesStopAndAttachOnly(t *testing.T) {
+	old := controlsGOOS
+	controlsGOOS = "windows"
+	defer func() { controlsGOOS = old }()
+	base := newRig(t)
+	want := base.svc.Availability()
+
+	r := newRig(t)
+	r.self.EndedAtDeadParent = true
+	a := r.svc.Availability()
+	const why = "needs the full process tree, and a parent of this program has exited"
+	for _, c := range []string{Stop, Attach} {
+		if a.Ready[c] || a.Why[c] != why {
+			t.Fatalf("%s: ready=%v why=%q", c, a.Ready[c], a.Why[c])
+		}
+	}
+	for _, c := range []string{Approve, SendBack, CloseSprint} {
+		if a.Ready[c] != want.Ready[c] || a.Why[c] != want.Why[c] {
+			t.Fatalf("%s changed: ready=%v why=%q, was ready=%v why=%q", c, a.Ready[c], a.Why[c], want.Ready[c], want.Why[c])
+		}
+	}
+	if !a.Ready[Approve] || !a.Ready[SendBack] {
+		t.Fatalf("gate controls must be ready: %+v", a)
+	}
+	if _, err := r.preview(Stop, "ab12"); err == nil {
+		t.Fatal("Stop preview with a dead-parent chain")
+	}
+	if _, err := r.preview(Attach, "ab12"); err == nil {
+		t.Fatal("Attach preview with a dead-parent chain")
+	}
+}
+
+// A parent that exits between the preview and the press is caught at Run,
+// because Run reads a fresh Self.
+func TestRunRefusesWhenParentExitsAfterPreview(t *testing.T) {
+	requireWindowsPaths(t)
+	old := controlsGOOS
+	controlsGOOS = "windows"
+	defer func() { controlsGOOS = old }()
+	r := newRig(t)
+	p, err := r.preview(Stop, "ab12")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.mu.Lock()
+	r.self.EndedAtDeadParent = true
+	r.mu.Unlock()
+	res, err := r.confirm(p.Token)
+	if err == nil || !strings.Contains(err.Error(), WhyDeadParent) || !strings.Contains(res.Refused, WhyDeadParent) {
+		t.Fatalf("%v %+v", err, res)
+	}
+	if r.runner.calls() != 0 {
+		t.Fatal("ran")
+	}
+}
+
+func TestRootChainKeepsStopAllowed(t *testing.T) {
+	old := controlsGOOS
+	controlsGOOS = "windows"
+	defer func() { controlsGOOS = old }()
+	r := newRig(t)
+	a := r.svc.Availability()
+	if !a.Ready[Stop] || !a.Ready[Attach] {
+		t.Fatalf("%+v", a)
+	}
+}
