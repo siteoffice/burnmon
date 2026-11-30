@@ -24,7 +24,10 @@ type RecentUnattended struct {
 	Model     string  `json:"model"`   // model of the last turn
 	Turns     int     `json:"turns"`
 	Tokens    int64   `json:"tokens"`
-	CostUSD   float64 `json:"cost_usd"` // same subscription-share figure as the Sessions list
+	CostUSD   float64 `json:"cost_usd"` // the figure the Sessions list shows: Session.BusinessCost
+	// NoPrice is true when a model of the run has no rate in the price book (or
+	// the vendor has no book). The page then shows "no price", never 0.00.
+	NoPrice bool `json:"no_price"`
 }
 
 // BuildRecentUnattended lists the unattended runs whose last turn is past the
@@ -39,6 +42,7 @@ func BuildRecentUnattended(st *store.Store, cfg *pricing.Config, now time.Time) 
 	}
 	byID := map[string]*RecentUnattended{}
 	last := map[string]time.Time{}
+	synth := map[string][]schema.Event{}
 	var order []string
 	for _, r := range rows {
 		k := r.Vendor + "|" + r.SessionID
@@ -51,9 +55,12 @@ func BuildRecentUnattended(st *store.Store, cfg *pricing.Config, now time.Time) 
 		u.Turns += int(r.Count)
 		u.Tokens += r.Input + r.CacheWrite + r.CacheRead + r.Output
 		cw, cr := r.CacheWrite, r.CacheRead
-		_, sub, _, _ := cfg.EventCost(schema.Event{Vendor: r.Vendor, Model: r.Model,
-			Input: r.Input, CacheWrite: &cw, CacheRead: &cr, Output: r.Output})
-		u.CostUSD += sub
+		ev := schema.Event{Vendor: r.Vendor, Model: r.Model,
+			Input: r.Input, CacheWrite: &cw, CacheRead: &cr, Output: r.Output}
+		if _, _, _, unpriced := cfg.EventCost(ev); unpriced {
+			u.NoPrice = true
+		}
+		synth[k] = append(synth[k], ev)
 		if r.MaxAt.After(last[k]) {
 			last[k] = r.MaxAt
 			u.Model = r.Model
@@ -63,7 +70,18 @@ func BuildRecentUnattended(st *store.Store, cfg *pricing.Config, now time.Time) 
 	}
 	out := make([]RecentUnattended, 0, len(order))
 	for _, k := range order {
-		out = append(out, *byID[k])
+		u := byID[k]
+		// The headline basis of the run's events, the same call
+		// ApplySessionTotals makes for the Sessions list, so both agree.
+		if h := headlineForEvents(synth[k], cfg); h != nil {
+			u.CostUSD = h.USD
+		} else {
+			u.NoPrice = true
+		}
+		if u.NoPrice {
+			u.CostUSD = 0
+		}
+		out = append(out, *u)
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Ended > out[j].Ended })
 	if len(out) > recentUnattendedCap {

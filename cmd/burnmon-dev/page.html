@@ -4386,7 +4386,7 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
     var rows = all.map(function(x){
       var d = new Date(x.ended), ago = secDur((Date.now() - d.getTime()) / 1000) + ' ago';
       return '<tr>' + '<td title="' + esc(fmtLocalDateKey(d) + ' ' + fmtHMS(d)) + '">' + esc(ago) + '</td>' + cell(secBase(x.project)) + cell(x.model || '-') +
-        cell(String(x.turns || 0), 'num') + cell(fmtTokens(x.tokens), 'num') + cell(fmtCost(x.cost_usd), 'num') + '</tr>';
+        cell(String(x.turns || 0), 'num') + cell(fmtTokens(x.tokens), 'num') + cell(x.no_price ? 'no price' : fmtCost(x.cost_usd), 'num') + '</tr>';
     }).join('');
     var head = ['Ended','Project','Model','Turns','Tokens', secState.plain ? 'Price at list' : 'API price equiv.'];
     var cols = [14, 26, 24, 9, 12, 15];

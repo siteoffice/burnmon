@@ -51,3 +51,13 @@ func TestRecentUnattendedTableIsFixedAndClipped(t *testing.T) {
 		t.Error("pane box list lacks recent_unattended")
 	}
 }
+
+// A row whose model has no rate shows "no price", not a zero cost.
+func TestRecentUnattendedBodyShowsNoPrice(t *testing.T) {
+	body := idleFn(t, "secBodyRecentUnattended")
+	for _, want := range []string{"x.no_price", "'no price'"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("secBodyRecentUnattended lacks %q", want)
+		}
+	}
+}

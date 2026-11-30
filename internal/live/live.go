@@ -79,6 +79,9 @@ type Session struct {
 	// CloudAge is OF28's age of a Cowork (Cloud) session's data, "cloud data
 	// N min old", measured from its newest request. Empty for every other agent.
 	CloudAge string `json:"cloud_age,omitempty"`
+	// Unattended is true for a `claude -p` run (a turn has entrypoint sdk-cli).
+	// ApplyStages reads an ended one as dormant, so it is no wait of the person.
+	Unattended bool `json:"unattended,omitempty"`
 
 	// Stage, StageSince and StageTool are the Station's room for this
 	// session (BurnMon Dev's secret screen, internal/stage), filled only by
@@ -315,6 +318,12 @@ func BuildSnapshot(events []schema.Event, cfg *pricing.Config, now time.Time, bu
 			Cost:          cost,
 			BusinessCost:  headlineForEvents(turns, cfg),
 			CacheHitRatio: hitRatio,
+		}
+		for _, t := range turns {
+			if t.Entrypoint == "sdk-cli" {
+				s.Unattended = true
+				break
+			}
 		}
 		if s.Agent == coworkCloudAgent {
 			newest := turns[0].At
@@ -777,6 +786,12 @@ func ApplyStages(sessions []*Session, st *store.Store, now time.Time) error {
 		}
 		r := stage.Classify(in)
 		s.Stage, s.StageTool = string(r.Stage), r.Tool
+		if s.Unattended && r.Stage == stage.Waiting {
+			// An ended `claude -p` run: nobody sits at it, so it is not the
+			// person's turn. "dormant" is the state word every reader already
+			// treats as an ended session; an open ask tool counts for nothing.
+			s.Stage, s.AskOpen = string(stage.Dormant), false
+		}
 		s.StageSince = r.Since.UTC().Format(time.RFC3339)
 		for _, sub := range s.Subagents {
 			apply(sub)

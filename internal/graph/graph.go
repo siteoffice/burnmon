@@ -60,6 +60,7 @@ const (
 	WaitBlocked  = "blocked"   // only the person can unblock it: a prompt, a question, a plan approval
 	WaitYourTurn = "your_turn" // the turn ended and nothing runs
 	WaitWorking  = "working"   // anything is running, a running subagent included
+	WaitDone     = "done"      // an unattended `claude -p` run whose last turn ended: no wait of the person
 )
 
 // Source names, the same names the snapshot lists in sources[].
@@ -138,6 +139,9 @@ type Session struct {
 	// AskOpen is true when the newest tool call is AskUserQuestion or
 	// ExitPlanMode, belongs to the newest turn and has no result yet.
 	AskOpen bool
+	// Unattended is true for a `claude -p` run (transcript entrypoint sdk-cli).
+	// Nobody sits at it, so an ended one is no wait.
+	Unattended bool
 }
 
 // AgentState is one entry of `claude agents --json`, the fields the wait

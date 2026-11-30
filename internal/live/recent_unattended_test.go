@@ -104,3 +104,56 @@ func TestBuildRecentUnattendedAddsSubagentToParent(t *testing.T) {
 		t.Fatalf("solo row or cost wrong: solo %+v parent %+v", s, p)
 	}
 }
+
+func cachedEvent(sess, model string, at time.Time) schema.Event {
+	e := headlessEvent(sess, at, "")
+	e.Model = model
+	cw, cr := int64(20000), int64(900000)
+	e.CacheWrite, e.CacheRead = &cw, &cr
+	e.Input, e.Output = 1000, 20000
+	return e
+}
+
+// The cost column is the figure the Sessions list shows for the same session:
+// Session.BusinessCost, which counts cache tokens. The first build used the
+// output-driven subscription share, so a cache-heavy run read far lower.
+func TestBuildRecentUnattendedCostAgreesWithSessionsList(t *testing.T) {
+	now := time.Date(2026, 11, 30, 20, 0, 0, 0, time.UTC)
+	cfg := testConfig()
+	st := recentStore(t, []schema.Event{cachedEvent("cmp", "claude-opus-5-5", now.Add(-2*time.Hour))})
+	got, err := BuildRecentUnattended(st, cfg, now)
+	if err != nil || len(got) != 1 {
+		t.Fatalf("rows %+v err %v", got, err)
+	}
+	s := &Session{Vendor: "anthropic", SessionID: "cmp"}
+	if err := ApplySessionTotals([]*Session{s}, st, cfg); err != nil {
+		t.Fatal(err)
+	}
+	if s.BusinessCost == nil || s.BusinessCost.USD <= 0 {
+		t.Fatalf("session cost missing: %+v", s.BusinessCost)
+	}
+	if got[0].CostUSD != s.BusinessCost.USD || got[0].NoPrice {
+		t.Fatalf("recent cost %v (no_price %v), Sessions list %v", got[0].CostUSD, got[0].NoPrice, s.BusinessCost.USD)
+	}
+}
+
+// A model with no rate in the price book is "no price", never a 0.00 cost.
+func TestBuildRecentUnattendedNoPriceForUnknownModel(t *testing.T) {
+	now := time.Date(2026, 11, 30, 20, 0, 0, 0, time.UTC)
+	st := recentStore(t, []schema.Event{
+		cachedEvent("haiku", "claude-haiku-9-9", now.Add(-2*time.Hour)),
+		cachedEvent("known", "claude-opus-5-5", now.Add(-3*time.Hour)),
+	})
+	got, err := BuildRecentUnattended(st, testConfig(), now)
+	if err != nil || len(got) != 2 {
+		t.Fatalf("rows %+v err %v", got, err)
+	}
+	for _, r := range got {
+		if r.SessionID == "haiku" && (!r.NoPrice || r.CostUSD != 0) {
+			t.Errorf("unknown model row: %+v", r)
+		}
+		if r.SessionID == "known" && r.NoPrice {
+			t.Errorf("priced model row marked no price: %+v", r)
+		}
+	}
+}
