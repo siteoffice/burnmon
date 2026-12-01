@@ -52,6 +52,32 @@ func TestViewFromProps(t *testing.T) {
 	}
 }
 
+// A "collecting" mark older than the collector bound is no run: the copy that
+// set it was reloaded or closed and its task stopped, and shared() keeps the
+// mark, even over a restart. MEASURED in turn B4.6: collecting true for over
+// six minutes after a reload, and no copy started the collector again.
+func TestStaleCollectingMarkExpires(t *testing.T) {
+	src := readFile(t, "main.js")
+	for _, fn := range []string{"function mayCollect", "function headerWord"} {
+		start := strings.Index(src, fn)
+		if start < 0 {
+			t.Fatalf("no %s", fn)
+		}
+		body := src[start : start+strings.Index(src[start:], "\n}\n")]
+		if !strings.Contains(body, "isCollecting(rules, st, nowMs)") {
+			t.Errorf("%s reads the collecting mark without its age", fn)
+		}
+	}
+	start := strings.Index(src, "function isCollecting")
+	if start < 0 {
+		t.Fatal("no function isCollecting")
+	}
+	body := src[start : start+strings.Index(src[start:], "\n}\n")]
+	if !strings.Contains(body, "rules.collector.timeout_ms") || !strings.Contains(body, "st.lastStartMs") {
+		t.Error("isCollecting does not bound the mark by the collector timeout")
+	}
+}
+
 // The collector tries znd by name, then each fallback path of rules.json, and
 // moves on only when the program was not found (a slow or failing run is not
 // repeated with another path).

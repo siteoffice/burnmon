@@ -93,9 +93,16 @@ function fileIsFresh(rules, snap, nowMs) {
   return (nowMs - written) / 1000 <= rules.stale_factor * tick;
 }
 
+// isCollecting: a collector run is under way. The mark lives in shared(), which
+// Herdr keeps over a reload and a restart, while the task that would clear it
+// stops with its copy. So a mark older than the collector bound is no run.
+function isCollecting(rules, st, nowMs) {
+  return !!st.collecting && nowMs - (st.lastStartMs || 0) < rules.collector.timeout_ms;
+}
+
 // mayCollect: one collector run at a time, and at most one per min_interval_ms.
 function mayCollect(rules, st, nowMs) {
-  if (st.collecting) return false;
+  if (isCollecting(rules, st, nowMs)) return false;
   return !st.lastStartMs || nowMs - st.lastStartMs >= rules.collector.min_interval_ms;
 }
 
@@ -115,7 +122,7 @@ function headerWord(rules, st, nowMs) {
     const age = Math.max(0, (nowMs - st.data.atMs) / 1000);
     word = age > windowSec(rules, st.data, st.source) ? rules.words.stale + ", " + fmtAge(rules, age) : rules.words[st.source] + ", " + fmtAge(rules, age);
   }
-  if (st.collecting) word = word ? word + " | " + rules.words.collecting : rules.words.collecting;
+  if (isCollecting(rules, st, nowMs)) word = word ? word + " | " + rules.words.collecting : rules.words.collecting;
   return word;
 }
 
@@ -371,7 +378,7 @@ export default class Burn extends View {
     const st = this.cur();
     const bar = h_flex().size_full().items_center().gap(12).px(12).bg(this.tok("surface"));
     if (!st.data || !st.data.burn) {
-      const text = st.collecting ? w.collecting : w.no_burn_data;
+      const text = isCollecting(r, st, Date.now()) ? w.collecting : w.no_burn_data;
       return bar.child(div().flex_1().truncate().text_size(12).text_color(this.tok("warn")).tooltip(st.err || text).child(text));
     }
     const b = st.data.burn;
@@ -402,7 +409,7 @@ export default class Burn extends View {
     const label = units.length && units[0].cost ? units[0].cost.label : "";
     const headText = st.data
       ? w.total + ": " + fmtTokens(r, tokens) + " tokens  |  " + fmtCost(r, eur, anyNoPrice) + " (" + label + ")"
-      : st.collecting ? w.collecting : w.no_burn_data;
+      : isCollecting(r, st, Date.now()) ? w.collecting : w.no_burn_data;
     const header = h_flex().h(r.row_px).px(8).gap(8).items_center()
       .child(this.button("back", w.back, () => this.showTerminals()))
       .child(div().flex_1().truncate().text_size(13).text_color(this.tok("text")).tooltip(headText).child(headText))
@@ -411,7 +418,7 @@ export default class Burn extends View {
     let body;
     if (!st.data) {
       body = [
-        div().p(10).text_size(13).text_color(this.tok("warn")).child(st.collecting ? w.collecting : w.no_burn_data),
+        div().p(10).text_size(13).text_color(this.tok("warn")).child(isCollecting(r, st, Date.now()) ? w.collecting : w.no_burn_data),
         div().px(10).text_size(12).text_color(this.tok("text_muted")).tooltip(st.err || "").child(
           home() + "/.burnmon/snapshot.json  |  " + r.collector.program + " " + r.collector.argv.join(" ") + (st.err ? "  |  " + st.err : "")),
       ];
