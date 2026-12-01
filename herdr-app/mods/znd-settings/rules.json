@@ -24,11 +24,13 @@
   "gear_label": "Settings",
   "viewer_mod": "znd-viewer",
   "age_units": [
-    { "min": 86400, "div": 86400, "unit": "d" },
+    { "min": 172800, "div": 86400, "unit": "d" },
     { "min": 3600, "div": 3600, "unit": "h" },
     { "min": 60, "div": 60, "unit": "min" },
     { "min": 0, "div": 1, "unit": "s" }
   ],
+  "recede_group": "Theme",
+  "strip_snippet_prefixes": ["# change:", "# expect:"],
   "row_px": 28,
   "strip_rows": 4
 }

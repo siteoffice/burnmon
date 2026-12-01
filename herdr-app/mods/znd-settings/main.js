@@ -95,33 +95,46 @@ export default class ZndSettings extends View {
   // One run of `znd settings show --json`. An error keeps the last good report,
   // and the value buttons go off while the error shows.
   async refresh() {
-    if (!this.rules || this.busy) return;
+    if (!this.rules) return;
+    if (this.busy) {
+      this.again = true; // a request made while busy runs once more after this one
+      return;
+    }
     this.busy = true;
+    this.again = false;
     try {
-      const r = await zndRun(this.rules.show_argv);
-      let err = null;
-      if (r === null) {
-        err = { text: "not run while herdr-app check loads the mod", detail: "" };
-      } else if (r.rejected) {
-        err = { text: this.rules.no_znd_text, detail: firstLine(r.stderr) };
-      } else if (r.stdout.length > this.rules.stdout_limit) {
-        err = { text: this.rules.oversize_text, detail: "" };
-      } else if (r.code === 5) {
-        err = { text: this.rules.bad_json_text, detail: firstLine(r.stderr) };
-      } else if (r.code !== 0) {
-        err = { text: firstLine(r.stderr) || fill(this.rules.exit_text.other, { code: r.code }), detail: "znd settings show exit " + r.code };
-      } else {
-        try {
-          this.report = JSON.parse(r.stdout);
-        } catch (e) {
-          err = { text: "znd settings show gave no JSON", detail: "" };
-        }
+      await this.refreshOnce();
+      while (this.again) {
+        this.again = false;
+        await this.refreshOnce();
       }
-      this.err = err;
-      this.loaded = true;
     } finally {
       this.busy = false;
     }
+  }
+
+  async refreshOnce() {
+    const r = await zndRun(this.rules.show_argv);
+    let err = null;
+    if (r === null) {
+      err = { text: "not run while herdr-app check loads the mod", detail: "" };
+    } else if (r.rejected) {
+      err = { text: this.rules.no_znd_text, detail: firstLine(r.stderr) };
+    } else if (r.stdout.length > this.rules.stdout_limit) {
+      err = { text: this.rules.oversize_text, detail: "" };
+    } else if (r.code === 5) {
+      err = { text: this.rules.bad_json_text, detail: firstLine(r.stderr) };
+    } else if (r.code !== 0) {
+      err = { text: firstLine(r.stderr) || fill(this.rules.exit_text.other, { code: r.code }), detail: "znd settings show exit " + r.code };
+    } else {
+      try {
+        this.report = JSON.parse(r.stdout);
+      } catch (e) {
+        err = { text: "znd settings show gave no JSON", detail: "" };
+      }
+    }
+    this.err = err;
+    this.loaded = true;
   }
 
   showCentre(child) {
@@ -184,7 +197,7 @@ export default class ZndSettings extends View {
 
   exitText(r) {
     const tpl = this.rules.exit_text[String(r.code)] || this.rules.exit_text.other;
-    return fill(tpl, { stderr: firstLine(r.stderr), code: r.code });
+    return fill(tpl, { stderr: firstLine(r.stderr).replace(/^refused:\s*/i, ""), code: r.code });
   }
 
   // The dock button of next-move stamps OPEN_SLOT. A new stamp means the page was opened again.
@@ -196,6 +209,12 @@ export default class ZndSettings extends View {
       await this.refresh();
       cx2.notify();
     });
+  }
+
+  // The lines of a dry-run snippet that name the change (rules.strip_snippet_prefixes).
+  snippetLines(text) {
+    const prefixes = this.rules.strip_snippet_prefixes;
+    return String(text || "").split("\n").map((l) => l.trim()).filter((l) => prefixes.some((p) => l.startsWith(p)));
   }
 
   button(id, label, onClick, enabled) {
@@ -210,7 +229,7 @@ export default class ZndSettings extends View {
   // One value button of a setting row. The five looks are reduced to three here:
   // the current value is marked, a value that can be picked, and off (an error shows).
   valueButton(setting, v, current, enabled) {
-    const isCurrent = v.value === current;
+    const isCurrent = setting.valid !== false && v.value === current;
     const on = enabled && !isCurrent;
     return div().id("val-" + setting.key + "-" + v.value).h(24).px(10).flex().items_center().rounded(4)
       .bg(isCurrent ? this.tok("accent") : on ? this.tok("button") : this.tok("surface_raised"))
@@ -283,6 +302,12 @@ export default class ZndSettings extends View {
       .child(div().w(60).text_size(12).text_color(this.tok("text_dim")).tooltip(exact).child(age));
   }
 
+  // The key of the setting with a change waiting for Confirm, or "".
+  pendingKey() {
+    const s = this.strip;
+    return s.phase === "dry" || s.phase === "dry-running" ? s.key || "" : "";
+  }
+
   // One dense row: title, the value buttons, the help line over the rest of the width.
   renderRow(e, enabled) {
     const r = this.rules;
@@ -296,8 +321,13 @@ export default class ZndSettings extends View {
     }
     const buttons = h_flex().gap(4);
     for (const v of e.values) buttons.child(this.valueButton(e, v, e.current, enabled));
-    return h_flex().id("row-" + e.key).h(r.row_px).px(8).gap(8).items_center()
-      .child(div().w(220).truncate().text_size(13).text_color(this.tok("text")).tooltip(e.title).child(e.title))
+    // Rule 8: the row with a pending change leads, the Theme rows recede.
+    const pending = e.key === this.pendingKey();
+    const recede = !pending && e.group === r.recede_group;
+    const row = h_flex().id("row-" + e.key).h(r.row_px).px(8).gap(8).items_center();
+    if (pending) row.bg(this.tok("surface_raised"));
+    return row
+      .child(div().w(220).truncate().text_size(13).text_color(recede ? this.tok("text_dim") : this.tok("text")).tooltip(e.title).child(e.title))
       .child(buttons)
       .child(div().flex_1().truncate().text_size(12).text_color(warn ? this.tok("warn") : this.tok("text_dim")).tooltip(help).child(help));
   }
@@ -311,8 +341,16 @@ export default class ZndSettings extends View {
       return box.child(div().text_size(12).text_color(this.tok("text_dim")).child(r.empty_strip));
     }
     box.child(div().truncate().text_size(13).text_color(this.tok("text")).tooltip(s.title).child(s.title));
-    box.child(div().truncate().text_size(12).text_color(s.ok ? this.tok("text_muted") : this.tok("warn")).tooltip(s.text).child(
-      s.phase === "dry-running" || s.phase === "running" ? "Working" : s.text));
+    const color = s.ok ? this.tok("text_muted") : this.tok("warn");
+    if (s.phase === "dry-running" || s.phase === "running") {
+      box.child(div().text_size(12).text_color(color).child("Working"));
+    } else {
+      // A dry-run snippet shows its change lines; any other text is one line. The tooltip holds all of it.
+      const lines = s.phase === "dry" ? this.snippetLines(s.text) : [];
+      for (const l of lines.length > 0 ? lines : [s.text]) {
+        box.child(div().truncate().text_size(12).text_color(color).tooltip(s.text).child(l));
+      }
+    }
     const buttons = h_flex().gap(8)
       .child(this.button("strip-confirm", "Confirm", (e, cx2) => this.confirm(cx2), s.phase === "dry"))
       .child(this.button("strip-cancel", "Cancel", (e, cx2) => this.cancel(cx2)));

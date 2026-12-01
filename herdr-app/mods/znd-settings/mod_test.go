@@ -465,3 +465,108 @@ func TestModFolder(t *testing.T) {
 		}
 	}
 }
+
+// B3.4 repairs. These read data and source: no JavaScript runs (rule A-L6).
+
+type ageUnit struct {
+	Min  int    `json:"min"`
+	Div  int    `json:"div"`
+	Unit string `json:"unit"`
+}
+
+// F2: rule 17, hours under two days, then days. Same walk as fmtAge in main.js.
+func TestAgeRule17(t *testing.T) {
+	var f struct {
+		Units         []ageUnit `json:"age_units"`
+		Recede        string    `json:"recede_group"`
+		SnippetPrefix []string  `json:"strip_snippet_prefixes"`
+	}
+	if err := json.Unmarshal([]byte(readFile(t, "rules.json")), &f); err != nil {
+		t.Fatal(err)
+	}
+	age := func(s int) string {
+		for _, u := range f.Units {
+			if s >= u.Min {
+				return strconv.Itoa(s/u.Div) + " " + u.Unit
+			}
+		}
+		return strconv.Itoa(s) + " s"
+	}
+	for in, want := range map[int]string{59: "59 s", 60: "1 min", 3600: "1 h", 86400: "24 h", 129600: "36 h", 172799: "47 h", 172800: "2 d"} {
+		if got := age(in); got != want {
+			t.Errorf("age %d s = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// F1: an invalid value keeps every value button on, so it can be set back to the default.
+func TestInvalidKeepsButtonsOn(t *testing.T) {
+	src := readFile(t, "main.js")
+	if !strings.Contains(src, "setting.valid !== false && v.value === current") {
+		t.Error("valueButton marks a current value even when the row is invalid")
+	}
+}
+
+// F3: the confirm strip shows the lines of the snippet that name the change.
+func TestStripShowsChangeLines(t *testing.T) {
+	var f struct {
+		Prefixes []string `json:"strip_snippet_prefixes"`
+	}
+	if err := json.Unmarshal([]byte(readFile(t, "rules.json")), &f); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(f.Prefixes, "|") != "# change:|# expect:" {
+		t.Errorf("strip_snippet_prefixes = %q", f.Prefixes)
+	}
+	src := readFile(t, "main.js")
+	for _, need := range []string{"strip_snippet_prefixes", "snippetLines(", `String(text || "").split("\n").map((l) => l.trim()).filter((l) => prefixes`} {
+		if !strings.Contains(src, need) {
+			t.Errorf("main.js lacks %s", need)
+		}
+	}
+	if strings.Contains(src, `s.phase === "dry-running" || s.phase === "running" ? "Working" : s.text`) {
+		t.Error("the strip still puts the whole snippet in one truncated line")
+	}
+}
+
+// F4: rule 8. The row with a pending change leads; Theme rows recede.
+func TestOneFocus(t *testing.T) {
+	var f struct {
+		Recede string `json:"recede_group"`
+	}
+	if err := json.Unmarshal([]byte(readFile(t, "rules.json")), &f); err != nil {
+		t.Fatal(err)
+	}
+	if f.Recede != "Theme" {
+		t.Errorf("recede_group = %q", f.Recede)
+	}
+	src := readFile(t, "main.js")
+	for _, need := range []string{"pendingKey", "recede_group"} {
+		if !strings.Contains(src, need) {
+			t.Errorf("main.js lacks %s", need)
+		}
+	}
+}
+
+// F7: the strip does not say "Refused: refused: ...".
+func TestNoDoubleRefused(t *testing.T) {
+	src := readFile(t, "main.js")
+	if !strings.Contains(src, `replace(/^refused:\s*/i, "")`) {
+		t.Error("exitText does not drop the leading refused: of stderr")
+	}
+}
+
+// F8: a refresh asked while another runs is run again, not skipped.
+func TestRefreshNotSkipped(t *testing.T) {
+	src := readFile(t, "main.js")
+	if !strings.Contains(src, "this.again = true") || !strings.Contains(src, "while (this.again)") {
+		t.Error("refresh drops a request made while busy")
+	}
+}
+
+// F11: the next-move recipe names the Settings dock button.
+func TestNextMoveRecipeNamesSettings(t *testing.T) {
+	if !strings.Contains(readFile(t, "../next-move/RECIPE.md"), "Settings button") {
+		t.Error("next-move RECIPE.md does not name the Settings dock button")
+	}
+}

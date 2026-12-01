@@ -10,6 +10,7 @@ The layout has five zones. Each keeps its size when its content changes (rule 6)
 - **Units rail** (left). Herdr's own spaces list. No unit state dot in this build: row A15 failed, and the dot is its own run after B2 (Wilco, 2026-12-01).
 - **Centre stack.** Terminals by default. A double click in the Views list shows that view here.
 - **Dock** (right). The Views list on top, then the dock buttons.
+  The Settings button opens the settings page in the centre stack; Back returns to Terminals.
 - **Burn line** (bottom, one row). In this step it says "Burn panel not installed".
 
 The view Waits on you fills the centre stack. It has three parts, each of fixed size:

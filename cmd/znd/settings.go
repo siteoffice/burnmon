@@ -97,6 +97,9 @@ func runSettingsSet(args []string, stdout, stderr io.Writer, env settingsEnv, d 
 		return exitRefused
 	}
 	old := rep.Entry(key).Current
+	if e := rep.Entry(key); !e.Valid && e.Raw != "" {
+		old = e.Raw // show the value that is in the file, not the default znd falls back to
+	}
 	fmt.Fprintf(stdout, "# runs in: znd\n# file: %s\n# change: %s: %s -> %s\n# expect: znd settings show prints %s\n", file, key, old, value, value)
 	if dry {
 		return exitOK

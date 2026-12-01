@@ -427,3 +427,17 @@ func TestAnswerReadsTable(t *testing.T) {
 		t.Errorf("code %d err %q", code, errs)
 	}
 }
+
+// F1 (B3.3): a value outside the table shows as the old value in the snippet,
+// so the person sees what is being replaced.
+func TestSettingsSetInvalidShowsRawOld(t *testing.T) {
+	r := newSettingsRig(t)
+	r.put(r.data, `{"gate_without_snapshot": "foreman_reed"}`)
+	code, out, errs := r.run("settings", "set", gateName, "refuse", "--dry-run")
+	if code != 0 {
+		t.Fatalf("code %d err %q", code, errs)
+	}
+	if !strings.Contains(out, "# change: gate_without_snapshot: foreman_reed -> refuse") {
+		t.Errorf("snippet = %q", out)
+	}
+}
