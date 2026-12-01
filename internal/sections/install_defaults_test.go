@@ -9,26 +9,26 @@ import (
 // The layout a fresh install starts with (Wilco, 2026-11-16), one set per mode.
 // A hidden part keeps its number so it has a size when it is ticked.
 var wantInstallSections = map[string]map[string]int{
-	ModeStandard: {"status": 15, "sessions_30min": 40, "processes_30min": 45, "todo": 10},
-	ModePlain:    {"status": 15, "sessions_30min": 40, "processes_30min": 45, "todo": 10},
+	ModeStandard: {"status": 20, "sessions_30min": 40, "processes_30min": 40, "todo": 10},
+	ModePlain:    {"status": 20, "sessions_30min": 40, "processes_30min": 40, "todo": 10},
 }
 
 var wantInstallPanes = map[string]map[string]int{
 	ModeStandard: {
-		"status_row1": 60, "sessions": 40, "recent_unattended": 15,
-		"burn_30min": 40, "vendor_strip": 20, "activity_heatmap": 20, "turn_ticker": 20,
+		"status_row1": 100,
+		"burn_30min": 30, "sessions_list": 30, "vendor_strip": 15, "activity_heatmap": 10, "turn_ticker": 15,
 		"system": 50, "process_groups": 50, "processes": 20,
 	},
 	ModePlain: {
-		"status_row1": 60, "sessions": 40, "recent_unattended": 15,
-		"burn_30min": 50, "vendor_strip": 50, "activity_heatmap": 20, "turn_ticker": 20,
+		"status_row1": 100,
+		"burn_30min": 35, "sessions_list": 40, "vendor_strip": 25, "activity_heatmap": 20, "turn_ticker": 20,
 		"system": 100, "process_groups": 50, "processes": 20,
 	},
 }
 
 var wantInstallOn = map[string][]string{
-	ModeStandard: {Waits, AgentsMap, Sessions, Burn30, VendorStrip, Activity, Heatmap, TurnTicker, System, ProcessGroups},
-	ModePlain:    {Waits, AgentsMap, Sessions, Burn30, VendorStrip, System},
+	ModeStandard: {Waits, AgentsMap, SessionsList, Burn30, VendorStrip, Activity, Heatmap, TurnTicker, System, ProcessGroups},
+	ModePlain:    {Waits, AgentsMap, SessionsList, Burn30, VendorStrip, System},
 }
 
 func TestInstallDefaultsAreTheTable(t *testing.T) {

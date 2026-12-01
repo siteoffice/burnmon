@@ -31,8 +31,8 @@ type startState struct {
 // applyStart compares this list with the live bdevSections groups and stops
 // on any difference instead of silently skipping a new part.
 var devPartIDs = []string{
-	"waits", "outcomes", "burn", "git", "agents_map", "sessions", "recent_unattended",
-	"burn_30min", "vendor_strip", "activity", "heatmap", "turn_ticker",
+	"waits", "outcomes", "burn", "git", "agents_map",
+	"burn_30min", "sessions_list", "vendor_strip", "activity", "heatmap", "turn_ticker",
 	"system", "process_groups", "processes",
 	"todo",
 }
@@ -42,14 +42,15 @@ var devPartIDs = []string{
 // default until 2026-11-15, not today's per-mode install defaults
 // (sections.DefaultSectionsPct and DefaultPanesPct). They pass every rule in any
 // part state with the scrollbar on, so it can go first.
-const startClearSizes = `{pct:{standard:{sections:{status:30,sessions_30min:60,processes_30min:60,todo:10},panes:{status_row1:50,sessions:50,recent_unattended:15,burn_30min:40,vendor_strip:20,activity_heatmap:20,turn_ticker:20,system:50,process_groups:30,processes:20}},plain:{sections:{status:30,sessions_30min:60,processes_30min:60,todo:10},panes:{status_row1:50,sessions:50,recent_unattended:15,burn_30min:40,vendor_strip:20,activity_heatmap:20,turn_ticker:20,system:50,process_groups:30,processes:20}}}}`
+const startClearSizes = `{pct:{standard:{sections:{status:30,sessions_30min:60,processes_30min:60,todo:10},panes:{status_row1:100,burn_30min:28,sessions_list:16,vendor_strip:14,activity_heatmap:26,turn_ticker:16,system:50,process_groups:30,processes:20}},plain:{sections:{status:30,sessions_30min:60,processes_30min:60,todo:10},panes:{status_row1:100,burn_30min:28,sessions_list:16,vendor_strip:14,activity_heatmap:26,turn_ticker:16,system:50,process_groups:30,processes:20}}}}`
 
 // devControlIDs mirrors sections.ControlIDs.
 var devControlIDs = []string{"stop", "attach", "approve", "send_back", "close_sprint"}
 
-// appDefaultPlain is the Plain list the checks were written against: the five
-// old panels, not today's install Plain list (sections.Default).
-var appDefaultPlain = map[string]bool{"waits": true, "outcomes": true, "burn": true, "agents_map": true, "sessions": true}
+// appDefaultPlain is the Plain list the checks were written against: the four
+// status panels (the old fifth, Sessions, is the Sessions list of the Sessions,
+// last 30 min section since run U), not today's install Plain list (sections.Default).
+var appDefaultPlain = map[string]bool{"waits": true, "outcomes": true, "burn": true, "agents_map": true}
 
 // appStart is the layout every run starts with: applyStart switches the app,
 // which starts from a fresh settings folder (scripts\uicheck-dev.ps1 makes one
@@ -67,10 +68,6 @@ func appStart() startState {
 		s.Standard[id] = true
 		s.PlainSet[id] = appDefaultPlain[id]
 	}
-	// Recent unattended runs (lane A run E) did not exist when the checks were
-	// written, and its pane would take Status height from Sessions. It stays off
-	// here, as it is at install.
-	s.Standard["recent_unattended"] = false
 	return s
 }
 

@@ -15,8 +15,8 @@ func TestSetLayoutOneWrite(t *testing.T) {
 	cur := Load(path)
 	secs := cur.SectionsPctOf(ModeStandard)
 	panes := cur.PanesPctOf(ModeStandard)
-	panes["burn_30min"] = 30
-	panes["vendor_strip"] = 30
+	panes["burn_30min"] = 25
+	panes["vendor_strip"] = 20
 	l := Layout{
 		Parts: map[string]map[string]bool{ModeStandard: {Todo: false, Waits: true}},
 		Pct:   map[string]PctMode{ModeStandard: {Sections: secs, Panes: panes}},
@@ -28,7 +28,7 @@ func TestSetLayoutOneWrite(t *testing.T) {
 	if got.OnIn(ModeStandard, Todo) {
 		t.Error("the tick of Todo did not reach the file")
 	}
-	if got.PanesPctOf(ModeStandard)["burn_30min"] != 30 || got.PanesPctOf(ModeStandard)["vendor_strip"] != 30 {
+	if got.PanesPctOf(ModeStandard)["burn_30min"] != 25 || got.PanesPctOf(ModeStandard)["vendor_strip"] != 20 {
 		t.Errorf("the pane numbers did not reach the file: %v", got.PanesPctOf(ModeStandard))
 	}
 	// Plain was not named: it keeps what it had.

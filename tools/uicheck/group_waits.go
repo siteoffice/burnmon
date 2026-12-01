@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 )
@@ -149,7 +150,8 @@ func caseD36(hwnd uintptr, args []string) error {
 			if r.ID != it.ID {
 				return fail("%s row %d is %q, want %q", label, i, r.ID, it.ID)
 			}
-			if r.Height > r.LineH*1.6 {
+			// One line per row: the 28 px row of rule 7 (run U) is the floor, a wrapped row is taller.
+			if r.Height > math.Max(r.LineH*1.6, 28.5) {
 				return fail("%s row %q is %.0f px high for a %.0f px line", label, it.ID, r.Height, r.LineH)
 			}
 			var want []string

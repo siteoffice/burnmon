@@ -308,7 +308,7 @@ func (w *Writer) Once() error {
 	sysSrc := snapshot.Source{Name: "sysmon", OK: true, ReadAt: stamp}
 
 	var snap live.Snapshot
-	var recent []live.RecentUnattended
+	var list []live.ListRow
 	events, err := st.EventsSince(now.Add(-live.ChartWindow))
 	if err != nil {
 		storeSrc.OK, storeSrc.Error = false, err.Error()
@@ -320,7 +320,7 @@ func (w *Writer) Once() error {
 		if err := live.ApplyStages(snap.Sessions, st, now); err != nil {
 			storeSrc.OK, storeSrc.Error = false, err.Error()
 		}
-		if recent, err = live.BuildRecentUnattended(st, &cfg, now); err != nil {
+		if list, err = live.BuildSessionsList(events, snap, st, &cfg, now); err != nil {
 			storeSrc.OK, storeSrc.Error = false, err.Error()
 		}
 	}
@@ -358,7 +358,7 @@ func (w *Writer) Once() error {
 		AgentSessions: gr.agentSessions(),
 		AgentView:     gr.agentViewStatus(),
 
-		RecentUnattended:      recent,
-		RecentUnattendedHours: cfg.UnattendedHours(),
+		SessionsList:  list,
+		SessionCounts: live.CountSessions(list, now, cfg.RunningWindowSeconds()),
 	}))
 }

@@ -21,7 +21,7 @@ func TestPageVendorStripShowsCloudNote(t *testing.T) {
 	for _, want := range []string{
 		"el.textContent = 'not measured'",
 		"fmtTokens(n) + '+'",
-		"el.title = cloudTip",
+		"el.title = note === 'partial' ? (cloudTip ? PLUS_TIP + ' ' + cloudTip : PLUS_TIP) : cloudTip",
 	} {
 		if !strings.Contains(cell, want) {
 			t.Errorf("vendorCell lacks %q", want)
@@ -50,20 +50,21 @@ func TestPageVendorStripShowsCloudReasonLine(t *testing.T) {
 		t.Fatal("page.html has no vendorStripNote line")
 	}
 	line := pageHTML[i : i+strings.Index(pageHTML[i:], "</div>")]
-	// The text and the link are read in full: the line wraps (a long address too) instead of
-	// being cut, and it sits right below the panel, outside the panel's height clamp.
-	for _, want := range []string{"white-space:normal", "overflow-wrap:anywhere", "hidden"} {
+	// Run U (D-P11, rule 12): the note is one line, cut with an ellipsis, the full
+	// text on hover, and it sits inside the Vendor strip pane, so the pane's percent
+	// counts it.
+	for _, want := range []string{"white-space:nowrap", "overflow:hidden", "text-overflow:ellipsis", "hidden"} {
 		if !strings.Contains(line, want) {
 			t.Errorf("vendorStripNote lacks %q", want)
 		}
 	}
-	for _, bad := range []string{"nowrap", "text-overflow", "overflow:hidden"} {
+	for _, bad := range []string{"white-space:normal", "overflow-wrap:anywhere"} {
 		if strings.Contains(line, bad) {
-			t.Errorf("vendorStripNote still has %q, so it cuts the text", bad)
+			t.Errorf("vendorStripNote still has %q, so it wraps", bad)
 		}
 	}
-	if !regexp.MustCompile(`</table>\s*</div>\s*<div[^>]*id="vendorStripNote"`).MatchString(pageHTML) {
-		t.Error("vendorStripNote is not right below the closed vendor strip panel")
+	if !regexp.MustCompile(`</table>\s*<div[^>]*id="vendorStripNote"[^>]*></div>\s*</div>\s*<div class="splitrow"`).MatchString(pageHTML) {
+		t.Error("vendorStripNote is not the last line inside the vendor strip panel")
 	}
 	r := strings.Index(pageHTML, "function renderVendorStrip(")
 	render := pageHTML[r:]

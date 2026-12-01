@@ -7,8 +7,8 @@ import (
 )
 
 var wantIDs = []string{
-	"waits", "outcomes", "burn", "git", "agents_map", "sessions", "recent_unattended",
-	"burn_30min", "vendor_strip", "activity", "heatmap", "turn_ticker",
+	"waits", "outcomes", "burn", "git", "agents_map",
+	"burn_30min", "sessions_list", "vendor_strip", "activity", "heatmap", "turn_ticker",
 	"system", "process_groups", "processes",
 	"todo",
 }
@@ -38,15 +38,14 @@ func TestFourGroupsInOrder(t *testing.T) {
 	want := []Group{
 		{ID: "status", Label: "Status", Parts: []Part{
 			{"waits", "Waits on you"}, {"outcomes", "Outcomes"}, {"burn", "Burn"},
-			{"git", "Git"}, {"agents_map", "Agents map"}, {"sessions", "Sessions"},
-			{"recent_unattended", "Recent unattended runs"},
+			{"git", "Git"}, {"agents_map", "Agents map"},
 		}},
-		{ID: "sessions_30min", Label: "Sessions last 30 min", Parts: []Part{
-			{"burn_30min", "Burn last 30 min"}, {"vendor_strip", "Vendor strip"},
+		{ID: "sessions_30min", Label: "Sessions, last 30 min", Parts: []Part{
+			{"burn_30min", "Chart"}, {"sessions_list", "Sessions list"}, {"vendor_strip", "Vendor strip"},
 			{"activity", "Activity"}, {"heatmap", "Heatmap harness x minute"},
 			{"turn_ticker", "Turn ticker"},
 		}},
-		{ID: "processes_30min", Label: "Processes last 30 min", Parts: []Part{
+		{ID: "processes_30min", Label: "Processes, last 30 min", Parts: []Part{
 			{"system", "System"},
 			{"process_groups", "Process groups (with memory, disks and network)"},
 			{"processes", "Processes"},
@@ -70,8 +69,8 @@ func TestDefaults(t *testing.T) {
 		t.Error("default scrollbar is on, want off (2026-11-16)")
 	}
 	// The full table is pinned in install_defaults_test.go.
-	onlyOn(t, "standard", d.Standard, "waits", "agents_map", "sessions", "burn_30min", "vendor_strip", "activity", "heatmap", "turn_ticker", "system", "process_groups")
-	onlyOn(t, "plain", d.PlainSet, "waits", "agents_map", "sessions", "burn_30min", "vendor_strip", "system")
+	onlyOn(t, "standard", d.Standard, "waits", "agents_map", "sessions_list", "burn_30min", "vendor_strip", "activity", "heatmap", "turn_ticker", "system", "process_groups")
+	onlyOn(t, "plain", d.PlainSet, "waits", "agents_map", "sessions_list", "burn_30min", "vendor_strip", "system")
 }
 
 func TestOnFollowsTheMode(t *testing.T) {
@@ -135,8 +134,8 @@ func TestNormalizeFillsAndDrops(t *testing.T) {
 	if _, ok := got.Standard["nonsense"]; ok {
 		t.Error("unknown part kept")
 	}
-	if len(got.Standard) != 16 || len(got.PlainSet) != 16 {
-		t.Errorf("%d and %d parts, want 16 each", len(got.Standard), len(got.PlainSet))
+	if len(got.Standard) != 15 || len(got.PlainSet) != 15 {
+		t.Errorf("%d and %d parts, want 15 each", len(got.Standard), len(got.PlainSet))
 	}
 }
 
@@ -200,8 +199,8 @@ func TestR8FileMigratesEverySwitch(t *testing.T) {
 	if !got.Plain || !got.Scrollbar {
 		t.Errorf("Plain %v Scrollbar %v, want true true", got.Plain, got.Scrollbar)
 	}
-	onlyOn(t, "standard", got.Standard, "waits", "agents_map", "sessions", "git", "todo")
-	onlyOn(t, "plain", got.PlainSet, "outcomes", "burn", "sessions", "processes", "git")
+	onlyOn(t, "standard", got.Standard, "waits", "agents_map", "sessions_list", "git", "todo")
+	onlyOn(t, "plain", got.PlainSet, "outcomes", "burn", "sessions_list", "processes", "git")
 	if err := Save(path, got); err != nil {
 		t.Fatal(err)
 	}
@@ -231,10 +230,10 @@ func TestR8FileMigratesEverySwitch(t *testing.T) {
 func TestR8DefaultsMigrateToTheOldLayout(t *testing.T) {
 	std := map[string]bool{"waits": true, "outcomes": true, "burn": true, "agents_map": true, "sessions": true, "processes": true, "git": true}
 	pl := map[string]bool{"waits": true, "outcomes": true, "burn": true, "agents_map": true, "sessions": true, "processes": false, "git": false}
-	five := map[string]bool{Waits: true, Outcomes: true, Burn: true, AgentsMap: true, Sessions: true}
+	five := map[string]bool{Waits: true, Outcomes: true, Burn: true, AgentsMap: true, SessionsList: true}
 	want := State{
 		Scrollbar:   true,
-		Standard:    listOf(func(id string) bool { return id != RecentUnattended }),
+		Standard:    listOf(func(string) bool { return true }),
 		PlainSet:    listOf(func(id string) bool { return five[id] }),
 		Controls:    controlsOf(func(string) bool { return false }),
 		SectionsPct: defaultPct(DefaultSectionsPct),
@@ -252,11 +251,11 @@ func TestR8FileWithOneListMissing(t *testing.T) {
 	}
 	got := Load(path)
 	// No R8 Plain list: it takes the R8 Plain defaults (the five old panels).
-	five := map[string]bool{Waits: true, Outcomes: true, Burn: true, AgentsMap: true, Sessions: true}
+	five := map[string]bool{Waits: true, Outcomes: true, Burn: true, AgentsMap: true, SessionsList: true}
 	if !reflect.DeepEqual(got.PlainSet, listOf(func(id string) bool { return five[id] })) {
 		t.Errorf("plain = %v, want the R8 Plain defaults", got.PlainSet)
 	}
-	off := map[string]bool{"recent_unattended": true, "burn": true, "burn_30min": true, "vendor_strip": true, "activity": true, "heatmap": true, "turn_ticker": true}
+	off := map[string]bool{"burn": true, "burn_30min": true, "vendor_strip": true, "activity": true, "heatmap": true, "turn_ticker": true}
 	for _, id := range IDs {
 		if got.Standard[id] == off[id] {
 			t.Errorf("standard %s = %v", id, got.Standard[id])

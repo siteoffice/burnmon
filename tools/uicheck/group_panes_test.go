@@ -54,7 +54,7 @@ func TestD51Sizes(t *testing.T) {
 	if !found {
 		t.Error("d51Defaults lacks 1146x1554 with Wilco's percents")
 	}
-	for _, want := range []string{"status:15", "sessions_30min:40", "processes_30min:35", "todo:10", "burn_30min:40", "vendor_strip:20", "activity_heatmap:20", "turn_ticker:20"} {
+	for _, want := range []string{"status:15", "sessions_30min:40", "processes_30min:35", "todo:10", "burn_30min:30", "sessions_list:30", "vendor_strip:15", "activity_heatmap:10", "turn_ticker:15"} {
 		if !strings.Contains(d51WilcoPct, want) {
 			t.Errorf("d51WilcoPct lacks %s", want)
 		}

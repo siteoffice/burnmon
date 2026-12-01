@@ -26,7 +26,7 @@ import (
 
 // d48PaneSel lists every pane box (sections.Panes, page.html pctPaneEls), the
 // boxes of the status row one by one.
-const d48PaneSel = `['#secRow1 > .secpanel', '#secPanels > [data-sec="sessions"]', '.burnchart', '#burnLegend', '#sessionCards',
+const d48PaneSel = `['#secRow1 > .secpanel', '.burnchart', '#burnLegend', '#sessionsList',
   '#vendorStripPanel', '#activityHeatmapRow > *', '#turnTickerPanel', '.cpubox', '.histwrap', '#processGroupsPanel',
   '.sysbottom > *', '#processesHost > *', '#todoPanel']`
 
@@ -316,10 +316,12 @@ type d51Size struct {
 }
 
 // d51WilcoPct is the Standard layout of the Glim fix lane's finding 9: sections
-// status 15, sessions 40, processes 35, to do 10; panes burn 40, vendor strip 20,
-// activity and heatmap 20, turn ticker 20. His Processes parts are off, and
-// uicheck turns every part on, so those three panes add up to 100 here, not 120.
-const d51WilcoPct = `{pct:{standard:{sections:{status:15,sessions_30min:40,processes_30min:35,todo:10},panes:{status_row1:60,sessions:40,burn_30min:40,vendor_strip:20,activity_heatmap:20,turn_ticker:20,system:50,process_groups:30,processes:20}}}}`
+// status 15, sessions 40, processes 35, to do 10. Run U (2026-12-01) replaced his
+// old pane numbers with the install ones (a saved file that names the old panes
+// loads the defaults): chart 30, sessions list 30, vendor strip 15, activity and
+// heatmap 10, turn ticker 15. His Processes parts are off, and uicheck turns every
+// part on, so those three panes add up to 100 here, not 120.
+const d51WilcoPct = `{pct:{standard:{sections:{status:15,sessions_30min:40,processes_30min:35,todo:10},panes:{status_row1:100,burn_30min:30,sessions_list:30,vendor_strip:15,activity_heatmap:10,turn_ticker:15,system:50,process_groups:30,processes:20}}}}`
 
 // d51Defaults: 1280x900 and 1500x900 fit a laptop at 200 percent scale, where
 // the larger sizes are skipped (a skipped size is not a pass). 1500x650 is the

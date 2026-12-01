@@ -14,11 +14,10 @@ import (
 // built in Go (live.Session.CloudAge); the page and the Station print it
 // verbatim, and only when it is there, so a local row stays as it was.
 
-func TestPageSessionCardShowsCloudAge(t *testing.T) {
-	body := idleFn(t, "renderSessionCards")
-	const want = `rec.small.textContent = 'turn ' + s.turn_count + ' · ' + fmtTokens(s.tokens) + ' tok · ' + fmtCost(s.cost) + (s.cloud_age ? ' · ' + s.cloud_age : '');`
-	if !strings.Contains(body, want) {
-		t.Errorf("renderSessionCards lacks %q", want)
+// Run U: the session cards under the chart are gone; the list row says it.
+func TestPageSessionCardsAreGone(t *testing.T) {
+	if strings.Contains(idlePage(), "renderSessionCards") {
+		t.Error("the page still has the session cards")
 	}
 }
 
@@ -70,10 +69,10 @@ func TestStationTooltipShowsCloudAge(t *testing.T) {
 }
 
 func TestPageSessionsTableShowsCloudAge(t *testing.T) {
-	body := idleFn(t, "secBodySessions")
-	const want = `esc(secWord(x.state)) + (x.cloud_age ? ' · ' + esc(x.cloud_age) : '') + '</td>`
+	body := idleFn(t, "sesListHTML")
+	const want = `esc(x.state + ' ' + secDur(sec)) + (x.cloud_age ? ' · ' + esc(x.cloud_age) : '') + '</td>`
 	if !strings.Contains(body, want) {
-		t.Errorf("secBodySessions lacks %q", want)
+		t.Errorf("sesListHTML lacks %q", want)
 	}
 }
 

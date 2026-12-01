@@ -82,6 +82,9 @@ type Session struct {
 	// Unattended is true for a `claude -p` run (a turn has entrypoint sdk-cli).
 	// ApplyStages reads an ended one as dormant, so it is no wait of the person.
 	Unattended bool `json:"unattended,omitempty"`
+	// NoPrice is true when a model of the session has no rate in the price book
+	// (or the vendor has no book). The page then reads "no price", never 0.00.
+	NoPrice bool `json:"no_price,omitempty"`
 
 	// Stage, StageSince and StageTool are the Station's room for this
 	// session (BurnMon Dev's secret screen, internal/stage), filled only by
@@ -274,6 +277,7 @@ func BuildSnapshot(events []schema.Event, cfg *pricing.Config, now time.Time, bu
 
 		var tokens int64
 		var cost float64
+		var noPrice bool
 		for _, t := range turns {
 			cw, cr := int64(0), int64(0)
 			if t.CacheWrite != nil {
@@ -284,6 +288,9 @@ func BuildSnapshot(events []schema.Event, cfg *pricing.Config, now time.Time, bu
 			}
 			tokens += t.Input + cw + cr + t.Output
 			cost += turnCost(t, cfg)
+			if _, _, _, unpriced := cfg.EventCost(t); unpriced {
+				noPrice = true
+			}
 		}
 
 		// Context and its window come from insight.ContextTurn: for Copilot in
@@ -318,15 +325,13 @@ func BuildSnapshot(events []schema.Event, cfg *pricing.Config, now time.Time, bu
 			Cost:          cost,
 			BusinessCost:  headlineForEvents(turns, cfg),
 			CacheHitRatio: hitRatio,
+			NoPrice:       noPrice,
 		}
 		// A Cowork (Cloud) transcript keeps the CLI entrypoint sdk-cli, but
 		// nobody runs it as `claude -p`: it is never an unattended run.
-		for _, t := range turns {
-			if t.Entrypoint == "sdk-cli" && s.Agent != coworkCloudAgent {
-				s.Unattended = true
-				break
-			}
-		}
+		// The last turn decides: a `claude -p` session that a person resumed is
+		// the person's.
+		s.Unattended = last.Entrypoint == "sdk-cli" && s.Agent != coworkCloudAgent
 		if s.Agent == coworkCloudAgent {
 			newest := turns[0].At
 			for _, t := range turns {
@@ -709,6 +714,7 @@ func ApplySessionTotals(sessions []*Session, st *store.Store, cfg *pricing.Confi
 			var tokens, turns int64
 			var cost float64
 			var start time.Time
+			var noPrice bool
 			// synth rebuilds one schema.Event per (vendor, session, model)
 			// group from the SQL-aggregated totals, so BusinessCost below can
 			// run the same cfg.CostForEvents every other page uses instead of
@@ -733,12 +739,14 @@ func ApplySessionTotals(sessions []*Session, st *store.Store, cfg *pricing.Confi
 				// turnCost above uses, fixing the same bug here (a
 				// non-OpenAI vendor used to price through Claude's
 				// family-generic table via cfg.ModelFamily/CallCostSubUSD).
-				_, sub, _, _ := cfg.EventCost(ev)
+				_, sub, _, unpriced := cfg.EventCost(ev)
 				cost += sub
+				noPrice = noPrice || unpriced
 				synth = append(synth, ev)
 			}
 			s.Tokens = tokens
 			s.Cost = cost
+			s.NoPrice = noPrice
 			s.BusinessCost = headlineForEvents(synth, cfg)
 			s.TurnCount = int(turns)
 			if !start.IsZero() {

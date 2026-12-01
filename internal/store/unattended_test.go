@@ -94,3 +94,39 @@ func TestUnattendedSessions(t *testing.T) {
 		t.Fatalf("MaxAt = %v", r.MaxAt)
 	}
 }
+
+// C2: the last turn decides. A session that began as `claude -p` and was
+// resumed by a person (newest turn entrypoint cli) is the person's, so it gets no
+// row. A session whose newest turn is sdk-cli still does, whatever came before.
+func TestUnattendedSessionsLastTurnDecides(t *testing.T) {
+	st := openUnattended(t)
+	base := time.Date(2026, 11, 30, 10, 0, 0, 0, time.UTC)
+	ev := func(sess, req, entry string, min int) schema.Event {
+		return schema.Event{Vendor: "anthropic", Agent: "claude-code", Surface: "cli", SessionID: sess,
+			RequestID: req, Model: "claude-x", Entrypoint: entry, At: base.Add(time.Duration(min) * time.Minute), Input: 5, Output: 5}
+	}
+	if err := st.UpsertEvents([]schema.Event{
+		ev("resumed", "a", "sdk-cli", 1), ev("resumed", "b", "cli", 2),
+		ev("headless", "a", "cli", 1), ev("headless", "b", "sdk-cli", 2),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := st.UnattendedSessions(base, base.Add(10*time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range rows {
+		if r.SessionID == "resumed" {
+			t.Fatalf("a session resumed by a person is listed as unattended: %+v", r)
+		}
+	}
+	found := false
+	for _, r := range rows {
+		if r.SessionID == "headless" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("a session whose newest turn is sdk-cli is missing: %+v", rows)
+	}
+}

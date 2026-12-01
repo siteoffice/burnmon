@@ -409,7 +409,9 @@ body.plain .secpanel .secbody{font-size:13.5px}
 .secrow{display:flex; gap:10px; justify-content:space-between}
 .secrow b{color:var(--txt)}
 .sechint{color:var(--dim); font-size:11px}
-.secitem{white-space:nowrap; align-items:baseline}
+.secitem{white-space:nowrap; align-items:center; display:grid; grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) 4.5em auto; column-gap:10px; min-height:28px}
+.secwhat, .secwhere{min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.secsince{text-align:right; color:var(--dim)}
 .seclist{flex:1 1 auto; min-height:0; overflow-y:auto; overflow-x:hidden; display:flex; flex-direction:column; gap:3px; scrollbar-width:thin; scrollbar-color:var(--sb) var(--panel2)}
 .seclist > .secitem{flex:0 0 auto}
 .seclist::-webkit-scrollbar{width:8px}
@@ -418,8 +420,12 @@ body.plain .secpanel .secbody{font-size:13.5px}
 .seclist::-webkit-scrollbar-thumb:hover{background:var(--sb-hover)}
 .seclist-tbl{max-height:none}
 .seclist > table{flex:0 0 auto; width:100%}
-.recunat table{table-layout:fixed}
-.recunat td, .recunat th{overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+/* Rule 7: a data row is 28 px high, the reference row of the Control Centre. */
+.seclist-tbl td, .seclist-tbl th, #vendorStripPanel td, #vendorStripPanel th, #processesHost td, #processesHost th{height:28px; box-sizing:border-box; padding-top:0; padding-bottom:0}
+.seclist-tbl td, .seclist-tbl th{white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+#sessionsList{flex:0 0 auto}
+.sesl table{table-layout:fixed}
+.sesl td, .sesl th{overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
 .sectier{flex:0 0 auto; font:700 10px/1.4 var(--mono); letter-spacing:.06em; text-transform:uppercase; color:var(--dim)}
 .sectier.blocked{color:var(--amber)}
 /* The Done header opens and closes its group; the mark shows which, and screen readers get aria-expanded instead. */
@@ -582,7 +588,7 @@ body.plain #mapOverlay{font-size:13.5px}
 #secSizeGrid input.pctlow{border-color:var(--amber)}
 /* Every pane clips to its box (second look 2026-11-15); pctWhole hides the
    rows its edge would cut and puts one "+N more" line in their place. */
-#secRow1 > .secpanel, #secPanels > [data-sec="sessions"], #secPanels > [data-sec="recent_unattended"], .burnchart, #burnLegend, #sessionCards, #vendorStripPanel,
+#secRow1 > .secpanel, .burnchart, #burnLegend, #sessionsList, #vendorStripPanel,
 #activityHeatmapRow > *, #turnTickerPanel, .cpubox, .histwrap, #processGroupsPanel, .sysbottom > *, #processesHost > *,
 #todoPanel{overflow:hidden}
 .pct-cut{display:none !important}
@@ -675,7 +681,7 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
         <div class="burnaxis" id="burnAxis"></div>
       </div>
       <div class="burnlegend" id="burnLegend" data-part="burn_30min"></div>
-      <div class="cards" id="sessionCards" data-part="burn_30min"></div>
+      <div class="sesl-host" id="sessionsList" data-part="sessions_list"></div>
       <!-- max-height (no-scroll patch section 4 fix, found by real-window
            testing at the app's own default 1280x860 launch size): this
            table's own row count is unbounded (one row per vendor ever
@@ -698,8 +704,8 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
           <thead><tr><th></th><th>Today</th><th>Week</th><th>Month</th></tr></thead>
           <tbody id="vendorStrip"></tbody>
         </table>
+        <div class="dim" id="vendorStripNote" style="padding:2px 8px;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" hidden></div>
       </div>
-      <div class="dim" id="vendorStripNote" style="flex:0 0 auto;padding:2px 8px;font-size:11px;white-space:normal;overflow-wrap:anywhere" hidden></div>
       <div class="splitrow" id="activityHeatmapRow">
         <div class="panel" id="activityPanel" data-part="activity">
           <div class="panelhead">Activity <span id="heatmapActiveDays" class="phead-sub"></span></div>
@@ -1564,69 +1570,6 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
     cropToFit(el, items);
   }
 
-  // Session cards, WS2 item 3: one <div class="card"> per session_id,
-  // created once and updated in place (same recipe as ensureVendorRow),
-  // rather than the whole panel's innerHTML being torn down and rebuilt
-  // every tick. Session identity (session_id) is stable across a
-  // session's life, so this keys on it directly instead of position.
-  var sessionCardEls = {};
-  function ensureSessionCard(el, sid){
-    var rec = sessionCardEls[sid];
-    if(rec) return rec;
-    var card = document.createElement('div');
-    card.className = 'card';
-    card.dataset.session = sid;
-    var h4 = document.createElement('h4');
-    var bar = document.createElement('div'); bar.className = 'ctxbar';
-    var barFill = document.createElement('i');
-    bar.appendChild(barFill);
-    var small = document.createElement('small');
-    card.appendChild(h4); card.appendChild(bar); card.appendChild(small);
-    el.appendChild(card);
-    rec = { card: card, h4: h4, barFill: barFill, small: small };
-    sessionCardEls[sid] = rec;
-    return rec;
-  }
-
-  function renderSessionCards(sessions){
-    var el = document.getElementById('sessionCards');
-    if(!el) return;
-    sessions = sessions || [];
-    if(!sessions.length){
-      Object.keys(sessionCardEls).forEach(function(sid){ delete sessionCardEls[sid]; });
-      el.innerHTML = '<div class="placeholder" style="flex:0 0 auto;padding:10px">No sessions running</div>';
-      return;
-    }
-    if(!Object.keys(sessionCardEls).length && el.firstChild) el.innerHTML = ''; // drop the placeholder
-    var seen = {};
-    var prevSibling = null;
-    sessions.forEach(function(s){
-      seen[s.session_id] = true;
-      var rec = ensureSessionCard(el, s.session_id);
-      var pct = s.context_window > 0 ? Math.min(100, 100 * s.context / s.context_window) : 0;
-      // Item 1/3: the same shade sessionColor gave this session in the
-      // chart and legend, not the flat vendor base agentColor used to give
-      // every session of one vendor - the whole point of this follow-up is
-      // that a session's colour matches everywhere it appears.
-      var color = sessionColor(s.session_id, s.agent);
-      rec.h4.textContent = s.agent || s.vendor;
-      rec.h4.style.color = color;
-      rec.barFill.style.width = pct.toFixed(0) + '%';
-      rec.barFill.style.background = color;
-      rec.small.textContent = 'turn ' + s.turn_count + ' · ' + fmtTokens(s.tokens) + ' tok · ' + fmtCost(s.cost) + (s.cloud_age ? ' · ' + s.cloud_age : '');
-      // Keep DOM order in sync with the incoming order (only moves a card
-      // when it is actually out of place, not on every tick).
-      var wantAfter = prevSibling ? prevSibling.nextSibling : el.firstChild;
-      if(rec.card !== wantAfter) el.insertBefore(rec.card, wantAfter);
-      prevSibling = rec.card;
-    });
-    Object.keys(sessionCardEls).forEach(function(sid){
-      if(seen[sid]) return;
-      sessionCardEls[sid].card.remove();
-      delete sessionCardEls[sid];
-    });
-  }
-
   // Vendor strip rows are created once per agent and updated in place on
   // every poll (rather than rebuilt via innerHTML), so animateNumber's
   // per-element tween state survives across polls and a row's expanded
@@ -1713,6 +1656,7 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
   // (Cloud) cell: 'not_measured' prints the words instead of a 0 that would
   // mean "unknown", 'partial' keeps the number and adds a +. Both carry the
   // payload's cloud_tip as tooltip; an unmarked cell is the plain tween it was.
+  var PLUS_TIP = 'The plus sign means at least this much: part of the cloud data is not read yet.';
   function vendorCell(el, val, note, cloudTip){
     if(note === 'not_measured'){
       if(el._animRAF) cancelAnimationFrame(el._animRAF);
@@ -1723,7 +1667,7 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
     } else {
       animateNumber(el, val, TWEEN_MS, fmtTokens);
     }
-    if(note){ el.title = cloudTip; }
+    if(note){ el.title = note === 'partial' ? (cloudTip ? PLUS_TIP + ' ' + cloudTip : PLUS_TIP) : cloudTip; }
     else { el.removeAttribute('title'); }
   }
 
@@ -2432,7 +2376,6 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
     renderBars(burn.chart, agentBySession, projectBySession, burn.bucket_seconds);
     renderBurnAxis(burn.chart, burn.bucket_seconds);
     renderBurnLegend(burn.chart, agentBySession, projectBySession);
-    renderSessionCards(burn.sessions);
     renderTicker(burn.turns);
     renderHeaderBurn(burn);
   }
@@ -3455,13 +3398,12 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
   // Status gets what that leaves, up to where the page fits. A pane smaller than its content clips
   // (lists crop or scroll in their own box); nothing is hidden.
   var PCT_SECTIONS = ['status', 'sessions_30min', 'processes_30min', 'todo'];
-  var PCT_SECTION_LABEL = { status:'Status', sessions_30min:'Sessions last 30 min', processes_30min:'Processes last 30 min', todo:'Microsoft To Do' };
+  var PCT_SECTION_LABEL = { status:'Status', sessions_30min:'Sessions, last 30 min', processes_30min:'Processes, last 30 min', todo:'Microsoft To Do' };
   // The panes come from the payload (sections.Panes); this copy is the fallback before the first one.
   var PCT_PANES = [
     { id:'status_row1', label:'Top row', section:'status', parts:['waits','outcomes','burn','git','agents_map'] },
-    { id:'sessions', label:'Sessions', section:'status', parts:['sessions'] },
-    { id:'recent_unattended', label:'Recent unattended runs', section:'status', parts:['recent_unattended'] },
-    { id:'burn_30min', label:'Burn last 30 min', section:'sessions_30min', parts:['burn_30min'] },
+    { id:'burn_30min', label:'Chart', section:'sessions_30min', parts:['burn_30min'] },
+    { id:'sessions_list', label:'Sessions list', section:'sessions_30min', parts:['sessions_list'] },
     { id:'vendor_strip', label:'Vendor strip', section:'sessions_30min', parts:['vendor_strip'] },
     { id:'activity_heatmap', label:'Activity and Heatmap', section:'sessions_30min', parts:['activity','heatmap'] },
     { id:'turn_ticker', label:'Turn ticker', section:'sessions_30min', parts:['turn_ticker'] },
@@ -3474,12 +3416,12 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
   // DefaultPanesPct in pct.go, a test keeps them equal). A payload without the
   // keys (uicheck's frozen ones) draws these, as Go's Load does for a file without them.
   var PCT_DEFAULT_SECTIONS = {
-    standard: { status:15, sessions_30min:40, processes_30min:45, todo:10 },
-    plain: { status:15, sessions_30min:40, processes_30min:45, todo:10 } };
+    standard: { status:20, sessions_30min:40, processes_30min:40, todo:10 },
+    plain: { status:20, sessions_30min:40, processes_30min:40, todo:10 } };
   var PCT_DEFAULT_PANES = {
-    standard: { status_row1:60, sessions:40, recent_unattended:15, burn_30min:40, vendor_strip:20, activity_heatmap:20, turn_ticker:20,
+    standard: { status_row1:100, burn_30min:30, sessions_list:30, vendor_strip:15, activity_heatmap:10, turn_ticker:15,
       system:50, process_groups:50, processes:20 },
-    plain: { status_row1:60, sessions:40, recent_unattended:15, burn_30min:50, vendor_strip:50, activity_heatmap:20, turn_ticker:20,
+    plain: { status_row1:100, burn_30min:35, sessions_list:40, vendor_strip:25, activity_heatmap:20, turn_ticker:20,
       system:100, process_groups:50, processes:20 } };
   function pctDefaults(d){ return { standard: Object.assign({}, d.standard), plain: Object.assign({}, d.plain) }; }
   // Whole pixels per key that add up to the room: each key ends at the rounded running sum.
@@ -3550,6 +3492,30 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
       if(pp.over) return 'Panes in ' + PCT_SECTION_LABEL[shownSecs[i]] + ' add up to ' + pp.sum + ' percent; lower a number';
       if(pp.starved) return 'Panes in ' + PCT_SECTION_LABEL[shownSecs[i]] + ' add up to ' + pp.sum + ' percent and ' + pctPaneLabel(pp.starved) + ' has no number; give it a number or lower another';
     }
+    return pctListMin(mode, sp, panes);
+  }
+  // D-P7: a list pane that cannot show its head and two rows is refused, with the
+  // pane named (finding F13: a small window cut the old lists to their header). Only
+  // the page can say it: it needs the window height, which Go does not know. The
+  // pane's height is the window room times its section percent times its own percent,
+  // and side by side the Sessions and Processes sections share one row as tall as the
+  // two percents added.
+  var PCT_ROW_PX = 28, PCT_LIST_MIN = PCT_ROW_PX * 3 + 4, PCT_LIST_PANES = ['sessions_list'];
+  function pctListMin(mode, sp, panes){
+    if(typeof document === 'undefined' || !document.getElementById) return '';
+    var ps = document.getElementById('pageScroll'), f = window.__bdevFit || {}, room = f.room || (ps ? ps.clientHeight : 0);
+    if(!room) return '';
+    var wide = typeof PCT_WIDE_MQ !== 'undefined' && !!(PCT_WIDE_MQ && PCT_WIDE_MQ.matches);
+    for(var i = 0; i < PCT_LIST_PANES.length; i++){
+      var id = PCT_LIST_PANES[i], p = PCT_PANES.filter(function(x){ return x.id === id; })[0];
+      if(!p || pctShownPanes(mode, p.section).indexOf(id) < 0) continue;
+      var secPct = sp.pct[p.section];
+      if(wide && (p.section === 'sessions_30min' || p.section === 'processes_30min') && sp.pct.sessions_30min != null && sp.pct.processes_30min != null)
+        secPct = sp.pct.sessions_30min + sp.pct.processes_30min;
+      var shown = pctShownPanes(mode, p.section), pp = pctPlan(shown, panes, shown[0]);
+      var px = room * (secPct || 0) / 100 * (pp.pct[id] || 0) / 100;
+      if(px < PCT_LIST_MIN) return p.label + ' is too small to show its head and two rows (' + Math.round(px) + ' of ' + PCT_LIST_MIN + ' px); give it more percent';
+    }
     return '';
   }
   // The gear's lines under and inside the table. Only counted keys (shown in
@@ -3597,9 +3563,8 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
   function pctPaneEls(id){
     var q = function(s){ return document.querySelector(s); };
     var m = {
-      status_row1: [[q('#secRow1')], 0], sessions: [[q('#secPanels > [data-sec="sessions"]')], 0],
-      recent_unattended: [[q('#secPanels > [data-sec="recent_unattended"]')], 0],
-      burn_30min: [[q('.burnchart'), q('#burnLegend'), q('#sessionCards')], 0],
+      status_row1: [[q('#secRow1')], 0],
+      burn_30min: [[q('.burnchart'), q('#burnLegend')], 0], sessions_list: [[q('#sessionsList')], 0],
       vendor_strip: [[q('#vendorStripPanel')], 0], activity_heatmap: [[q('#activityHeatmapRow')], 0],
       turn_ticker: [[q('#turnTickerPanel')], 0],
       system: [[q('.cpubox'), q('.histwrap')], 1], process_groups: [[q('#processGroupsPanel'), q('.sysbottom')], 0],
@@ -3709,7 +3674,7 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
   // scrolls in its own box (Waits, Outcomes, Sessions) keeps scrolling. It
   // runs after each layout pass and, through a MutationObserver, after each
   // render of a pane; the observer is off while it changes the page.
-  var PCT_PANE_BOXES = '#secRow1 > .secpanel, #secPanels > [data-sec="sessions"], #secPanels > [data-sec="recent_unattended"], .burnchart, #burnLegend, #sessionCards, #vendorStripPanel, ' +
+  var PCT_PANE_BOXES = '#secRow1 > .secpanel, .burnchart, #burnLegend, #sessionsList, #vendorStripPanel, ' +
     '#activityHeatmapRow > *, #turnTickerPanel, .cpubox, .histwrap, #processGroupsPanel, .sysbottom > *, #processesHost > *, #todoPanel';
   function pctVisible(e){ var c = getComputedStyle(e); return c.display !== 'none' && c.visibility !== 'hidden' && e.getClientRects().length > 0; }
   function pctScrolls(e){ var o = getComputedStyle(e).overflowY; return o === 'auto' || o === 'scroll'; }
@@ -3993,10 +3958,10 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
   // plus file age); a file that is not current draws no old numbers. Plain
   // Mode means plain words, a page that fits the window and the Plain list
   // of sections; it makes no model call.
-  var SEC_ORDER = ['waits','outcomes','burn','git','agents_map','sessions','recent_unattended'];
+  var SEC_ORDER = ['waits','outcomes','burn','git','agents_map'];
   var SEC_TITLE = {
     waits:['Waits on you','Needs you'], outcomes:['Outcomes','Results'], burn:['Burn','Token use'],
-    agents_map:['Agents map','Who works with whom'], sessions:['Sessions','Running sessions'], recent_unattended:['Recent unattended runs','Recent runs without you'],
+    agents_map:['Agents map','Who works with whom'],
     processes:['Processes','Programs running'], git:['Git','Code changes']
   };
   var SEC_STATE_PLAIN = {
@@ -4025,12 +3990,34 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
     var p = String(path || '').split(/[\\/]/).filter(Boolean);
     return p.length ? p[p.length - 1] : '-';
   }
+  // Rule 17, the one time format: the largest whole unit ("45 s", "12 min", "5 h",
+  // "19 d"), the exact value on hover (secDurExact). internal\timefmt is the Go twin.
   function secDur(sec){
     sec = Math.max(0, Math.round(sec || 0));
     if(sec < 60) return sec + ' s';
-    if(sec < 3600){ var m = Math.floor(sec / 60), s = sec % 60; return m + ' min' + (s ? ' ' + s + ' s' : ''); }
-    var h = Math.floor(sec / 3600), mm = Math.floor((sec % 3600) / 60);
-    return h + ' h' + (mm ? ' ' + mm + ' min' : '');
+    if(sec < 3600) return Math.floor(sec / 60) + ' min';
+    if(sec < 86400) return Math.floor(sec / 3600) + ' h';
+    return Math.floor(sec / 86400) + ' d';
+  }
+  function secDurExact(sec){
+    sec = Math.max(0, Math.round(sec || 0));
+    if(sec <= 0) return '0 s';
+    var out = [], units = [[86400, 'd'], [3600, 'h'], [60, 'min'], [1, 's']];
+    units.forEach(function(u){
+      var n = Math.floor(sec / u[0]);
+      if(n > 0){ out.push(n + ' ' + u[1]); sec -= n * u[0]; }
+    });
+    return out.join(' ');
+  }
+  // The two session numbers every part reads (D-P2): running is the sessions with a
+  // turn inside the running window, open the sessions not ended. They come from Go
+  // (live.CountSessions); an older snapshot is counted from its running sessions.
+  function secCounts(snap){
+    var c = snap && snap.session_counts;
+    if(c) return { running: c.running || 0, open: c.open || 0 };
+    var s = ((snap && snap.sessions) || []).filter(function(x){ return !x.parent_id; }), open = 0;
+    s.forEach(function(x){ if(x.state !== 'dormant') open++; });
+    return { running: s.length, open: open };
   }
   function secLabel(c){ return (c && c.label) || 'API price equivalent'; }
   function secWord(state){ return secState.plain ? (SEC_STATE_PLAIN[state] || state) : state; }
@@ -4080,6 +4067,8 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
     finished:['finished','Done'], your_turn:['your turn','Your turn'],
     close_out:['Done, needs close-out','Done, needs close-out'], can_close:['Done, can be closed','Done, can be closed'],
     branch_gone:['branch gone, check by hand','Branch gone, check by hand'] };
+  // The kinds that come from Foreman and can have a spec file and a result file.
+  var SEC_FOREMAN = { gate:1, sprint:1, failed_check:1, question:1, finished:1, close_out:1, can_close:1, branch_gone:1 };
   // ---- B4 controls: chips, preview line, result ---------------------------
   // The page decides nothing about what runs. A chip press asks Go for a
   // preview (a control name and a target id, nothing else) and shows the exact
@@ -4274,10 +4263,14 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
     if(plain){
       if(it.kind === 'sprint' && it.parked && it.parked.length) detail = it.parked.length + (it.parked.length === 1 ? ' task needs you' : ' tasks need you');
     } else if(it.kind !== 'gate' && !(it.detail && String(it.detail).toLowerCase() === k[0].toLowerCase())) detail = it.detail || '';
-    var age = secDur((it.age_seconds || 0) + (secReading.age_seconds || 0));
+    var ageSec = (it.age_seconds || 0) + (secReading.age_seconds || 0), age = secDur(ageSec);
+    var ageTip = secDurExact(ageSec) + (outcome ? ' ago' : '');
     var cost = outcome ? '' : secCostLine(it);
     var shown = plain ? word : txt;
-    var full = shown + ' ' + (it.title || '') + (detail ? ' ' + detail : '') + ', ' + (outcome ? age + ' ago' : 'waiting ' + age) + (cost ? ', ' + cost : '');
+    var full = shown + ' ' + (it.title || '') + (detail ? ' ' + detail : '') + ', ' + (outcome ? ageTip : 'waiting ' + ageTip) + (cost ? ', ' + cost : '');
+    // A file link shows when the item has the file; "no spec" and "no result yet" show only
+    // for a Foreman item (a gate, sprint, flow check), which is meant to have both.
+    var fm = !!SEC_FOREMAN[it.kind];
     // Foreman's close-out gate refuses a sprint with no report.md, parked lines or
     // any other close-out failure, so the Close chip shows only when close_ok says
     // Foreman would accept; otherwise the reason shows.
@@ -4292,12 +4285,14 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
       if(ag){ chips = ctlChips(ag.id); lines = ctlLines(ag.id); }
     }
     var html = '<div class="secrow secitem' + (it.kind === 'branch_gone' ? ' secgrey' : '') + '" data-kind="' + esc(it.kind) + '" data-id="' + esc(it.id) + '" title="' + esc(full) + '">' +
-      '<span class="secitemtxt"><span class="dim">' + esc(txt) + '</span> <b>' + esc(it.title) + '</b>' +
+      // Three columns: what (the kind and its detail), where (the folder or flow), since.
+      '<span class="secwhat"><span class="dim">' + esc(txt) + '</span>' +
       (detail ? ' <span class="dim">' + (plain ? esc(detail) : esc(it.detail)) + '</span>' : '') +
       (cost ? ' <span class="dim">' + esc(cost) + '</span>' : '') + '</span>' +
-      '<span class="secitemmeta">' + esc(outcome ? age + ' ago' : 'waiting ' + age) + ' ' +
-      link(it.spec_path, plain ? 'request' : 'spec', plain ? 'no request' : 'no spec') + ' ' +
-      link(it.result_path, 'result', 'no result yet') + note + chips + '</span></div>' + lines;
+      '<span class="secwhere" title="' + esc(it.title) + '"><b>' + esc(it.title) + '</b></span>' +
+      '<span class="secsince" title="' + esc(ageTip) + '">' + esc(age) + '</span>' +
+      '<span class="secitemmeta">' + ((fm || it.spec_path) ? link(it.spec_path, plain ? 'request' : 'spec', plain ? 'no request' : 'no spec') + ' ' : '') +
+      ((fm || it.result_path) ? link(it.result_path, 'result', 'no result yet') : '') + note + chips + '</span></div>' + lines;
     return html;
   }
   // Every item is a row, never cut off: the list sits in .seclist, which is
@@ -4338,9 +4333,9 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
     return html;
   }
   function secBodyOutcomes(snap){
-    var s = snap.sessions || [], waiting = 0, busy = 0, o = snap.outcome_items || [];
+    var s = snap.sessions || [], waiting = 0, busy = 0, o = snap.outcome_items || [], cn = secCounts(snap);
     s.forEach(function(x){ if(x.state === 'waiting') waiting++; else if(x.state !== 'dormant') busy++; });
-    var html = (secAged(snap) ? secAgedLine() : '') + '<div><b>' + s.length + '</b> ' + esc(s.length === 1 ? 'session' : 'sessions') + ' running, ' +
+    var html = (secAged(snap) ? secAgedLine() : '') + '<div><b>' + cn.running + '</b> running, <b>' + cn.open + '</b> open, ' +
       '<b>' + busy + '</b> at work, <b>' + waiting + '</b> ' + esc(secState.plain ? 'waiting for you' : 'waiting') + '</div>';
     if(!o.length) html += '<div>' + esc(secState.plain ? 'Nothing finished in the last 24 hours.' : 'Nothing finished or failed in the last 24 hours.') + '</div>';
     var rows = '';
@@ -4376,10 +4371,11 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
       function n(k, one, many){ return '<b>' + k + '</b> ' + esc(k === 1 ? one : many); }
       var nWait = secReading.snapshot && secReading.snapshot.wait_counts ? secWaitCounts().blocked : (c.waiting || 0);
       var nTurn = secReading.snapshot && secReading.snapshot.wait_counts ? secWaitCounts().your_turn : 0;
-      var totals = (c.sessions || 0) + ' ' + ((c.sessions || 0) === 1 ? 'session' : 'sessions') + ', ' + (c.subagents || 0) + ' ' +
+      var cn = secCounts(secReading.snapshot);
+      var totals = cn.open + ' open, ' + cn.running + ' running, ' + (c.subagents || 0) + ' ' +
         ((c.subagents || 0) === 1 ? (plain ? 'helper' : 'subagent') : (plain ? 'helpers' : 'subagents')) + ', ' + nWait + ' ' +
         (plain ? 'waiting for you' : 'waiting on you') + (nTurn ? ' ' + nTurn + ' your turn' : '');
-      html = '<div class="maptotals" title="' + esc(totals) + '">' + n(c.sessions || 0, 'session', 'sessions') + ', ' + n(c.subagents || 0, plain ? 'helper' : 'subagent', plain ? 'helpers' : 'subagents') +
+      html = '<div class="maptotals" title="' + esc(totals) + '"><b>' + cn.open + '</b> open, <b>' + cn.running + '</b> running, ' + n(c.subagents || 0, plain ? 'helper' : 'subagent', plain ? 'helpers' : 'subagents') +
         ', <b>' + nWait + '</b> ' + esc(plain ? 'waiting for you' : 'waiting on you') +
         (nTurn ? ' <span class="dim">' + nTurn + ' your turn</span>' : '') + '</div>';
       var groups = v.groups || [];
@@ -4399,53 +4395,40 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
       'Not built yet. Changes waiting to be saved will appear here.' :
       'Not built yet. Branch and worktree state will appear here.');
   }
-  function secBodySessions(snap){
-    var all = snap.sessions || [], ids = {}, kids = {}, tops = [];
-    all.forEach(function(x){ ids[x.id] = true; });
-    all.forEach(function(x){
-      if(x.parent_id && ids[x.parent_id]) (kids[x.parent_id] = kids[x.parent_id] || []).push(x);
-      else tops.push(x);
-    });
-    if(!all.length) return '<div>' + esc(secState.plain ? 'No sessions are running.' : 'No running sessions.') + '</div>';
-    function sessCtl(x){
-      var ag = ctlAgentFor('session:' + x.vendor + ':' + x.id);
+  // The one sessions list (run U, D-S3): every session with a turn in the last 30
+  // minutes, in the order Go gives it (running, idle, ended). Fixed table: cells clip
+  // with an ellipsis and carry the full text as hover text, so nothing scrolls
+  // sideways. A model with no rate reads "no price", never 0.00. A parent row
+  // includes its subagents; the hover on the project says how many.
+  function sesListHTML(rows, plain){
+    if(!rows || !rows.length) return '<div>' + esc('No sessions in the last 30 minutes.') + '</div>';
+    function cell(txt, cls, tip){ return '<td' + (cls ? ' class="' + cls + '"' : '') + ' title="' + esc(tip || txt) + '">' + esc(txt) + '</td>'; }
+    var ctls = rows.map(function(x){
+      var ag = x.state === 'ended' ? null : ctlAgentFor('session:' + x.vendor + ':' + x.session_id);
       return ag ? { chips: ctlChips(ag.id), lines: ctlLines(ag.id) } : { chips: '', lines: '' };
-    }
-    var withCtl = all.some(function(x){ var cc = sessCtl(x); return !!(cc.chips || cc.lines); });
-    function row(x, sub){
-      var cc = sessCtl(x);
-      return '<tr' + (sub ? ' class="sesub"' : '') + '><td>' + esc(x.agent) + '</td><td>' + esc(secBase(x.project)) + '</td><td>' +
-        esc(secWord(x.state)) + (x.cloud_age ? ' · ' + esc(x.cloud_age) : '') + '</td><td class="num">' + esc(fmtTokens(x.tokens)) + '</td><td class="num">' +
-        esc(fmtCost(x.cost && x.cost.usd)) + '</td><td class="num">' + esc(secDur(x.age_seconds)) + '</td>' +
-        (withCtl ? '<td class="ctlcell">' + cc.chips + '</td>' : '') + '</tr>' +
-        (cc.lines ? '<tr class="ctlrow"><td colspan="7">' + cc.lines + '</td></tr>' : '');
-    }
-    var rows = '';
-    tops.forEach(function(x){ rows += row(x, false); (kids[x.id] || []).forEach(function(k){ rows += row(k, true); }); });
-    var head = secState.plain ?
-      ['Tool','Project','Doing now','Tokens','Price at list','Last active'] :
-      ['Agent','Project','State','Tokens','API price equiv.','Idle'];
-    if(withCtl) head = head.concat(['']);
-    return '<div class="seclist seclist-tbl">' + '<table><thead><tr>' + head.map(function(h, i){ return '<th' + (i < 3 ? ' style="text-align:left"' : '') + '>' + esc(h) + '</th>'; }).join('') +
-      '</tr></thead><tbody>' + rows + '</tbody></table>' + '</div>';
-  }
-  // Lane A run E: finished `claude -p` runs of the last hours (snapshot field
-  // recent_unattended, built in internal/live). Fixed table, cells clip with an
-  // ellipsis and carry the full text as hover text, so nothing scrolls sideways.
-  function secBodyRecentUnattended(snap){
-    var all = snap.recent_unattended || [], hours = snap.recent_unattended_hours || 24;
-    if(!all.length) return '<div>' + esc('No unattended runs in the last ' + hours + ' h.') + '</div>';
-    function cell(txt, cls){ return '<td' + (cls ? ' class="' + cls + '"' : '') + ' title="' + esc(txt) + '">' + esc(txt) + '</td>'; }
-    var rows = all.map(function(x){
-      var d = new Date(x.ended), ago = secDur((Date.now() - d.getTime()) / 1000) + ' ago';
-      return '<tr>' + '<td title="' + esc(fmtLocalDateKey(d) + ' ' + fmtHMS(d)) + '">' + esc(ago) + '</td>' + cell(secBase(x.project)) + cell(x.model || '-') +
-        cell(String(x.turns || 0), 'num') + cell(fmtTokens(x.tokens), 'num') + cell(x.no_price ? 'no price' : fmtCost(x.cost_usd), 'num') + '</tr>';
+    });
+    var withCtl = ctls.some(function(c){ return !!(c.chips || c.lines); });
+    var body = rows.map(function(x, i){
+      var sec = (Date.now() - new Date(x.last_turn).getTime()) / 1000;
+      var subs = x.subagents ? ', includes ' + x.subagents + (x.subagents === 1 ? ' subagent' : ' subagents') : '';
+      return '<tr class="sesrow ses-' + esc(x.state) + '"><td title="' + esc(x.state + ', last turn ' + secDurExact(sec) + ' ago' + (x.cloud_age ? ', ' + x.cloud_age : '')) + '">' + esc(x.state + ' ' + secDur(sec)) + (x.cloud_age ? ' · ' + esc(x.cloud_age) : '') + '</td>' +
+        cell(secBase(x.project), '', x.project + subs) + cell(x.kind) + cell(x.model || '-') + cell(String(x.turns || 0), 'num') +
+        cell(fmtTokens(x.tokens), 'num') + cell(x.no_price ? 'no price' : fmtCost(x.cost_usd), 'num') +
+        (withCtl ? '<td class="ctlcell">' + ctls[i].chips + '</td>' : '') + '</tr>' +
+        (ctls[i].lines ? '<tr class="ctlrow"><td colspan="8">' + ctls[i].lines + '</td></tr>' : '');
     }).join('');
-    var head = ['Ended','Project','Model','Turns','Tokens', secState.plain ? 'Price at list' : 'API price equiv.'];
-    var cols = [14, 26, 24, 9, 12, 15];
-    return '<div class="seclist seclist-tbl recunat"><table><colgroup>' + cols.map(function(w){ return '<col style="width:' + w + '%">'; }).join('') + '</colgroup><thead><tr>' +
-      head.map(function(h, i){ return '<th' + (i < 3 ? ' style="text-align:left"' : '') + ' title="' + esc(h) + '">' + esc(h) + '</th>'; }).join('') +
-      '</tr></thead><tbody>' + rows + '</tbody></table></div>';
+    var head = ['State', 'Project', 'Kind', 'Model', 'Turns', 'Tokens', plain ? 'Price at list' : 'API price equiv.'];
+    var cols = [15, 20, 13, 24, 8, 10, 10];
+    if(withCtl){ head.push(''); cols.push(10); }
+    return '<div class="seclist seclist-tbl sesl"><table><colgroup>' + cols.map(function(w){ return '<col style="width:' + w + '%">'; }).join('') + '</colgroup><thead><tr>' +
+      head.map(function(h, i){ return '<th' + (i < 4 ? ' style="text-align:left"' : '') + ' title="' + esc(h) + '">' + esc(h) + '</th>'; }).join('') +
+      '</tr></thead><tbody>' + body + '</tbody></table></div>';
+  }
+  function renderSessionsList(){
+    var el = document.getElementById('sessionsList');
+    if(!el) return;
+    var snap = secReading.status === 'ok' ? secReading.snapshot : null;
+    el.innerHTML = snap ? sesListHTML(snap.sessions_list, secState.plain) : secStub(secState.plain ? 'No current numbers yet.' : 'No current snapshot.');
   }
   function secBodyProcesses(snap){
     var p = snap.processes || [], bad = (snap.sources || []).filter(function(s){ return s.name === 'sysmon' && !s.ok; });
@@ -4461,9 +4444,9 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
   }
 
   function secPartOn(id){ return !!secState.parts[id]; }
-  var SEC_NEEDS_SNAPSHOT = { waits:1, outcomes:1, burn:1, sessions:1, recent_unattended:1, processes:1 };
+  var SEC_NEEDS_SNAPSHOT = { waits:1, outcomes:1, burn:1, processes:1 };
   var SEC_BODY = { waits:secBodyWaits, outcomes:secBodyOutcomes, burn:secBodyBurn, agents_map:secBodyAgents,
-    sessions:secBodySessions, recent_unattended:secBodyRecentUnattended, processes:secBodyProcesses, git:secBodyGit };
+    processes:secBodyProcesses, git:secBodyGit };
 
   // The Plain toggle on the Export line. The state is in its text, so colour
   // is not the only signal.
@@ -4582,7 +4565,7 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
       var body;
       if(SEC_NEEDS_SNAPSHOT[id] && !snap) body = secStub(secState.plain ? 'No current numbers yet.' : 'No current snapshot.');
       else body = SEC_BODY[id](snap);
-      var p = secPanel(id, body, id === 'sessions' || id === 'recent_unattended');
+      var p = secPanel(id, body, false);
       if(n < 5) row1 += p; else rest += p;
     });
     var ph = document.getElementById('processesHost');
@@ -4597,6 +4580,7 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
     document.getElementById('secPanels').innerHTML = (row1 ? '<div class="secrow1" id="secRow1">' + row1 + '</div>' : '') + rest;
     var dh = doneFocus && document.querySelector('#secPanels .sectier.done');
     if(dh) dh.focus({ preventScroll:true });
+    renderSessionsList();
     ctlFill();
     secApplyParts();
     secFit();
@@ -4615,7 +4599,7 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
   // Every part is one switch per mode. A part that is off gets .sec-off, the
   // older zones follow their parts, and the whole older block goes when
   // nothing in it is on. Without any part on the host is simply empty.
-  var SEC_BURN_PARTS = ['burn_30min','vendor_strip','activity','heatmap','turn_ticker'];
+  var SEC_BURN_PARTS = ['burn_30min','sessions_list','vendor_strip','activity','heatmap','turn_ticker'];
   var SEC_SYSTEM_PARTS = ['system','process_groups'];
   // The sections host goes when nothing is in it: no section on, no notice.
   function secHostSync(){

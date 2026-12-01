@@ -73,11 +73,11 @@ func TestPlanEmptyBoxWithNothingLeftIsStarved(t *testing.T) {
 func TestPlanPanesFirstShownGetsRest(t *testing.T) {
 	s := Default()
 	shown := s.ShownPanes(ModeStandard, "sessions_30min")
-	if !reflect.DeepEqual(shown, []string{"burn_30min", "vendor_strip", "activity_heatmap", "turn_ticker"}) {
+	if !reflect.DeepEqual(shown, []string{"burn_30min", "sessions_list", "vendor_strip", "activity_heatmap", "turn_ticker"}) {
 		t.Fatalf("shown = %v", shown)
 	}
-	sp := Plan(shown, map[string]int{"burn_30min": 30, "vendor_strip": 20, "activity_heatmap": 20, "turn_ticker": 20}, shown[0])
-	near(t, "panes", sp.Pct, map[string]float64{"burn_30min": 40, "vendor_strip": 20, "activity_heatmap": 20, "turn_ticker": 20})
+	sp := Plan(shown, map[string]int{"burn_30min": 20, "sessions_list": 30, "vendor_strip": 20, "activity_heatmap": 10, "turn_ticker": 10}, shown[0])
+	near(t, "panes", sp.Pct, map[string]float64{"burn_30min": 30, "sessions_list": 30, "vendor_strip": 20, "activity_heatmap": 10, "turn_ticker": 10})
 }
 
 // Rule 2d: Activity and Heatmap are one pane; it is shown while either is on.
@@ -176,7 +176,7 @@ func TestCheckPctSectionsOverHundredNeedsScrollbar(t *testing.T) {
 func TestCheckPctPanesOverHundredRefused(t *testing.T) {
 	panes := map[string]int{"burn_30min": 60, "vendor_strip": 50}
 	err := Default().CheckPct(ModeStandard, nil, panes)
-	if err == nil || err.Error() != "Panes in Sessions last 30 min add up to 110 percent; lower a number" {
+	if err == nil || err.Error() != "Panes in Sessions, last 30 min add up to 110 percent; lower a number" {
 		t.Fatalf("got %v", err)
 	}
 	// The scrollbar never allows panes over 100.
@@ -186,8 +186,8 @@ func TestCheckPctPanesOverHundredRefused(t *testing.T) {
 }
 
 func TestCheckPctHiddenNumbersIgnored(t *testing.T) {
-	// Plain with both Sessions last 30 min parts off: Sessions 90 is hidden there and does not count.
-	plainNoSessions := Default().With(ModePlain, Burn30, false).With(ModePlain, VendorStrip, false).WithScrollbar(false)
+	// Plain with both Sessions, last 30 min parts off: Sessions 90 is hidden there and does not count.
+	plainNoSessions := Default().With(ModePlain, Burn30, false).With(ModePlain, SessionsList, false).With(ModePlain, VendorStrip, false).WithScrollbar(false)
 	if err := plainNoSessions.CheckPct(ModePlain, map[string]int{"status": 50, "sessions_30min": 90}, nil); err != nil {
 		t.Fatalf("got %v", err)
 	}
@@ -206,7 +206,7 @@ func TestCheckPctStarvedEmptyBox(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 	err = shown.CheckPct(ModeStandard, nil, map[string]int{"system": 70, "process_groups": 30})
-	if err == nil || err.Error() != "Panes in Processes last 30 min add up to 100 percent and Processes has no number; give it a number or lower another" {
+	if err == nil || err.Error() != "Panes in Processes, last 30 min add up to 100 percent and Processes has no number; give it a number or lower another" {
 		t.Fatalf("got %v", err)
 	}
 }
@@ -323,7 +323,7 @@ func TestOldHeightsKeysIgnoredAndDropped(t *testing.T) {
 	// A file without a parts_plain list keeps what the R8 migration gave Plain
 	// (the five old panels), not the install default.
 	oldPlain := listOf(func(id string) bool {
-		return id == Waits || id == Outcomes || id == Burn || id == AgentsMap || id == Sessions
+		return id == Waits || id == Outcomes || id == Burn || id == AgentsMap || id == SessionsList
 	})
 	want := State{Plain: true, Scrollbar: false, Standard: map[string]bool{"waits": false}, PlainSet: oldPlain,
 		SectionsPct: defaultPct(DefaultSectionsPct), PanesPct: defaultPct(DefaultPanesPct)}.Normalize()

@@ -163,13 +163,13 @@ func caseD19(hwnd uintptr, args []string) error {
 // what it found. Screenshots: d29-standard, d29-plain, d29-plain-small,
 // d29-gear, d29-not-running.
 var d29Parts = []string{
-	"waits", "outcomes", "burn", "git", "agents_map", "sessions",
-	"burn_30min", "vendor_strip", "activity", "heatmap", "turn_ticker",
+	"waits", "outcomes", "burn", "git", "agents_map",
+	"burn_30min", "sessions_list", "vendor_strip", "activity", "heatmap", "turn_ticker",
 	"system", "process_groups", "processes",
 	"todo",
 }
 
-var d29PlainDefault = map[string]bool{"waits": true, "outcomes": true, "burn": true, "agents_map": true, "sessions": true}
+var d29PlainDefault = map[string]bool{"waits": true, "outcomes": true, "burn": true, "agents_map": true}
 
 // frozenSectionsPct and frozenPanesPct are the sizes the page drew for a
 // payload without sections_pct and panes_pct until 2026-11-16: the old shared
@@ -183,9 +183,9 @@ var (
 		"plain":    {"status": 30, "sessions_30min": 60, "processes_30min": 60, "todo": 10},
 	}
 	frozenPanesPct = map[string]map[string]int{
-		"standard": {"status_row1": 50, "sessions": 50, "recent_unattended": 15, "burn_30min": 40, "vendor_strip": 20, "activity_heatmap": 20, "turn_ticker": 20,
+		"standard": {"status_row1": 100, "burn_30min": 28, "sessions_list": 16, "vendor_strip": 14, "activity_heatmap": 26, "turn_ticker": 16,
 			"system": 50, "process_groups": 30, "processes": 20},
-		"plain": {"status_row1": 50, "sessions": 50, "recent_unattended": 15, "burn_30min": 40, "vendor_strip": 20, "activity_heatmap": 20, "turn_ticker": 20,
+		"plain": {"status_row1": 100, "burn_30min": 28, "sessions_list": 16, "vendor_strip": 14, "activity_heatmap": 26, "turn_ticker": 16,
 			"system": 50, "process_groups": 30, "processes": 20},
 	}
 )
@@ -235,12 +235,12 @@ func d29Payload(o d29Opts) string {
 	groups := []map[string]any{
 		{"id": "status", "label": "Status", "parts": []map[string]string{
 			part("waits", "Waits on you"), part("outcomes", "Outcomes"), part("burn", "Burn"),
-			part("git", "Git"), part("agents_map", "Agents map"), part("sessions", "Sessions")}},
-		{"id": "sessions_30min", "label": "Sessions last 30 min", "parts": []map[string]string{
-			part("burn_30min", "Burn last 30 min"), part("vendor_strip", "Vendor strip"),
+			part("git", "Git"), part("agents_map", "Agents map")}},
+		{"id": "sessions_30min", "label": "Sessions, last 30 min", "parts": []map[string]string{
+			part("burn_30min", "Chart"), part("sessions_list", "Sessions list"), part("vendor_strip", "Vendor strip"),
 			part("activity", "Activity"), part("heatmap", "Heatmap harness x minute"),
 			part("turn_ticker", "Turn ticker")}},
-		{"id": "processes_30min", "label": "Processes last 30 min", "parts": []map[string]string{
+		{"id": "processes_30min", "label": "Processes, last 30 min", "parts": []map[string]string{
 			part("system", "System"), part("process_groups", "Process groups (with memory, disks and network)"),
 			part("processes", "Processes")}},
 		{"id": "todo", "label": "Microsoft To Do", "parts": []map[string]string{part("todo", "To Do")}},
@@ -466,12 +466,12 @@ func caseD29(hwnd uintptr, args []string) error {
 		}
 	}
 	// The older zones follow their parts.
-	burnOff := map[string]bool{"burn_30min": true, "vendor_strip": true, "activity": true, "heatmap": true, "turn_ticker": true}
+	burnOff := map[string]bool{"burn_30min": true, "sessions_list": true, "vendor_strip": true, "activity": true, "heatmap": true, "turn_ticker": true}
 	if p, err = d29Apply(d29Payload(std(burnOff))); err != nil {
 		return err
 	}
 	if p.BurnZone || !p.SystemZone {
-		return d29Fail("five burn-zone parts off: burn zone %v, system zone %v", p.BurnZone, p.SystemZone)
+		return d29Fail("six burn-zone parts off: burn zone %v, system zone %v", p.BurnZone, p.SystemZone)
 	}
 	sysOff := map[string]bool{"system": true, "process_groups": true}
 	if p, err = d29Apply(d29Payload(std(sysOff))); err != nil {
@@ -501,7 +501,7 @@ func caseD29(hwnd uintptr, args []string) error {
 	if p, err = d29Apply(d29Payload(plain(d29Opts{}))); err != nil {
 		return err
 	}
-	if got := strings.Join(p.shown(), ","); got != "waits,outcomes,burn,agents_map,sessions" {
+	if got := strings.Join(p.shown(), ","); got != "waits,outcomes,burn,agents_map" {
 		return d29Fail("plain shows %v", p.shown())
 	}
 	if !p.Plain || p.Toggle != "Plain: on" || !p.ToggleOn || p.BodyStandard || p.BurnZone || p.SystemZone {
@@ -529,7 +529,7 @@ func caseD29(hwnd uintptr, args []string) error {
 	if p, err = d29Apply(d29Payload(plain(d29Opts{PlainOn: map[string]bool{"burn_30min": true, "turn_ticker": true}}))); err != nil {
 		return err
 	}
-	if got := strings.Join(p.shown(), ","); got != "waits,outcomes,burn,agents_map,sessions,burn_30min,turn_ticker" || !p.BurnZone || p.SystemZone {
+	if got := strings.Join(p.shown(), ","); got != "waits,outcomes,burn,agents_map,burn_30min,turn_ticker" || !p.BurnZone || p.SystemZone {
 		return d29Fail("plain with two burn parts: shown %v, burn zone %v, system zone %v", p.shown(), p.BurnZone, p.SystemZone)
 	}
 
@@ -589,19 +589,19 @@ func caseD29(hwnd uintptr, args []string) error {
 	if p, err = d29Read(); err != nil {
 		return err
 	}
-	wantHeads := "Status,Sessions last 30 min,Processes last 30 min,Microsoft To Do"
+	wantHeads := "Status,Sessions, last 30 min,Processes, last 30 min,Microsoft To Do"
 	if !p.GearOpen || strings.Join(p.Headings, ",") != wantHeads {
 		return d29Fail("gear: open %v, group headings %v", p.GearOpen, p.Headings)
 	}
 	// One table (2026-11-15): 15 part rows, To Do's only tick sits on its section row.
-	if p.LabelRows != 15 || p.Checkboxes != 32 {
-		return d29Fail("gear: %d part rows and %d part checkboxes, want 15 and 32", p.LabelRows, p.Checkboxes)
+	if p.LabelRows != 14 || p.Checkboxes != 30 {
+		return d29Fail("gear: %d part rows and %d part checkboxes, want 14 and 30", p.LabelRows, p.Checkboxes)
 	}
 	if !p.ScrollFirst || !p.ScrollTick {
 		return d29Fail("gear: Overall scrollbar in the Controls tab %v, ticked %v", p.ScrollFirst, p.ScrollTick)
 	}
-	if len(p.Ticks) != 19 {
-		return d29Fail("gear: %d ticks, want 19 (14 standard without git, 5 plain)", len(p.Ticks))
+	if len(p.Ticks) != 18 {
+		return d29Fail("gear: %d ticks, want 18 (14 standard without git, 4 plain)", len(p.Ticks))
 	}
 	for _, t := range p.Ticks {
 		if t == "standard:git" || t == "plain:git" || t == "plain:processes" {
@@ -772,14 +772,14 @@ func d29Persist() error {
 		return err
 	}
 	time.Sleep(300 * time.Millisecond)
-	if err := d29Eval(`(function(){ var i = document.querySelector('#secSizeGrid input[data-mode="plain"][data-sw="sessions"]'); i.checked = false; i.dispatchEvent(new Event('change', {bubbles: true})); document.querySelector('[data-gear-save="layout"]').click(); })()`); err != nil {
+	if err := d29Eval(`(function(){ var i = document.querySelector('#secSizeGrid input[data-mode="plain"][data-sw="sessions_list"]'); i.checked = false; i.dispatchEvent(new Event('change', {bubbles: true})); document.querySelector('[data-gear-save="layout"]').click(); })()`); err != nil {
 		return err
 	}
 	time.Sleep(600 * time.Millisecond)
 	if st, err = read(); err != nil {
 		return err
 	}
-	if st.PlainSet["sessions"] || !st.Standard["sessions"] {
+	if st.PlainSet["sessions_list"] || !st.Standard["sessions_list"] {
 		why, _ := evalString(`document.querySelector('[data-gear-state="layout"]').textContent`)
 		return d29Fail("gear tick saved wrong (state line %q): %+v", why, st)
 	}

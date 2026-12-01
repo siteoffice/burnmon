@@ -255,3 +255,48 @@ func TestOnceAgentViewStatusCarriesConfigPath(t *testing.T) {
 		t.Errorf("refused: %+v", got)
 	}
 }
+
+// D-P5, F11: an idle entry keeps the time of the first poll that saw it idle,
+// not the time of the snapshot, so its age grows. A gap (busy) starts it again.
+func TestIdleSinceKept(t *testing.T) {
+	st := snapshotTestStore(t)
+	gr, _ := fakeReaders(t, `{"pid":4100,"sessionId":"s2","procStart":"777"}`)
+	t0 := time.Date(2026, 10, 25, 12, 0, 0, 0, time.UTC)
+	clock := t0
+	gr.Now = func() time.Time { return clock }
+	const idle = `[{"cwd":"C:/example/c","kind":"interactive","pid":9,"status":"idle"}]`
+	out := idle
+	gr.AgentView = func(ctx context.Context) ([]byte, error) { return []byte(out), nil }
+	w := newWriter(st, filepath.Join(t.TempDir(), "snapshot.json"), noProcesses, gr)
+	w.Now = func() time.Time { return clock }
+	poll := func() *waits.Item {
+		gr.PollAgentViewNow(context.Background())
+		return findItem(onceRead(t, w).WaitItems, waits.KindYourTurn)
+	}
+	if poll() != nil {
+		t.Fatal("one idle poll is not yet your turn")
+	}
+	clock = t0.Add(30 * time.Second)
+	it := poll()
+	if it == nil || it.Since != t0.Format(time.RFC3339) {
+		t.Fatalf("second poll: %+v, want since %s", it, t0.Format(time.RFC3339))
+	}
+	clock = t0.Add(5 * time.Minute)
+	it = poll()
+	if it == nil || it.Since != t0.Format(time.RFC3339) || it.AgeSeconds != 300 {
+		t.Fatalf("later poll: %+v, want since the first idle poll and age 300", it)
+	}
+	clock = t0.Add(6 * time.Minute)
+	out = `[{"cwd":"C:/example/c","kind":"interactive","pid":9,"status":"busy"}]`
+	if poll() != nil {
+		t.Fatal("busy entry is not your turn")
+	}
+	clock = t0.Add(7 * time.Minute)
+	out = idle
+	poll()
+	clock = t0.Add(8 * time.Minute)
+	it = poll()
+	if it == nil || it.Since != t0.Add(7*time.Minute).Format(time.RFC3339) {
+		t.Fatalf("after a gap: %+v, want since %s", it, t0.Add(7*time.Minute).Format(time.RFC3339))
+	}
+}

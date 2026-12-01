@@ -74,6 +74,9 @@ type Session struct {
 	// CloudAge is the label of a Cowork (Cloud) session's data age, empty (and
 	// absent) for every other session. Additive: schema_version stays 1.
 	CloudAge string `json:"cloud_age,omitempty"`
+	// NoPrice is true when a model of the session has no rate in the price book;
+	// cost then reads 0 and a reader shows "no price". Additive.
+	NoPrice bool `json:"no_price,omitempty"`
 }
 
 // Burn is the recent token rate across every session, running or not.
@@ -130,11 +133,13 @@ type Snapshot struct {
 	// per group. Every number a page shows for "waiting" reads it.
 	WaitCounts waits.Counts `json:"wait_counts"`
 
-	// Lane A run E, added to version 1 as a new field only: finished `claude -p`
-	// runs of the last hours, newest first. Always an array.
-	RecentUnattended []live.RecentUnattended `json:"recent_unattended"`
-	// RecentUnattendedHours is the look-back of that list (setting recent_unattended_hours).
-	RecentUnattendedHours float64 `json:"recent_unattended_hours"`
+	// Run U, added to version 1 as new fields only: the one sessions list of
+	// BurnMon Dev (every top-level session with a turn in the last 30 minutes,
+	// running first, then idle, then ended) and the two session counts the header
+	// and the Agents map both read. Run E's recent_unattended and
+	// recent_unattended_hours are gone: BurnMon reads old runs from the store.
+	SessionsList  []live.ListRow `json:"sessions_list"`
+	SessionCounts live.Counts    `json:"session_counts"`
 
 	// R10, added to version 1 as new fields only: the entries of the last
 	// finished "claude agents --json" poll. BurnMon Dev uses them to decide
@@ -196,9 +201,9 @@ type Input struct {
 	// R10: the last agent view poll, in the order claude gave it.
 	AgentSessions []AgentSession
 
-	// Lane A run E: from live.BuildRecentUnattended, and the look-back it used.
-	RecentUnattended      []live.RecentUnattended
-	RecentUnattendedHours float64
+	// Run U: from live.BuildSessionsList and live.CountSessions.
+	SessionsList  []live.ListRow
+	SessionCounts live.Counts
 
 	// B8: the writer's agent view state; nil leaves agent_view out.
 	AgentView *AgentViewStatus
@@ -234,8 +239,8 @@ func Build(in Input) Snapshot {
 		OutcomeItems:          append([]waits.Item{}, in.OutcomeItems...),
 		WaitCounts:            waits.CountOf(in.WaitItems),
 		AgentSessions:         append([]AgentSession{}, in.AgentSessions...),
-		RecentUnattended:      append([]live.RecentUnattended{}, in.RecentUnattended...),
-		RecentUnattendedHours: in.RecentUnattendedHours,
+		SessionsList:          append([]live.ListRow{}, in.SessionsList...),
+		SessionCounts:         in.SessionCounts,
 	}
 	if in.AgentView != nil {
 		av := *in.AgentView
@@ -250,7 +255,7 @@ func Build(in Input) Snapshot {
 			Vendor: ls.Vendor, Agent: ls.Agent, ID: ls.SessionID, ParentID: parent,
 			Project: ls.Project, Model: ls.Model, State: ls.Stage, StateSince: ls.StageSince,
 			Tokens: ls.Tokens, Cost: cost(ls.Cost, in.FXUSDEUR),
-			LastActivity: ls.LastTurn, Source: sourceStore, AgeSeconds: age, CloudAge: ls.CloudAge,
+			LastActivity: ls.LastTurn, Source: sourceStore, AgeSeconds: age, CloudAge: ls.CloudAge, NoPrice: ls.NoPrice,
 		})
 		if ls.Stage == "waiting" {
 			since, _ := time.Parse(time.RFC3339, ls.StageSince)

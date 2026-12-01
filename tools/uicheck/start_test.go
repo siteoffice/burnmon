@@ -27,14 +27,14 @@ func TestAppStartIsAppDefault(t *testing.T) {
 	}
 	var plain []string
 	for _, id := range devPartIDs {
-		if !s.Standard[id] && id != "recent_unattended" {
+		if !s.Standard[id] {
 			t.Errorf("standard %s is off", id)
 		}
 		if s.PlainSet[id] {
 			plain = append(plain, id)
 		}
 	}
-	if got := strings.Join(plain, " "); got != "waits outcomes burn agents_map sessions" {
+	if got := strings.Join(plain, " "); got != "waits outcomes burn agents_map" {
 		t.Fatalf("plain list = %s", got)
 	}
 }

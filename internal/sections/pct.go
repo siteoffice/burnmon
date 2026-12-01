@@ -18,17 +18,16 @@ type Pane struct {
 
 // Panes in page order. Section is a Group id.
 var Panes = []Pane{
-	{"status_row1", "Top row", "status", []string{Waits, Outcomes, Burn, Git, AgentsMap}},
-	{"sessions", "Sessions", "status", []string{Sessions}},
-	{"recent_unattended", "Recent unattended runs", "status", []string{RecentUnattended}},
-	{"burn_30min", "Burn last 30 min", "sessions_30min", []string{Burn30}},
-	{"vendor_strip", "Vendor strip", "sessions_30min", []string{VendorStrip}},
-	{"activity_heatmap", "Activity and Heatmap", "sessions_30min", []string{Activity, Heatmap}},
-	{"turn_ticker", "Turn ticker", "sessions_30min", []string{TurnTicker}},
-	{"system", "System", "processes_30min", []string{System}},
-	{"process_groups", "Process groups", "processes_30min", []string{ProcessGroups}},
-	{"processes", "Processes", "processes_30min", []string{Processes}},
-	{"todo", "To Do", "todo", []string{Todo}},
+	{"status_row1", PaneNames["status_row1"], "status", []string{Waits, Outcomes, Burn, Git, AgentsMap}},
+	{"burn_30min", PaneNames["burn_30min"], "sessions_30min", []string{Burn30}},
+	{"sessions_list", PaneNames["sessions_list"], "sessions_30min", []string{SessionsList}},
+	{"vendor_strip", PaneNames["vendor_strip"], "sessions_30min", []string{VendorStrip}},
+	{"activity_heatmap", PaneNames["activity_heatmap"], "sessions_30min", []string{Activity, Heatmap}},
+	{"turn_ticker", PaneNames["turn_ticker"], "sessions_30min", []string{TurnTicker}},
+	{"system", PaneNames["system"], "processes_30min", []string{System}},
+	{"process_groups", PaneNames["process_groups"], "processes_30min", []string{ProcessGroups}},
+	{"processes", PaneNames["processes"], "processes_30min", []string{Processes}},
+	{"todo", PaneNames["todo"], "todo", []string{Todo}},
 }
 
 // RestSection takes what the section numbers leave under 100 when no box is
@@ -74,25 +73,25 @@ func paneLabel(id string) string {
 // DefaultSectionsPct and DefaultPanesPct are the numbers a fresh install
 // starts with, one set per mode (Wilco, 2026-11-16), next to the part
 // switches of Default. With the Overall scrollbar off, the shown sections of
-// each mode add up to 100 (15 + 40 + 45) and the shown panes of each shown
+// each mode add up to 100 (20 + 40 + 40) and the shown panes of each shown
 // section add up to 100. A part that is hidden at install keeps its number,
 // so it has a size when it is ticked. They show in the gear's boxes; a box the
 // person clears shares what is left. The page carries the same numbers
 // (page.html PCT_DEFAULT_*), a test keeps them equal.
 var DefaultSectionsPct = map[string]map[string]int{
-	ModeStandard: {"status": 15, "sessions_30min": 40, "processes_30min": 45, "todo": 10},
-	ModePlain:    {"status": 15, "sessions_30min": 40, "processes_30min": 45, "todo": 10},
+	ModeStandard: {"status": 20, "sessions_30min": 40, "processes_30min": 40, "todo": 10},
+	ModePlain:    {"status": 20, "sessions_30min": 40, "processes_30min": 40, "todo": 10},
 }
 
 var DefaultPanesPct = map[string]map[string]int{
 	ModeStandard: {
-		"status_row1": 60, "sessions": 40, "recent_unattended": 15,
-		"burn_30min": 40, "vendor_strip": 20, "activity_heatmap": 20, "turn_ticker": 20,
+		"status_row1": 100,
+		"burn_30min": 30, "sessions_list": 30, "vendor_strip": 15, "activity_heatmap": 10, "turn_ticker": 15,
 		"system": 50, "process_groups": 50, "processes": 20,
 	},
 	ModePlain: {
-		"status_row1": 60, "sessions": 40, "recent_unattended": 15,
-		"burn_30min": 50, "vendor_strip": 50, "activity_heatmap": 20, "turn_ticker": 20,
+		"status_row1": 100,
+		"burn_30min": 35, "sessions_list": 40, "vendor_strip": 25, "activity_heatmap": 20, "turn_ticker": 20,
 		"system": 100, "process_groups": 50, "processes": 20,
 	},
 }

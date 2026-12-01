@@ -73,7 +73,7 @@ var gearBodies = map[string]string{
 	// D-G2: no control writes before Save, of any kind.
 	"g1": `
   tick(firstTick(), !firstTick().checked);
-  typeIn(box('panes', 'burn_30min', 'standard'), '33');
+  typeIn(box('panes', 'burn_30min', 'standard'), '27');
   tab('controls');
   tick($('#secScrollbar'), !$('#secScrollbar').checked);
   tick($('#secToast'), !$('#secToast').checked);
@@ -91,11 +91,11 @@ var gearBodies = map[string]string{
 `,
 	// D-G3: each tab keeps its changes when the tab changes.
 	"g2": `
-  typeIn(box('panes', 'burn_30min', 'standard'), '33');
+  typeIn(box('panes', 'burn_30min', 'standard'), '27');
   tab('controls');
   tick($('#secToast'), !$('#secToast').checked);
   tab('layout');
-  ck(box('panes', 'burn_30min', 'standard').value === '33', 'the layout change was lost on a tab change');
+  ck(box('panes', 'burn_30min', 'standard').value === '27', 'the layout change was lost on a tab change');
   ck(/change/.test(state('layout')) && /^[1-9]/.test(state('layout')), 'layout state ' + state('layout'));
   tab('controls');
   ck(/^1 change not saved/.test(state('controls')), 'controls state ' + state('controls'));
@@ -104,8 +104,8 @@ var gearBodies = map[string]string{
 	"g3": `
   ck(off('[data-gear-save="layout"]'), 'Save layout is on with no change');
   ck(off('[data-gear-discard="layout"]'), 'Discard is on with no change');
-  typeIn(box('panes', 'burn_30min', 'standard'), '33');
-  typeIn(box('panes', 'vendor_strip', 'standard'), '27');
+  typeIn(box('panes', 'burn_30min', 'standard'), '27');
+  typeIn(box('panes', 'vendor_strip', 'standard'), '15');
   ck(!off('[data-gear-save="layout"]'), 'Save layout is off with a valid change: ' + state('layout'));
   ` + gearThaw + `
   $('[data-gear-save="layout"]').click();
@@ -117,15 +117,15 @@ var gearBodies = map[string]string{
 	// D-G6: the four states of the state line.
 	"g4": `
   ck(state('layout') === 'No changes', 'first state ' + state('layout'));
-  typeIn(box('panes', 'burn_30min', 'standard'), '33');
-  typeIn(box('panes', 'vendor_strip', 'standard'), '27');
+  typeIn(box('panes', 'burn_30min', 'standard'), '27');
+  typeIn(box('panes', 'vendor_strip', 'standard'), '15');
   ck(/^2 changes not saved$/.test(state('layout')), 'second state ' + state('layout'));
   typeIn(box('sections', 'status', 'standard'), '60');
   typeIn(box('sections', 'sessions_30min', 'standard'), '52');
   ck(/^Standard: Sections add up to/.test(state('layout')), 'third state ' + state('layout'));
   ck(off('[data-gear-save="layout"]'), 'Save is on while a rule is broken');
-  typeIn(box('sections', 'status', 'standard'), '');
-  typeIn(box('sections', 'sessions_30min', 'standard'), '');
+  typeIn(box('sections', 'status', 'standard'), '20');
+  typeIn(box('sections', 'sessions_30min', 'standard'), '40');
   ` + gearThaw + `
   $('[data-gear-save="layout"]').click();
   await wait(400);
@@ -146,14 +146,14 @@ var gearBodies = map[string]string{
 	"g6": `
   var d = $('[data-gear-tab="layout"] .gdot');
   ck(getComputedStyle(d).display === 'none', 'a dot shows with no change');
-  typeIn(box('panes', 'burn_30min', 'standard'), '33');
+  typeIn(box('panes', 'burn_30min', 'standard'), '27');
   ck(getComputedStyle(d).display !== 'none', 'no dot with a change');
   ck(getComputedStyle($('[data-gear-tab="controls"] .gdot')).display === 'none', 'the Controls tab shows a dot');
 `,
 	// D-G9: closing with changes keeps the gear open and asks; no browser dialog.
 	"g7": `
   var asked = false; window.confirm = function(){ asked = true; return true; };
-  typeIn(box('panes', 'burn_30min', 'standard'), '33');
+  typeIn(box('panes', 'burn_30min', 'standard'), '27');
   $('#gearClose').click();
   ck($('#secSettings').classList.contains('open'), 'the gear closed with changes');
   ck(!$('#gearCloseCheck').hidden, 'no close check');
@@ -169,7 +169,7 @@ var gearBodies = map[string]string{
 	"g8": `
   var snapVals = function(){ return $$('#gpanel_layout input').map(function(i){ return i.type === 'checkbox' ? String(i.checked) : i.value; }).join('|'); };
   var before = snapVals();
-  typeIn(box('panes', 'burn_30min', 'standard'), '33');
+  typeIn(box('panes', 'burn_30min', 'standard'), '27');
   tick(firstTick(), !firstTick().checked);
   ck(snapVals() !== before, 'the change did not show');
   $('[data-gear-discard="layout"]').click();
@@ -227,6 +227,25 @@ var gearBodies = map[string]string{
   typeIn($('#hist_since'), '2026-13');
   ck(/YYYY-MM-DD/.test(state('history')) && off('[data-gear-save="history"]'), 'a bad date did not turn Save off: ' + state('history'));
 `,
+	// D-P7: a list pane that cannot show its head and two rows turns Save layout off, with a sentence that names the pane.
+	"g14": `
+  var list = box('panes', 'sessions_list', 'standard');
+  ck(list, 'no sessions list box in the table');
+  typeIn(box('panes', 'burn_30min', 'standard'), '50');
+  typeIn(list, '1');
+  typeIn(box('panes', 'vendor_strip', 'standard'), '14');
+  typeIn(box('panes', 'activity_heatmap', 'standard'), '20');
+  typeIn(box('panes', 'turn_ticker', 'standard'), '15');
+  ck(off('[data-gear-save="layout"]'), 'Save layout is on with a one percent list: ' + state('layout'));
+  ck(/Sessions list is too small to show its head and two rows/.test(state('layout')), 'the sentence does not name the pane: ' + state('layout'));
+  typeIn(box('panes', 'burn_30min', 'standard'), '35');
+  typeIn(list, '25');
+  typeIn(box('panes', 'vendor_strip', 'standard'), '20');
+  typeIn(box('panes', 'activity_heatmap', 'standard'), '10');
+  typeIn(box('panes', 'turn_ticker', 'standard'), '10');
+  ck(!/too small/.test(state('layout')), 'a list that fits is still refused: ' + state('layout'));
+  ck(!off('[data-gear-save="layout"]'), 'Save layout is off for a list that fits: ' + state('layout'));
+`,
 	// D-G17: one totals line per mode and a Default layout button that fills the install values as a change.
 	"g13": `
   ck($('#secSizeTotals').children.length === 2, 'totals lines: ' + $('#secSizeTotals').children.length);
@@ -246,14 +265,16 @@ func gearDefaultsExtra() map[string]any {
 	}
 	return map[string]any{"defaults": map[string]any{
 		"parts_standard": parts, "parts_plain": parts,
-		"sections_pct": map[string]any{"standard": map[string]int{"status": 17, "sessions_30min": 40, "processes_30min": 33, "todo": 10}, "plain": map[string]int{}},
-		"panes_pct":    map[string]any{"standard": map[string]int{}, "plain": map[string]int{}},
+		"sections_pct": map[string]any{"standard": map[string]int{"status": 17, "sessions_30min": 40, "processes_30min": 33, "todo": 10}, "plain": map[string]int{"status": 20, "sessions_30min": 40, "processes_30min": 40, "todo": 10}},
+		"panes_pct": map[string]any{
+			"standard": map[string]int{"status_row1": 100, "burn_30min": 30, "sessions_list": 30, "vendor_strip": 15, "activity_heatmap": 10, "turn_ticker": 15, "system": 50, "process_groups": 50, "processes": 20},
+			"plain":    map[string]int{"status_row1": 100, "burn_30min": 35, "sessions_list": 40, "vendor_strip": 25, "activity_heatmap": 20, "turn_ticker": 20, "system": 100, "process_groups": 50, "processes": 20}},
 	}}
 }
 
 func gearCases() []devCase {
 	var out []devCase
-	for _, n := range []string{"g1", "g2", "g3", "g4", "g5", "g6", "g7", "g8", "g9", "g10", "g11", "g12", "g13"} {
+	for _, n := range []string{"g1", "g2", "g3", "g4", "g5", "g6", "g7", "g8", "g9", "g10", "g11", "g12", "g13", "g14"} {
 		// The frozen layout numbers add up to 160, which only the Overall scrollbar allows; g4 needs the rule to bite.
 		scrollbar, extra := true, map[string]any(nil)
 		switch n {

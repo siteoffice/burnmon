@@ -938,10 +938,10 @@ type UnattendedSession struct {
 	Project string
 }
 
-// UnattendedSessions returns the groups of every top-level session that has a
-// turn with entrypoint sdk-cli (a `claude -p` run, never a Cowork (Cloud)
-// session, which keeps that entrypoint) and whose newest real turn
-// lies in [from, to]. A subagent's rows (parent_id set) are counted into their
+// UnattendedSessions returns the groups of every top-level session whose newest
+// real turn has entrypoint sdk-cli (a `claude -p` run, never a Cowork (Cloud)
+// session, which keeps that entrypoint) and lies in [from, to]. The last turn
+// decides: a run a person resumed is no longer unattended. A subagent's rows (parent_id set) are counted into their
 // parent's group, so a run's totals include its subagents, and a subagent never
 // has a group of its own. Totals cover the whole session, not the window. The
 // claude adapter's synthetic tool-only events are excluded, as in SessionTotals.
@@ -954,9 +954,9 @@ SELECT vendor, CASE WHEN parent_id <> '' THEN parent_id ELSE session_id END AS r
 FROM events
 WHERE `+real+` AND (vendor, CASE WHEN parent_id <> '' THEN parent_id ELSE session_id END) IN (
 	SELECT vendor, session_id FROM events
-	WHERE entrypoint = 'sdk-cli' AND agent <> 'cowork-cloud' AND parent_id = '' AND at >= ? AND `+real+`
+	WHERE agent <> 'cowork-cloud' AND parent_id = '' AND `+real+`
 	GROUP BY vendor, session_id
-	HAVING MAX(at) <= ?)
+	HAVING MAX(at) >= ? AND MAX(at) <= ? AND MAX(CASE WHEN entrypoint = 'sdk-cli' THEN at END) = MAX(at))
 GROUP BY vendor, root, model, long_prompt`,
 		pricing.LongPromptTokens, from.UTC().Format(time.RFC3339Nano), to.UTC().Format(time.RFC3339Nano))
 	if err != nil {

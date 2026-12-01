@@ -79,16 +79,16 @@ func TestSeclistHasHouseScrollbar(t *testing.T) {
 
 func TestSessionsTableInsideSeclist(t *testing.T) {
 	page := idlePage()
-	s := strings.Index(page, "function secBodySessions(")
+	s := strings.Index(page, "function sesListHTML(")
 	if s < 0 {
-		t.Fatal("no secBodySessions")
+		t.Fatal("no sesListHTML")
 	}
 	body := page[s:]
 	if e := strings.Index(body, "\n  function "); e > 0 {
 		body = body[:e]
 	}
-	if !strings.Contains(body, `class="seclist seclist-tbl"`) {
-		t.Error("secBodySessions does not wrap the table in .seclist.seclist-tbl")
+	if !strings.Contains(body, `class="seclist seclist-tbl sesl"`) {
+		t.Error("sesListHTML does not wrap the table in .seclist.seclist-tbl")
 	}
 }
 

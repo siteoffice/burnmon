@@ -209,7 +209,7 @@ const d24ReadJS = `(function(){
     var l = lum(c), hi = Math.max(l, panelLum) + 0.05, lo = Math.min(l, panelLum) + 0.05;
     minC = Math.min(minC, hi / lo);
   }
-  document.querySelectorAll('#burnBars .bar i, #burnLegend .dot, #sessionCards h4, #histLegend .dot, #vendorStrip .dot, #processGroups .dot, #turnTicker .trow .h').forEach(function(el){
+  document.querySelectorAll('#burnBars .bar i, #burnLegend .dot, #histLegend .dot, #vendorStrip .dot, #processGroups .dot, #turnTicker .trow .h').forEach(function(el){
     take(el, el.tagName === 'H4' || el.classList.contains('h') ? 'color' : 'backgroundColor');
   });
   return {

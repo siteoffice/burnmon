@@ -263,7 +263,7 @@ func caseD30(hwnd uintptr, args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := d30Has("overview", p.Overview, "1 session,", "1 subagent,", fmt.Sprintf("%d waiting on you", wc.Counts.Blocked),
+	if err := d30Has("overview", p.Overview, "1 open, 1 running,", "1 subagent,", fmt.Sprintf("%d waiting on you", wc.Counts.Blocked),
 		fmt.Sprintf("%d your turn", wc.Counts.YourTurn), "sprint-example", "Open the full map"); err != nil {
 		return err
 	}
