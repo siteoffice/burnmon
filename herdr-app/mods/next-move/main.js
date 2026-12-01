@@ -1,0 +1,422 @@
+// next-move: the Herdr mod of the groundwork layout. One file, five views chosen by
+// props.view: banner, waits (the view "Waits on you"), views, dock and burn.
+//
+// It reads files and runs one program, znd. It writes no file and makes no
+// network call. The pure rules (stale factor, argv, exit texts, age units, words)
+// live in rules.json, which the Go tests check; this file only applies them.
+import { View, div } from "gpui-kit";
+import { v_flex, h_flex } from "gpui-base";
+import { appHome, home, exec, readTextFile, watchFolder, checking, theme, run, shared, setShared } from "herdr";
+
+const CMD_SLOT = "znd.next-move.command";
+const SEL_SLOT = "znd.next-move.selected";
+
+function fill(text, values) {
+  let out = String(text);
+  for (const k of Object.keys(values)) out = out.split("{" + k + "}").join(String(values[k]));
+  return out;
+}
+
+function fmtAge(rules, sec) {
+  const s = Math.max(0, Math.floor(Number(sec) || 0));
+  for (const u of rules.age_units) {
+    if (s >= u.min) return Math.floor(s / u.div) + " " + u.unit;
+  }
+  return s + " s";
+}
+
+function firstLine(text) {
+  return String(text || "").split("\n").map((l) => l.trim()).filter((l) => l.length > 0)[0] || "";
+}
+
+// pickSource: a fresh snapshot is the source. A missing, unreadable or stale one
+// (older than stale_factor ticks, BurnMon's own IsStale rule) sends the mod to
+// znd waits --json.
+function pickSource(rules, snap, nowMs) {
+  if (!snap || !Array.isArray(snap.wait_items)) return "waits";
+  const written = Date.parse(snap.written_at);
+  const tick = Number(snap.tick_seconds);
+  if (!isFinite(written) || !(tick > 0)) return "waits";
+  const age = (nowMs - written) / 1000;
+  return age > rules.stale_factor * tick ? "waits" : "snapshot";
+}
+
+// zndRun is the only place a program starts. While herdr-app check loads the
+// mod, init runs for real, so nothing starts then.
+async function zndRun(args) {
+  if (checking()) return null;
+  try {
+    return await exec("znd", args, { timeout: 20000 });
+  } catch (e) {
+    return { code: -1, stdout: "", stderr: String(e), rejected: true };
+  }
+}
+
+async function readJson(path) {
+  try {
+    const text = await readTextFile(path);
+    if (text == null) return null;
+    return JSON.parse(text);
+  } catch (e) {
+    return null;
+  }
+}
+
+export default class NextMove extends View {
+  init(initProps, cx) {
+    this.kind = (initProps && initProps.view) || "waits";
+    this.rules = null;
+    this.tokens = {};
+    this.missingTokens = {};
+    this.views = [];
+    this.state = { items: [], counts: null, nextMove: null, source: "", staleNote: "", err: null, loaded: false };
+    this.strip = { phase: "empty", text: "", title: "", id: "", verdict: "", ok: true };
+    this.stripSeq = 0;
+    this.busy = false;
+    this.seenCmd = 0;
+    this.focus = cx.focus_handle();
+    cx.spawn(async (cx2) => {
+      await this.loadStatic();
+      if (this.kind === "banner" || this.kind === "waits") await this.refresh();
+      cx2.notify();
+      if (checking()) return;
+      if (this.kind === "banner" || this.kind === "waits") this.startWatching(cx2);
+    });
+  }
+
+  async loadStatic() {
+    this.rules = await readJson(appHome() + "/mods/next-move/rules.json");
+    const tf = await readJson(appHome() + "/tokens/znd.json");
+    this.tokens = (tf && tf.tokens) || {};
+    if (this.kind === "views") await this.loadViews();
+  }
+
+  // The Views list: a catalog row with a view whose mod.json reads back.
+  async loadViews() {
+    const rows = (await readJson(appHome() + "/catalog.json")) || [];
+    const out = [];
+    for (const c of rows) {
+      if (!c.view) continue;
+      const mod = await readTextFile(appHome() + "/mods/" + c.id + "/mod.json");
+      if (mod != null) out.push({ id: c.id, title: c.title, child: c.view });
+    }
+    this.views = out;
+  }
+
+  startWatching(cx) {
+    const dir = home() + "/.burnmon";
+    cx.spawn(async (cx2) => {
+      for (;;) {
+        try {
+          await watchFolder(dir);
+        } catch (e) {
+          return;
+        }
+        await this.refresh();
+        cx2.notify();
+      }
+    });
+    // A Foreman change writes no snapshot, so with waits as the source the data tick also runs.
+    cx.timer.every(this.rules ? this.rules.poll_ms : 3000, (cx2) => {
+      if (this.state.source !== "waits") return;
+      cx2.spawn(async (cx3) => {
+        await this.refresh();
+        cx3.notify();
+      });
+    });
+  }
+
+  async refresh() {
+    if (!this.rules || this.busy) return;
+    this.busy = true;
+    try {
+      const snap = await readJson(home() + "/.burnmon/snapshot.json");
+      const now = Date.now();
+      const st = { items: [], counts: null, nextMove: null, source: "", staleNote: "", err: null, loaded: true };
+      if (pickSource(this.rules, snap, now) === "snapshot") {
+        st.source = "snapshot";
+        st.items = snap.wait_items;
+        st.counts = snap.wait_counts || null;
+        st.nextMove = snap.next_move == null ? null : snap.next_move;
+      } else {
+        st.source = "waits";
+        const r = await zndRun(this.rules.waits_argv);
+        if (r === null) {
+          st.err = { text: "not run while herdr-app check loads the mod" };
+        } else if (r.rejected) {
+          st.err = { text: this.rules.no_znd_text, detail: firstLine(r.stderr) };
+        } else if (r.code !== 0) {
+          st.err = { text: this.rules.no_list_banner, detail: "znd waits exit " + r.code + ": " + firstLine(r.stderr) };
+        } else {
+          try {
+            const j = JSON.parse(r.stdout);
+            st.items = j.wait_items || [];
+            st.counts = j.wait_counts || null;
+            st.nextMove = j.next_move == null ? null : j.next_move;
+          } catch (e) {
+            st.err = { text: this.rules.no_list_banner, detail: "znd waits gave no JSON" };
+          }
+          if (String(r.stderr).indexOf("snapshot is stale") >= 0) {
+            const ageSec = snap && Date.parse(snap.written_at) ? (now - Date.parse(snap.written_at)) / 1000 : 0;
+            st.staleNote = "stale, " + fmtAge(this.rules, ageSec);
+          }
+        }
+      }
+      this.state = st;
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  tok(name) {
+    const t = theme();
+    const themeName = this.tokens[name];
+    if (!themeName || !t[themeName]) {
+      if (!this.missingTokens[name]) {
+        this.missingTokens[name] = true;
+        console.log("znd token missing: " + name);
+      }
+      return t.foreground;
+    }
+    return t[themeName];
+  }
+
+  wordFor(item) {
+    const w = this.rules.kind_words[item.kind];
+    if (w) return w;
+    return item.group === "your_turn" ? this.rules.group_fallback.your_turn : this.rules.group_fallback.other;
+  }
+
+  isSpecGate(item) {
+    return new RegExp(this.rules.gate_id_pattern).test(String(item.id));
+  }
+
+  itemFile(item) {
+    return item.spec_path || item.result_path || "";
+  }
+
+  openItem(item) {
+    const file = this.itemFile(item);
+    if (!file) return;
+    run("pane.split", { direction: "right", mod: "znd-viewer", props: { file: file } });
+  }
+
+  showCentre(child) {
+    run("layout.select", { stack: "centre", child: child });
+  }
+
+  // The answer buttons. The dry run text is the confirm; Confirm runs --yes.
+  pressVerdict(item, verdictId, cx) {
+    const v = this.rules.verdicts.find((x) => x.id === verdictId);
+    if (!v) return;
+    const seq = ++this.stripSeq;
+    this.strip = { phase: "dry-running", text: "", title: fill(v.title, { title: item.title }), id: item.id, verdict: v.id, ok: true };
+    cx.notify();
+    cx.spawn(async (cx2) => {
+      const r = await zndRun(this.rules.dry_run_argv.map((x) => fill(x, { id: item.id, verdict: v.id })));
+      if (seq !== this.stripSeq) return;
+      if (r === null) {
+        this.strip = { phase: "result", text: "not run while herdr-app check loads the mod", title: this.strip.title, id: item.id, verdict: v.id, ok: false };
+      } else if (r.rejected) {
+        this.strip = { phase: "result", text: this.rules.no_znd_text, title: this.strip.title, id: item.id, verdict: v.id, ok: false };
+      } else if (r.code !== 0) {
+        this.strip = { phase: "result", text: this.exitText(r), title: this.strip.title, id: item.id, verdict: v.id, ok: false };
+      } else {
+        this.strip = { phase: "dry", text: String(r.stdout).trim(), title: this.strip.title, id: item.id, verdict: v.id, ok: true };
+      }
+      cx2.notify();
+    });
+  }
+
+  confirm(cx) {
+    if (this.strip.phase !== "dry") return;
+    const s = this.strip;
+    const seq = ++this.stripSeq;
+    this.strip = { phase: "running", text: "", title: s.title, id: s.id, verdict: s.verdict, ok: true };
+    cx.notify();
+    cx.spawn(async (cx2) => {
+      const r = await zndRun(this.rules.confirm_argv.map((x) => fill(x, { id: s.id, verdict: s.verdict })));
+      if (seq !== this.stripSeq) return;
+      let text;
+      if (r === null) text = "not run while herdr-app check loads the mod";
+      else if (r.rejected) text = this.rules.no_znd_text;
+      else text = this.exitText(r);
+      this.strip = { phase: "result", text: text, title: s.title, id: s.id, verdict: s.verdict, ok: r !== null && !r.rejected && r.code === 0 };
+      await this.refresh();
+      cx2.notify();
+    });
+  }
+
+  cancel(cx) {
+    this.stripSeq++;
+    this.strip = { phase: "empty", text: "", title: "", id: "", verdict: "", ok: true };
+    cx.notify();
+  }
+
+  exitText(r) {
+    const tpl = this.rules.exit_text[String(r.code)] || this.rules.exit_text.other;
+    return fill(tpl, { stderr: firstLine(r.stderr), code: r.code });
+  }
+
+  // A command from another copy (the banner button): select the row and start the dry run.
+  takeCommand(cx) {
+    const cmd = shared(CMD_SLOT);
+    if (!cmd || cmd.n === this.seenCmd) return;
+    this.seenCmd = cmd.n;
+    if (this.kind !== "waits" || !this.rules) return;
+    const item = this.state.items.find((i) => i.id === cmd.id);
+    if (item && this.isSpecGate(item)) this.pressVerdict(item, "approve", cx);
+  }
+
+  render(cx) {
+    if (!this.rules) {
+      return v_flex().size_full().bg(this.tok("surface")).p(8).child(div().text_size(13).text_color(this.tok("text_dim")).child("Loading"));
+    }
+    switch (this.kind) {
+      case "banner": return this.renderBanner(cx);
+      case "views": return this.renderViews(cx);
+      case "dock": return this.renderDock(cx);
+      case "burn": return this.renderBurn(cx);
+      default: return this.renderWaits(cx);
+    }
+  }
+
+  groupMark(item) {
+    const name = "group_" + (item.group || "blocked");
+    return div().w(8).h(8).rounded(2).bg(this.tok(name)).tooltip(String(item.group || ""));
+  }
+
+  button(id, label, onClick, enabled) {
+    const on = enabled !== false;
+    return div().id(id).h(24).px(10).flex().items_center().rounded(4)
+      .bg(on ? this.tok("button") : this.tok("surface_raised"))
+      .text_color(on ? this.tok("button_text") : this.tok("text_dim")).text_size(12)
+      .when(on, (el) => el.hover((s) => s.bg(this.tok("accent"))).on_click((e, cx) => onClick(e, cx)))
+      .child(label);
+  }
+
+  renderBanner(cx) {
+    const st = this.state;
+    const bar = h_flex().size_full().items_center().gap(8).px(12).bg(this.tok("surface"));
+    if (st.err) {
+      return bar.child(div().flex_1().truncate().text_size(13).text_color(this.tok("warn")).tooltip(st.err.detail || st.err.text).child(st.err.text));
+    }
+    const item = st.nextMove ? st.items.find((i) => i.id === st.nextMove) : null;
+    if (!item) {
+      return bar.child(div().flex_1().text_size(13).text_color(this.tok("text_muted")).child(st.loaded ? this.rules.empty_banner : "Loading"));
+    }
+    const specGate = this.isSpecGate(item);
+    return bar
+      .child(this.groupMark(item))
+      .child(div().text_size(12).text_color(this.tok("text_muted")).child(this.wordFor(item)))
+      .child(div().flex_1().truncate().text_size(13).text_color(this.tok("text")).tooltip(item.title + " | " + (item.detail || "")).child(item.title))
+      .child(div().text_size(12).text_color(this.tok("text_muted")).truncate().child(item.project || ""))
+      .child(div().text_size(12).text_color(this.tok("text_dim")).tooltip(item.since || "").child(fmtAge(this.rules, item.age_seconds)))
+      .child(this.button("banner-act", specGate ? "Answer" : "Open", () => {
+        if (specGate) {
+          setShared(SEL_SLOT, item.id);
+          setShared(CMD_SLOT, { n: Date.now(), id: item.id });
+          this.showCentre("waits");
+        } else {
+          this.openItem(item);
+        }
+      }));
+  }
+
+  renderViews(cx) {
+    const rows = this.views.length
+      ? this.views.map((v) =>
+          h_flex().id("view-" + v.id).h(this.rules.row_px).px(10).items_center()
+            .hover((s) => s.bg(this.tok("surface_hover")))
+            .on_click((e) => { if (e.click_count >= 2) this.showCentre(v.child); })
+            .child(div().flex_1().truncate().text_size(13).text_color(this.tok("text")).tooltip(v.title).child(v.title)))
+      : [div().px(10).text_size(12).text_color(this.tok("text_dim")).child("No views installed")];
+    return v_flex().size_full().bg(this.tok("surface_raised"))
+      .child(div().h(this.rules.row_px).px(10).flex().items_center().text_size(12).text_color(this.tok("text_muted")).child("Views"))
+      .children(rows);
+  }
+
+  renderDock(cx) {
+    return h_flex().size_full().items_center().px(10).gap(8).bg(this.tok("surface_raised"))
+      .child(this.button("dock-terminals", "Terminals", () => this.showCentre("terminals")));
+  }
+
+  renderBurn(cx) {
+    return h_flex().size_full().items_center().px(12).bg(this.tok("surface"))
+      .child(div().text_size(12).text_color(this.tok("text_dim")).child(this.rules.burn_line_text));
+  }
+
+  countLine() {
+    const c = this.state.counts;
+    const src = this.state.source === "snapshot" ? "from BurnMon" : "from Foreman, BurnMon closed";
+    const parts = c ? ["blocked " + c.blocked, "your turn " + c.your_turn, "done " + c.done] : ["no counts"];
+    if (this.state.staleNote) parts.push(this.state.staleNote);
+    parts.push(src);
+    return parts.join("  |  ");
+  }
+
+  renderWaits(cx) {
+    this.takeCommand(cx);
+    const st = this.state;
+    const r = this.rules;
+    const sel = shared(SEL_SLOT);
+    const rows = st.items.map((item) => {
+      const spec = this.isSpecGate(item);
+      const row = h_flex().id("row-" + item.id).h(r.row_px).px(8).gap(8).items_center()
+        .bg(sel === item.id ? this.tok("surface_selected") : this.tok("surface"))
+        .hover((s) => s.bg(this.tok("surface_hover")))
+        .on_click((e) => {
+          setShared(SEL_SLOT, item.id);
+          this.focus.focus();
+          if (e.click_count >= 2) this.openItem(item);
+        })
+        .child(this.groupMark(item))
+        .child(div().w(120).truncate().text_size(12).text_color(this.tok("text_muted")).child(this.wordFor(item)))
+        .child(div().flex_1().truncate().text_size(13).text_color(this.tok("text")).tooltip(item.title + " | " + (item.detail || "")).child(item.title))
+        .child(div().w(140).truncate().text_size(12).text_color(this.tok("text_muted")).tooltip(item.project || "").child(item.project || ""))
+        .child(div().w(60).text_size(12).text_color(this.tok("text_dim")).tooltip(item.since || "").child(fmtAge(r, item.age_seconds)));
+      if (spec) {
+        for (const v of r.verdicts) {
+          row.child(this.button("btn-" + v.id + "-" + item.id, v.label, (e, cx2) => this.pressVerdict(item, v.id, cx2)));
+        }
+      }
+      return row;
+    });
+    let body;
+    if (st.err) {
+      body = [div().p(10).text_size(13).text_color(this.tok("warn")).child(st.err.text),
+        div().px(10).text_size(12).text_color(this.tok("text_muted")).child("znd waits --json: " + (st.err.detail || ""))];
+    } else if (rows.length === 0) {
+      body = [div().p(10).text_size(13).text_color(this.tok("text_muted")).child(st.loaded ? r.empty_banner : "Loading")];
+    } else {
+      body = rows;
+    }
+    return v_flex().id("waits-root").size_full().bg(this.tok("surface")).track_focus(this.focus)
+      .on_mouse_down("back", () => this.showCentre("terminals"))
+      .on_key_down((e, cx2) => {
+        if (e.keystroke === "escape") this.cancel(cx2);
+        else if (e.keystroke === "enter") this.confirm(cx2);
+      })
+      .child(h_flex().h(r.row_px).px(8).gap(8).items_center()
+        .child(this.button("back", "Back", () => this.showCentre("terminals")))
+        .child(div().flex_1().truncate().text_size(12).text_color(this.tok("text_muted")).child(this.countLine())))
+      .child(v_flex().flex_1().overflow_y_scrollbar().children(body))
+      .child(this.renderStrip(cx));
+  }
+
+  renderStrip(cx) {
+    const r = this.rules;
+    const s = this.strip;
+    const box = v_flex().h(r.row_px * r.strip_rows).px(10).py(4).gap(2).bg(this.tok("surface_raised"));
+    if (s.phase === "empty") {
+      return box.child(div().text_size(12).text_color(this.tok("text_dim")).child(r.empty_strip));
+    }
+    box.child(div().truncate().text_size(13).text_color(this.tok("text")).tooltip(s.title).child(s.title));
+    box.child(div().truncate().text_size(12).text_color(s.ok ? this.tok("text_muted") : this.tok("warn")).tooltip(s.text).child(
+      s.phase === "dry-running" || s.phase === "running" ? "Working" : s.text));
+    const buttons = h_flex().gap(8)
+      .child(this.button("strip-confirm", "Confirm", (e, cx2) => this.confirm(cx2), s.phase === "dry"))
+      .child(this.button("strip-cancel", "Cancel", (e, cx2) => this.cancel(cx2)));
+    return box.child(buttons);
+  }
+}

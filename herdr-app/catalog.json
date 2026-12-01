@@ -28,5 +28,41 @@
     "recommends": [],
     "source": { "repo": "burnmon", "folder": "cmd/znd" },
     "platforms": ["windows", "macos"]
+  },
+  {
+    "id": "groundwork-layout",
+    "kind": "layout",
+    "title": "Groundwork layout",
+    "does": "Lays out banner, units, terminals, dock and burn line; lists installed views.",
+    "needs": [],
+    "recommends": [],
+    "source": { "repo": "burnmon", "folder": "herdr-app/layouts" },
+    "platforms": ["windows", "macos"]
+  },
+  {
+    "id": "next-move",
+    "kind": "mod",
+    "title": "Waits on you",
+    "does": "Shows what waits on you; runs znd answer on a spec gate after your confirm.",
+    "needs": ["groundwork-layout", "znd", "znd-viewer"],
+    "recommends": [
+      { "id": "burnmon-dev", "reason": "Writes the snapshot that lists your waits" }
+    ],
+    "source": { "repo": "burnmon", "folder": "herdr-app/mods/next-move" },
+    "platforms": ["windows", "macos"],
+    "recipe": "herdr-app/mods/next-move/RECIPE.md",
+    "view": "waits",
+    "setup": "Set foreman_root in burnmon.json, so the list works with BurnMon closed."
+  },
+  {
+    "id": "znd-viewer",
+    "kind": "mod",
+    "title": "File viewer",
+    "does": "Shows the text of one file beside the terminal, read only.",
+    "needs": [],
+    "recommends": [],
+    "source": { "repo": "burnmon", "folder": "herdr-app/mods/znd-viewer" },
+    "platforms": ["windows", "macos"],
+    "recipe": "herdr-app/mods/znd-viewer/RECIPE.md"
   }
 ]

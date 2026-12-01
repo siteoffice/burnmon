@@ -133,6 +133,11 @@ type Snapshot struct {
 	// per group. Every number a page shows for "waiting" reads it.
 	WaitCounts waits.Counts `json:"wait_counts"`
 
+	// Run B2, added to version 1 as a new field only: the id of the next move,
+	// the first item of the highest group in ranked order, or null when
+	// nothing waits. One rule, waits.NextMove, read by every screen.
+	NextMove *string `json:"next_move"`
+
 	// Run U, added to version 1 as new fields only: the one sessions list of
 	// BurnMon Dev (every top-level session with a turn in the last 30 minutes,
 	// running first, then idle, then ended) and the two session counts the header
@@ -238,6 +243,7 @@ func Build(in Input) Snapshot {
 		WaitItems:             append([]waits.Item{}, in.WaitItems...),
 		OutcomeItems:          append([]waits.Item{}, in.OutcomeItems...),
 		WaitCounts:            waits.CountOf(in.WaitItems),
+		NextMove:              waits.NextMove(in.WaitItems),
 		AgentSessions:         append([]AgentSession{}, in.AgentSessions...),
 		SessionsList:          append([]live.ListRow{}, in.SessionsList...),
 		SessionCounts:         in.SessionCounts,

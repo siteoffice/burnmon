@@ -598,3 +598,34 @@ func TestAgentViewStatusRoundTrip(t *testing.T) {
 		t.Fatalf("older fixture no longer loads: %+v", r)
 	}
 }
+
+// snapshot_has_next_move: a written snapshot holds next_move equal to the
+// function result, and null when nothing waits.
+func TestSnapshotHasNextMove(t *testing.T) {
+	items := []waits.Item{
+		{Kind: waits.KindYourTurn, ID: "session:example:y", Group: waits.GroupYourTurn, AgeSeconds: 900},
+		{Kind: waits.KindGate, ID: "gate:example:spec", Group: waits.GroupBlocked, AgeSeconds: 10},
+	}
+	s := Build(Input{Now: t0, TickSeconds: 5, WaitItems: items})
+	want := waits.NextMove(items)
+	if s.NextMove == nil || want == nil || *s.NextMove != *want || *s.NextMove != "gate:example:spec" {
+		t.Fatalf("next_move = %v, want %v", s.NextMove, want)
+	}
+	b, err := json.Marshal(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out map[string]json.RawMessage
+	if err := json.Unmarshal(b, &out); err != nil {
+		t.Fatal(err)
+	}
+	if string(out["next_move"]) != `"gate:example:spec"` {
+		t.Fatalf("next_move in file = %s", out["next_move"])
+	}
+	empty, _ := json.Marshal(Build(Input{Now: t0, TickSeconds: 5}))
+	var eo map[string]json.RawMessage
+	_ = json.Unmarshal(empty, &eo)
+	if v, ok := eo["next_move"]; !ok || string(v) != "null" {
+		t.Fatalf("empty next_move = %s (present %v), want null", v, ok)
+	}
+}

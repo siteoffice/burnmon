@@ -1,0 +1,72 @@
+{
+  "id": "root",
+  "type": "column",
+  "background": "canvas",
+  "divider": { "width": 1, "color": "border" },
+  "children": [
+    {
+      "id": "banner",
+      "type": "block",
+      "size": { "px": 40 },
+      "content": { "mod": "next-move", "props": { "view": "banner" } }
+    },
+    {
+      "id": "body",
+      "type": "row",
+      "divider": { "width": 1, "color": "border" },
+      "children": [
+        {
+          "id": "units",
+          "type": "block",
+          "size": { "px": 232 },
+          "background": "chrome",
+          "resizable": false,
+          "content": { "mod": "spaces" }
+        },
+        {
+          "id": "centre",
+          "type": "stack",
+          "active": "terminals",
+          "children": [
+            {
+              "id": "terminals",
+              "type": "block",
+              "content": { "tab": "active" }
+            },
+            {
+              "id": "waits",
+              "type": "block",
+              "content": { "mod": "next-move", "props": { "view": "waits" } }
+            }
+          ]
+        },
+        {
+          "id": "dock",
+          "type": "column",
+          "size": { "px": 336 },
+          "background": "chrome",
+          "divider": { "width": 1, "color": "border" },
+          "children": [
+            {
+              "id": "views",
+              "type": "block",
+              "content": { "mod": "next-move", "props": { "view": "views" } }
+            },
+            {
+              "id": "dock-buttons",
+              "type": "block",
+              "size": { "px": 44 },
+              "content": { "mod": "next-move", "props": { "view": "dock" } }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "burn-line",
+      "type": "block",
+      "size": { "px": 32 },
+      "content": { "mod": "next-move", "props": { "view": "burn" } }
+    }
+  ]
+}

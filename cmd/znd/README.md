@@ -14,8 +14,13 @@ cannot be written, nothing runs.
     znd git save|share|land|tag|sync --cwd <repo> [recipe flags] (--dry-run | --yes)
     znd update-mods --from <folder> --to <mod folder> (--dry-run | --yes)
     znd audit --control <name> --target <text> --exit <code>
+    znd waits [--json] [-foreman <dir>] [-config <file>] [-snapshot <file>]
     znd --version
 
+- `waits`: a read command. It prints what waits on you, as text or `--json` (`-json` also works).
+  The JSON holds `wait_items`, `wait_counts` and `next_move` (plus `outcome_items` when it reads
+  Foreman). It takes no `--dry-run` and no `--yes` (exit 2), changes nothing and writes no audit
+  line. `burnmon-cli waits` is its alias and prints the same bytes.
 - `answer`: spec gates only. The accept gate stays with the owner.
 - `git`: the five recipes of snip.py v0.7.0. Flags: `--message`, `--body`, `--co-author`,
   `--files <f>...`, `--tag`, `--subject`, `--expect`, `--runs-in`, `--needs`.

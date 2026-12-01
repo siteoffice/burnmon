@@ -366,8 +366,12 @@ func TestRunWaitsNoRootJSON(t *testing.T) {
 	if err := json.Unmarshal(buf.Bytes(), &out); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := out["outcome_items"]; ok || len(out) != 1 {
-		t.Fatalf("want wait_items only, got %s", buf.String())
+	// Run B2 adds wait_counts and next_move to --json; there are still no outcomes.
+	if _, ok := out["outcome_items"]; ok || len(out) != 3 {
+		t.Fatalf("want wait_items, wait_counts and next_move only, got %s", buf.String())
+	}
+	if string(out["next_move"]) != `"s-1"` {
+		t.Fatalf("next_move = %s", out["next_move"])
 	}
 	var items []waits.Item
 	if err := json.Unmarshal(out["wait_items"], &items); err != nil || len(items) != 1 || items[0].ID != "s-1" {

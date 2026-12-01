@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "note": "Each name maps to a colour name of the current Herdr theme. No colour value lives here.",
+  "tokens": {
+    "text": "foreground",
+    "text_muted": "muted",
+    "text_dim": "dim",
+    "surface": "surface",
+    "surface_raised": "raised",
+    "surface_hover": "hover",
+    "surface_selected": "selected",
+    "line": "border",
+    "accent": "accent",
+    "accent_text": "accent_foreground",
+    "button": "solid",
+    "button_text": "solid_foreground",
+    "group_blocked": "blocked",
+    "group_your_turn": "working",
+    "group_done": "done",
+    "warn": "blocked"
+  }
+}

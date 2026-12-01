@@ -131,6 +131,7 @@ func DemoState(sec int) State {
 		add(waits.Item{Kind: waits.KindFinished, ID: "session:claude:demo-4", Title: "A made-up task finished", AgeSeconds: 30})
 	}
 	snap.WaitCounts = waits.CountOf(snap.WaitItems)
+	snap.NextMove = waits.NextMove(snap.WaitItems)
 	return Compute(Input{Snap: snap, Now: now, Settings: DemoSettings(sec), BurnSamples: samples, Demo: true})
 }
 

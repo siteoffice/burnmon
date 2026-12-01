@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "stale_factor": 3,
+  "poll_ms": 3000,
+  "gate_id_pattern": "^gate:[^:]+:spec$",
+  "verdicts": [
+    { "id": "approve", "label": "Approve", "title": "Record approve on {title}? This is a spec gate verdict." },
+    { "id": "send-back", "label": "Send back", "title": "Record send back on {title}?" }
+  ],
+  "dry_run_argv": ["answer", "{id}", "{verdict}", "--dry-run"],
+  "confirm_argv": ["answer", "{id}", "{verdict}", "--yes"],
+  "waits_argv": ["waits", "--json"],
+  "exit_text": {
+    "0": "Recorded",
+    "1": "znd failed: {stderr}",
+    "2": "znd refused the call (usage or znd.json)",
+    "3": "The gate changed; nothing recorded",
+    "4": "Verdict not valid; nothing recorded",
+    "5": "Refused: {stderr}",
+    "other": "znd failed with exit {code}"
+  },
+  "age_units": [
+    { "min": 86400, "div": 86400, "unit": "d" },
+    { "min": 3600, "div": 3600, "unit": "h" },
+    { "min": 60, "div": 60, "unit": "min" },
+    { "min": 0, "div": 1, "unit": "s" }
+  ],
+  "row_px": 28,
+  "strip_rows": 4,
+  "kind_words": {
+    "gate": "Gate",
+    "sprint": "Sprint waiting",
+    "failed_check": "Failed check",
+    "question": "Question",
+    "prompt": "Permission prompt",
+    "session": "Session waiting",
+    "your_turn": "Your turn"
+  },
+  "group_fallback": { "your_turn": "Your turn", "other": "Blocked" },
+  "empty_banner": "Nothing waits on you",
+  "no_list_banner": "No list: start BurnMon, or set foreman_root in burnmon.json",
+  "no_znd_text": "znd not found; install it from the catalog",
+  "empty_strip": "Pick Approve or Send back on a spec gate row",
+  "burn_line_text": "Burn panel not installed"
+}
