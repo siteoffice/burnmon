@@ -27,6 +27,7 @@ var All = []Migration{
 	{8, "graph_nodes and graph_edges tables (R6 relation graph)", migration8},
 	{9, "request_id index on events (Cowork cloud pull, one row per request)", migration9},
 	{10, "entrypoint column on events (unattended claude -p runs)", migration10},
+	{11, "cache_write_1h column on events (1-hour cache writes priced at their own rate)", migration11},
 }
 
 // migration1 records the v0.1 schema as version 1 without changing it: the
@@ -209,5 +210,13 @@ func migration9(tx *sql.Tx) error {
 // window. Rows stored before this migration keep '' and are not backfilled.
 func migration10(tx *sql.Tx) error {
 	_, err := tx.Exec(`ALTER TABLE events ADD COLUMN entrypoint TEXT NOT NULL DEFAULT ''`)
+	return err
+}
+
+// migration11 adds the 1-hour share of each request's cache writes, so a
+// 1-hour write is priced at its own rate. Rows stored before this migration
+// keep NULL and price every write at the 5-minute rate (no backfill).
+func migration11(tx *sql.Tx) error {
+	_, err := tx.Exec(`ALTER TABLE events ADD COLUMN cache_write_1h INTEGER`)
 	return err
 }

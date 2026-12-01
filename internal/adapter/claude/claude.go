@@ -126,6 +126,13 @@ func agentFor(surface string) string {
 	return "claude-code"
 }
 
+// cacheWrite1h reads the 1-hour share of a turn's cache writes from
+// usage.cache_creation.ephemeral_1h_input_tokens, 0 when the trail has none.
+func cacheWrite1h(usage map[string]any) int64 {
+	cc, _ := usage["cache_creation"].(map[string]any)
+	return asInt(cc["ephemeral_1h_input_tokens"])
+}
+
 func asInt(v any) int64 {
 	if f, ok := v.(float64); ok {
 		return int64(f)
@@ -233,6 +240,7 @@ func (Adapter) Parse(path string, from int64) ([]schema.Event, []schema.ToolCall
 		ts                       string
 		model                    string
 		fresh, cacheW, cacheR, o int64
+		cacheW1h                 int64 // part of cacheW written with the 1-hour lifetime
 	}
 	calls := map[string]*turn{}
 	var order []string
@@ -389,6 +397,7 @@ func (Adapter) Parse(path string, from int64) ([]schema.Event, []schema.ToolCall
 			key: key, ts: ts, model: model,
 			fresh:  asInt(usage["input_tokens"]),
 			cacheW: asInt(usage["cache_creation_input_tokens"]),
+			cacheW1h: cacheWrite1h(usage),
 			cacheR: asInt(usage["cache_read_input_tokens"]),
 			o:      asInt(usage["output_tokens"]),
 		}
@@ -420,6 +429,10 @@ func (Adapter) Parse(path string, from int64) ([]schema.Event, []schema.ToolCall
 		if t.cacheW > 0 {
 			v := t.cacheW
 			e.CacheWrite = &v
+		}
+		if t.cacheW1h > 0 {
+			v := t.cacheW1h
+			e.CacheWrite1h = &v
 		}
 		if t.cacheR > 0 {
 			v := t.cacheR

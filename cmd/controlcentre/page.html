@@ -24,6 +24,9 @@
   --accent:#3EDCB0; --accent-fill:rgba(62,220,176,.12); --line:#2A3C58; --line-soft:#1C2C46;
   --amber:#F5B950; --amber-fill:rgba(245,185,80,.12); --desk:#060D18; --red:#FF8A7A; color-scheme:dark }
 
+/* Rule 19: the shared button block (internal/uistyle) reads these four names, so every look uses the Control Centre's own palette. */
+:root{--bm-edge:var(--accent); --bm-hover-bg:var(--surface2); --bm-press-bg:var(--line-soft); --bm-press-edge:var(--amber)}
+
 [hidden]{display:none!important}
 html,body{height:100%;margin:0;overflow:hidden}
 body{background:var(--desk);color:var(--text);font-family:var(--font);font-size:13px;line-height:1.45}
@@ -240,6 +243,7 @@ path.edge.rel{stroke:var(--accent);stroke-width:2;opacity:1}
 .cmrow{display:flex;align-items:center;gap:8px}
 .popmsg{color:var(--amber)}
 </style>
+<style id="bm-uistyle">/*BM_UISTYLE*/</style>
 </head>
 <body>
 <div class="app" id="app">

@@ -57,6 +57,10 @@ type Event struct {
 	WindowUsed  *float64 // Codex rate_limits used_percent (5h) when present
 	WindowReset *time.Time
 	Tools       map[string]int64 // tool calls in this turn, Claude only for now
+
+	// CacheWrite1h is the part of CacheWrite written with the 1-hour lifetime,
+	// nil when the trail does not say (every other write is a 5-minute write).
+	CacheWrite1h *int64
 }
 
 // ToolCall is one tool invocation (a Claude tool_use block, a Codex

@@ -118,6 +118,7 @@ button.act.ghost{background:var(--merc-l);color:var(--pine-l);border:1px solid v
 .scroll.tall.with-filters{max-height:calc(100vh - 420px)}
 ul.tight{margin:8px 0 0;padding-left:20px} ul.tight li{margin-bottom:5px}
 .small{font-size:12px;color:var(--muted)}
+#t_history_unattended td.cut{max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px}
 .bar{height:6px;background:var(--merc);border-radius:3px;overflow:hidden;margin-top:5px}
 .bar i{display:block;height:100%;background:var(--pine-l)}
@@ -192,7 +193,10 @@ code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px
 .mastword{font-family:"Space Grotesk",Inter,"Segoe UI",system-ui,sans-serif;font-weight:600;font-size:14px;color:var(--ink);letter-spacing:-.2px}
 .mastword .mastdev{color:#5E7088}
 
+/* Rule 19: the shared button block (internal/uistyle) reads these four names, so every look uses BurnMon's own palette. */
+:root{--bm-edge:var(--sun); --bm-hover-bg:var(--merc-l); --bm-press-bg:var(--merc); --bm-press-edge:var(--pine-l)}
 </style>
+<style id="bm-uistyle">/*BM_UISTYLE*/</style>
 </head>
 <body>
 <div id="tip" class="tip hidden"></div>
@@ -284,6 +288,12 @@ code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px
   <h2>Per period</h2>
   <div class="scroll"><table id="t_history"><thead><tr>
     <th class="nosort">Period</th><th>Sessions</th><th>Turns</th><th>Tokens</th><th>Cost</th>
+  </tr></thead><tbody></tbody></table></div>
+
+  <!-- U.5: the unattended (claude -p) runs of the period, newest first. -->
+  <h2>Unattended runs</h2>
+  <div class="scroll"><table id="t_history_unattended"><thead><tr>
+    <th class="nosort" title="Time since the last turn; the exact time shows on hover">Ended</th><th class="nosort">Project</th><th class="nosort">Model</th><th class="nosort">Turns</th><th class="nosort">Tokens</th><th class="nosort">Price</th>
   </tr></thead><tbody></tbody></table></div>
 
   <!-- K3 (v0.3): per-client table, hidden while no client rule exists, same
@@ -2385,6 +2395,35 @@ function renderHistTable(rows, period, showCost){
   }).join('');
 }
 
+// histAge is the time since iso in the one format of rule 17: under a minute in
+// seconds, under an hour in minutes, under two days in hours, else in days.
+function histAge(iso){
+  var s = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
+  if(s < 60) return s + ' s';
+  if(s < 3600) return Math.floor(s / 60) + ' min';
+  if(s < 172800) return Math.floor(s / 3600) + ' h';
+  return Math.floor(s / 86400) + ' d';
+}
+
+// renderHistUnattended is U.5's list "Unattended runs": the claude -p runs of
+// the period the filters show, newest first as the Go side sends them. A model
+// with no rate in the price book reads "no price", never 0.00. The project and
+// the model keep one line, cut with the full text on hover (rules 12 and 13).
+function renderHistUnattended(payload){
+  var tb = document.querySelector('#t_history_unattended tbody');
+  if(!tb) return;
+  var rows = payload.unattended_runs || [];
+  if(!rows.length){ tb.innerHTML = '<tr><td colspan="6" class="small">'+t('nothing_in_period')+'</td></tr>'; return; }
+  tb.innerHTML = rows.map(function(r){
+    var exact = new Date(r.ended).toLocaleString('en-GB');
+    var price = r.no_price ? '<span class="small" title="This model has no rate in the price book">no price</span>' : money(r.cost_usd||0);
+    return '<tr><td title="'+esc(exact)+'">'+histAge(r.ended)+'</td>'
+      + '<td class="cut" title="'+esc(r.project)+'">'+esc(r.project)+'</td>'
+      + '<td class="cut" title="'+esc(r.model)+'">'+esc(r.model)+'</td>'
+      + '<td>'+n(r.turns)+'</td><td>'+tok(r.tokens)+'</td><td>'+price+'</td></tr>';
+  }).join('');
+}
+
 // renderHistClients is K3's per-client table, hidden while no client rule
 // exists (payload.clients empty), same convention as the client filter
 // dropdown above it (V3.1 cleanup: no longer also gated by the removed
@@ -2452,6 +2491,7 @@ function renderHistory(){
     renderHistTotals(payload.totals);
     drawHistoryChart(payload.rows||[], UI_HIST.period, showCost);
     renderHistTable(payload.rows||[], UI_HIST.period, showCost);
+    renderHistUnattended(payload);
     renderHistClients(payload);
     writeHistHash();
   }).catch(function(e){

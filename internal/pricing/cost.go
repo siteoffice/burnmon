@@ -143,9 +143,8 @@ func cacheTokens(cacheWrite, cacheRead *int64) (write, read int64) {
 }
 
 // anthropicEventCostUSD prices one anthropic-vendor event at its exact
-// model's AnthropicBook rate, cache writes at the 5-minute rate (the same
-// convention the family-generic CacheWriteMult used: most Claude Code
-// traffic re-primes well inside 5 minutes). ok is false when the model has
+// model's AnthropicBook rate, cache writes at the 5-minute rate unless the
+// event names a 1-hour share (CacheWrite1h), which pays the 1-hour rate. ok is false when the model has
 // no entry in the book (an id the live check never confirmed), in which
 // case usd is 0: the book itself, printed by price-check, is where a
 // missing model is visible.
@@ -155,11 +154,17 @@ func (c *Config) anthropicEventCostUSD(e schema.Event) (usd float64, label strin
 		return 0, e.Model, false
 	}
 	cw, cr := cacheTokens(e.CacheWrite, e.CacheRead)
-	in, w5, rd, out := rate.In, rate.CacheWrite5m, rate.CacheRead, rate.Out
+	in, w5, w1, rd, out := rate.In, rate.CacheWrite5m, rate.CacheWrite1h, rate.CacheRead, rate.Out
 	if rate.Over != nil && isLongPrompt(e, cw, cr) {
-		in, w5, rd, out = rate.Over.In, rate.Over.CacheWrite5m, rate.Over.CacheRead, rate.Over.Out
+		in, w5, w1, rd, out = rate.Over.In, rate.Over.CacheWrite5m, rate.Over.CacheWrite1h, rate.Over.CacheRead, rate.Over.Out
 	}
-	usd = (float64(e.Input)*in + float64(cw)*w5 + float64(cr)*rd + float64(e.Output)*out) / 1e6
+	// The 1-hour share of the writes pays the 1-hour rate; every other write,
+	// and every write of an event that does not say, pays the 5-minute rate.
+	var cw1 int64
+	if e.CacheWrite1h != nil {
+		cw1 = min(*e.CacheWrite1h, cw)
+	}
+	usd = (float64(e.Input)*in + float64(cw-cw1)*w5 + float64(cw1)*w1 + float64(cr)*rd + float64(e.Output)*out) / 1e6
 	return usd, rate.Label, true
 }
 

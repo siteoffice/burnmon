@@ -156,9 +156,9 @@ func BuildSessionsList(events []schema.Event, snap Snapshot, st *store.Store, cf
 			for _, r := range byKey[m] {
 				row.Turns += int(r.Count)
 				row.Tokens += r.Input + r.CacheWrite + r.CacheRead + r.Output
-				cw, cr, long := r.CacheWrite, r.CacheRead, r.LongPrompt
+				cw, cw1, cr, long := r.CacheWrite, r.CacheWrite1h, r.CacheRead, r.LongPrompt
 				ev := schema.Event{Vendor: r.Vendor, Model: r.Model,
-					Input: r.Input, CacheWrite: &cw, CacheRead: &cr, Output: r.Output, LongPrompt: &long}
+					Input: r.Input, CacheWrite: &cw, CacheWrite1h: &cw1, CacheRead: &cr, Output: r.Output, LongPrompt: &long}
 				if _, _, _, unpriced := cfg.EventCost(ev); unpriced {
 					row.NoPrice = true
 				}
