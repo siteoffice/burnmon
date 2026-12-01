@@ -1,0 +1,32 @@
+[
+  {
+    "id": "burnmon-dev",
+    "kind": "app",
+    "title": "BurnMon Dev",
+    "does": "Shows live sessions, waits, tokens and cost from local session files in one window.",
+    "needs": [],
+    "recommends": [],
+    "source": { "repo": "burnmon", "folder": "cmd/burnmon-dev" },
+    "platforms": ["windows", "macos"]
+  },
+  {
+    "id": "burnmon-cli",
+    "kind": "program",
+    "title": "BurnMon command line",
+    "does": "Reads live sessions and waits as JSON; a thin alias of the znd read commands.",
+    "needs": [],
+    "recommends": [],
+    "source": { "repo": "burnmon", "folder": "cmd/burnmon-cli" },
+    "platforms": ["windows", "macos"]
+  },
+  {
+    "id": "znd",
+    "kind": "program",
+    "title": "ZND program",
+    "does": "Answers gate asks, runs the Git lane, updates mods and writes one audit line per action.",
+    "needs": [],
+    "recommends": [],
+    "source": { "repo": "burnmon", "folder": "cmd/znd" },
+    "platforms": ["windows", "macos"]
+  }
+]
