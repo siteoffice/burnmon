@@ -141,6 +141,12 @@ func BuildSessionsList(events []schema.Event, snap Snapshot, st *store.Store, cf
 		walk(s)
 	}
 	runWin := time.Duration(cfg.RunningWindowSeconds() * float64(time.Second))
+	// A session past the running window has no stage, but one that ended on an
+	// open ask tool still waits on the person (blind check F1).
+	asks, err := st.LatestToolCalls(roots)
+	if err != nil {
+		return nil, err
+	}
 
 	rows := make([]ListRow, 0, len(roots))
 	for _, k := range roots {
@@ -185,6 +191,9 @@ func BuildSessionsList(events []schema.Event, snap Snapshot, st *store.Store, cf
 			default:
 				row.State = StateRunning
 			}
+		} else if c, ok := asks[k]; ok && row.Kind == KindInteractive && c.ResultBytes == nil &&
+			isAskTool(c.Tool) && c.Turn == l.RequestID {
+			row.State = StateIdle
 		}
 		rows = append(rows, row)
 	}

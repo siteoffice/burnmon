@@ -329,17 +329,31 @@ func oldSessionsTick(list map[string]bool) map[string]bool {
 }
 
 // dropOldPanePct gives a mode that names an old pane ("sessions" or
-// "recent_unattended") the install numbers of that mode: the old numbers add up
-// for panes that no longer exist. A mode with no old key keeps what was saved.
+// "recent_unattended") the install numbers for the panes of the section that
+// held it: the old numbers add up for panes that no longer exist. Panes of other
+// sections keep what was saved, and so does a mode with no old key.
 func dropOldPanePct(m map[string]map[string]int) map[string]map[string]int {
 	out := map[string]map[string]int{}
 	for mode, v := range m {
 		out[mode] = v
 		_, a := v["sessions"]
 		_, b := v["recent_unattended"]
-		if a || b {
-			out[mode] = copyInts(DefaultPanesPct[mode])
+		if !a && !b {
+			continue
 		}
+		kept := copyInts(v)
+		delete(kept, "sessions")
+		delete(kept, "recent_unattended")
+		for _, p := range Panes {
+			if p.Section == "sessions_30min" {
+				if d, ok := DefaultPanesPct[mode][p.ID]; ok {
+					kept[p.ID] = d
+				} else {
+					delete(kept, p.ID)
+				}
+			}
+		}
+		out[mode] = kept
 	}
 	return out
 }

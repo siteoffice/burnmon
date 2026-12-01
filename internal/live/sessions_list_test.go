@@ -225,3 +225,48 @@ func TestLastTurnDecidesUnattended(t *testing.T) {
 		t.Fatalf("graph wait = %q, want %q", wait, graph.WaitYourTurn)
 	}
 }
+
+// Blind check F1: an interactive session whose newest turn ended on an open ask
+// tool still waits on the person after the running window. It reads idle, not
+// ended, and counts as open. A session with no open ask stays ended.
+func TestSessionsListKeepsOpenAskAfterWindow(t *testing.T) {
+	now := time.Date(2026, 12, 1, 20, 0, 0, 0, time.UTC)
+	m := "claude-sonnet-5"
+	asking := listEvent("asking", "cli", m, now.Add(-15*time.Minute), "")
+	quiet := listEvent("quiet", "cli", m, now.Add(-15*time.Minute), "")
+	answered := listEvent("answered", "cli", m, now.Add(-15*time.Minute), "")
+	headless := listEvent("headless", "sdk-cli", m, now.Add(-15*time.Minute), "")
+	events := []schema.Event{asking, quiet, answered, headless}
+	st := recentStore(t, events)
+	done := int64(4)
+	call := func(ev schema.Event, tool string, res *int64) schema.ToolCall {
+		return schema.ToolCall{Vendor: ev.Vendor, Agent: ev.Agent, SessionID: ev.SessionID, CallID: "c-" + ev.SessionID,
+			Turn: ev.RequestID, Tool: tool, At: ev.At, ResultBytes: res}
+	}
+	if err := st.UpsertToolCalls([]schema.ToolCall{
+		call(asking, "AskUserQuestion", nil),
+		call(answered, "AskUserQuestion", &done),
+		call(headless, "AskUserQuestion", nil),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	cfg := testConfig()
+	snap := BuildSnapshot(events, cfg, now)
+	rows, err := BuildSessionsList(events, snap, st, cfg, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, r := range rows {
+		got[r.SessionID] = r.State
+	}
+	want := map[string]string{"asking": StateIdle, "quiet": StateEnded, "answered": StateEnded, "headless": StateEnded}
+	for k, w := range want {
+		if got[k] != w {
+			t.Errorf("%s state %q, want %q (all: %v)", k, got[k], w, got)
+		}
+	}
+	if c := CountSessions(rows, now, cfg.RunningWindowSeconds()); c.Open != 1 || c.Running != 0 {
+		t.Errorf("counts %+v, want open 1 running 0", c)
+	}
+}

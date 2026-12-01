@@ -109,8 +109,12 @@ func TestMigrateOldPanes(t *testing.T) {
 	if !st.OnIn(ModeStandard, Waits) || !st.OnIn(ModeStandard, Burn30) {
 		t.Error("other ticks lost")
 	}
-	if got := st.PanesPctOf(ModeStandard); !reflect.DeepEqual(got, DefaultPanesPct[ModeStandard]) {
-		t.Errorf("standard panes after migration = %v, want the defaults %v", got, DefaultPanesPct[ModeStandard])
+	// The panes of the old section fall back to the defaults; status_row1 is
+	// another section's pane and keeps its saved 60 (blind check F2).
+	wantStd := map[string]int{"status_row1": 60, "burn_30min": 30, "sessions_list": 30, "vendor_strip": 15,
+		"activity_heatmap": 10, "turn_ticker": 15}
+	if got := st.PanesPctOf(ModeStandard); !reflect.DeepEqual(got, wantStd) {
+		t.Errorf("standard panes after migration = %v, want %v", got, wantStd)
 	}
 	// A mode that never named an old pane keeps what the person saved.
 	if got := st.PanesPctOf(ModePlain); !reflect.DeepEqual(got, map[string]int{"burn_30min": 40}) {
@@ -126,6 +130,33 @@ func TestMigrateOldPanes(t *testing.T) {
 	b, _ := os.ReadFile(path)
 	if strings.Contains(string(b), `"recent_unattended"`) || strings.Contains(string(b), `"sessions":`) {
 		t.Errorf("old keys survive the save: %s", b)
+	}
+}
+
+// Blind check F2: a file that names an old pane resets only the panes of the
+// section that held the old panes. System, Process groups, Processes and the
+// Status pane keep their saved numbers; the old keys are gone.
+func TestMigrateOldPanesKeepsOtherSections(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "view.json")
+	body := `{"plain_mode": false, "overall_scrollbar": false,
+ "panes_pct": {"standard": {"status_row1": 100, "sessions": 40, "recent_unattended": 15, "burn_30min": 55,
+  "vendor_strip": 5, "system": 70, "process_groups": 30, "processes": 33}}}`
+	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got := Load(path).PanesPctOf(ModeStandard)
+	for k, want := range map[string]int{"system": 70, "process_groups": 30, "processes": 33, "status_row1": 100} {
+		if got[k] != want {
+			t.Errorf("%s = %d, want the saved %d", k, got[k], want)
+		}
+	}
+	for _, id := range []string{"burn_30min", "sessions_list", "vendor_strip", "activity_heatmap", "turn_ticker"} {
+		if got[id] != DefaultPanesPct[ModeStandard][id] {
+			t.Errorf("%s = %d, want the install %d", id, got[id], DefaultPanesPct[ModeStandard][id])
+		}
+	}
+	if _, ok := got["sessions"]; ok {
+		t.Errorf("old key sessions survives: %v", got)
 	}
 }
 
