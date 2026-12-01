@@ -46,7 +46,7 @@ func TestSectionsPayloadFromFrozenExample(t *testing.T) {
 	if p.Mode != "standard" || p.Plain {
 		t.Errorf("first run mode %q, want standard", p.Mode)
 	}
-	if len(p.Parts) != 15 || p.Parts["git"] || !p.Parts["waits"] || !p.Parts["agents_map"] {
+	if len(p.Parts) != 16 || p.Parts["git"] || !p.Parts["waits"] || !p.Parts["agents_map"] {
 		t.Errorf("current list %v: standard shows the install layout (git off, waits and agents_map on)", p.Parts)
 	}
 	if len(p.Groups) != 4 {
@@ -185,7 +185,7 @@ func TestPageTagsEveryPart(t *testing.T) {
 		}
 	}
 	for _, want := range []string{
-		`var SEC_ORDER = ['waits','outcomes','burn','git','agents_map','sessions'];`,
+		`var SEC_ORDER = ['waits','outcomes','burn','git','agents_map','sessions','recent_unattended'];`,
 		`id="secScrollbar"`,
 		`name="secStationStart"`,
 	} {

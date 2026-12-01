@@ -155,11 +155,23 @@ func (c *Config) anthropicEventCostUSD(e schema.Event) (usd float64, label strin
 		return 0, e.Model, false
 	}
 	cw, cr := cacheTokens(e.CacheWrite, e.CacheRead)
-	usd = (float64(e.Input)*rate.In +
-		float64(cw)*rate.CacheWrite5m +
-		float64(cr)*rate.CacheRead +
-		float64(e.Output)*rate.Out) / 1e6
+	in, w5, rd, out := rate.In, rate.CacheWrite5m, rate.CacheRead, rate.Out
+	if rate.Over != nil && isLongPrompt(e, cw, cr) {
+		in, w5, rd, out = rate.Over.In, rate.Over.CacheWrite5m, rate.Over.CacheRead, rate.Over.Out
+	}
+	usd = (float64(e.Input)*in + float64(cw)*w5 + float64(cr)*rd + float64(e.Output)*out) / 1e6
 	return usd, rate.Label, true
+}
+
+// isLongPrompt reports whether one request is priced on a model's Over tier:
+// its prompt (input + cache write + cache read) is over LongPromptTokens. An
+// aggregate row that sums many requests sets e.LongPrompt to the tier its group
+// was split by, because the sum is not one request's prompt length.
+func isLongPrompt(e schema.Event, cw, cr int64) bool {
+	if e.LongPrompt != nil {
+		return *e.LongPrompt
+	}
+	return e.Input+cw+cr > LongPromptTokens
 }
 
 // anthropicEventSubCostUSD is the share of the subscription one event
@@ -171,7 +183,14 @@ func (c *Config) anthropicEventSubCostUSD(e schema.Event) float64 {
 	if !ok {
 		return 0
 	}
-	return (float64(e.Output)*rate.Out + float64(e.Input)*rate.In) / 1e6 * c.Subscription.OutputCostFactor
+	in, out := rate.In, rate.Out
+	if rate.Over != nil {
+		cw, cr := cacheTokens(e.CacheWrite, e.CacheRead)
+		if isLongPrompt(e, cw, cr) {
+			in, out = rate.Over.In, rate.Over.Out
+		}
+	}
+	return (float64(e.Output)*out + float64(e.Input)*in) / 1e6 * c.Subscription.OutputCostFactor
 }
 
 // anthropicAPICostUSD sums anthropicEventCostUSD across every

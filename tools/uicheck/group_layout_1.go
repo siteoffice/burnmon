@@ -183,9 +183,9 @@ var (
 		"plain":    {"status": 30, "sessions_30min": 60, "processes_30min": 60, "todo": 10},
 	}
 	frozenPanesPct = map[string]map[string]int{
-		"standard": {"status_row1": 50, "sessions": 50, "burn_30min": 40, "vendor_strip": 20, "activity_heatmap": 20, "turn_ticker": 20,
+		"standard": {"status_row1": 50, "sessions": 50, "recent_unattended": 15, "burn_30min": 40, "vendor_strip": 20, "activity_heatmap": 20, "turn_ticker": 20,
 			"system": 50, "process_groups": 30, "processes": 20},
-		"plain": {"status_row1": 50, "sessions": 50, "burn_30min": 40, "vendor_strip": 20, "activity_heatmap": 20, "turn_ticker": 20,
+		"plain": {"status_row1": 50, "sessions": 50, "recent_unattended": 15, "burn_30min": 40, "vendor_strip": 20, "activity_heatmap": 20, "turn_ticker": 20,
 			"system": 50, "process_groups": 30, "processes": 20},
 	}
 )
@@ -593,9 +593,9 @@ func caseD29(hwnd uintptr, args []string) error {
 	if !p.GearOpen || strings.Join(p.Headings, ",") != wantHeads {
 		return d29Fail("gear: open %v, group headings %v", p.GearOpen, p.Headings)
 	}
-	// One table (2026-11-15): 14 part rows, To Do's only tick sits on its section row.
-	if p.LabelRows != 14 || p.Checkboxes != 30 {
-		return d29Fail("gear: %d part rows and %d part checkboxes, want 14 and 30", p.LabelRows, p.Checkboxes)
+	// One table (2026-11-15): 15 part rows, To Do's only tick sits on its section row.
+	if p.LabelRows != 15 || p.Checkboxes != 32 {
+		return d29Fail("gear: %d part rows and %d part checkboxes, want 15 and 32", p.LabelRows, p.Checkboxes)
 	}
 	if !p.ScrollFirst || !p.ScrollTick {
 		return d29Fail("gear: Overall scrollbar first %v, ticked %v", p.ScrollFirst, p.ScrollTick)

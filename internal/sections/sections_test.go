@@ -7,7 +7,7 @@ import (
 )
 
 var wantIDs = []string{
-	"waits", "outcomes", "burn", "git", "agents_map", "sessions",
+	"waits", "outcomes", "burn", "git", "agents_map", "sessions", "recent_unattended",
 	"burn_30min", "vendor_strip", "activity", "heatmap", "turn_ticker",
 	"system", "process_groups", "processes",
 	"todo",
@@ -39,6 +39,7 @@ func TestFourGroupsInOrder(t *testing.T) {
 		{ID: "status", Label: "Status", Parts: []Part{
 			{"waits", "Waits on you"}, {"outcomes", "Outcomes"}, {"burn", "Burn"},
 			{"git", "Git"}, {"agents_map", "Agents map"}, {"sessions", "Sessions"},
+			{"recent_unattended", "Recent unattended runs"},
 		}},
 		{ID: "sessions_30min", Label: "Sessions last 30 min", Parts: []Part{
 			{"burn_30min", "Burn last 30 min"}, {"vendor_strip", "Vendor strip"},
@@ -134,8 +135,8 @@ func TestNormalizeFillsAndDrops(t *testing.T) {
 	if _, ok := got.Standard["nonsense"]; ok {
 		t.Error("unknown part kept")
 	}
-	if len(got.Standard) != 15 || len(got.PlainSet) != 15 {
-		t.Errorf("%d and %d parts, want 15 each", len(got.Standard), len(got.PlainSet))
+	if len(got.Standard) != 16 || len(got.PlainSet) != 16 {
+		t.Errorf("%d and %d parts, want 16 each", len(got.Standard), len(got.PlainSet))
 	}
 }
 
@@ -223,7 +224,8 @@ func TestR8FileMigratesEverySwitch(t *testing.T) {
 	}
 }
 
-// An R8 file keeps what it showed: the R8 defaults migrate to every part on in
+// An R8 file keeps what it showed: the R8 defaults migrate to every part but
+// the new Recent unattended runs pane (an old file never showed it) on in
 // Standard and the five old panels in Plain, not to the 2026-11-16 install
 // layout (a saved file wins, nothing is migrated to it).
 func TestR8DefaultsMigrateToTheOldLayout(t *testing.T) {
@@ -232,7 +234,7 @@ func TestR8DefaultsMigrateToTheOldLayout(t *testing.T) {
 	five := map[string]bool{Waits: true, Outcomes: true, Burn: true, AgentsMap: true, Sessions: true}
 	want := State{
 		Scrollbar:   true,
-		Standard:    listOf(func(string) bool { return true }),
+		Standard:    listOf(func(id string) bool { return id != RecentUnattended }),
 		PlainSet:    listOf(func(id string) bool { return five[id] }),
 		Controls:    controlsOf(func(string) bool { return false }),
 		SectionsPct: defaultPct(DefaultSectionsPct),
@@ -254,7 +256,7 @@ func TestR8FileWithOneListMissing(t *testing.T) {
 	if !reflect.DeepEqual(got.PlainSet, listOf(func(id string) bool { return five[id] })) {
 		t.Errorf("plain = %v, want the R8 Plain defaults", got.PlainSet)
 	}
-	off := map[string]bool{"burn": true, "burn_30min": true, "vendor_strip": true, "activity": true, "heatmap": true, "turn_ticker": true}
+	off := map[string]bool{"recent_unattended": true, "burn": true, "burn_30min": true, "vendor_strip": true, "activity": true, "heatmap": true, "turn_ticker": true}
 	for _, id := range IDs {
 		if got.Standard[id] == off[id] {
 			t.Errorf("standard %s = %v", id, got.Standard[id])

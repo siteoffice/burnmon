@@ -26,6 +26,7 @@ var All = []Migration{
 	{7, "client column on events (v0.3 K1 client map)", migration7},
 	{8, "graph_nodes and graph_edges tables (R6 relation graph)", migration8},
 	{9, "request_id index on events (Cowork cloud pull, one row per request)", migration9},
+	{10, "entrypoint column on events (unattended claude -p runs)", migration10},
 }
 
 // migration1 records the v0.1 schema as version 1 without changing it: the
@@ -200,5 +201,13 @@ CREATE INDEX IF NOT EXISTS idx_graph_edges_last_seen ON graph_edges (last_seen);
 // request_id) cannot serve.
 func migration9(tx *sql.Tx) error {
 	_, err := tx.Exec(`CREATE INDEX IF NOT EXISTS idx_events_request ON events (vendor, request_id);`)
+	return err
+}
+
+// migration10 adds the transcript's entrypoint to each event, so the Now page
+// can list `claude -p` runs (entrypoint sdk-cli) after they leave the running
+// window. Rows stored before this migration keep '' and are not backfilled.
+func migration10(tx *sql.Tx) error {
+	_, err := tx.Exec(`ALTER TABLE events ADD COLUMN entrypoint TEXT NOT NULL DEFAULT ''`)
 	return err
 }

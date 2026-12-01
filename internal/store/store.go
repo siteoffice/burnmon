@@ -16,6 +16,7 @@ import (
 
 	_ "modernc.org/sqlite"
 
+	"burnmon/internal/pricing"
 	"burnmon/internal/schema"
 	"burnmon/internal/store/migrations"
 )
@@ -181,8 +182,8 @@ func (s *Store) UpsertEvents(events []schema.Event) error {
 INSERT INTO events (
 	vendor, agent, surface, session_id, request_id, parent_id, at, model,
 	project, title, input, cache_write, cache_read, output, reasoning,
-	vendor_cost, window_used, window_reset, tools, owner, client
-) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+	vendor_cost, window_used, window_reset, tools, owner, client, entrypoint
+) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 ON CONFLICT (vendor, session_id, request_id) DO UPDATE SET
 	agent = excluded.agent, surface = excluded.surface,
 	session_id = excluded.session_id, parent_id = excluded.parent_id,
@@ -192,7 +193,7 @@ ON CONFLICT (vendor, session_id, request_id) DO UPDATE SET
 	output = excluded.output, reasoning = excluded.reasoning,
 	vendor_cost = excluded.vendor_cost, window_used = excluded.window_used,
 	window_reset = excluded.window_reset, tools = excluded.tools,
-	owner = excluded.owner, client = excluded.client
+	owner = excluded.owner, client = excluded.client, entrypoint = excluded.entrypoint
 WHERE excluded.output > events.output
 `)
 	if err != nil {
@@ -262,7 +263,7 @@ WHERE excluded.output > events.output
 			e.At.UTC().Format(time.RFC3339Nano), e.Model, e.Project, e.Title,
 			e.Input, nullInt(e.CacheWrite), nullInt(e.CacheRead), e.Output,
 			nullInt(e.Reasoning), nullFloat(e.VendorCost), nullFloat(e.WindowUsed),
-			windowReset, string(toolsJSON), e.Owner, e.Client,
+			windowReset, string(toolsJSON), e.Owner, e.Client, e.Entrypoint,
 		)
 		if err != nil {
 			return fmt.Errorf("store: upsert %s/%s: %w", e.Vendor, e.RequestID, err)
@@ -724,7 +725,7 @@ func nullFloat(p *float64) any {
 
 const eventColumns = `vendor, agent, surface, session_id, request_id, parent_id, at, model,
 	project, title, input, cache_write, cache_read, output, reasoning,
-	vendor_cost, window_used, window_reset, tools, owner, client`
+	vendor_cost, window_used, window_reset, tools, owner, client, entrypoint`
 
 // scanEvents reads every row of rows (already SELECTed with eventColumns'
 // exact column list and order) into Events. Shared by AllEvents and
@@ -743,7 +744,7 @@ func scanEvents(rows *sql.Rows) ([]schema.Event, error) {
 		if err := rows.Scan(&e.Vendor, &e.Agent, &e.Surface, &e.SessionID, &e.RequestID,
 			&e.ParentID, &atStr, &e.Model, &e.Project, &e.Title, &e.Input,
 			&cacheWrite, &cacheRead, &e.Output, &reasoning, &vendorCost, &windowUsed,
-			&windowReset, &toolsJSON, &e.Owner, &e.Client); err != nil {
+			&windowReset, &toolsJSON, &e.Owner, &e.Client, &e.Entrypoint); err != nil {
 			return nil, err
 		}
 		var err error
@@ -853,7 +854,16 @@ type SessionModelTotal struct {
 	Count      int64
 	MinAt      time.Time
 	MaxAt      time.Time
+	// LongPrompt is true for the group of requests whose prompt (input, cache
+	// write and cache read) is over pricing.LongPromptTokens. Each group is
+	// split by it, because a model with a long-prompt tier prices each request
+	// on its own and the sum of a session's prompts is not one request.
+	LongPrompt bool
 }
+
+// longPromptSQL is the per-request test the SessionTotals and
+// UnattendedSessions groups are split by.
+const longPromptSQL = `(input + COALESCE(cache_write,0) + COALESCE(cache_read,0)) > ?`
 
 // SessionKey identifies one running session by (Vendor, SessionID): a bare
 // session_id is not unique across vendors (two adapters can in principle
@@ -877,7 +887,8 @@ func (s *Store) SessionTotals(keys []SessionKey) ([]SessionModelTotal, error) {
 		return nil, nil
 	}
 	clauses := make([]string, len(keys))
-	args := make([]any, 0, len(keys)*2)
+	args := make([]any, 0, len(keys)*2+1)
+	args = append(args, pricing.LongPromptTokens)
 	for i, k := range keys {
 		clauses[i] = "(vendor = ? AND session_id = ?)"
 		args = append(args, k.Vendor, k.SessionID)
@@ -887,11 +898,11 @@ SELECT vendor, session_id, model,
 	SUM(input) AS input, SUM(COALESCE(cache_write,0)) AS cache_write,
 	SUM(COALESCE(cache_read,0)) AS cache_read, SUM(output) AS output,
 	SUM(COALESCE(reasoning,0)) AS reasoning, COUNT(*) AS cnt,
-	MIN(at) AS min_at, MAX(at) AS max_at
+	MIN(at) AS min_at, MAX(at) AS max_at, ` + longPromptSQL + ` AS long_prompt
 FROM events
 WHERE (` + strings.Join(clauses, " OR ") + `)
 	AND NOT (model = '' AND input = 0 AND output = 0)
-GROUP BY vendor, session_id, model`
+GROUP BY vendor, session_id, model, long_prompt`
 	rows, err := s.readDB.Query(query, args...)
 	if err != nil {
 		return nil, err
@@ -903,7 +914,7 @@ GROUP BY vendor, session_id, model`
 		var t SessionModelTotal
 		var minAtStr, maxAtStr string
 		if err := rows.Scan(&t.Vendor, &t.SessionID, &t.Model, &t.Input, &t.CacheWrite,
-			&t.CacheRead, &t.Output, &t.Reasoning, &t.Count, &minAtStr, &maxAtStr); err != nil {
+			&t.CacheRead, &t.Output, &t.Reasoning, &t.Count, &minAtStr, &maxAtStr, &t.LongPrompt); err != nil {
 			return nil, err
 		}
 		t.MinAt, err = time.Parse(time.RFC3339Nano, minAtStr)
@@ -912,6 +923,58 @@ GROUP BY vendor, session_id, model`
 		}
 		t.MaxAt, err = time.Parse(time.RFC3339Nano, maxAtStr)
 		if err != nil {
+			return nil, fmt.Errorf("store: parse max_at %q: %w", maxAtStr, err)
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+// UnattendedSession is one (vendor, session_id, model) group of an
+// unattended run, SQL-summed like SessionModelTotal, plus the project the
+// group's rows carry.
+type UnattendedSession struct {
+	SessionModelTotal
+	Project string
+}
+
+// UnattendedSessions returns the groups of every top-level session that has a
+// turn with entrypoint sdk-cli (a `claude -p` run, never a Cowork (Cloud)
+// session, which keeps that entrypoint) and whose newest real turn
+// lies in [from, to]. A subagent's rows (parent_id set) are counted into their
+// parent's group, so a run's totals include its subagents, and a subagent never
+// has a group of its own. Totals cover the whole session, not the window. The
+// claude adapter's synthetic tool-only events are excluded, as in SessionTotals.
+func (s *Store) UnattendedSessions(from, to time.Time) ([]UnattendedSession, error) {
+	const real = `NOT (model = '' AND input = 0 AND output = 0)`
+	rows, err := s.readDB.Query(`
+SELECT vendor, CASE WHEN parent_id <> '' THEN parent_id ELSE session_id END AS root, model,
+	SUM(input), SUM(COALESCE(cache_write,0)), SUM(COALESCE(cache_read,0)), SUM(output),
+	SUM(COALESCE(reasoning,0)), COUNT(*), MIN(at), MAX(at), MAX(project), `+longPromptSQL+` AS long_prompt
+FROM events
+WHERE `+real+` AND (vendor, CASE WHEN parent_id <> '' THEN parent_id ELSE session_id END) IN (
+	SELECT vendor, session_id FROM events
+	WHERE entrypoint = 'sdk-cli' AND agent <> 'cowork-cloud' AND parent_id = '' AND at >= ? AND `+real+`
+	GROUP BY vendor, session_id
+	HAVING MAX(at) <= ?)
+GROUP BY vendor, root, model, long_prompt`,
+		pricing.LongPromptTokens, from.UTC().Format(time.RFC3339Nano), to.UTC().Format(time.RFC3339Nano))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []UnattendedSession
+	for rows.Next() {
+		var t UnattendedSession
+		var minAtStr, maxAtStr string
+		if err := rows.Scan(&t.Vendor, &t.SessionID, &t.Model, &t.Input, &t.CacheWrite,
+			&t.CacheRead, &t.Output, &t.Reasoning, &t.Count, &minAtStr, &maxAtStr, &t.Project, &t.LongPrompt); err != nil {
+			return nil, err
+		}
+		if t.MinAt, err = time.Parse(time.RFC3339Nano, minAtStr); err != nil {
+			return nil, fmt.Errorf("store: parse min_at %q: %w", minAtStr, err)
+		}
+		if t.MaxAt, err = time.Parse(time.RFC3339Nano, maxAtStr); err != nil {
 			return nil, fmt.Errorf("store: parse max_at %q: %w", maxAtStr, err)
 		}
 		out = append(out, t)

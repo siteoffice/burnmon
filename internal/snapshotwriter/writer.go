@@ -112,7 +112,7 @@ func FlatSessions(ss []*live.Session) []graph.Session {
 		last, _ := time.Parse(time.RFC3339, ls.LastTurn)
 		first, _ := time.Parse(time.RFC3339, ls.Start)
 		out = append(out, graph.Session{Vendor: ls.Vendor, Agent: ls.Agent, ID: ls.SessionID, ParentID: parent,
-			Project: ls.Project, State: ls.Stage, Tool: ls.StageTool, FirstActivity: first, LastActivity: last, AskOpen: ls.AskOpen})
+			Project: ls.Project, State: ls.Stage, Tool: ls.StageTool, FirstActivity: first, LastActivity: last, AskOpen: ls.AskOpen, Unattended: ls.Unattended})
 		for _, sub := range ls.Subagents {
 			walk(sub, ls.SessionID)
 		}
@@ -308,6 +308,7 @@ func (w *Writer) Once() error {
 	sysSrc := snapshot.Source{Name: "sysmon", OK: true, ReadAt: stamp}
 
 	var snap live.Snapshot
+	var recent []live.RecentUnattended
 	events, err := st.EventsSince(now.Add(-live.ChartWindow))
 	if err != nil {
 		storeSrc.OK, storeSrc.Error = false, err.Error()
@@ -317,6 +318,9 @@ func (w *Writer) Once() error {
 			storeSrc.OK, storeSrc.Error = false, err.Error()
 		}
 		if err := live.ApplyStages(snap.Sessions, st, now); err != nil {
+			storeSrc.OK, storeSrc.Error = false, err.Error()
+		}
+		if recent, err = live.BuildRecentUnattended(st, &cfg, now); err != nil {
 			storeSrc.OK, storeSrc.Error = false, err.Error()
 		}
 	}
@@ -353,5 +357,8 @@ func (w *Writer) Once() error {
 
 		AgentSessions: gr.agentSessions(),
 		AgentView:     gr.agentViewStatus(),
+
+		RecentUnattended:      recent,
+		RecentUnattendedHours: cfg.UnattendedHours(),
 	}))
 }

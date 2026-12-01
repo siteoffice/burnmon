@@ -17,21 +17,22 @@ import (
 
 // Part ids.
 const (
-	Waits         = "waits"
-	Outcomes      = "outcomes"
-	Burn          = "burn"
-	Git           = "git"
-	AgentsMap     = "agents_map"
-	Sessions      = "sessions"
-	Burn30        = "burn_30min"
-	VendorStrip   = "vendor_strip"
-	Activity      = "activity"
-	Heatmap       = "heatmap"
-	TurnTicker    = "turn_ticker"
-	System        = "system"
-	ProcessGroups = "process_groups"
-	Processes     = "processes"
-	Todo          = "todo"
+	Waits            = "waits"
+	Outcomes         = "outcomes"
+	Burn             = "burn"
+	Git              = "git"
+	AgentsMap        = "agents_map"
+	Sessions         = "sessions"
+	RecentUnattended = "recent_unattended"
+	Burn30           = "burn_30min"
+	VendorStrip      = "vendor_strip"
+	Activity         = "activity"
+	Heatmap          = "heatmap"
+	TurnTicker       = "turn_ticker"
+	System           = "system"
+	ProcessGroups    = "process_groups"
+	Processes        = "processes"
+	Todo             = "todo"
 )
 
 // Part is one switchable part of the page.
@@ -52,6 +53,7 @@ var Groups = []Group{
 	{ID: "status", Label: "Status", Parts: []Part{
 		{Waits, "Waits on you"}, {Outcomes, "Outcomes"}, {Burn, "Burn"},
 		{Git, "Git"}, {AgentsMap, "Agents map"}, {Sessions, "Sessions"},
+		{RecentUnattended, "Recent unattended runs"},
 	}},
 	{ID: "sessions_30min", Label: "Sessions last 30 min", Parts: []Part{
 		{Burn30, "Burn last 30 min"}, {VendorStrip, "Vendor strip"},
@@ -357,4 +359,3 @@ func Save(path string, s State) error {
 	}
 	return fsutil.WriteFileAtomic(path, b, 0o644)
 }
-

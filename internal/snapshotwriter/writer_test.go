@@ -363,3 +363,11 @@ func TestFlatSessionsCopiesAskOpen(t *testing.T) {
 		t.Fatalf("FlatSessions = %+v", flat)
 	}
 }
+
+func TestFlatSessionsCopiesUnattended(t *testing.T) {
+	ss := []*live.Session{{Vendor: "anthropic", Agent: "claude-code", SessionID: "s1", Unattended: true}}
+	flat := snapshotwriter.FlatSessions(ss)
+	if len(flat) != 1 || !flat[0].Unattended {
+		t.Fatalf("FlatSessions = %+v", flat)
+	}
+}

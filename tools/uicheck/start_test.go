@@ -27,7 +27,7 @@ func TestAppStartIsAppDefault(t *testing.T) {
 	}
 	var plain []string
 	for _, id := range devPartIDs {
-		if !s.Standard[id] {
+		if !s.Standard[id] && id != "recent_unattended" {
 			t.Errorf("standard %s is off", id)
 		}
 		if s.PlainSet[id] {

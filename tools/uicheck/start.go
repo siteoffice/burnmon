@@ -31,7 +31,7 @@ type startState struct {
 // applyStart compares this list with the live bdevSections groups and stops
 // on any difference instead of silently skipping a new part.
 var devPartIDs = []string{
-	"waits", "outcomes", "burn", "git", "agents_map", "sessions",
+	"waits", "outcomes", "burn", "git", "agents_map", "sessions", "recent_unattended",
 	"burn_30min", "vendor_strip", "activity", "heatmap", "turn_ticker",
 	"system", "process_groups", "processes",
 	"todo",
@@ -42,7 +42,7 @@ var devPartIDs = []string{
 // default until 2026-11-15, not today's per-mode install defaults
 // (sections.DefaultSectionsPct and DefaultPanesPct). They pass every rule in any
 // part state with the scrollbar on, so it can go first.
-const startClearSizes = `{pct:{standard:{sections:{status:30,sessions_30min:60,processes_30min:60,todo:10},panes:{status_row1:50,sessions:50,burn_30min:40,vendor_strip:20,activity_heatmap:20,turn_ticker:20,system:50,process_groups:30,processes:20}},plain:{sections:{status:30,sessions_30min:60,processes_30min:60,todo:10},panes:{status_row1:50,sessions:50,burn_30min:40,vendor_strip:20,activity_heatmap:20,turn_ticker:20,system:50,process_groups:30,processes:20}}}}`
+const startClearSizes = `{pct:{standard:{sections:{status:30,sessions_30min:60,processes_30min:60,todo:10},panes:{status_row1:50,sessions:50,recent_unattended:15,burn_30min:40,vendor_strip:20,activity_heatmap:20,turn_ticker:20,system:50,process_groups:30,processes:20}},plain:{sections:{status:30,sessions_30min:60,processes_30min:60,todo:10},panes:{status_row1:50,sessions:50,recent_unattended:15,burn_30min:40,vendor_strip:20,activity_heatmap:20,turn_ticker:20,system:50,process_groups:30,processes:20}}}}`
 
 // devControlIDs mirrors sections.ControlIDs.
 var devControlIDs = []string{"stop", "attach", "approve", "send_back", "close_sprint"}
@@ -67,6 +67,10 @@ func appStart() startState {
 		s.Standard[id] = true
 		s.PlainSet[id] = appDefaultPlain[id]
 	}
+	// Recent unattended runs (lane A run E) did not exist when the checks were
+	// written, and its pane would take Status height from Sessions. It stays off
+	// here, as it is at install.
+	s.Standard["recent_unattended"] = false
 	return s
 }
 

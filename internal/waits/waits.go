@@ -528,7 +528,7 @@ func Build(in Input) (wait, outcomes []Item) {
 		}
 		key := a.Key()
 		n, known := nodes[key]
-		if _, isBlocked := sessions[key]; isBlocked || (known && (n.Attrs["wait"] == graph.WaitWorking || n.Attrs["can_close"] == "true")) {
+		if _, isBlocked := sessions[key]; isBlocked || (known && (n.Attrs["wait"] == graph.WaitWorking || n.Attrs["wait"] == graph.WaitDone || n.Attrs["can_close"] == "true")) {
 			continue
 		}
 		since := a.Since

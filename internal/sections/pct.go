@@ -20,6 +20,7 @@ type Pane struct {
 var Panes = []Pane{
 	{"status_row1", "Waits on you, Outcomes, Burn, Git, Agents map", "status", []string{Waits, Outcomes, Burn, Git, AgentsMap}},
 	{"sessions", "Sessions", "status", []string{Sessions}},
+	{"recent_unattended", "Recent unattended runs", "status", []string{RecentUnattended}},
 	{"burn_30min", "Burn last 30 min", "sessions_30min", []string{Burn30}},
 	{"vendor_strip", "Vendor strip", "sessions_30min", []string{VendorStrip}},
 	{"activity_heatmap", "Activity and Heatmap", "sessions_30min", []string{Activity, Heatmap}},
@@ -85,12 +86,12 @@ var DefaultSectionsPct = map[string]map[string]int{
 
 var DefaultPanesPct = map[string]map[string]int{
 	ModeStandard: {
-		"status_row1": 60, "sessions": 40,
+		"status_row1": 60, "sessions": 40, "recent_unattended": 15,
 		"burn_30min": 40, "vendor_strip": 20, "activity_heatmap": 20, "turn_ticker": 20,
 		"system": 50, "process_groups": 50, "processes": 20,
 	},
 	ModePlain: {
-		"status_row1": 60, "sessions": 40,
+		"status_row1": 60, "sessions": 40, "recent_unattended": 15,
 		"burn_30min": 50, "vendor_strip": 50, "activity_heatmap": 20, "turn_ticker": 20,
 		"system": 100, "process_groups": 50, "processes": 20,
 	},
