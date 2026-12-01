@@ -62,6 +62,27 @@ func TestColoursUseAppVariables(t *testing.T) {
 	}
 }
 
+// U.9 (1): a segment button of a .seg group (System, Light, Dark; 60%, 80%, 100%)
+// lights up as a whole on hover. An app's own rule for such a button sets the border to 0 and
+// the background to none, so the generic hover look shows only the left edge line between two
+// segments. The block therefore carries a hover rule that fills the whole button.
+func TestSegmentHoverFillsWholeButton(t *testing.T) {
+	m := regexp.MustCompile(`\.seg\s*>?\s*button:hover[^{]*\{([^}]*)\}`).FindStringSubmatch(Buttons)
+	if m == nil {
+		t.Fatal("the shared block has no hover rule for a segment button")
+	}
+	if !strings.Contains(m[1], "background") {
+		t.Errorf("the segment hover rule does not fill the button: %q", m[1])
+	}
+	if strings.Contains(m[1], "border-left") || strings.Contains(m[1], "border-color") {
+		t.Errorf("the segment hover rule must not rely on an edge line: %q", m[1])
+	}
+	sel := regexp.MustCompile(`\.seg\s*>?\s*button:hover([^{]*)\{`).FindStringSubmatch(Buttons)[1]
+	if !strings.Contains(sel, ":not(:disabled)") || !strings.Contains(sel, `:not([aria-disabled="true"])`) {
+		t.Errorf("an off segment button must not light up on hover: %q", sel)
+	}
+}
+
 func TestInjectReplacesMarker(t *testing.T) {
 	page := "<head><style>/*BM_UISTYLE*/</style></head>"
 	got := Inject(page)

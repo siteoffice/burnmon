@@ -56,7 +56,8 @@ func TestRightPanelWidth(t *testing.T) {
 		"saveSetting('panel_px', w)", "'dblclick'", "saveSetting('panel_px', 0)", "app.clientWidth / 2")
 	mustContain(t, "saveSetting", "panel: settings.panel", "panel_px: settings.panel_px || 0", "if (key === 'panel') s.panel_px = 0;")
 	mustContain(t, "pageSettings", "'Right panel width'", "['narrow', 'Narrow']", "['normal', 'Normal']", "['wide', 'Wide']",
-		"saveSetting('panel', v)")
+		"row('panel', 'Right panel width'")
+	mustContain(t, "heldSave", "if (k === 'panel') s.panel_px = 0;")
 	if !strings.Contains(pageFunc(t, "start"), "panelEdge();") {
 		t.Error("start does not wire panelEdge")
 	}
