@@ -45,6 +45,8 @@
   "empty_banner": "Nothing waits on you",
   "no_list_banner": "No list: start BurnMon, or set foreman_root in burnmon.json",
   "no_znd_text": "znd not found; install it from the catalog",
+  "znd_fallbacks": ["{home}/AppData/Local/Programs/znd/znd.exe"],
+  "colour_map_missing": "The ZND token file is missing; reading it again:",
   "empty_strip": "Pick Approve or Send back on a spec gate row",
   "burn_line_text": "Burn panel not installed"
 }

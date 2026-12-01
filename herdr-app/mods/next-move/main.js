@@ -6,7 +6,7 @@
 // live in rules.json, which the Go tests check; this file only applies them.
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { appHome, home, exec, readTextFile, watchFolder, checking, theme, run, shared, setShared } from "herdr";
+import { appHome, home, exec, readTextFile, watchFolder, checking, theme, run, props, shared, setShared } from "herdr";
 
 const CMD_SLOT = "znd.next-move.command";
 const SEL_SLOT = "znd.next-move.selected";
@@ -43,14 +43,23 @@ function pickSource(rules, snap, nowMs) {
 }
 
 // zndRun is the only place a program starts. While herdr-app check loads the
-// mod, init runs for real, so nothing starts then.
-async function zndRun(args) {
+// mod, init runs for real, so nothing starts then. Herdr's exec searches only
+// the PATH Herdr started with, so a znd put on the PATH later is "program not
+// found": then each fallback path of rules.json is tried in turn. Any other
+// failure is not run again with another path.
+async function zndRun(rules, args) {
   if (checking()) return null;
-  try {
-    return await exec("znd", args, { timeout: 20000 });
-  } catch (e) {
-    return { code: -1, stdout: "", stderr: String(e), rejected: true };
+  const programs = ["znd"].concat((rules.znd_fallbacks || []).map((p) => p.split("{home}").join(home())));
+  let last = null;
+  for (const program of programs) {
+    try {
+      return await exec(program, args, { timeout: 20000 });
+    } catch (e) {
+      last = { code: -1, stdout: "", stderr: String(e), rejected: true };
+      if (last.stderr.indexOf("not found") < 0) break;
+    }
   }
+  return last;
 }
 
 async function readJson(path) {
@@ -65,9 +74,14 @@ async function readJson(path) {
 
 export default class NextMove extends View {
   init(initProps, cx) {
-    this.kind = (initProps && initProps.view) || "waits";
+    // The layout props come from props() (herdr.d.ts); the first argument of init
+    // did not carry them in a layout block, so every zone drew the default view.
+    const given = props() || initProps || {};
+    this.kind = given.view || "waits";
     this.rules = null;
     this.tokens = {};
+    this.tokensOk = false;
+    this.catalogOk = false;
     this.missingTokens = {};
     this.views = [];
     this.state = { items: [], counts: null, nextMove: null, source: "", staleNote: "", err: null, loaded: false };
@@ -82,19 +96,37 @@ export default class NextMove extends View {
       cx2.notify();
       if (checking()) return;
       if (this.kind === "banner" || this.kind === "waits") this.startWatching(cx2);
+      // A copy that started before the token file or the catalog was in the app
+      // home reads them again until they load, else it draws blank for its life.
+      // Once loaded, the tick does nothing.
+      cx2.timer.every(this.rules ? this.rules.poll_ms : 3000, (cx3) => {
+        if (!this.staticMissing()) return;
+        cx3.spawn(async (cx4) => {
+          await this.loadStatic();
+          cx4.notify();
+        });
+      });
     });
+  }
+
+  staticMissing() {
+    return !this.rules || !this.tokensOk || (this.kind === "views" && !this.catalogOk);
   }
 
   async loadStatic() {
     this.rules = await readJson(appHome() + "/mods/next-move/rules.json");
     const tf = await readJson(appHome() + "/tokens/znd.json");
     this.tokens = (tf && tf.tokens) || {};
+    this.tokensOk = !!(tf && tf.tokens);
+    this.tokensRead = true;
     if (this.kind === "views") await this.loadViews();
   }
 
   // The Views list: a catalog row with a view whose mod.json reads back.
   async loadViews() {
-    const rows = (await readJson(appHome() + "/catalog.json")) || [];
+    const cat = await readJson(appHome() + "/catalog.json");
+    this.catalogOk = Array.isArray(cat);
+    const rows = cat || [];
     const out = [];
     for (const c of rows) {
       if (!c.view) continue;
@@ -141,7 +173,7 @@ export default class NextMove extends View {
         st.nextMove = snap.next_move == null ? null : snap.next_move;
       } else {
         st.source = "waits";
-        const r = await zndRun(this.rules.waits_argv);
+        const r = await zndRun(this.rules, this.rules.waits_argv);
         if (r === null) {
           st.err = { text: "not run while herdr-app check loads the mod" };
         } else if (r.rejected) {
@@ -215,7 +247,7 @@ export default class NextMove extends View {
     this.strip = { phase: "dry-running", text: "", title: fill(v.title, { title: item.title }), id: item.id, verdict: v.id, ok: true };
     cx.notify();
     cx.spawn(async (cx2) => {
-      const r = await zndRun(this.rules.dry_run_argv.map((x) => fill(x, { id: item.id, verdict: v.id })));
+      const r = await zndRun(this.rules, this.rules.dry_run_argv.map((x) => fill(x, { id: item.id, verdict: v.id })));
       if (seq !== this.stripSeq) return;
       if (r === null) {
         this.strip = { phase: "result", text: "not run while herdr-app check loads the mod", title: this.strip.title, id: item.id, verdict: v.id, ok: false };
@@ -237,7 +269,7 @@ export default class NextMove extends View {
     this.strip = { phase: "running", text: "", title: s.title, id: s.id, verdict: s.verdict, ok: true };
     cx.notify();
     cx.spawn(async (cx2) => {
-      const r = await zndRun(this.rules.confirm_argv.map((x) => fill(x, { id: s.id, verdict: s.verdict })));
+      const r = await zndRun(this.rules, this.rules.confirm_argv.map((x) => fill(x, { id: s.id, verdict: s.verdict })));
       if (seq !== this.stripSeq) return;
       let text;
       if (r === null) text = "not run while herdr-app check loads the mod";
@@ -271,6 +303,7 @@ export default class NextMove extends View {
   }
 
   render(cx) {
+    if (!this.tokensOk) return this.renderNoTokens();
     if (!this.rules) {
       return v_flex().size_full().bg(this.tok("surface")).p(8).child(div().text_size(13).text_color(this.tok("text_dim")).child("Loading"));
     }
@@ -281,6 +314,18 @@ export default class NextMove extends View {
       case "burn": return this.renderBurn(cx);
       default: return this.renderWaits(cx);
     }
+  }
+
+  // renderNoTokens: without the token file every tok() is the theme foreground,
+  // so the zone would draw text on a background of the same colour. It names the
+  // missing file instead, in theme colours by their Herdr names.
+  renderNoTokens() {
+    const t = theme();
+    if (!this.tokensRead) return h_flex().size_full().bg(t.surface);
+    const path = appHome() + "/tokens/znd.json";
+    const word = (this.rules && this.rules.colour_map_missing) || "";
+    return h_flex().size_full().items_center().px(8).bg(t.surface)
+      .child(div().flex_1().truncate().text_size(12).text_color(t.blocked).tooltip(word + " " + path).child(word + " " + path));
   }
 
   groupMark(item) {

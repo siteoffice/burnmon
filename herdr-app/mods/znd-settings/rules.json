@@ -19,6 +19,8 @@
   "inactive_line": "Takes effect with skin packs",
   "invalid_line": "Not a valid value; znd uses {default}",
   "no_znd_text": "znd not found; install it from the catalog",
+  "znd_fallbacks": ["{home}/AppData/Local/Programs/znd/znd.exe"],
+  "colour_map_missing": "The ZND token file is missing; reading it again on open:",
   "bad_json_text": "znd.json is not valid JSON; fix it by hand. Nothing is written.",
   "oversize_text": "znd settings show gave more than 64 KiB",
   "gear_label": "Settings",

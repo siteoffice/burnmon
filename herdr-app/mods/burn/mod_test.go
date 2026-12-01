@@ -554,9 +554,14 @@ func TestOnlyTheFixedCollectorRuns(t *testing.T) {
 	if g := strings.Index(src[start:at], "if (checking()) return"); g < 0 {
 		t.Fatal("collectorRun does not return while checking() is true before it runs a program")
 	}
+	// The program comes from a list of rules.json only: collector.program, then the
+	// collector.fallbacks paths (Herdr look, 2026-12-01).
 	call := src[at : at+strings.Index(src[at:], ";")]
-	if !strings.Contains(call, "collector.program") || !strings.Contains(call, "collector.argv") {
+	if !strings.Contains(call, "exec(program,") || !strings.Contains(call, "collector.argv") {
 		t.Errorf("exec takes its program and arguments from somewhere else than rules.json: %s", call)
+	}
+	if !strings.Contains(src[start:at], "const programs = [rules.collector.program].concat((rules.collector.fallbacks") {
+		t.Error("the program list of collectorRun is not built from collector.program and collector.fallbacks")
 	}
 	for _, bad := range []string{`"znd"`, `"live"`, `"--json"`, `"answer"`, `"git"`} {
 		if strings.Contains(src, bad) {

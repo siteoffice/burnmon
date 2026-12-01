@@ -3,23 +3,33 @@
 // no file and makes no network call. A read is capped at 1 MiB by the host.
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { appHome, readTextFile, theme, run } from "herdr";
+import { appHome, readTextFile, theme, run, props } from "herdr";
 
 const MAX_LINES = 4000;
 
 export default class ZndViewer extends View {
   init(initProps, cx) {
-    this.file = (initProps && initProps.file) || "";
+    // The props come from props() (herdr.d.ts), as in next-move and burn.
+    const given = props() || initProps || {};
+    this.file = given.file || "";
     this.tokens = {};
+    this.tokensOk = false;
+    this.tokensRead = false;
     this.lines = [];
     this.note = this.file ? "Loading" : "No file given";
-    if (!this.file) return;
     cx.spawn(async (cx2) => {
       try {
         const tf = await readTextFile(appHome() + "/tokens/znd.json");
-        this.tokens = tf ? (JSON.parse(tf).tokens || {}) : {};
+        const parsed = tf ? JSON.parse(tf).tokens : null;
+        this.tokens = parsed || {};
+        this.tokensOk = !!parsed;
       } catch (e) {
         this.tokens = {};
+      }
+      this.tokensRead = true;
+      if (!this.file) {
+        cx2.notify();
+        return;
       }
       try {
         const text = await readTextFile(this.file);
@@ -47,7 +57,23 @@ export default class ZndViewer extends View {
     run("pane.close", {});
   }
 
+  // renderNoTokens: without the token file every tok() is the theme foreground,
+  // so the pane would draw text on a background of the same colour. It names the
+  // missing file instead, in theme colours by their Herdr names. The viewer has
+  // no rules file, so the sentence lives here.
+  renderNoTokens() {
+    const t = theme();
+    const text = "The ZND token file is missing; close and open the viewer again: " + appHome() + "/tokens/znd.json";
+    return v_flex().id("viewer-root").size_full().p(8).bg(t.surface)
+      .on_mouse_down("back", () => this.closeViewer())
+      .child(div().truncate().text_size(12).text_color(t.blocked).tooltip(text).child(text));
+  }
+
   render(cx) {
+    if (!this.tokensOk) {
+      if (this.tokensRead) return this.renderNoTokens();
+      return v_flex().size_full().bg(theme().surface);
+    }
     const header = h_flex().h(28).px(8).gap(8).items_center().bg(this.tok("surface_raised"))
       .child(div().id("viewer-close").h(24).px(10).flex().items_center().rounded(4)
         .bg(this.tok("button")).text_color(this.tok("button_text")).text_size(12)

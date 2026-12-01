@@ -9,7 +9,7 @@
 // it opens and after each Confirm, with no timer and no folder watch (call C9).
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { appHome, exec, readTextFile, checking, theme, run, shared } from "herdr";
+import { appHome, home, exec, readTextFile, checking, theme, run, shared } from "herdr";
 
 // The dock button of next-move puts a stamp here, so a reopened page reads again.
 const OPEN_SLOT = "znd.settings.open";
@@ -33,14 +33,23 @@ function firstLine(text) {
 }
 
 // zndRun is the only place a program starts. While herdr-app check loads the
-// mod, init runs for real, so nothing starts then.
-async function zndRun(args) {
+// mod, init runs for real, so nothing starts then. Herdr's exec searches only
+// the PATH Herdr started with, so a znd put on the PATH later is "program not
+// found": then each fallback path of rules.json is tried in turn. Any other
+// failure is not run again with another path.
+async function zndRun(rules, args) {
   if (checking()) return null;
-  try {
-    return await exec("znd", args, { timeout: 20000 });
-  } catch (e) {
-    return { code: -1, stdout: "", stderr: String(e), rejected: true };
+  const programs = ["znd"].concat((rules.znd_fallbacks || []).map((p) => p.split("{home}").join(home())));
+  let last = null;
+  for (const program of programs) {
+    try {
+      return await exec(program, args, { timeout: 20000 });
+    } catch (e) {
+      last = { code: -1, stdout: "", stderr: String(e), rejected: true };
+      if (last.stderr.indexOf("not found") < 0) break;
+    }
   }
+  return last;
 }
 
 async function readJson(path) {
@@ -57,6 +66,7 @@ export default class ZndSettings extends View {
   init(initProps, cx) {
     this.rules = null;
     this.tokens = {};
+    this.tokensOk = false;
     this.missingTokens = {};
     this.report = null;
     this.err = null;
@@ -77,6 +87,8 @@ export default class ZndSettings extends View {
     this.rules = await readJson(appHome() + "/mods/znd-settings/rules.json");
     const tf = await readJson(appHome() + "/tokens/znd.json");
     this.tokens = (tf && tf.tokens) || {};
+    this.tokensOk = !!(tf && tf.tokens);
+    this.tokensRead = true;
   }
 
   tok(name) {
@@ -95,6 +107,9 @@ export default class ZndSettings extends View {
   // One run of `znd settings show --json`. An error keeps the last good report,
   // and the value buttons go off while the error shows.
   async refresh() {
+    // A copy that started before the token file was in the app home reads it
+    // again on each open (no timer, call C9).
+    if (!this.tokensOk) await this.loadStatic();
     if (!this.rules) return;
     if (this.busy) {
       this.again = true; // a request made while busy runs once more after this one
@@ -114,7 +129,7 @@ export default class ZndSettings extends View {
   }
 
   async refreshOnce() {
-    const r = await zndRun(this.rules.show_argv);
+    const r = await zndRun(this.rules, this.rules.show_argv);
     let err = null;
     if (r === null) {
       err = { text: "not run while herdr-app check loads the mod", detail: "" };
@@ -155,7 +170,7 @@ export default class ZndSettings extends View {
     this.focus.focus();
     cx.notify();
     cx.spawn(async (cx2) => {
-      const r = await zndRun(this.rules.dry_run_argv.map((x) => fill(x, { key: setting.key, value: v.value })));
+      const r = await zndRun(this.rules, this.rules.dry_run_argv.map((x) => fill(x, { key: setting.key, value: v.value })));
       if (seq !== this.stripSeq) return;
       if (r === null) {
         this.strip = { phase: "result", text: "not run while herdr-app check loads the mod", title: title, ok: false };
@@ -177,7 +192,7 @@ export default class ZndSettings extends View {
     this.strip = { phase: "running", text: "", title: s.title, ok: true };
     cx.notify();
     cx.spawn(async (cx2) => {
-      const r = await zndRun(this.rules.confirm_argv.map((x) => fill(x, { key: s.key, value: s.value })));
+      const r = await zndRun(this.rules, this.rules.confirm_argv.map((x) => fill(x, { key: s.key, value: s.value })));
       if (seq !== this.stripSeq) return;
       let text;
       if (r === null) text = "not run while herdr-app check loads the mod";
@@ -201,6 +216,18 @@ export default class ZndSettings extends View {
   }
 
   // The dock button of next-move stamps OPEN_SLOT. A new stamp means the page was opened again.
+  // renderNoTokens: without the token file every tok() is the theme foreground,
+  // so the page would draw text on a background of the same colour. It names the
+  // missing file instead, in theme colours by their Herdr names.
+  renderNoTokens() {
+    const t = theme();
+    if (!this.tokensRead) return h_flex().size_full().bg(t.surface);
+    const path = appHome() + "/tokens/znd.json";
+    const word = this.rules.colour_map_missing;
+    return h_flex().size_full().items_center().px(8).bg(t.surface)
+      .child(div().flex_1().truncate().text_size(12).text_color(t.blocked).tooltip(word + " " + path).child(word + " " + path));
+  }
+
   takeOpen(cx) {
     const stamp = shared(OPEN_SLOT);
     if (!stamp || stamp === this.seenOpen) return;
@@ -244,6 +271,7 @@ export default class ZndSettings extends View {
       return v_flex().size_full().bg(this.tok("surface")).p(8).child(div().text_size(13).text_color(this.tok("text_dim")).child("Loading"));
     }
     this.takeOpen(cx);
+    if (!this.tokensOk) return this.renderNoTokens();
     const r = this.rules;
     const rep = this.report;
     const rows = [];

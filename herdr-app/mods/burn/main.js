@@ -10,7 +10,7 @@
 // rules.json, which the Go tests check; this file only applies them.
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { appHome, home, exec, readTextFile, checking, theme, run, shared, setShared, terminals, window } from "herdr";
+import { appHome, home, exec, readTextFile, checking, theme, run, props, shared, setShared, terminals, window } from "herdr";
 
 // One slot holds the data of the whole mod, so the burn line and the Burn view
 // share one read and one collector run.
@@ -121,14 +121,23 @@ function headerWord(rules, st, nowMs) {
 
 // collectorRun is the only place a program starts: the fixed collector of
 // rules.json. While herdr-app check loads the mod, init runs for real, so
-// nothing starts then.
+// nothing starts then. Herdr's exec searches only the PATH Herdr started with,
+// so a znd put on the PATH later is "program not found": then each fallback
+// path of rules.json is tried in turn. Any other failure (a timeout, a crash)
+// is not run again with another path.
 async function collectorRun(rules) {
   if (checking()) return null;
-  try {
-    return await exec(rules.collector.program, rules.collector.argv, { timeout: rules.collector.timeout_ms });
-  } catch (e) {
-    return { code: -1, stdout: "", stderr: String(e), rejected: true };
+  const programs = [rules.collector.program].concat((rules.collector.fallbacks || []).map((p) => p.split("{home}").join(home())));
+  let last = null;
+  for (const program of programs) {
+    try {
+      return await exec(program, rules.collector.argv, { timeout: rules.collector.timeout_ms });
+    } catch (e) {
+      last = { code: -1, stdout: "", stderr: String(e), rejected: true };
+      if (last.stderr.indexOf("not found") < 0) break;
+    }
   }
+  return last;
 }
 
 async function readJson(path) {
@@ -183,9 +192,13 @@ function normDoc(doc) {
 
 export default class Burn extends View {
   init(initProps, cx) {
-    this.kind = (initProps && initProps.view) || "burn";
+    // The layout props come from props() (herdr.d.ts); the first argument of init
+    // did not carry them in a layout block, so every zone drew the default view.
+    const given = props() || initProps || {};
+    this.kind = given.view || "burn";
     this.rules = null;
     this.tokens = {};
+    this.tokensOk = false;
     this.missingTokens = {};
     this.busy = false;
     this.lastReadMs = 0;
@@ -205,6 +218,8 @@ export default class Burn extends View {
     this.rules = await readJson(appHome() + "/mods/burn/rules.json");
     const tf = await readJson(appHome() + "/tokens/znd.json");
     this.tokens = (tf && tf.tokens) || {};
+    this.tokensOk = !!(tf && tf.tokens);
+    this.tokensRead = true;
   }
 
   // The data timer: a read every poll_ms, and one per hidden_poll_ms while the
@@ -214,6 +229,9 @@ export default class Burn extends View {
       const w = window();
       if (w && w.visible === false && Date.now() - this.lastReadMs < this.rules.hidden_poll_ms) return;
       cx2.spawn(async (cx3) => {
+        // A copy that started before the token file was in the app home reads it
+        // again here, else it would draw blank for its whole life.
+        if (!this.tokensOk) await this.loadStatic();
         await this.refresh(cx3);
         cx3.notify();
       });
@@ -319,10 +337,23 @@ export default class Burn extends View {
   }
 
   render(cx) {
+    if (!this.tokensOk) return this.renderNoTokens();
     if (!this.rules) {
       return v_flex().size_full().bg(this.tok("surface")).p(8).child(div().text_size(13).text_color(this.tok("text_dim")).child("Loading"));
     }
     return this.kind === "line" ? this.renderLine(cx) : this.renderBurn(cx);
+  }
+
+  // renderNoTokens: without the token file every tok() is the theme foreground,
+  // so the zone would draw text on a background of the same colour. It names the
+  // missing file instead, in theme colours by their Herdr names.
+  renderNoTokens() {
+    const t = theme();
+    if (!this.tokensRead) return h_flex().size_full().bg(t.surface);
+    const path = appHome() + "/tokens/znd.json";
+    const word = (this.rules && this.rules.words.colour_map_missing) || "";
+    return h_flex().size_full().items_center().px(8).bg(t.surface)
+      .child(div().flex_1().truncate().text_size(12).text_color(t.blocked).tooltip(word + " " + path).child(word + " " + path));
   }
 
   button(id, label, onClick) {
