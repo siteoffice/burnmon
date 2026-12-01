@@ -548,7 +548,8 @@ body.plain #mapOverlay{font-size:13.5px}
 #secSettings::-webkit-scrollbar-thumb{background:var(--sb)}
 #secSettings::-webkit-scrollbar-thumb:hover{background:var(--sb-hover)}
 #secSettings .setstation{display:flex; gap:14px; align-items:center}
-#secSettings .setbtn{background:none; border:1px solid var(--bd); color:var(--blu); font:inherit; padding:3px 8px; cursor:pointer}
+.setbtn{background:none; border:1px solid var(--bd); color:var(--blu); font:inherit; padding:3px 8px; cursor:pointer}
+.setbtn.primary{border-color:var(--amber); color:var(--amber)}
 /* One look for every gear input and select; color-scheme follows the theme so an open list is dark in the dark theme. */
 #secSettings .setin{background:var(--bg); color:inherit; border:1px solid var(--bd); font:inherit; color-scheme:dark}
 :root[data-theme="light"] #secSettings .setin{color-scheme:light}
@@ -599,10 +600,37 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
 #histAdmin .histgrid .histbtn{justify-self:end}
 #histAdmin .histrow{display:flex; gap:10px; align-items:center; flex-wrap:wrap}
 #histAdmin input[type=text], #histAdmin input[type=number]{background:var(--bg); color:inherit; border:1px solid var(--bd); padding:2px 4px; font:inherit}
-#histAdmin .histbtn{background:none; border:1px solid var(--bd); color:var(--blu); font:inherit; padding:3px 8px; cursor:pointer}
-#histAdmin .histbtn.del{border-color:var(--red); color:var(--red)}
-#histAdmin .histbtn:disabled{opacity:.5; cursor:default}
+.histbtn{background:none; border:1px solid var(--bd); color:var(--blu); font:inherit; padding:3px 8px; cursor:pointer}
+.histbtn.del{border-color:var(--red); color:var(--red)}
+/* The gear: four tabs, changes held per tab, one Save per tab (D-G1 to D-G18). */
+#secSettings{width:720px; max-width:calc(100vw - 28px); padding:0; gap:0}
+#secSettings .gearhead{display:flex; align-items:center; gap:8px; padding:8px 14px 6px}
+#secSettings .gearhead b{flex:1; font:700 11px/1 var(--mono); letter-spacing:.08em; color:var(--amber); text-transform:uppercase}
+.geartabs{display:flex; border-bottom:1px solid var(--bd); padding:0 8px}
+.geartabs button{font:inherit; padding:5px 14px; background:none; border:0; border-bottom:2px solid transparent; color:var(--dim); min-height:28px}
+.geartabs button:hover:not(:disabled):not([aria-disabled="true"]){background-color:var(--panel2); color:var(--strong)}
+.geartabs button[aria-selected="true"]{color:var(--amber); border-bottom-color:var(--amber)}
+.geartabs .gdot{display:none; width:7px; height:7px; border-radius:50%; background:var(--amber); margin-left:6px; vertical-align:middle}
+.geartabs button.changed .gdot{display:inline-block}
+.gearpanel{display:none; flex-direction:column; gap:8px; padding:8px 14px}
+.gearpanel.on{display:flex}
+.gearsave{display:flex; gap:8px; align-items:center; padding:7px 0 0; margin-top:4px; border-top:1px solid var(--bd)}
+.gearsave .gstate{flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.gearsave .gstate.warn{color:var(--amber)}
+.gearsave .gstate.ok{color:var(--grn)}
+.gearsave .gstate.bad{color:var(--red)}
+.gearcheck{margin:0 14px 8px; padding:8px 10px; border:1px solid var(--amber); background:var(--panel2)}
+.gearcheck[hidden]{display:none}
+.gearcheck #gearCloseText{color:var(--amber); margin-bottom:6px}
+.gearcheckbtns{display:flex; gap:8px}
+.gearfoot{padding:0 14px 8px}
+#secSizeGrid .pctbox .pctdash{display:none; width:52px; text-align:right; color:var(--dim)}
+#secSizeGrid .pctbox.hid .pctdash{display:inline-block}
+#secSizeGrid .pctbox.hid input{display:none}
+#secSizeGrid td{height:24px; padding-top:0; padding-bottom:0}
+#secSizeGrid input[type=checkbox]:indeterminate{cursor:help}
 </style>
+<style id="bm-uistyle">/*BM_UISTYLE*/</style>
 </head>
 <body>
 <div class="loadingoverlay" id="loadingOverlay">
@@ -741,26 +769,43 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
 </section>
 </div>
 </div>
-<div id="secSettings" role="dialog" aria-label="Sections each mode shows">
-  <h4>Sections each mode shows</h4>
-  <label class="setrow"><input type="checkbox" id="secScrollbar"> Overall scrollbar</label>
+<div id="secSettings" role="dialog" aria-label="Settings">
+  <div class="gearhead"><b>Settings</b><button type="button" id="gearClose" class="setbtn">Close</button></div>
+  <div class="geartabs" role="tablist" aria-label="Settings tabs">
+    <button type="button" role="tab" id="gtab_layout" data-gear-tab="layout" aria-selected="true" aria-controls="gpanel_layout">Layout<i class="gdot"></i></button>
+    <button type="button" role="tab" id="gtab_controls" data-gear-tab="controls" aria-selected="false" aria-controls="gpanel_controls">Controls<i class="gdot"></i></button>
+    <button type="button" role="tab" id="gtab_lamp" data-gear-tab="lamp" aria-selected="false" aria-controls="gpanel_lamp">Lamp<i class="gdot"></i></button>
+    <button type="button" role="tab" id="gtab_history" data-gear-tab="history" aria-selected="false" aria-controls="gpanel_history">History<i class="gdot"></i></button>
+  </div>
+  <div class="gearpanel on" role="tabpanel" id="gpanel_layout" data-gear-panel="layout">
   <div id="secSizes">
-    <div class="sechint">Tick what each mode shows. A section is a percent of the window height, a pane a percent of its section. An empty box shares what is left.</div>
+    <div class="sechint">Tick what each mode shows. A section is a percent of the window height, a pane a percent of its section. An empty box shares what is left. Nothing is saved until you press Save layout.</div>
     <table id="secSizeGrid"></table>
     <div id="secSizeTotals"></div>
-    <div class="setsave"><button id="secSizeSave" class="setbtn" type="button">Save</button><span class="sechint" id="secSizeWhy"></span></div>
+    <div class="setsave"><button id="secSizeDefault" class="setbtn" type="button" data-gear-act>Default layout</button></div>
   </div>
+  <div class="gearsave"><span class="gstate sechint" id="secSizeWhy" data-gear-state="layout">No changes</span><button type="button" class="setbtn" data-gear-discard="layout" aria-disabled="true">Discard</button><button type="button" id="secSizeSave" class="setbtn primary" data-gear-save="layout" aria-disabled="true">Save layout</button></div>
+  </div>
+  <div class="gearpanel" role="tabpanel" id="gpanel_controls" data-gear-panel="controls">
   <div id="secControls">
     <h4>Controls</h4>
     <div class="sechint ctlwhy">Off until you tick it. Stop a session needs claude_path and agent_view in burnmon.json. Each press first shows the exact command; a second press on Confirm runs it within 5 seconds. Attach, Approve, Send back and Close sprint live in the Control Centre.</div>
     <div class="ctlsw"><label><input type="checkbox" data-ctl-sw="stop"> Stop a session</label><div class="dim ctlwhy" data-ctl-why="stop"></div></div>
   </div>
+  <label class="setrow"><input type="checkbox" id="secScrollbar"> Overall scrollbar</label>
   <label class="setrow"><input type="checkbox" id="secToast"> Show a notification when something waits on you</label>
   <div class="setrow setcloud"><label><input type="checkbox" id="secCloudPull"> Read Cowork (Cloud) sessions</label>
     <div class="sechint">Starts your Claude Code CLI to copy your cloud sessions to this computer.</div>
     <div class="sechint">Needs Claude Code installed and signed in to the same account.</div>
     <div class="sechint">Reads cloud sessions you start in the Claude app on this computer. Sessions started from your phone, the browser or another computer are not read, and neither is subagent usage inside a cloud session.</div>
   </div>
+  <div class="setrow setstation">Station starts as
+    <label><input type="radio" name="secStationStart" value="space"> space</label>
+    <label><input type="radio" name="secStationStart" value="site"> site</label>
+  </div>
+  <div class="gearsave"><span class="gstate sechint" data-gear-state="controls">No changes</span><button type="button" class="setbtn" data-gear-discard="controls" aria-disabled="true">Discard</button><button type="button" class="setbtn primary" data-gear-save="controls" aria-disabled="true">Save controls</button></div>
+  </div>
+  <div class="gearpanel" role="tabpanel" id="gpanel_lamp" data-gear-panel="lamp">
   <div id="secLamp">
     <h4>Lamp</h4>
     <label class="setrow"><input type="checkbox" id="secLampEnabled"> Show the lamp</label>
@@ -806,25 +851,13 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
       <button id="secLampMonitorBack" class="setbtn" type="button">Back to the primary screen</button>
     </div>
   </div>
-  <div class="setrow setstation">Station starts as
-    <label><input type="radio" name="secStationStart" value="space"> space</label>
-    <label><input type="radio" name="secStationStart" value="site"> site</label>
+  <div class="gearsave"><span class="gstate sechint" data-gear-state="lamp">No changes</span><button type="button" class="setbtn" data-gear-discard="lamp" aria-disabled="true">Discard</button><button type="button" class="setbtn primary" data-gear-save="lamp" aria-disabled="true">Save lamp</button></div>
   </div>
+  <div class="gearpanel" role="tabpanel" id="gpanel_history" data-gear-panel="history">
   <div id="histAdmin">
     <h4>History</h4>
     <div class="sechint" id="hist_keep"></div>
-    <div class="histgrid">
-      <label for="hist_days">Delete older than (days)</label>
-      <input id="hist_days" class="setin" type="number" step="1" min="1" value="90" style="width:70px">
-      <button id="hist_delete_older" class="histbtn del" type="button">Delete older than N days</button>
-      <label for="hist_session">Session</label>
-      <input id="hist_session" class="setin" type="text" placeholder="session id" style="width:160px">
-      <button id="hist_delete_session" class="histbtn del" type="button">Delete one session</button>
-      <span></span><span></span>
-      <button id="hist_delete_all" class="histbtn del histend" type="button">Delete all history</button>
-    </div>
-    <div class="sechint" id="hist_delete_result"></div>
-    <h4>Export history</h4>
+    <div class="sechint">Fields wait for Save history settings. The acts below act at once, after a second press on Confirm.</div>
     <div class="histrow"><label>Folder (absolute path) <input id="hist_dir" class="setin" type="text" style="width:260px"></label></div>
     <div class="histrow">
       <label>Since <input id="hist_since" class="setin" type="text" placeholder="YYYY-MM-DD" style="width:96px"></label>
@@ -832,15 +865,33 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
       <label>Label <input id="hist_label" class="setin" type="text" value="dev-1" style="width:70px"></label>
     </div>
     <div class="histrow" id="hist_owners"></div>
-    <div class="histgrid"><span></span><span></span><button id="hist_export" class="histbtn histend" type="button">Export</button></div>
+    <h4>Acts</h4>
+    <div class="histgrid">
+      <label for="hist_days">Delete older than (days)</label>
+      <input id="hist_days" class="setin" type="number" step="1" min="1" value="90" style="width:70px" data-gear-act>
+      <button id="hist_delete_older" class="histbtn del" type="button" data-gear-act>Delete older than N days</button>
+      <label for="hist_session">Session</label>
+      <input id="hist_session" class="setin" type="text" placeholder="session id" style="width:160px" data-gear-act>
+      <button id="hist_delete_session" class="histbtn del" type="button" data-gear-act>Delete one session</button>
+      <span></span><span></span>
+      <button id="hist_delete_all" class="histbtn del histend" type="button" data-gear-act>Delete all history</button>
+    </div>
+    <div class="sechint" id="hist_delete_result"></div>
+    <div class="histgrid"><span></span><span></span><button id="hist_export" class="histbtn histend" type="button" data-gear-act>Export</button></div>
     <div class="sechint" id="hist_export_result" style="word-break:break-all"></div>
     <div class="histrow">
-      <button id="hist_burn_report" class="histbtn" type="button">Burn Report</button>
-      <label><input id="hist_burn_names" type="checkbox"> show project names</label>
+      <button id="hist_burn_report" class="histbtn" type="button" data-gear-act>Burn Report</button>
+      <label><input id="hist_burn_names" type="checkbox" data-gear-act> show project names</label>
     </div>
     <div class="sechint" id="hist_burn_result" style="word-break:break-all"></div>
   </div>
-  <div class="sechint">Esc closes this list</div>
+  <div class="gearsave"><span class="gstate sechint" data-gear-state="history">No changes</span><button type="button" class="setbtn" data-gear-discard="history" aria-disabled="true">Discard</button><button type="button" class="setbtn primary" data-gear-save="history" aria-disabled="true">Save history settings</button></div>
+  </div>
+  <div id="gearCloseCheck" class="gearcheck" role="alert" hidden>
+    <div id="gearCloseText"></div>
+    <div class="gearcheckbtns"><button type="button" class="setbtn primary" id="gearCloseSave">Save</button><button type="button" class="setbtn" id="gearCloseDiscard">Discard</button><button type="button" class="setbtn" id="gearCloseKeep">Keep editing</button></div>
+  </div>
+  <div class="sechint gearfoot">Esc closes this list</div>
 </div>
 <div id="turnPopupOverlay" class="hidden">
   <div id="turnPopup">
@@ -3407,7 +3458,7 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
   var PCT_SECTION_LABEL = { status:'Status', sessions_30min:'Sessions last 30 min', processes_30min:'Processes last 30 min', todo:'Microsoft To Do' };
   // The panes come from the payload (sections.Panes); this copy is the fallback before the first one.
   var PCT_PANES = [
-    { id:'status_row1', label:'Waits on you, Outcomes, Burn, Git, Agents map', section:'status', parts:['waits','outcomes','burn','git','agents_map'] },
+    { id:'status_row1', label:'Top row', section:'status', parts:['waits','outcomes','burn','git','agents_map'] },
     { id:'sessions', label:'Sessions', section:'status', parts:['sessions'] },
     { id:'recent_unattended', label:'Recent unattended runs', section:'status', parts:['recent_unattended'] },
     { id:'burn_30min', label:'Burn last 30 min', section:'sessions_30min', parts:['burn_30min'] },
@@ -3473,7 +3524,9 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
     if(rest > 0 && shown.length) out.pct[shown.indexOf(restKey) >= 0 ? restKey : shown[0]] += rest;
     return out;
   }
-  function pctOnIn(mode, part){ return !!(mode === 'plain' ? secState.plainSet : secState.standard)[part]; }
+  // pctDraft is set only while the gear checks its unsaved ticks: pctOnIn then reads them, not the saved ones.
+  var pctDraft = null;
+  function pctOnIn(mode, part){ return !!(pctDraft ? pctDraft[mode] : (mode === 'plain' ? secState.plainSet : secState.standard))[part]; }
   function pctShownPanes(mode, sec){
     return PCT_PANES.filter(function(p){ return p.section === sec && p.parts.some(function(x){ return pctOnIn(mode, x); }); })
       .map(function(p){ return p.id; });
@@ -4190,7 +4243,7 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
     var box = document.getElementById('secControls');
     if(!box) return;
     Array.prototype.forEach.call(box.querySelectorAll('input[data-ctl-sw]'), function(i){
-      i.checked = !!ctlState.on[i.getAttribute('data-ctl-sw')];
+      gearSync(i, ctlState.on[i.getAttribute('data-ctl-sw')] ? '1' : '0');
     });
     Array.prototype.forEach.call(box.querySelectorAll('[data-ctl-why]'), function(s){
       var c = s.getAttribute('data-ctl-why');
@@ -4425,17 +4478,15 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
   // The gear's switches live in the size table (pctRenderSizes); this syncs
   // the scrollbar box, the radio and the toast box.
   function secRenderSettings(){
-    var sb = document.getElementById('secScrollbar');
-    if(sb) sb.checked = !!secState.scrollbar;
+    gearSync(document.getElementById('secScrollbar'), secState.scrollbar ? '1' : '0');
     Array.prototype.forEach.call(document.querySelectorAll('input[name="secStationStart"]'), function(r){
-      r.checked = r.value === secState.stationTheme;
+      gearSync(r, r.value === secState.stationTheme ? '1' : '0');
     });
-    var tg = document.getElementById('secToast');
-    if(tg) tg.checked = !!secState.toast;
-    var cp = document.getElementById('secCloudPull');
-    if(cp) cp.checked = !!secState.cloudPull;
+    gearSync(document.getElementById('secToast'), secState.toast ? '1' : '0');
+    gearSync(document.getElementById('secCloudPull'), secState.cloudPull ? '1' : '0');
     secRenderLamp();
     pctRenderSizes();
+    gearRenderAll();
   }
   // The Lamp group shows the saved lamp keys the payload carries.
   var LAMP_GEAR = { secLampEnabled:['lamp_enabled','enabled'], secLampPosition:['lamp_position','position'],
@@ -4448,18 +4499,25 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
       var el = document.getElementById(id);
       if(!el) return;
       var v = secState.lamp[LAMP_GEAR[id][1]];
-      // A slider that is being dragged keeps its place; a poll must not move it.
-      if(el.type === 'checkbox') el.checked = !!v; else if(id !== 'secLampSize' || document.activeElement !== el){ if(id !== 'secLampSweat' || document.activeElement !== el) el.value = v; }
+      // A payload that lacks a key (the fallback object before the first read) gives the control nothing to follow.
+      if(v === undefined || v === null){ if(el.__gs === undefined) el.__gs = gearVal(el); return; }
+      gearSync(el, el.type === 'checkbox' ? (v ? '1' : '0') : String(v));
     });
-    var sn = document.getElementById('secLampSizeNum');
-    if(sn && document.activeElement !== document.getElementById('secLampSize')) sn.textContent = secState.lamp.size;
-    // A saved floor outside the slider still holds in the lamp: the slider stands at its
-    // nearest end (a range input clamps) and the number shows the saved value.
-    var wn = document.getElementById('secLampSweatNum');
-    if(wn && document.activeElement !== document.getElementById('secLampSweat') && typeof secState.lamp.burn_floor === 'number') wn.textContent = sweatShort(secState.lamp.burn_floor);
+    gearLampLabels();
     var mon = document.getElementById('secLampMonitor'), back = document.getElementById('secLampMonitorBack');
     if(mon) mon.textContent = secState.lamp.monitor ? secState.lamp.monitor : 'primary screen';
     if(back) back.disabled = !secState.lamp.monitor;
+  }
+  // The numbers beside the two sliders follow the slider, saved or not. A saved floor outside the
+  // slider still holds in the lamp: the slider stands at its nearest end and the number shows the saved value.
+  function gearLampLabels(){
+    var sz = document.getElementById('secLampSize'), sn = document.getElementById('secLampSizeNum');
+    if(sz && sn) sn.textContent = sz.value;
+    var sw = document.getElementById('secLampSweat'), wn = document.getElementById('secLampSweatNum');
+    if(sw && wn){
+      var dirty = gearVal(sw) !== sw.__gs;
+      wn.textContent = !dirty && typeof secState.lamp.burn_floor === 'number' ? sweatShort(secState.lamp.burn_floor) : sweatShort(Number(sw.value));
+    }
   }
   // The floor in short form: 300000 reads 300k, 1000000 reads 1M, 0 reads 0.
   function sweatShort(n){
@@ -4594,7 +4652,7 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
   function secApplyPayload(p){
     secState = { plain:!!p.plain_mode, scrollbar:p.overall_scrollbar !== false, parts:p.parts || {}, standard:p.parts_standard || {},
       plainSet:p.parts_plain || {}, groups:p.groups || [], stationTheme:p.station_theme === 'site' ? 'site' : 'space',
-      toast:p.toast_enabled !== false, cloudPull:!!p.cloud_pull, lamp:p.lamp || { enabled:false, position:'top-center', language:'en', lines:true, foreman_items:true, ticker_rows:1, size:150, monitor:'' }, sectionsPct:p.sections_pct || pctDefaults(PCT_DEFAULT_SECTIONS), panesPct:p.panes_pct || pctDefaults(PCT_DEFAULT_PANES) };
+      toast:p.toast_enabled !== false, cloudPull:!!p.cloud_pull, lamp:p.lamp || { enabled:false, position:'top-center', language:'en', lines:true, foreman_items:true, ticker_rows:1, size:150, monitor:'' }, sectionsPct:p.sections_pct || pctDefaults(PCT_DEFAULT_SECTIONS), panesPct:p.panes_pct || pctDefaults(PCT_DEFAULT_PANES), defaults:p.defaults || null };
     if(p.panes && p.panes.length) PCT_PANES = p.panes;
     secReading = p.reading || { status:'missing', age_seconds:0 };
     secLine = p.snapshot_line || null;
@@ -4633,20 +4691,13 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
       .catch(function(e){ console.log('bdevSetSections:', e); });
   }
 
-  // A section's tick switches every part of it in that mode: one saved change
-  // per part that differs, in order (Go takes one part per change).
-  function secSendSection(mode, sec, on){
-    var g = secState.groups.filter(function(x){ return x.id === sec; })[0];
-    var ids = (g ? g.parts || [] : []).map(function(p){ return p.id; }).filter(function(id){ return pctOnIn(mode, id) !== on; });
-    return ids.reduce(function(p, id){ return p.then(function(){ return secSend({ mode: mode, section: id, on: on }); }); }, Promise.resolve());
-  }
   var secSettingsEl = document.getElementById('secSettings'), secGearEl = document.getElementById('secGear');
   function secSettingsOpen(open){
     if(open){
       var r = secGearEl.getBoundingClientRect();
       secSettingsEl.style.top = Math.round(r.bottom + 6) + 'px';
     }
-    if(open) histLoadInfo();
+    if(open){ histLoadInfo(); gearSelectTab(gearTab); gearCheckEl().hidden = true; }
     secSettingsEl.classList.toggle('open', open);
     secGearEl.classList.toggle('on', open);
     secGearEl.setAttribute('aria-expanded', open ? 'true' : 'false');
@@ -4656,75 +4707,285 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
     if(secFrozen){ secState.plain = want; secRender(); return; }
     secSend({ plain: want });
   });
-  secGearEl.addEventListener('click', function(e){ e.stopPropagation(); secSettingsOpen(!secSettingsEl.classList.contains('open')); });
+  secGearEl.addEventListener('click', function(e){ e.stopPropagation(); if(secSettingsEl.classList.contains('open')) gearRequestClose(); else secSettingsOpen(true); });
   secSettingsEl.addEventListener('click', function(e){ e.stopPropagation(); });
-  secSettingsEl.addEventListener('change', function(e){
-    var t = e.target;
-    if(t.hasAttribute('data-sw')) secSend({ mode: t.getAttribute('data-mode'), section: t.getAttribute('data-sw'), on: t.checked });
-    else if(t.hasAttribute('data-sec-sw')) secSendSection(t.getAttribute('data-mode'), t.getAttribute('data-sec-sw'), t.checked);
-    else if(t.hasAttribute('data-ctl-sw')) secSend({ control: t.getAttribute('data-ctl-sw'), on: t.checked });
-    else if(t.id === 'secScrollbar') secSend({ scrollbar: t.checked });
-    else if(t.id === 'secToast'){
-      if(typeof window.bdevSetToast === 'function'){
-        Promise.resolve(window.bdevSetToast(t.checked)).then(function(){ secLastJSON = 'x'; return secPoll(); })
-          .catch(function(e){
-            console.log('bdevSetToast:', e);
-            // Not saved: put the box back on the last value the payload gave and re-poll.
-            t.checked = !!secState.toast;
-            secLastJSON = 'x';
-            return secPoll();
-          });
-      }
+  // ---- The gear: four tabs, changes held per tab, one Save per tab (D-G1 to D-G18) ----
+  // Nothing a control does writes a setting. Each control remembers the saved value it was
+  // given (el.__gs); a control whose value differs is a change of its tab. A poll moves a
+  // control that nobody changed and leaves one that was changed. Save writes the changes of
+  // its tab, Discard puts every control of the tab back. The acts of the History tab carry
+  // data-gear-act and are not changes.
+  var GEAR_TABS = ['layout', 'controls', 'lamp', 'history'];
+  var GEAR_TAB_NAME = { layout:'Layout', controls:'Controls', lamp:'Lamp', history:'History' };
+  var gearTab = 'layout', gearFlash = {}, gearFlashTimer = {}, gearBusy = {}, gearFail = {}, gearCloseTab = '';
+  try{ var gearT0 = window.localStorage.getItem('bdev_gear_tab'); if(GEAR_TABS.indexOf(gearT0) >= 0) gearTab = gearT0; }catch(e0){}
+  function gearVal(el){ return (el.type === 'checkbox' || el.type === 'radio') ? (el.checked ? '1' : '0') : String(el.value); }
+  function gearSetVal(el, v){ if(el.type === 'checkbox' || el.type === 'radio') el.checked = v === '1'; else el.value = v; }
+  function gearSync(el, saved){
+    if(!el) return;
+    if(el.__gs === undefined || gearVal(el) === el.__gs) gearSetVal(el, saved);
+    el.__gs = saved;
+  }
+  function gearPanel(tab){ return document.querySelector('[data-gear-panel="' + tab + '"]'); }
+  function gearControls(tab){
+    var p = gearPanel(tab);
+    return p ? Array.prototype.slice.call(p.querySelectorAll('input:not([data-gear-act]):not([data-sec-sw]), select:not([data-gear-act])')) : [];
+  }
+  // The changed controls of a tab; the two radios of the Station start are one.
+  function gearChanges(tab){
+    var seen = {}, out = [];
+    gearControls(tab).forEach(function(el){
+      if(el.__gs === undefined || gearVal(el) === el.__gs) return;
+      if(el.type === 'radio'){ if(seen[el.name]) return; seen[el.name] = true; }
+      out.push(el);
+    });
+    return out;
+  }
+  var GEAR_DATE = /^\d{4}-\d{2}-\d{2}$/;
+  // The sentence of the first broken rule of a tab, '' when it can be saved.
+  function gearWhy(tab){
+    if(tab === 'layout') return pctValidateBoxes().why;
+    if(tab === 'history'){
+      var a = histEl('hist_since').value.trim(), b = histEl('hist_until').value.trim();
+      if(a && !GEAR_DATE.test(a)) return 'Since is a date as YYYY-MM-DD, or empty';
+      if(b && !GEAR_DATE.test(b)) return 'Until is a date as YYYY-MM-DD, or empty';
+      if(a && b && a > b) return 'Since is after Until';
     }
-    else if(t.id === 'secCloudPull'){
-      // Saved to the shared burnmon.json; either app's pull starts or stops within 30 seconds.
-      if(typeof window.bdevSetCloudPull === 'function'){
-        Promise.resolve(window.bdevSetCloudPull(t.checked)).then(function(){ secLastJSON = 'x'; return secPoll(); })
-          .catch(function(e){
-            console.log('bdevSetCloudPull:', e);
-            t.checked = !!secState.cloudPull;
-            secLastJSON = 'x';
-            return secPoll();
-          });
-      }
+    return '';
+  }
+  // An off button is aria-disabled, not disabled: it keeps its place in the Tab order and ignores a click.
+  function gearIsOff(btn){ return btn.getAttribute('aria-disabled') === 'true'; }
+  function gearSetOff(btn, off){ btn.setAttribute('aria-disabled', off ? 'true' : 'false'); }
+  function gearRender(tab){
+    var n = gearChanges(tab).length, why = n ? gearWhy(tab) : '', busy = !!gearBusy[tab];
+    var text = 'No changes', cls = '';
+    if(gearFail[tab]){ text = 'Not saved: ' + gearFail[tab]; cls = 'bad'; }
+    else if(why){ text = why; cls = 'bad'; }
+    else if(n){ text = n + (n === 1 ? ' change' : ' changes') + ' not saved' + (tab === 'lamp' ? ' (preview on the lamp)' : ''); cls = 'warn'; }
+    else if(gearFlash[tab]){ text = 'Saved'; cls = 'ok'; }
+    var st = document.querySelector('[data-gear-state="' + tab + '"]');
+    if(st){ st.textContent = text; st.title = text; st.className = 'gstate sechint' + (cls ? ' ' + cls : ''); }
+    var sv = document.querySelector('[data-gear-save="' + tab + '"]'), dc = document.querySelector('[data-gear-discard="' + tab + '"]');
+    if(sv) gearSetOff(sv, !n || !!why || busy);
+    if(dc) gearSetOff(dc, !n || busy);
+    var tb = document.querySelector('[data-gear-tab="' + tab + '"]');
+    if(tb){ tb.classList.toggle('changed', n > 0); tb.title = n ? GEAR_TAB_NAME[tab] + ' has ' + n + (n === 1 ? ' change' : ' changes') + ' not saved' : ''; }
+  }
+  function gearRenderAll(){ GEAR_TABS.forEach(gearRender); }
+  function gearSelectTab(tab){
+    if(GEAR_TABS.indexOf(tab) < 0) return;
+    gearTab = tab;
+    try{ window.localStorage.setItem('bdev_gear_tab', tab); }catch(e1){}
+    GEAR_TABS.forEach(function(t){
+      var on = t === tab, tb = document.querySelector('[data-gear-tab="' + t + '"]'), pn = gearPanel(t);
+      if(tb) tb.setAttribute('aria-selected', on ? 'true' : 'false');
+      if(pn) pn.classList.toggle('on', on);
+    });
+  }
+  function gearLampValue(el){
+    if(el.type === 'checkbox') return el.checked;
+    return (el.id === 'secLampRows' || el.id === 'secLampSize' || el.id === 'secLampSweat') ? Number(el.value) : el.value;
+  }
+  // The lamp shows the unsaved keys of the Lamp tab at once (bdevPreviewLamp writes a preview file, not the settings).
+  var gearPrevBusy = false, gearPrevAgain = false;
+  function gearPreviewLamp(){
+    if(typeof window.bdevPreviewLamp !== 'function') return;
+    if(gearPrevBusy){ gearPrevAgain = true; return; }
+    var keys = {};
+    Object.keys(LAMP_GEAR).forEach(function(id){
+      var el = document.getElementById(id);
+      if(!el || id === 'secLampEnabled' || gearVal(el) === el.__gs) return;
+      keys[LAMP_GEAR[id][0]] = gearLampValue(el);
+    });
+    gearPrevBusy = true;
+    Promise.resolve(window.bdevPreviewLamp(keys)).catch(function(e2){ console.log('bdevPreviewLamp:', e2); })
+      .then(function(){ gearPrevBusy = false; if(gearPrevAgain){ gearPrevAgain = false; gearPreviewLamp(); } });
+  }
+  // A section tick sets the ticks of its parts in that mode; the section tick itself holds no value.
+  function gearSectionTick(t){
+    var g = secState.groups.filter(function(x){ return x.id === t.getAttribute('data-sec-sw'); })[0], m = t.getAttribute('data-mode');
+    if(!g) return;
+    var ids = (g.parts || []).map(function(p){ return p.id; });
+    Array.prototype.forEach.call(document.querySelectorAll('#secSizeGrid input[data-sw]'), function(i){
+      if(i.getAttribute('data-mode') === m && ids.indexOf(i.getAttribute('data-sw')) >= 0) i.checked = t.checked;
+    });
+  }
+  function gearOnEdit(e){
+    var t = e.target, panel = t && t.closest ? t.closest('[data-gear-panel]') : null;
+    if(!panel) return;
+    if(t.hasAttribute('data-sec-sw')) gearSectionTick(t);
+    if(t.hasAttribute('data-gear-act')) return;
+    var tab = panel.getAttribute('data-gear-panel');
+    if(tab === 'layout') pctSyncSectionTicks();
+    if(tab === 'lamp'){ gearLampLabels(); gearPreviewLamp(); }
+    gearFail[tab] = '';
+    gearFlash[tab] = false;
+    gearRender(tab);
+  }
+  // A binding takes exactly the arguments it was bound with, so no undefined one is passed along.
+  function gearCall(name){
+    var f = window[name];
+    return typeof f === 'function' ? Promise.resolve(f.apply(window, Array.prototype.slice.call(arguments, 1))) : Promise.resolve();
+  }
+  function gearCollectLayout(){
+    var v = pctValidateBoxes(), parts = { standard:{}, plain:{} };
+    Array.prototype.forEach.call(document.querySelectorAll('#secSizeGrid input[data-sw]'), function(i){ parts[i.getAttribute('data-mode')][i.getAttribute('data-sw')] = i.checked; });
+    return { why: v.why, parts: parts, pct: v.pct };
+  }
+  // With the page frozen by uicheck there is no Go to write to: the saved state is set in place.
+  function gearApplyFrozen(tab){
+    if(tab === 'layout'){
+      var c = gearCollectLayout();
+      secState.standard = Object.assign({}, secState.standard, c.parts.standard);
+      secState.plainSet = Object.assign({}, secState.plainSet, c.parts.plain);
+      secState.sectionsPct = { standard: c.pct.standard.sections, plain: c.pct.plain.sections };
+      secState.panesPct = { standard: c.pct.standard.panes, plain: c.pct.plain.panes };
+    } else if(tab === 'controls'){
+      secState.scrollbar = document.getElementById('secScrollbar').checked;
+      secState.toast = document.getElementById('secToast').checked;
+      secState.cloudPull = document.getElementById('secCloudPull').checked;
+      var r = document.querySelector('input[name="secStationStart"]:checked');
+      if(r) secState.stationTheme = r.value;
+      Array.prototype.forEach.call(document.querySelectorAll('#secControls input[data-ctl-sw]'), function(i){ ctlState.on[i.getAttribute('data-ctl-sw')] = i.checked; });
+    } else if(tab === 'lamp'){
+      Object.keys(LAMP_GEAR).forEach(function(id){ var el = document.getElementById(id); if(el) secState.lamp[LAMP_GEAR[id][1]] = gearLampValue(el); });
     }
-    else if(LAMP_GEAR[t.id]){
-      // Saved to burnmon-dev.json; BurnMon Dev starts or stops the lamp to match.
-      if(typeof window.bdevSetLamp === 'function'){
-        Promise.resolve(window.bdevSetLamp(LAMP_GEAR[t.id][0], t.type === 'checkbox' ? t.checked : (t.id === 'secLampRows' || t.id === 'secLampSize' || t.id === 'secLampSweat' ? Number(t.value) : t.value))).then(function(){ secLastJSON = 'x'; return secPoll(); })
-          .catch(function(e){
-            console.log('bdevSetLamp:', e);
-            secRenderLamp();
-            secLastJSON = 'x';
-            return secPoll();
-          });
-      }
+    secRender();
+  }
+  var GEAR_HIST_FIELDS = ['hist_dir', 'hist_since', 'hist_until', 'hist_label'];
+  var GEAR_SAVE = {
+    layout: function(){
+      var c = gearCollectLayout();
+      if(c.why) return Promise.reject(new Error(c.why));
+      return gearCall('bdevSetSections', { layout: { parts: c.parts, pct: c.pct } });
+    },
+    controls: function(){
+      var chain = Promise.resolve();
+      function step(fn){ chain = chain.then(fn); }
+      Array.prototype.forEach.call(document.querySelectorAll('#secControls input[data-ctl-sw]'), function(i){
+        if(gearVal(i) !== i.__gs) step(function(){ return gearCall('bdevSetSections', { control: i.getAttribute('data-ctl-sw'), on: i.checked }); });
+      });
+      var sb = document.getElementById('secScrollbar'), tg = document.getElementById('secToast'), cp = document.getElementById('secCloudPull');
+      if(gearVal(sb) !== sb.__gs) step(function(){ return gearCall('bdevSetSections', { scrollbar: sb.checked }); });
+      if(gearVal(tg) !== tg.__gs) step(function(){ return gearCall('bdevSetToast', tg.checked); });
+      if(gearVal(cp) !== cp.__gs) step(function(){ return gearCall('bdevSetCloudPull', cp.checked); });
+      var st = document.querySelector('input[name="secStationStart"]:checked');
+      if(st && gearVal(st) !== st.__gs) step(function(){ return gearCall('bdevSetStationTheme', st.value); });
+      return chain;
+    },
+    lamp: function(){
+      var chain = Promise.resolve();
+      Object.keys(LAMP_GEAR).forEach(function(id){
+        var el = document.getElementById(id);
+        if(!el || gearVal(el) === el.__gs) return;
+        chain = chain.then(function(){ return gearCall('bdevSetLamp', LAMP_GEAR[id][0], gearLampValue(el)); });
+      });
+      return chain.then(function(){ return gearCall('bdevPreviewLamp', {}); });
+    },
+    history: function(){
+      var o = {};
+      GEAR_HIST_FIELDS.forEach(function(id){ o[id] = histEl(id).value; });
+      try{ window.localStorage.setItem('bdev_hist_fields', JSON.stringify(o)); }catch(e3){}
+      return Promise.resolve();
     }
-    else if(t.name === 'secStationStart' && t.checked){
-      // Saved for the next start only; the Station that is open keeps its theme.
-      if(typeof window.bdevSetStationTheme === 'function'){
-        Promise.resolve(window.bdevSetStationTheme(t.value)).then(function(){ secLastJSON = 'x'; return secPoll(); })
-          .catch(function(e){
-            console.log('bdevSetStationTheme:', e);
-            // Not saved: put the radio back on the last value the payload gave and re-poll.
-            Array.prototype.forEach.call(document.querySelectorAll('input[name="secStationStart"]'), function(r){ r.checked = r.value === secState.stationTheme; });
-            secLastJSON = 'x';
-            return secPoll();
-          });
-      }
-    }
+  };
+  function gearSave(tab){
+    var btn = document.querySelector('[data-gear-save="' + tab + '"]');
+    if(!btn || gearIsOff(btn) || gearBusy[tab]) return Promise.resolve(false);
+    gearBusy[tab] = true;
+    gearFail[tab] = '';
+    gearRender(tab);
+    var write = secFrozen && tab !== 'history' ? Promise.resolve() : GEAR_SAVE[tab]();
+    return write.then(function(){
+      // The write went through: what is on screen is now the saved value.
+      gearControls(tab).forEach(function(el){ el.__gs = gearVal(el); });
+      if(secFrozen && tab !== 'history') gearApplyFrozen(tab);
+      secLastJSON = 'x';
+      return secFrozen ? null : secPoll();
+    }).then(function(){
+      gearBusy[tab] = false;
+      gearFlash[tab] = true;
+      clearTimeout(gearFlashTimer[tab]);
+      gearFlashTimer[tab] = setTimeout(function(){ gearFlash[tab] = false; gearRender(tab); }, 3000);
+      gearRender(tab);
+      return true;
+    }).catch(function(e4){
+      gearBusy[tab] = false;
+      gearFail[tab] = String((e4 && e4.message) || e4);
+      console.log('gear save ' + tab + ':', e4);
+      gearRender(tab);
+      return false;
+    });
+  }
+  function gearDiscard(tab){
+    var btn = document.querySelector('[data-gear-discard="' + tab + '"]');
+    if(!btn || gearIsOff(btn)) return;
+    gearControls(tab).forEach(function(el){ if(el.__gs !== undefined) gearSetVal(el, el.__gs); });
+    if(tab === 'layout') pctSyncSectionTicks();
+    if(tab === 'lamp'){ gearLampLabels(); gearCall('bdevPreviewLamp', {}).catch(function(e5){ console.log('bdevPreviewLamp:', e5); }); }
+    gearFail[tab] = '';
+    gearFlash[tab] = false;
+    gearRender(tab);
+  }
+  // Close, Esc, the gear button and a click outside all ask first: a tab with changes keeps the gear open.
+  function gearFirstDirty(){
+    for(var i = 0; i < GEAR_TABS.length; i++){ if(gearChanges(GEAR_TABS[i]).length) return GEAR_TABS[i]; }
+    return '';
+  }
+  function gearCheckEl(){ return document.getElementById('gearCloseCheck'); }
+  function gearRequestClose(){
+    var tab = gearFirstDirty();
+    if(!tab){ gearCheckEl().hidden = true; secSettingsOpen(false); return true; }
+    gearSelectTab(tab);
+    var n = gearChanges(tab).length, why = gearWhy(tab);
+    gearCloseTab = tab;
+    document.getElementById('gearCloseText').textContent = GEAR_TAB_NAME[tab] + ' has ' + n + (n === 1 ? ' change' : ' changes') + ' not saved' + (why ? ': ' + why : '') + '.';
+    var sv = document.getElementById('gearCloseSave');
+    sv.textContent = document.querySelector('[data-gear-save="' + tab + '"]').textContent;
+    gearSetOff(sv, !!why);
+    gearCheckEl().hidden = false;
+    return false;
+  }
+  document.getElementById('gearClose').addEventListener('click', function(){ gearRequestClose(); });
+  document.getElementById('gearCloseKeep').addEventListener('click', function(){ gearCheckEl().hidden = true; });
+  document.getElementById('gearCloseDiscard').addEventListener('click', function(){ gearDiscard(gearCloseTab); gearRequestClose(); });
+  document.getElementById('gearCloseSave').addEventListener('click', function(e6){
+    if(gearIsOff(e6.currentTarget)) return;
+    gearSave(gearCloseTab).then(function(){ gearRequestClose(); });
   });
-  // The gear's one table (2026-11-15 first look): a row per section, bold on a
+  Array.prototype.forEach.call(document.querySelectorAll('[data-gear-tab]'), function(b){
+    b.addEventListener('click', function(){ gearSelectTab(b.getAttribute('data-gear-tab')); });
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-gear-save]'), function(b){
+    b.addEventListener('click', function(){ gearSave(b.getAttribute('data-gear-save')); });
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-gear-discard]'), function(b){
+    b.addEventListener('click', function(){ gearDiscard(b.getAttribute('data-gear-discard')); });
+  });
+  secSettingsEl.addEventListener('input', gearOnEdit);
+  secSettingsEl.addEventListener('change', gearOnEdit);
+  // The History fields start from what Save history settings kept; the folder default is not a change.
+  (function(){
+    var o = {};
+    try{ o = JSON.parse(window.localStorage.getItem('bdev_hist_fields') || '{}') || {}; }catch(e7){}
+    GEAR_HIST_FIELDS.forEach(function(id){
+      var el = histEl(id);
+      if(!el) return;
+      if(typeof o[id] === 'string') el.value = o[id];
+      el.__gs = gearVal(el);
+    });
+  })();
+  // The gear's one table (2026-11-15 first look, tabs 2026-12-01): a row per section, bold on a
   // band, with its tick and percent per mode and its pane total; below it, indented,
   // a row per pane (percent) and per part (tick). A pane of one part is one row
   // with both; a pane of several parts gets a percent row and a tick row per
   // part; a section of one part keeps its only tick on the section row and has
-  // no pane box. Built once from the payload's groups; a poll then syncs the
-  // ticks and fills the boxes only while nobody has typed since the last Save.
-  // A hidden section or pane has its box greyed with the hover text
-  // PCT_HIDDEN_TIP. Save is off with the sentence of the first broken rule.
-  var pctDirty = false;
+  // no pane box. Built once from the payload's groups. The boxes and ticks are drafts until
+  // Save layout: gearSync moves only the ones nobody changed. A hidden section or pane shows
+  // "--" with the hover text PCT_HIDDEN_TIP, a partly-on section shows the minus sign with
+  // PCT_MINUS_TIP. The state line carries the sentence of the first broken rule.
   var PCT_HIDDEN_TIP = 'hidden in this mode, not counted';
+  var PCT_MINUS_TIP = 'Some parts of this section are on in this mode and some are off (it is partly on). Press it to switch all of them on.';
   function pctBuildTable(grid){
     var partLabel = {}, sectionParts = {};
     secState.groups.forEach(function(g){
@@ -4734,7 +4995,7 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
     var modeName = function(m){ return m === 'plain' ? 'Plain' : 'Standard'; };
     var box = function(kind, id, mode, label){
       return '<span class="pctbox" data-pct-wrap="' + kind + ':' + id + ':' + mode + '"><input type="number" class="setin" min="1" max="100" step="1" placeholder="auto" data-pct-kind="' + kind + '" data-pct-id="' + id +
-        '" data-mode="' + mode + '" aria-label="' + esc(label) + ', ' + modeName(mode) + ', percent"></span>';
+        '" data-mode="' + mode + '" aria-label="' + esc(label) + ', ' + modeName(mode) + ', percent"><span class="pctdash" title="' + PCT_HIDDEN_TIP + '">--</span></span>';
     };
     var tick = function(attr, id, mode, label){
       return '<input type="checkbox" ' + attr + '="' + id + '" data-mode="' + mode + '" aria-label="' + esc(label) + ', ' + modeName(mode) + '">';
@@ -4778,29 +5039,34 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
       pctBuildTable(grid);
     }
     Array.prototype.forEach.call(grid.querySelectorAll('input[data-sw]'), function(i){
-      i.checked = pctOnIn(i.getAttribute('data-mode'), i.getAttribute('data-sw'));
-    });
-    Array.prototype.forEach.call(grid.querySelectorAll('input[data-sec-sw]'), function(i){
-      var g = secState.groups.filter(function(x){ return x.id === i.getAttribute('data-sec-sw'); })[0];
-      var ids = g ? (g.parts || []).map(function(p){ return p.id; }) : [];
-      var on = ids.filter(function(id){ return pctOnIn(i.getAttribute('data-mode'), id); }).length;
-      i.checked = ids.length > 0 && on === ids.length;
-      i.indeterminate = on > 0 && on < ids.length;
+      gearSync(i, (i.getAttribute('data-mode') === 'plain' ? secState.plainSet : secState.standard)[i.getAttribute('data-sw')] ? '1' : '0');
     });
     Array.prototype.forEach.call(grid.querySelectorAll('input[data-pct-id]'), function(i){
-      var kind = i.getAttribute('data-pct-kind'), id = i.getAttribute('data-pct-id'), mode = i.getAttribute('data-mode');
-      if(!pctDirty){
-        var v = pctSaved(kind, mode)[id];
-        i.value = v ? String(v) : '';
-      }
-      var shown = kind === 'sections' ? pctShownSections(mode).indexOf(id) >= 0
-        : PCT_PANES.some(function(p){ return p.id === id && pctShownPanes(mode, p.section).indexOf(id) >= 0; });
-      i.disabled = !shown;
-      // A disabled box gets no hover, so the tip sits on its wrapper.
-      i.parentNode.classList.toggle('hid', !shown);
-      if(shown) i.parentNode.removeAttribute('title'); else i.parentNode.title = PCT_HIDDEN_TIP;
+      var v = pctSaved(i.getAttribute('data-pct-kind'), i.getAttribute('data-mode'))[i.getAttribute('data-pct-id')];
+      gearSync(i, v ? String(v) : '');
     });
+    pctSyncSectionTicks();
     pctValidateBoxes();
+  }
+  // A section tick shows what its parts show: on, off, or partly on (the minus sign).
+  function pctSyncSectionTicks(){
+    Array.prototype.forEach.call(document.querySelectorAll('#secSizeGrid input[data-sec-sw]'), function(i){
+      var g = secState.groups.filter(function(x){ return x.id === i.getAttribute('data-sec-sw'); })[0], m = i.getAttribute('data-mode');
+      var ids = g ? (g.parts || []).map(function(p){ return p.id; }) : [];
+      var on = ids.filter(function(id){
+        var c = document.querySelector('#secSizeGrid input[data-sw="' + id + '"][data-mode="' + m + '"]');
+        return c && c.checked;
+      }).length;
+      i.checked = ids.length > 0 && on === ids.length;
+      i.indeterminate = on > 0 && on < ids.length;
+      if(i.indeterminate) i.title = PCT_MINUS_TIP; else i.removeAttribute('title');
+    });
+  }
+  // The ticks as they stand in the table: the saved ones with the table's own on top.
+  function pctDraftParts(){
+    var d = { standard: Object.assign({}, secState.standard), plain: Object.assign({}, secState.plainSet) };
+    Array.prototype.forEach.call(document.querySelectorAll('#secSizeGrid input[data-sw]'), function(i){ d[i.getAttribute('data-mode')][i.getAttribute('data-sw')] = i.checked; });
+    return d;
   }
   // The CSS rule that puts main in a row (the 1600 px media query above);
   // crossing it redraws the total lines.
@@ -4829,30 +5095,48 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
     });
     return { pct: out, bad: bad };
   }
+  // Checks the table's numbers against the table's ticks, greys the boxes of hidden sections and panes
+  // (they show "--"), and redraws the totals. The state line is gearRender's.
   function pctValidateBoxes(){
     var r = pctReadBoxes(), why = r.bad;
-    ['standard', 'plain'].forEach(function(mode){
-      if(why) return;
-      var e = pctCheck(mode, r.pct[mode].sections, r.pct[mode].panes, !!secState.scrollbar);
-      if(e) why = (mode === 'plain' ? 'Plain: ' : 'Standard: ') + e;
-    });
-    var save = document.getElementById('secSizeSave'), line = document.getElementById('secSizeWhy');
-    if(save) save.disabled = !!why;
-    if(line) line.textContent = why;
-    pctRenderTotals(r.pct);
+    pctDraft = pctDraftParts();
+    try{
+      ['standard', 'plain'].forEach(function(mode){
+        if(why) return;
+        var e = pctCheck(mode, r.pct[mode].sections, r.pct[mode].panes, !!secState.scrollbar);
+        if(e) why = (mode === 'plain' ? 'Plain: ' : 'Standard: ') + e;
+      });
+      Array.prototype.forEach.call(document.querySelectorAll('#secSizeGrid input[data-pct-id]'), function(i){
+        var kind = i.getAttribute('data-pct-kind'), id = i.getAttribute('data-pct-id'), mode = i.getAttribute('data-mode');
+        var shown = kind === 'sections' ? pctShownSections(mode).indexOf(id) >= 0
+          : PCT_PANES.some(function(p){ return p.id === id && pctShownPanes(mode, p.section).indexOf(id) >= 0; });
+        i.disabled = !shown;
+        i.parentNode.classList.toggle('hid', !shown);
+        if(shown) i.parentNode.removeAttribute('title'); else i.parentNode.title = PCT_HIDDEN_TIP;
+      });
+      pctRenderTotals(r.pct);
+    } finally { pctDraft = null; }
     pctMinTips();
     return { pct: r.pct, why: why };
   }
-  document.getElementById('secSizeGrid').addEventListener('input', function(){ pctDirty = true; pctValidateBoxes(); });
-  document.getElementById('secSizeSave').addEventListener('click', function(){
-    var v = pctValidateBoxes();
-    if(v.why) return;
-    pctDirty = false;
-    if(secFrozen){ secState.sectionsPct = { standard: v.pct.standard.sections, plain: v.pct.plain.sections };
-      secState.panesPct = { standard: v.pct.standard.panes, plain: v.pct.plain.panes }; secRender(); return; }
-    secSend({ pct: v.pct });
+  // "Default layout" fills the table with the install values as a change; Save layout writes it.
+  document.getElementById('secSizeDefault').addEventListener('click', function(){
+    var d = secState.defaults;
+    if(!d) return;
+    Array.prototype.forEach.call(document.querySelectorAll('#secSizeGrid input[data-sw]'), function(i){
+      i.checked = !!(i.getAttribute('data-mode') === 'plain' ? d.parts_plain : d.parts_standard)[i.getAttribute('data-sw')];
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('#secSizeGrid input[data-pct-id]'), function(i){
+      var src = (i.getAttribute('data-pct-kind') === 'sections' ? d.sections_pct : d.panes_pct) || {};
+      var v = (src[i.getAttribute('data-mode')] || {})[i.getAttribute('data-pct-id')];
+      i.value = v ? String(v) : '';
+    });
+    pctSyncSectionTicks();
+    gearFail.layout = '';
+    gearFlash.layout = false;
+    gearRender('layout');
   });
-  document.addEventListener('click', function(){ if(secSettingsEl.classList.contains('open')) secSettingsOpen(false); });
+  document.addEventListener('click', function(){ if(secSettingsEl.classList.contains('open')) gearRequestClose(); });
   // ---- B1 History block (delete, export) inside the gear dialog ----------
   // Delete is two-step: the first press validates the field, locks the value
   // into the request and arms the button for 5 seconds with a label naming
@@ -4932,7 +5216,7 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
     window.bdevHistoryInfo().then(function(info){
       histEl('hist_keep').textContent = 'Keep history: ' + (info.keep_history ? 'on' : 'off') + ' (keep_history in burnmon.json)';
       var dir = histEl('hist_dir');
-      if(!dir.value) dir.value = info.export_dir || '';
+      if(!dir.value){ dir.value = info.export_dir || ''; dir.__gs = dir.value; }
       var box = histEl('hist_owners'), owners = info.owners || [];
       if(box.getAttribute('data-n') === String(owners.length)) return;
       box.textContent = '';
@@ -4940,7 +5224,7 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
       if(!owners.length){ box.textContent = 'No owner rules in burnmon.json, so no owner is needed.'; return; }
       owners.forEach(function(o){
         var l = document.createElement('label'), c = document.createElement('input');
-        c.type = 'checkbox'; c.value = o;
+        c.type = 'checkbox'; c.value = o; c.setAttribute('data-gear-act', '');
         l.appendChild(c); l.appendChild(document.createTextNode(' ' + o));
         box.appendChild(l);
       });
@@ -4949,7 +5233,7 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
   // Esc closes the list first, before the Station or fullscreen handlers see it.
   document.addEventListener('keydown', function(e){
     if((e.key === 'Escape' || e.key === 'Esc') && secSettingsEl.classList.contains('open')){
-      secSettingsOpen(false);
+      if(!gearCheckEl().hidden) gearCheckEl().hidden = true; else gearRequestClose();
       e.stopImmediatePropagation();
     }
   }, true);
@@ -5304,7 +5588,7 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
     frames: function(){ return Object.keys(mapOpenFrames); } };
 
   // The page can be driven without Go (uicheck d29 feeds the frozen example).
-  window.__bdevSections = { apply: function(p){ secFrozen = true; secApplyPayload(p); }, state: function(){
+  window.__bdevSections = { apply: function(p){ secFrozen = true; secApplyPayload(p); }, thaw: function(){ secFrozen = false; }, state: function(){
     return { plain:secState.plain, scrollbar:secState.scrollbar, parts:secState.parts, standard:secState.standard,
       plainSet:secState.plainSet, groups:secState.groups, stationTheme:secState.stationTheme,
       sectionsPct:secState.sectionsPct, panesPct:secState.panesPct };

@@ -19,7 +19,7 @@ func TestPageLampGearSizeAndMonitor(t *testing.T) {
 		`id="secLampMonitor"`,
 		`id="secLampMonitorBack" class="setbtn" type="button">Back to the primary screen</button>`,
 		"window.bdevSetLamp('lamp_monitor', '')",
-		"t.id === 'secLampSize'",
+		"el.id === 'secLampSize'",
 	} {
 		if !strings.Contains(pageHTML, want) {
 			t.Errorf("page.html lacks %q", want)
@@ -30,7 +30,7 @@ func TestPageLampGearSizeAndMonitor(t *testing.T) {
 	// lamp object has a size and a monitor.
 	for _, want := range []string{
 		"document.getElementById('secLampMonitorBack').addEventListener('click'",
-		"id !== 'secLampSize' || document.activeElement !== el",
+		"function gearLampLabels(){",
 		"foreman_items:true, ticker_rows:1, size:150, monitor:'' }",
 	} {
 		if !strings.Contains(pageHTML, want) {
@@ -51,7 +51,7 @@ func TestPageLampGearSizeAndMonitor(t *testing.T) {
 // use: setin for a select, the slider and the inputs, setbtn for a button.
 func TestPageLampGearControlClasses(t *testing.T) {
 	i := strings.Index(pageHTML, `<div id="secLamp">`)
-	j := strings.Index(pageHTML, `<div class="setrow setstation">`)
+	j := strings.Index(pageHTML, `data-gear-state="lamp"`)
 	if i < 0 || j < i {
 		t.Fatal("the Lamp group is not found in page.html")
 	}
@@ -105,7 +105,7 @@ func TestPageLampGearGroup(t *testing.T) {
 		`id="secLampMotion"`, `<option value="lively">`, `<option value="calm">`, `<option value="off">`,
 		`id="secLampQuiet"`, `<option value="hide">`, `<option value="stay">`,
 		`id="secLampBackdrop"`, `<option value="clear">`, `<option value="card">`,
-		"Number(t.value)",
+		"Number(el.value)",
 		"ticker_rows:1, size:150, monitor:'', theme:'system', motion:'lively', quiet:'hide', backdrop:'clear'",
 	} {
 		if !strings.Contains(pageHTML, want) {
@@ -128,8 +128,9 @@ func TestPageLampGearGroup(t *testing.T) {
 		t.Error("the initial secState has no lamp object")
 	}
 	// A refused or failed save puts the control back on the saved value.
-	if !strings.Contains(pageHTML, "console.log('bdevSetLamp:', e);") {
-		t.Error("page.html does not log a failed bdevSetLamp")
+	// (a failed save is shown in the Lamp tab's state line and logged)
+	if !strings.Contains(pageHTML, "console.log('gear save ' + tab + ':', e4);") {
+		t.Error("page.html does not log a failed gear save")
 	}
 }
 
@@ -144,8 +145,8 @@ func TestPageLampGearSweatSlider(t *testing.T) {
 		`id="secLampSweatNum"`,
 		`Tokens a minute, averaged over the last 5 minutes. Cache reads count.`,
 		`secLampSweat:['lamp_burn_floor_tpm','burn_floor']`,
-		"t.id === 'secLampRows' || t.id === 'secLampSize' || t.id === 'secLampSweat' ? Number(t.value)",
-		"id !== 'secLampSweat' || document.activeElement !== el",
+		"el.id === 'secLampRows' || el.id === 'secLampSize' || el.id === 'secLampSweat') ? Number(el.value)",
+		"var dirty = gearVal(sw) !== sw.__gs;",
 		"function sweatShort(",
 		"burn_floor:300000",
 	} {

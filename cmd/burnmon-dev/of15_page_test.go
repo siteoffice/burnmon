@@ -47,7 +47,7 @@ func TestPageHeaderExportUnchanged(t *testing.T) {
 	if !strings.Contains(pageHTML, `<button class="textbtn" id="exportBtn" title="Export the last 24 hours to an AI-ready bundle">EXPORT</button>`) {
 		t.Error("header EXPORT button changed")
 	}
-	if !strings.Contains(pageHTML, `<button id="hist_export" class="histbtn histend" type="button">Export</button>`) {
+	if !strings.Contains(pageHTML, `<button id="hist_export" class="histbtn histend" type="button" data-gear-act>Export</button>`) {
 		t.Error("card Export button changed")
 	}
 }

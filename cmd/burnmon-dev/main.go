@@ -37,6 +37,7 @@ import (
 	"burnmon/internal/store"
 	"burnmon/internal/sysmon"
 	"burnmon/internal/todo"
+	"burnmon/internal/uistyle"
 	"burnmon/internal/vendorstrip"
 	"burnmon/internal/winbind"
 )
@@ -53,7 +54,7 @@ func assemblePage(theme, uiTheme string) string {
 	if theme != "site" {
 		theme = "space"
 	}
-	page := pageHTML
+	page := uistyle.Inject(pageHTML)
 	if uiTheme == "light" {
 		// Light is set in the markup, so it is there before the first paint.
 		page = strings.Replace(page, `<html lang="en">`, `<html lang="en" data-theme="light">`, 1)
@@ -207,6 +208,9 @@ func main() {
 	ctlSvc := newControlService(cfg, setDir, snapPath, storePath)
 	// The lamp child follows lamp_enabled; a uicheck run is a test window and
 	// never starts it.
+	// A preview of the gear's Lamp tab that was never saved or discarded (the window
+	// closed with it open) must not outlive the window.
+	_ = previewLampKeys(setDir, map[string]any{})
 	lampKid := newLampChildForApp()
 	defer lampKid.Stop()
 	if !uicheckActive() {
@@ -361,6 +365,18 @@ func bindDev(e devBindEnv) {
 		return err
 	}); err != nil {
 		log.Println("could not bind bdevSetLamp:", err)
+	}
+	// bdevPreviewLamp shows the Lamp tab's unsaved keys on the lamp: it writes
+	// lamp-preview.json only, never burnmon-dev.json, and starts or stops nothing.
+	// An empty object puts the lamp back to the saved values.
+	if err := w.Bind("bdevPreviewLamp", func(keys map[string]any) error {
+		err := previewLampKeys(setDir, keys)
+		if err != nil {
+			log.Println("bdevPreviewLamp:", err)
+		}
+		return err
+	}); err != nil {
+		log.Println("could not bind bdevPreviewLamp:", err)
 	}
 	// bdevSections (B2): the part switches per mode, the overall scrollbar flag, and the
 	// newest snapshot reading. bdevSetSections saves one change from the page

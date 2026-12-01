@@ -43,7 +43,7 @@ func TestAppStartIsAppDefault(t *testing.T) {
 func TestGroupStartDefaults(t *testing.T) {
 	want := map[string][2]int32{
 		"fit": {1152, 2048}, "charts": {1280, 860}, "station": {1600, 900}, "layout": {1152, 2048}, "pct": {1280, 900}, "panes": {1600, 900},
-		"map": {1152, 2048}, "waits": {1920, 1080}, "shell": {1152, 2048},
+		"map": {1152, 2048}, "waits": {1920, 1080}, "shell": {1152, 2048}, "gear": {1600, 900}, "rule19": {1600, 900},
 	}
 	for _, g := range devGroups {
 		sz, ok := want[g.Name]

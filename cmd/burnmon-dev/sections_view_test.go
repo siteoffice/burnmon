@@ -198,8 +198,8 @@ func TestPageTagsEveryPart(t *testing.T) {
 func TestPageHasScrollbarFitPass(t *testing.T) {
 	for _, want := range []string{
 		`window.__bdevFit = `,
-		`bdevSetStationTheme:', e);`,
-		`r.checked = r.value === secState.stationTheme`,
+		`gearCall('bdevSetStationTheme', st.value)`,
+		`gearSync(r, r.value === secState.stationTheme ? '1' : '0')`,
 		`getElementById('activityHeatmapRow').classList.toggle('split-one'`,
 		`body.scroll-on #pageScroll`,
 		`classList.toggle('scroll-on'`,
@@ -406,7 +406,7 @@ func TestPageConfirmIsSeparateDebouncedAndExpires(t *testing.T) {
 }
 
 func TestPageControlWordsAndGear(t *testing.T) {
-	for _, want := range []string{"var CTL_WORD = { stop:['stop','Stop'] };", `id="secControls"`, "secControlsSync(", "{ control: t.getAttribute('data-ctl-sw'), on: t.checked }"} {
+	for _, want := range []string{"var CTL_WORD = { stop:['stop','Stop'] };", `id="secControls"`, "secControlsSync(", "{ control: i.getAttribute('data-ctl-sw'), on: i.checked }"} {
 		if !strings.Contains(pageHTML, want) {
 			t.Errorf("page lacks %q", want)
 		}

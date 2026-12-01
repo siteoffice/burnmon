@@ -124,7 +124,7 @@ const d47GearJS = `(function(){
   var set = function(id, v){ var i = document.querySelector('#secSizeGrid input[data-pct-kind="sections"][data-pct-id="' + id + '"][data-mode="standard"]'); i.value = v; };
   set('status', '60'); set('sessions_30min', '52'); set('processes_30min', ''); set('todo', '');
   document.getElementById('secSizeGrid').dispatchEvent(new Event('input', {bubbles: true}));
-  return { disabled: document.getElementById('secSizeSave').disabled, why: document.getElementById('secSizeWhy').textContent };
+  return { disabled: document.getElementById('secSizeSave').getAttribute('aria-disabled') === 'true', why: document.getElementById('secSizeWhy').textContent };
 })()`
 
 func caseD47(hwnd uintptr, args []string) error {

@@ -345,7 +345,7 @@ const d29ReadJS = `(function(){
     headings: Array.prototype.map.call(document.querySelectorAll('#secSizeGrid tr.setsecrow td.setlbl'), function(h){ return h.textContent; }),
     labelRows: document.querySelectorAll('#secSizeGrid tr.setpartrow').length,
     checkboxes: document.querySelectorAll('#secSizeGrid input[data-sw]').length,
-    scrollFirst: !!sb && !!firstH && !!(sb.compareDocumentPosition(firstH) & Node.DOCUMENT_POSITION_FOLLOWING),
+    scrollFirst: !!sb && !!firstH && !!sb.closest('[data-gear-panel="controls"]'),
     scrollTick: !!sb && sb.checked,
     radio: radio ? radio.value : ''
   };
@@ -598,7 +598,7 @@ func caseD29(hwnd uintptr, args []string) error {
 		return d29Fail("gear: %d part rows and %d part checkboxes, want 15 and 32", p.LabelRows, p.Checkboxes)
 	}
 	if !p.ScrollFirst || !p.ScrollTick {
-		return d29Fail("gear: Overall scrollbar first %v, ticked %v", p.ScrollFirst, p.ScrollTick)
+		return d29Fail("gear: Overall scrollbar in the Controls tab %v, ticked %v", p.ScrollFirst, p.ScrollTick)
 	}
 	if len(p.Ticks) != 19 {
 		return d29Fail("gear: %d ticks, want 19 (14 standard without git, 5 plain)", len(p.Ticks))
@@ -622,7 +622,7 @@ func caseD29(hwnd uintptr, args []string) error {
 	if _, err := screenshot(hwnd, "d29-gear"); err != nil {
 		return err
 	}
-	// Choosing a Station theme calls the binding and leaves the open Station alone.
+	// Choosing a Station theme calls the binding only on Save controls, and leaves the open Station alone.
 	if _, err = d29Apply(d29Payload(std(nil))); err != nil {
 		return err
 	}
@@ -630,6 +630,8 @@ func caseD29(hwnd uintptr, args []string) error {
   window.__d29Real = window.bdevSetStationTheme; window.__d29Calls = []; window.__d29Start = window.BM_STATION_THEME;
   window.bdevSetStationTheme = function(v){ window.__d29Calls.push(v); return Promise.resolve(); };
   document.querySelector('input[name="secStationStart"][value="site"]').click();
+  window.__bdevSections.thaw();
+  document.querySelector('[data-gear-save="controls"]').click();
   return 1;
 })()`); err != nil {
 		return err
@@ -761,16 +763,25 @@ func d29Persist() error {
 	if st.Scrollbar || !st.Plain || !reflect.DeepEqual(st.Standard, before.Standard) || !reflect.DeepEqual(st.PlainSet, before.PlainSet) {
 		return d29Fail("scrollbar switch saved wrong: %+v", st)
 	}
-	// The gear's own checkbox saves through the same path, to its own mode.
-	if err := d29Eval(`(function(){ var i = document.querySelector('#secSizeGrid input[data-mode="plain"][data-sw="sessions"]'); i.checked = false; i.dispatchEvent(new Event('change', {bubbles: true})); })()`); err != nil {
+	// The gear's own checkbox saves through Save layout (U.3), to its own mode. The page is given the real
+	// state with the scrollbar on, so the layout is valid, then one tick changes and Save layout is pressed.
+	if err := send(`{scrollbar:true}`); err != nil {
 		return err
 	}
-	time.Sleep(400 * time.Millisecond)
+	if err := evalAwait(`window.bdevSections().then(function(p){ window.__bdevSections.apply(p); window.__bdevSections.thaw(); return 1; })`, nil); err != nil {
+		return err
+	}
+	time.Sleep(300 * time.Millisecond)
+	if err := d29Eval(`(function(){ var i = document.querySelector('#secSizeGrid input[data-mode="plain"][data-sw="sessions"]'); i.checked = false; i.dispatchEvent(new Event('change', {bubbles: true})); document.querySelector('[data-gear-save="layout"]').click(); })()`); err != nil {
+		return err
+	}
+	time.Sleep(600 * time.Millisecond)
 	if st, err = read(); err != nil {
 		return err
 	}
 	if st.PlainSet["sessions"] || !st.Standard["sessions"] {
-		return d29Fail("gear tick saved wrong: %+v", st)
+		why, _ := evalString(`document.querySelector('[data-gear-state="layout"]').textContent`)
+		return d29Fail("gear tick saved wrong (state line %q): %+v", why, st)
 	}
 	return nil
 }

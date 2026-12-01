@@ -18,7 +18,7 @@ type Pane struct {
 
 // Panes in page order. Section is a Group id.
 var Panes = []Pane{
-	{"status_row1", "Waits on you, Outcomes, Burn, Git, Agents map", "status", []string{Waits, Outcomes, Burn, Git, AgentsMap}},
+	{"status_row1", "Top row", "status", []string{Waits, Outcomes, Burn, Git, AgentsMap}},
 	{"sessions", "Sessions", "status", []string{Sessions}},
 	{"recent_unattended", "Recent unattended runs", "status", []string{RecentUnattended}},
 	{"burn_30min", "Burn last 30 min", "sessions_30min", []string{Burn30}},

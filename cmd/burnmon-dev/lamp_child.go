@@ -8,14 +8,17 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"log"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"sync"
 	"time"
 
+	"burnmon/internal/fsutil"
 	"burnmon/internal/lamp"
 )
 
@@ -234,13 +237,67 @@ func newLampChildForApp() *lampChild {
 	return c
 }
 
-// readLampSettings reads the lamp keys from the settings folder's burnmon-dev.json.
-func readLampSettings(setDir string) lamp.Settings {
+// lampPreviewFile holds the keys the Lamp tab of the gear shows on the lamp
+// before Save. It sits next to burnmon-dev.json and never replaces it.
+const lampPreviewFile = "lamp-preview.json"
+
+// lampSettingsBytes is burnmon-dev.json with the keys of the preview file on
+// top, so the lamp shows an unsaved change at once. A missing or unreadable
+// preview file changes nothing.
+func lampSettingsBytes(setDir string) ([]byte, error) {
 	b, err := os.ReadFile(devConfigReadPath(setDir))
+	pb, perr := os.ReadFile(filepath.Join(setDir, lampPreviewFile))
+	if perr != nil {
+		return b, err
+	}
+	var over map[string]json.RawMessage
+	if json.Unmarshal(pb, &over) != nil || len(over) == 0 {
+		return b, err
+	}
+	base := map[string]json.RawMessage{}
+	if err == nil {
+		_ = json.Unmarshal(b, &base)
+	}
+	for k, v := range over {
+		base[k] = v
+	}
+	merged, merr := json.Marshal(base)
+	return merged, merr
+}
+
+// readLampSettings reads the lamp keys from the settings folder's burnmon-dev.json,
+// with the gear's preview on top.
+func readLampSettings(setDir string) lamp.Settings {
+	b, err := lampSettingsBytes(setDir)
 	if err != nil {
 		return lamp.DefaultSettings()
 	}
 	return lamp.ParseSettings(b)
+}
+
+// previewLampKeys is bdevPreviewLamp: the keys of the Lamp tab that differ from
+// the saved values, shown on the lamp before Save. Every key is checked like
+// setLampKey checks it, and lamp_enabled and lamp_monitor are refused because
+// starting, stopping or moving the lamp waits for Save. An empty map puts the
+// lamp back to the saved values. burnmon-dev.json is not touched and no lamp
+// is started or stopped.
+func previewLampKeys(setDir string, keys map[string]any) error {
+	for k, v := range keys {
+		if k == "lamp_enabled" || k == "lamp_monitor" {
+			return fmt.Errorf("%s is not shown before Save", k)
+		}
+		if err := checkLampKey(k, v); err != nil {
+			return err
+		}
+	}
+	b, err := json.Marshal(keys)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(setDir, 0o755); err != nil {
+		return err
+	}
+	return fsutil.WriteFileAtomic(filepath.Join(setDir, lampPreviewFile), b, 0o644)
 }
 
 // syncLampFromFile starts or stops the child from the saved lamp_enabled.
@@ -252,6 +309,19 @@ func syncLampFromFile(setDir string, c *lampChild) {
 // right kind is saved into burnmon-dev.json, then the child follows the file.
 // Anything else is refused before a byte is written.
 func setLampKey(setDir, key string, value any, c *lampChild) error {
+	if err := checkLampKey(key, value); err != nil {
+		return err
+	}
+	if err := saveDevConfigKey(setDir, key, value); err != nil {
+		return err
+	}
+	syncLampFromFile(setDir, c)
+	return nil
+}
+
+// checkLampKey refuses a key that is not a gear key and a value of the wrong
+// kind or range. setLampKey and previewLampKeys both call it.
+func checkLampKey(key string, value any) error {
 	switch key {
 	case "lamp_enabled", "lamp_lines", "lamp_foreman_items":
 		if _, ok := value.(bool); !ok {
@@ -302,10 +372,6 @@ func setLampKey(setDir, key string, value any, c *lampChild) error {
 	default:
 		return fmt.Errorf("%q is not a lamp setting of the gear", key)
 	}
-	if err := saveDevConfigKey(setDir, key, value); err != nil {
-		return err
-	}
-	syncLampFromFile(setDir, c)
 	return nil
 }
 

@@ -24,6 +24,7 @@ func gearNode(t *testing.T, s sections.State, script string) string {
 	groups, _ := json.Marshal(sections.Groups)
 	js := pctPageJS(t) +
 		"\nfunction esc(x){ return String(x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/\"/g,'&quot;'); }" +
+		"\nvar PCT_HIDDEN_TIP = 'hidden', PCT_MINUS_TIP = 'minus';" +
 		"\n" + idleFn(t, "pctBuildTable") +
 		"\nvar P = " + string(parts) + "; secState.standard = P.standard; secState.plainSet = P.plain; secState.groups = " + string(groups) + ";" +
 		"\n" + script
