@@ -96,6 +96,27 @@ func CheckJSON(data []byte, root string) []Failure {
 			continue
 		}
 		p := parts[i]
+		// A field that is present but empty is as bad as a missing one. A
+		// missing field is already named above, so only present keys count.
+		for _, e := range []struct {
+			key   string
+			empty bool
+		}{
+			{"id", p.ID == ""}, {"kind", p.Kind == ""}, {"title", p.Title == ""},
+			{"does", p.Does == ""}, {"platforms", len(p.Platforms) == 0},
+		} {
+			if _, ok := raw[e.key]; ok && e.empty {
+				add(name, "field %q is empty", e.key)
+			}
+		}
+		if _, ok := raw["source"]; ok {
+			if p.Source.Repo == "" {
+				add(name, "source has no repo")
+			}
+			if p.Source.Folder == "" {
+				add(name, "source has no folder")
+			}
+		}
 		if p.ID != "" && ids[p.ID] {
 			add(name, "id is not unique")
 		}
@@ -131,9 +152,6 @@ func checkFields(p part, name string, add func(string, string, ...any)) {
 	}
 	if p.Source.Repo != "" && !repos[p.Source.Repo] {
 		add(name, "source repo %q is not burnmon or groundwork", p.Source.Repo)
-	}
-	if p.Source.Folder == "" && p.Source.Repo != "" {
-		add(name, "source has no folder")
 	}
 	for _, pl := range p.Platforms {
 		if !platforms[pl] {

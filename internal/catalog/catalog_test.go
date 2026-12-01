@@ -1,6 +1,8 @@
 package catalog
 
 import (
+	"io/fs"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -102,12 +104,79 @@ func TestRecommendsReason(t *testing.T) {
 }
 
 func TestAsciiOnly(t *testing.T) {
-	// The em dash is written as an escape so this file stays ASCII.
-	for name, ch := range map[string]string{"e-acute": "é", "em dash": "—"} {
+	// Both characters are built from code points so this file stays ASCII.
+	for name, ch := range map[string]string{"e-acute": string(rune(0xe9)), "em dash": string(rune(0x2014))} {
 		r := strings.Replace(row("alpha", ""), `Title alpha`, "Title "+ch, 1)
 		fs := CheckJSON(cat(r), root)
 		if !hasFailure(fs, "alpha", "ASCII") {
 			t.Fatalf("%s: want an ASCII failure naming alpha, got %v", name, fs)
+		}
+	}
+}
+
+func TestEmptyRequiredFields(t *testing.T) {
+	cases := map[string]string{
+		"id":       `"id":"alpha"`,
+		"kind":     `"kind":"program"`,
+		"title":    `"title":"Title alpha"`,
+		"does":     `"does":"Reads the files of alpha."`,
+		"repo":     `"repo":"burnmon"`,
+		"folder":   `"folder":"cmd/alpha"`,
+		"platform": `"platforms":["windows","macos"]`,
+	}
+	empty := map[string]string{
+		"id":       `"id":""`,
+		"kind":     `"kind":""`,
+		"title":    `"title":""`,
+		"does":     `"does":""`,
+		"repo":     `"repo":""`,
+		"folder":   `"folder":""`,
+		"platform": `"platforms":[]`,
+	}
+	for name, was := range cases {
+		r := strings.Replace(row("alpha", ""), was, empty[name], 1)
+		if r == row("alpha", "") {
+			t.Fatalf("%s: the test row was not changed", name)
+		}
+		fs := CheckJSON(cat(r), root)
+		if len(fs) == 0 {
+			t.Fatalf("an empty %s must fail, got no failure", name)
+		}
+	}
+	// Two rows with an empty id are each named by their row number.
+	a := strings.Replace(row("alpha", ""), `"id":"alpha"`, `"id":""`, 1)
+	b := strings.Replace(row("beta", ""), `"id":"beta"`, `"id":""`, 1)
+	fs := CheckJSON(cat(a, b), root)
+	if !hasFailure(fs, "row 1", "id") || !hasFailure(fs, "row 2", "id") {
+		t.Fatalf("want an id failure for row 1 and row 2, got %v", fs)
+	}
+}
+
+// TestFilesAreAscii scans the files of this build for bytes above 127.
+func TestFilesAreAscii(t *testing.T) {
+	var files []string
+	for _, dir := range []string{".", filepath.Join(root, "herdr-app")} {
+		err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+			if err == nil && !d.IsDir() {
+				files = append(files, p)
+			}
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	files = append(files, filepath.Join(root, "THIRD-PARTY.md"))
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, c := range b {
+			if c > 127 {
+				t.Errorf("%s holds a byte above 127 at offset %d", f, i)
+				break
+			}
 		}
 	}
 }

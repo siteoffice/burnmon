@@ -29,14 +29,32 @@ func directModules(t *testing.T) []string {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return directModulesOf(string(b))
+}
+
+func directModulesOf(mod string) []string {
 	var out []string
-	for _, line := range strings.Split(string(b), "\n") {
+	block := "" // the verb of the open "verb (" block, or ""
+	for _, line := range strings.Split(mod, "\n") {
 		f := strings.Fields(line)
-		if len(f) < 2 || strings.Contains(line, "// indirect") || strings.HasPrefix(line, "module") ||
-			strings.HasPrefix(line, "go ") || f[0] == "require" {
+		if len(f) == 0 || strings.HasPrefix(f[0], "//") {
 			continue
 		}
-		out = append(out, f[0])
+		indirect := strings.Contains(line, "// indirect")
+		switch {
+		case block != "" && f[0] == ")":
+			block = ""
+		case block == "require":
+			if len(f) >= 2 && !indirect {
+				out = append(out, f[0])
+			}
+		case block != "":
+			// a replace, exclude or retract block lists no module of this build
+		case len(f) == 2 && f[1] == "(":
+			block = f[0]
+		case f[0] == "require" && len(f) >= 3 && !indirect:
+			out = append(out, f[1])
+		}
 	}
 	return out
 }
@@ -94,5 +112,34 @@ func TestThirdPartyRows(t *testing.T) {
 func TestNoVendor(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(root, "vendor")); !os.IsNotExist(err) {
 		t.Fatalf("the repo has a vendor folder (err %v): nothing may be copied in", err)
+	}
+}
+
+func TestDirectModulesParser(t *testing.T) {
+	mod := `module burnmon
+
+go 1.25.0
+
+toolchain go1.25.1
+
+require example.com/one v1.0.0
+
+require (
+	example.com/two v1.0.0
+	example.com/three v1.0.0 // indirect
+	example.com/four/v2 v2.0.0
+)
+
+replace example.com/two => ../two
+
+exclude example.com/five v1.0.0
+
+retract (
+	v1.0.1
+)
+`
+	got := strings.Join(directModulesOf(mod), ",")
+	if want := "example.com/one,example.com/two,example.com/four/v2"; got != want {
+		t.Fatalf("direct modules = %q, want %q", got, want)
 	}
 }

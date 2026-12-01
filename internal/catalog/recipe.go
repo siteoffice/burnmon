@@ -23,7 +23,7 @@ func checkRecipe(part, recipe, root string) []Failure {
 	}
 	var runs, acts []string
 	for _, line := range strings.Split(string(b), "\n") {
-		line = strings.Trim(strings.TrimSpace(line), "`")
+		line = recipeLine(line)
 		switch {
 		case strings.HasPrefix(line, "runs:"):
 			runs = append(runs, strings.TrimSpace(strings.TrimPrefix(line, "runs:")))
@@ -52,12 +52,32 @@ func checkRecipe(part, recipe, root string) []Failure {
 	return nil
 }
 
+// recipeLine drops the markdown around a line: a list marker, bold stars and
+// backticks. A "runs:" or "acts:" line written as a list item or in bold is
+// still that line, and a command in backticks is still that command.
+func recipeLine(line string) string {
+	line = strings.TrimSpace(line)
+	for _, m := range []string{"- ", "* ", "+ "} {
+		line = strings.TrimSpace(strings.TrimPrefix(line, m))
+	}
+	line = strings.ReplaceAll(line, "**", "")
+	return strings.ReplaceAll(line, "`", "")
+}
+
+// isZnd reports whether a command word is the znd program, spelled znd,
+// znd.exe or with a folder in front, in either slash form.
+func isZnd(word string) bool {
+	word = strings.ReplaceAll(word, `\`, "/")
+	word = word[strings.LastIndex(word, "/")+1:]
+	return word == "znd" || word == "znd.exe"
+}
+
 // actingIn returns the first acting znd command in a "runs:" value, or "".
 // It compares the first word after znd, and the first two for settings set.
 func actingIn(runs string) string {
 	for _, c := range strings.Split(runs, ",") {
 		f := strings.Fields(c)
-		if len(f) < 2 || f[0] != "znd" {
+		if len(f) < 2 || !isZnd(f[0]) {
 			continue
 		}
 		cmd := f[1]

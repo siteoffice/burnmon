@@ -89,3 +89,46 @@ func TestActsYesPasses(t *testing.T) {
 		t.Fatalf("acts: yes with znd git must pass, got %v", fs)
 	}
 }
+
+// The acting check holds when the command is written another way.
+func TestActsNoSpelledOtherWays(t *testing.T) {
+	for _, line := range []string{
+		"runs: `znd git`",
+		"runs: `znd git` --json",
+		"runs: znd.exe git",
+		"runs: ./znd git",
+		`runs: C:\tools\znd.exe answer`,
+		"runs: `znd live --json`, `znd git`",
+	} {
+		base := recipeIn(t, line+"\nacts: no\n")
+		if fs := CheckJSON(modCat("RECIPE.md"), base); !hasFailure(fs, "panel", "acts: no") {
+			t.Fatalf("%q with acts: no must fail, got %v", line, fs)
+		}
+	}
+	// A read command spelled the same ways still passes.
+	for _, line := range []string{"runs: `znd live --json`", "runs: znd.exe waits", "runs: ./znd settings show"} {
+		base := recipeIn(t, line+"\nacts: no\n")
+		if fs := CheckJSON(modCat("RECIPE.md"), base); len(fs) != 0 {
+			t.Fatalf("%q with acts: no must pass, got %v", line, fs)
+		}
+	}
+}
+
+// A runs or acts line written as a list item or in bold is still the line.
+func TestRunsActsInMarkdownForms(t *testing.T) {
+	for name, body := range map[string]string{
+		"bullet":    "- runs: znd live --json\n- acts: no\n",
+		"star":      "* runs: znd live --json\n* acts: no\n",
+		"bold":      "**runs:** znd live --json\n**acts:** no\n",
+		"indented":  "  - runs: znd live --json\n  - acts: no\n",
+		"back-tick": "- `runs: znd live --json`\n- `acts: no`\n",
+	} {
+		if fs := CheckJSON(modCat("RECIPE.md"), recipeIn(t, body)); len(fs) != 0 {
+			t.Fatalf("%s: a fair recipe must pass, got %v", name, fs)
+		}
+	}
+	base := recipeIn(t, "- runs: znd git\n- acts: no\n")
+	if fs := CheckJSON(modCat("RECIPE.md"), base); !hasFailure(fs, "panel", "acts: no") {
+		t.Fatalf("a bullet runs line with an acting command must still fail, got %v", fs)
+	}
+}
