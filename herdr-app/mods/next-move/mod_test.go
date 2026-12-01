@@ -248,7 +248,8 @@ func installedViews(rows []catRow, readable func(id string) bool) []catRow {
 }
 
 // views_installed_only: a catalog of two views and one readable mod.json gives
-// one entry; the real catalog has exactly one view row, next-move.
+// one entry; the real catalog has two view rows: next-move (waits) and, since
+// run B4, burn (burn).
 func TestViewsInstalledOnly(t *testing.T) {
 	rows := []catRow{{ID: "a", Kind: "mod", View: "a"}, {ID: "b", Kind: "mod", View: "b"}, {ID: "znd", Kind: "program"}}
 	got := installedViews(rows, func(id string) bool { return id == "b" })
@@ -260,8 +261,8 @@ func TestViewsInstalledOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	all := installedViews(real, func(string) bool { return true })
-	if len(all) != 1 || all[0].ID != "next-move" || all[0].View != "waits" {
-		t.Fatalf("real catalog views = %+v, want next-move with the child waits", all)
+	if len(all) != 2 || all[0].ID != "next-move" || all[0].View != "waits" || all[1].ID != "burn" || all[1].View != "burn" {
+		t.Fatalf("real catalog views = %+v, want next-move with the child waits, then burn with the child burn", all)
 	}
 	src := readFile(t, "main.js")
 	for _, need := range []string{"/mods/", "/mod.json", "readTextFile", "c.view"} {

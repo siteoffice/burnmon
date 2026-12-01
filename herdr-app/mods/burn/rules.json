@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "stale_factor": 3,
+  "poll_ms": 5000,
+  "hidden_poll_ms": 60000,
+  "collector": {
+    "program": "znd",
+    "argv": ["live", "--json"],
+    "timeout_ms": 40000,
+    "min_interval_ms": 30000
+  },
+  "case_insensitive_platforms": ["windows"],
+  "age_units": [
+    { "min": 86400, "div": 86400, "unit": "d" },
+    { "min": 3600, "div": 3600, "unit": "h" },
+    { "min": 60, "div": 60, "unit": "min" },
+    { "min": 0, "div": 1, "unit": "s" }
+  ],
+  "token_units": [
+    { "min": 1000000000, "div": 1000000000, "suffix": "B", "digits": 2 },
+    { "min": 1000000, "div": 1000000, "suffix": "M", "digits": 1 },
+    { "min": 1000, "div": 1000, "suffix": "K", "digits": 0 }
+  ],
+  "row_px": 28,
+  "detail_rows": 8,
+  "words": {
+    "file": "file",
+    "collector": "collector",
+    "collecting": "collecting",
+    "stale": "stale",
+    "shared": "shared",
+    "currency": "EUR",
+    "tokens_per_minute": "tokens/min",
+    "last_5_min": "last 5 min",
+    "units": "Units",
+    "total": "All units",
+    "sessions": "sessions",
+    "terminals": "terminals",
+    "no_burn_data": "No burn data",
+    "no_sessions": "No sessions in the last 5 minutes",
+    "detail_empty": "Double click a unit to see its sessions",
+    "back": "Back",
+    "collector_failed": "The collector did not finish; showing the last result"
+  },
+  "state_tokens": { "waiting": "state_waiting", "dormant": "state_idle", "other": "state_working" },
+  "columns": ["state", "unit", "terminals", "sessions", "tokens", "cost", "last activity"],
+  "detail_columns": ["vendor", "agent", "model", "state", "tokens", "cost"]
+}

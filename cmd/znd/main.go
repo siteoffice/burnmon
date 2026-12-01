@@ -15,6 +15,7 @@ import (
 
 	"burnmon/internal/controls"
 	"burnmon/internal/controlsenv"
+	"burnmon/internal/livecmd"
 	"burnmon/internal/snapshot"
 	"burnmon/internal/store"
 	"burnmon/internal/waitscmd"
@@ -39,6 +40,9 @@ type deps struct {
 	audit     func() auditEnv
 	now       func() time.Time // clock of the read command waits; nil means time.Now
 	settings  func() settingsEnv
+	// live is the environment of the read command live; nil means the real
+	// store, the real session trails and the clock d.now.
+	live func(warn io.Writer) livecmd.Env
 }
 
 func realDeps() deps {
@@ -86,6 +90,7 @@ const usage = "usage: znd answer <gate-wait-id> approve|send-back (--dry-run | -
 	"       znd update-mods --from <folder> --to <mod folder> (--dry-run | --yes)\n" +
 	"       znd audit --control <name> --target <text> --exit <code>\n" +
 	"       znd waits [--json] [-foreman <dir>] [-config <file>] [-snapshot <file>]   (read command)\n" +
+	"       znd live [--json] [-config <file>]   (read command)\n" +
 	"       znd settings show --json   (read command)\n" +
 	"       znd settings set <key> <value> (--dry-run | --yes)"
 
@@ -105,6 +110,8 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		return runAudit(args[1:], stdout, stderr, d)
 	case "waits":
 		return runWaits(args[1:], stdout, stderr, d)
+	case "live":
+		return runLive(args[1:], stdout, stderr, d)
 	case "settings":
 		return runSettings(args[1:], stdout, stderr, d)
 	case "--version":
@@ -144,4 +151,23 @@ func runWaits(args []string, stdout, stderr io.Writer, d deps) int {
 		}
 	}
 	return waitscmd.Run(stdout, args, waitscmd.Env{Now: d.now, Warn: stderr})
+}
+
+// runLive is the read command live: one Collect pass, then the live document
+// with the file's burn fields as JSON. It takes neither --dry-run nor --yes
+// (exit 2) and writes no audit line. The body is shared with the alias
+// "burnmon-cli live". The Collect pass updates the BurnMon store, as the alias
+// always did.
+func runLive(args []string, stdout, stderr io.Writer, d deps) int {
+	for _, a := range args {
+		if a == "--dry-run" || a == "--yes" {
+			fmt.Fprintln(stderr, "znd live is a read command: it takes no --dry-run and no --yes")
+			return exitUsage
+		}
+	}
+	env := livecmd.Env{Now: d.now, Warn: stderr}
+	if d.live != nil {
+		env = d.live(stderr)
+	}
+	return livecmd.Run(stdout, args, env)
 }

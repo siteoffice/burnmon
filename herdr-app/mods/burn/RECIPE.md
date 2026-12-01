@@ -1,0 +1,136 @@
+# Recipe: burn
+
+Source: the section "Recipe" of the spec C:\ZND\10_holding\05_docs\superpowers\specs\2026-11-24-herdr-panel-burn.md, word for word, with one change: the 10 s collector line of "Watch out" now holds the 40 s bound that Wilco chose for row A17 on 2026-12-01 (chosen by lane A, for the gate).
+
+### 1. What you see
+
+Two places. Each keeps its size when its content changes (rule 6).
+
+**The burn line** (the bottom zone of the layout, one row). It shows, in this order: tokens per minute
+over the last 5 minutes, the cost of those 5 minutes with its label "API price equivalent", the source
+(file or collector), and the age of the data. Tokens come first, cost last, as the schema asks.
+Before install, this zone says "Burn panel not installed" (Next move spec).
+
+**The view Burn** (fills the centre stack, opened from the Views list). Three parts, each of fixed size:
+- **Header line** (one row): the totals of all units (tokens, cost with label) and the source word.
+- **Unit rows**: one dense row per `burn_units[]` item (rule 7). Columns: state mark, unit, terminals,
+  sessions, tokens, cost, last activity. Rows keep the order of the snapshot.
+- **Detail** (fixed, eight rows): the sessions of the selected unit. Columns: vendor, agent, model,
+  state, tokens, cost. Empty, it says "Double click a unit to see its sessions".
+
+The column "terminals" counts Herdr panes whose folder name equals the unit. A unit with no pane
+shows 0. A unit with two or more panes shows the count and the mark "shared" (see Watch out).
+
+Rules relied on:
+- 1: 16:9, no page scroll.
+- 6, 7: sections keep their size, dense rows.
+- 8: the header totals are the one focus; the rest recedes.
+- 10: titles use the full row.
+- 11: no horizontal scrollbar.
+- 12: cut text shows in full on hover.
+- 13: double click opens.
+- 14: Back in one place, as in the layout.
+- 15: state words come from the one word file.
+- 16: burn numbers come from BurnMon, never from the mod.
+- 17: ages as "45 s", "12 min", "5 h", "19 d", exact time on hover.
+
+Sizes come from the standard. Colours come from `tokens\znd.json` only.
+Rules 2 and 3 belong to the Herdr window, not to a mod.
+
+Empty state: with a fresh snapshot and no sessions, the rows area says "No sessions in the last
+5 minutes" and the burn line shows zero tokens per minute.
+Error state: with no snapshot and no collector result, the burn line says "No burn data" and the view
+shows the snapshot path, the collector command and the first line of the error.
+Stale state: a snapshot older than three ticks is never shown as current. The mod starts the
+collector. While it waits, the header line says "stale, <age>".
+
+### 2. How it behaves
+
+- **Single click** on a unit row selects it. **Double click** fills the detail with its sessions.
+  A second double click on the same row empties it.
+- **Back** returns to Terminals, as in the layout. **Esc** clears the selection.
+- **Data source, in this order.** First `%USERPROFILE%\.burnmon\snapshot.json` when its `written_at`
+  is younger than three ticks. Else the collector: the mod runs `znd live --json` and reads stdout.
+  The collector never runs while a fresh snapshot exists. It runs at most once at a time, and at most
+  once per 30 s (call C3).
+- **Redraw.** The mod reads the file every 5 s while its view or the burn line shows. Herdr
+  documents `window()?.visible` (DOCUMENTED). If row A16 confirms it, the read drops to once a
+  minute while the window is hidden. The burn line is always visible while the window shows, so in
+  practice the cadence stays at 5 s. A 5 s data timer is allowed: timers are for data only
+  (DOCUMENTED), and row A5 is CONFIRMED.
+- **Match rule.** For each Herdr terminal, take the last folder name of its `cwd` and compare it with
+  `burn_units[].project`, ignoring case on Windows. One unit can match many terminals.
+  A terminal matches one unit. A terminal with no unit shows no burn.
+- **No button acts.** The mod calls no acting `znd` command, writes no file and records no audit line.
+  Its one `znd` call is the read command `znd live --json`: one fixed program with one fixed argument list.
+  The recipe says "acts: no", and the catalog check fails it if "runs:" ever names an acting command.
+- **Collector disclosure.** The collector runs without a confirm, because it only reads. The gallery
+  entry says "runs `znd live` only; the catalog check proves it" (call C4).
+- **Fixed lines** (recipe format part 2, lane 6, E3). `RECIPE.md` holds these two lines, each on its own line:
+
+```text
+runs: znd live --json
+acts: no
+```
+
+### 3. Built from
+
+| File or call | Owner | Limit |
+|---|---|---|
+| `%USERPROFILE%\.burnmon\snapshot.json` | BurnMon, BurnMon Dev | 1 MiB per read (DOCUMENTED); 91563 bytes measured |
+| stdout of `znd live --json` | `znd` | stdout cap unknown; the A2a output (alias) parsed |
+| `herdr-app\catalog.json` | the ZND program, on install | 1 MiB |
+| `herdr-app\tokens\znd.json` | the ZND program, on install | 1 MiB |
+| Herdr `terminals()` list with folders | Herdr | list only |
+
+Host calls:
+- read a text file
+- run a program and read its stdout (`exec`)
+- the terminal list (`terminals()`)
+- a data timer
+- the window state (`window()?.visible`)
+
+| Herdr fact | Status on 2026-11-30 | Settled by |
+|---|---|---|
+| A mod reads a file outside its folder | MEASURED (A1) | Test mod run, `C:\ZND\10_holding\04_assets\2026-11-24_herdr_test_mod_run_results.md` |
+| A read is capped at 1 MiB | DOCUMENTED | `herdr.d.ts` |
+| A mod runs a program and reads its stdout | MEASURED (A2a) | Test mod run |
+| The alias `burnmon-cli live -json` prints a document the mod can parse (`znd live --json` calls the same code) | MEASURED (A2a); lacks the file's top-level fields | Test mod run, scope step 3 |
+| The command line program writes a snapshot file | KILLED (A2b, MEASURED on the alias) | Test mod run, pass 2 |
+| The terminal list gives the folder of every terminal, in a form the mod can cut to a last name | MEASURED (A3: `cwd`, also `pid`) | Test mod run |
+| A mod redraws on a data timer of 5 s without a visible cost | MEASURED (A5, Wilco's marks) | Test mod run |
+| A mod knows whether its view is hidden | DOCUMENTED (`window()?.visible`), not run | Row A16, first turn of the build |
+| A program started by a mod shows no window on Windows and ends within 10 s | No window MEASURED; 27 s MEASURED for the collector, so snapshot first with a 40 s collector fallback (Wilco, 2026-12-01) | Row A17, answered |
+| A mod can fill the bottom zone of a layout | PASSED, MEASURED by Wilco on 2026-12-01 (layout of our own, `layout.switch`) | Row A18, answered |
+
+### 4. Watch out
+
+- The snapshot is missing and `znd` is not installed: the error state shows. No other numbers appear.
+- The snapshot is over 1 MiB: the read fails and the error state names the limit. The collector then takes over.
+- The collector shows a console window on Windows: row A17 fails, and the build stops (D2). The spec
+  gate then decides between a snapshot-only panel and a collector wrapper that hides the window.
+- Unattended `claude -p` runs may be missing from the units (known gap, fact 10 above). A unit can
+  then show less than the real burn. The panel cannot tell.
+- The collector takes longer than its 40 s bound: the mod keeps the last good result marked "stale" and tries again after 30 s.
+- Two terminals in one folder, or two folders with the same last name: they share one unit row, and the
+  row shows "shared". Burn per agent is not known there. Plan call 4.3 accepted this.
+- A session whose folder is unknown has an empty `project`. BurnMon groups it under one unit named
+  "unknown". The panel shows it as a row with 0 terminals.
+- BurnMon Dev and the collector run at the same moment. The collector's Collect pass writes the
+  BurnMon store, which BurnMon Dev also uses. Whether two writers clash is not tested here (call C3).
+- The token file lacks a name: the row uses the default text colour of the theme and the report logs it.
+
+### 5. Done when
+
+On Windows and on the Mac, with Herdr showing the `groundwork` layout and the `burn` mod installed:
+- With BurnMon Dev open: the burn line equals `burn` in the snapshot, and each unit row equals the
+  sum of `sessions[].tokens` of that project in the same snapshot.
+- With BurnMon and BurnMon Dev closed and `znd` installed: within 40 s the panel shows data
+  with the source word "collector", and no window appears.
+- With a pane in a folder that matches one unit: that unit row shows 1 terminal.
+- With two panes in folders of the same last name: the row shows 2 terminals and "shared".
+- Closing everything and removing `znd`: the error state shows, with no old numbers as current.
+- For one day, a person compares the Burn view with the Now page of BurnMon Dev.
+  Each unit is read once an hour. Tokens and cost agree at the same `written_at`. Every difference is written down.
+- At 16:9 and full window, no zone moves when rows change, and no page scrollbar shows.
+- `herdr-app check` passes on the mod folder (A12 is MEASURED: the command works).

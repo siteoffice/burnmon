@@ -84,6 +84,19 @@ func TestActsNoReadOnly(t *testing.T) {
 	}
 }
 
+// znd live is a read command (the Burn panel runs it with acts: no), so the
+// check passes it; a sibling line that names an acting command still fails.
+func TestActsNoWithZndLivePasses(t *testing.T) {
+	ok := recipeIn(t, "runs: znd live --json\nacts: no\n")
+	if fs := CheckJSON(modCat("RECIPE.md"), ok); len(fs) != 0 {
+		t.Fatalf("runs: znd live --json with acts: no must pass, got %v", fs)
+	}
+	bad := recipeIn(t, "runs: znd live --json, znd git save\nacts: no\n")
+	if fs := CheckJSON(modCat("RECIPE.md"), bad); len(fs) == 0 {
+		t.Fatal("acts: no next to znd git must fail even when znd live is listed")
+	}
+}
+
 func TestActsYesPasses(t *testing.T) {
 	if fs := CheckJSON(modCat("recipes/acts_yes.md"), "testdata"); len(fs) != 0 {
 		t.Fatalf("acts: yes with znd git must pass, got %v", fs)

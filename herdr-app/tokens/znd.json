@@ -17,6 +17,9 @@
     "group_blocked": "blocked",
     "group_your_turn": "working",
     "group_done": "done",
-    "warn": "blocked"
+    "warn": "blocked",
+    "state_waiting": "accent",
+    "state_working": "working",
+    "state_idle": "idle"
   }
 }

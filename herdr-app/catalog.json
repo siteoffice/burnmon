@@ -77,5 +77,19 @@
     "source": { "repo": "burnmon", "folder": "herdr-app/mods/znd-settings" },
     "platforms": ["windows", "macos"],
     "recipe": "herdr-app/mods/znd-settings/RECIPE.md"
+  },
+  {
+    "id": "burn",
+    "kind": "mod",
+    "title": "Burn",
+    "does": "Reads the BurnMon snapshot or runs znd live; shows burn per unit.",
+    "needs": ["groundwork-layout", "znd"],
+    "recommends": [
+      { "id": "burnmon-dev", "reason": "Writes the snapshot, so no collector run is needed" }
+    ],
+    "source": { "repo": "burnmon", "folder": "herdr-app/mods/burn" },
+    "platforms": ["windows", "macos"],
+    "recipe": "herdr-app/mods/burn/RECIPE.md",
+    "view": "burn"
   }
 ]

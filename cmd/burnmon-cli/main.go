@@ -29,7 +29,7 @@ import (
 	"burnmon/internal/export"
 	"burnmon/internal/graph"
 	"burnmon/internal/insight"
-	"burnmon/internal/live"
+	"burnmon/internal/livecmd"
 	"burnmon/internal/merge"
 	"burnmon/internal/mergereport"
 	"burnmon/internal/pricing"
@@ -97,71 +97,17 @@ func main() {
 // one-shot process can make it, same as `report`), then prints the Now
 // page's JSON snapshot once: "for tests and for a later TUI" (v0.1 spec,
 // Step 3).
-func runLive(args []string) int {
-	fs := flag.NewFlagSet("live", flag.ExitOnError)
-	cfgPath := fs.String("config", "", "config file (default: burnmon.json next to the exe, if present)")
-	jsonOut := fs.Bool("json", false, "print the snapshot as JSON (the only supported form today)")
-	if err := fs.Parse(args); err != nil {
-		return 1
-	}
+//
+// It is the alias of "znd live": both call internal\livecmd, so they print the
+// same document. The extra top-level fields of the file (schema_version,
+// written_at, tick_seconds, burn, burn_units) are added by that shared body.
+func runLive(args []string) int { return runLiveTo(os.Stdout, args) }
 
-	cfg, err := loadConfig(*cfgPath, true)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "config error:", err)
-		return 1
-	}
+// liveEnv is the environment runLiveTo hands to livecmd; tests set a temp store
+// and a fake collect pass. The zero value means the real ones.
+var liveEnv livecmd.Env
 
-	storePath, err := store.DefaultPath()
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "internal error:", err)
-		return 1
-	}
-	st, err := store.Open(storePath)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "could not open the local store at", storePath, ":", err)
-		return 1
-	}
-	defer st.Close()
-
-	cache := dataset.Cache{Store: st}
-	opts := dataset.CollectOpts{Seat: "Standard", MonthsN: 1, RefreshSlow: true}
-	if _, err := cache.Collect(&cfg, opts, nil); err != nil {
-		var seatErr *dataset.SeatError
-		if !errors.As(err, &seatErr) && !errors.Is(err, dataset.ErrNoSessions) {
-			fmt.Fprintln(os.Stderr, "could not collect:", err)
-			return 1
-		}
-		// No sessions inside the reporting window is fine here: the store
-		// may still hold events (an old session), or none at all, either
-		// way the snapshot below is what actually answers "is anything
-		// running now".
-	}
-
-	// S3: the same windowed query and SessionTotals path the app uses (F1),
-	// not AllEvents, which re-groups the whole store on every call.
-	now := time.Now()
-	events, err := st.EventsSince(now.Add(-live.ChartWindow))
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "internal error:", err)
-		return 1
-	}
-	snap := live.BuildSnapshot(events, &cfg, now)
-	if err := live.ApplySessionTotals(snap.Sessions, st, &cfg); err != nil {
-		fmt.Fprintln(os.Stderr, "internal error:", err)
-		return 1
-	}
-
-	if !*jsonOut {
-		fmt.Fprintln(os.Stderr, "live currently only supports -json")
-	}
-	b, err := json.MarshalIndent(snap, "", " ")
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "internal error:", err)
-		return 1
-	}
-	fmt.Println(string(b))
-	return 0
-}
+func runLiveTo(w io.Writer, args []string) int { return livecmd.Run(w, args, liveEnv) }
 
 // runReown re-applies burnmon.json's owner rules (P6) to every event already
 // in the store, for after an owner rule change: without this, an existing

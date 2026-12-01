@@ -146,6 +146,10 @@ type Snapshot struct {
 	SessionsList  []live.ListRow `json:"sessions_list"`
 	SessionCounts live.Counts    `json:"session_counts"`
 
+	// Run B4, added to version 1 as a new field only: sessions[] rolled up per
+	// project folder, the one sum the Herdr Burn panel reads.
+	BurnUnits []BurnUnit `json:"burn_units"`
+
 	// R10, added to version 1 as new fields only: the entries of the last
 	// finished "claude agents --json" poll. BurnMon Dev uses them to decide
 	// which control buttons show; cwd and name are never written.
@@ -278,6 +282,8 @@ func Build(in Input) Snapshot {
 	for _, ls := range in.Live.Sessions {
 		walk(ls, "")
 	}
+
+	s.BurnUnits = BurnUnits(s.Sessions, in.Now)
 
 	var tokens int64
 	var usd float64

@@ -1,0 +1,439 @@
+// burn: the Herdr mod of the Burn panel. One file, two views chosen by props.view:
+// burn (the view in the centre stack: header, one row per unit, a detail of the
+// sessions of one unit) and line (the burn line at the bottom of the layout).
+//
+// It reads the BurnMon snapshot file, and when that file is not fresh it runs one
+// fixed program with one fixed argument list (rules.json, collector). It writes no
+// file and makes no network call. Every number it shows comes from BurnMon: the
+// token and cost figures are read, never worked out here. The pure rules (stale
+// factor, collector bound and interval, age and token units, words) live in
+// rules.json, which the Go tests check; this file only applies them.
+import { View, div } from "gpui-kit";
+import { v_flex, h_flex } from "gpui-base";
+import { appHome, home, exec, readTextFile, checking, theme, run, shared, setShared, terminals, window } from "herdr";
+
+// One slot holds the data of the whole mod, so the burn line and the Burn view
+// share one read and one collector run.
+const SLOT = "znd.burn.state";
+
+function fmtAge(rules, sec) {
+  const s = Math.max(0, Math.floor(Number(sec) || 0));
+  for (const u of rules.age_units) {
+    if (s >= u.min) return Math.floor(s / u.div) + " " + u.unit;
+  }
+  return s + " s";
+}
+
+function fmtTokens(rules, n) {
+  const v = Number(n) || 0;
+  for (const u of rules.token_units) {
+    if (v >= u.min) return (v / u.div).toFixed(u.digits) + u.suffix;
+  }
+  return String(Math.round(v));
+}
+
+function fmtCost(rules, eur) {
+  return rules.words.currency + " " + (Number(eur) || 0).toFixed(2);
+}
+
+function firstLine(text) {
+  return String(text || "").split("\n").map((l) => l.trim()).filter((l) => l.length > 0)[0] || "";
+}
+
+// lastFolder is the last folder name of a Windows or POSIX path: the key of a unit.
+function lastFolder(p) {
+  const s = String(p || "").split("\\").join("/").replace(/\/+$/, "");
+  return s.slice(s.lastIndexOf("/") + 1);
+}
+
+// matchKey is lastFolder with the case rule of the platform (Windows ignores case).
+function matchKey(rules, platform, p) {
+  const k = lastFolder(p);
+  return rules.case_insensitive_platforms.indexOf(platform) >= 0 ? k.toLowerCase() : k;
+}
+
+// fileIsFresh: the snapshot file is the source while its written_at is within
+// stale_factor ticks (BurnMon's own IsStale rule). A file without burn_units
+// (written by an older BurnMon) is no source for this panel.
+function fileIsFresh(rules, snap, nowMs) {
+  if (!snap || !Array.isArray(snap.burn_units)) return false;
+  const written = Date.parse(snap.written_at);
+  const tick = Number(snap.tick_seconds);
+  if (!isFinite(written) || !(tick > 0)) return false;
+  return (nowMs - written) / 1000 <= rules.stale_factor * tick;
+}
+
+// mayCollect: one collector run at a time, and at most one per min_interval_ms.
+function mayCollect(rules, st, nowMs) {
+  if (st.collecting) return false;
+  return !st.lastStartMs || nowMs - st.lastStartMs >= rules.collector.min_interval_ms;
+}
+
+// windowSec is how long a result counts as current: a file for stale_factor ticks,
+// a collector result until the next collector run is allowed.
+function windowSec(rules, data, source) {
+  if (source === "collector") return rules.collector.min_interval_ms / 1000;
+  return rules.stale_factor * (Number(data.tick) || 0);
+}
+
+// headerWord is the freshness word of the header: a result past its window is
+// never shown without "stale, <age>", and a running collector says "collecting".
+function headerWord(rules, st, nowMs) {
+  let word = "";
+  if (st.data) {
+    const age = Math.max(0, (nowMs - st.data.atMs) / 1000);
+    word = age > windowSec(rules, st.data, st.source) ? rules.words.stale + ", " + fmtAge(rules, age) : rules.words[st.source];
+  }
+  if (st.collecting) word = word ? word + " | " + rules.words.collecting : rules.words.collecting;
+  return word;
+}
+
+// collectorRun is the only place a program starts: the fixed collector of
+// rules.json. While herdr-app check loads the mod, init runs for real, so
+// nothing starts then.
+async function collectorRun(rules) {
+  if (checking()) return null;
+  try {
+    return await exec(rules.collector.program, rules.collector.argv, { timeout: rules.collector.timeout_ms });
+  } catch (e) {
+    return { code: -1, stdout: "", stderr: String(e), rejected: true };
+  }
+}
+
+async function readJson(path) {
+  try {
+    const text = await readTextFile(path);
+    if (text == null) return null;
+    return JSON.parse(text);
+  } catch (e) {
+    return null;
+  }
+}
+
+// flatten turns the sessions of either document into one list of rows. The file
+// has them flat (id, state, cost as an object with eur). The collector has the live
+// shape (session_id, stage, cost as USD, subagents nested); its euro figure is the
+// USD figure times the rate of its unit, the one rate BurnMon used for the unit.
+function flatten(doc) {
+  const fx = {};
+  for (const u of doc.burn_units) {
+    if (u.cost && u.cost.usd > 0) fx[u.project] = u.cost.eur / u.cost.usd;
+  }
+  const rows = [];
+  const add = (s) => {
+    const folder = lastFolder(s.project) || "unknown";
+    const live = typeof s.cost === "number";
+    rows.push({
+      id: s.id || s.session_id || "",
+      folder: folder,
+      vendor: s.vendor || "",
+      agent: s.agent || "",
+      model: s.model || "",
+      state: s.state || s.stage || "",
+      tokens: Number(s.tokens) || 0,
+      eur: live ? s.cost * (fx[folder] || 0) : (s.cost && s.cost.eur) || 0,
+    });
+    for (const sub of s.subagents || []) add(sub);
+  };
+  for (const s of doc.sessions || []) add(s);
+  return rows;
+}
+
+function normDoc(doc) {
+  return {
+    atMs: Date.parse(doc.written_at),
+    tick: Number(doc.tick_seconds) || 0,
+    units: doc.burn_units,
+    burn: doc.burn || null,
+    sessions: flatten(doc),
+  };
+}
+
+export default class Burn extends View {
+  init(initProps, cx) {
+    this.kind = (initProps && initProps.view) || "burn";
+    this.rules = null;
+    this.tokens = {};
+    this.missingTokens = {};
+    this.busy = false;
+    this.lastReadMs = 0;
+    this.selected = "";
+    this.detail = "";
+    this.focus = cx.focus_handle();
+    cx.spawn(async (cx2) => {
+      await this.loadStatic();
+      await this.refresh(cx2);
+      cx2.notify();
+      if (checking()) return;
+      this.startTimer(cx2);
+    });
+  }
+
+  async loadStatic() {
+    this.rules = await readJson(appHome() + "/mods/burn/rules.json");
+    const tf = await readJson(appHome() + "/tokens/znd.json");
+    this.tokens = (tf && tf.tokens) || {};
+  }
+
+  // The data timer: a read every poll_ms, and one per hidden_poll_ms while the
+  // window is hidden (window()?.visible, row A16).
+  startTimer(cx) {
+    cx.timer.every(this.rules.poll_ms, (cx2) => {
+      const w = window();
+      if (w && w.visible === false && Date.now() - this.lastReadMs < this.rules.hidden_poll_ms) return;
+      cx2.spawn(async (cx3) => {
+        await this.refresh(cx3);
+        cx3.notify();
+      });
+    });
+  }
+
+  cur() {
+    return shared(SLOT) || { data: null, source: "", err: "", collecting: false, lastStartMs: 0 };
+  }
+
+  put(patch) {
+    setShared(SLOT, Object.assign({}, this.cur(), patch));
+  }
+
+  // refresh: the fresh file wins and no collector runs. Otherwise the last result
+  // stays on screen (marked stale by its age) and the collector starts when allowed.
+  async refresh(cx) {
+    if (!this.rules || this.busy) return;
+    this.busy = true;
+    try {
+      const nowMs = Date.now();
+      this.lastReadMs = nowMs;
+      const snap = await readJson(home() + "/.burnmon/snapshot.json");
+      if (fileIsFresh(this.rules, snap, nowMs)) {
+        this.put({ data: normDoc(snap), source: "file", err: "" });
+        return;
+      }
+      const st = this.cur();
+      if (snap && Array.isArray(snap.burn_units) && (!st.data || st.data.atMs < Date.parse(snap.written_at))) {
+        this.put({ data: normDoc(snap), source: "file" });
+      }
+      if (mayCollect(this.rules, this.cur(), nowMs)) {
+        this.put({ collecting: true, lastStartMs: nowMs });
+        cx.spawn(async (cx2) => {
+          await this.collect();
+          cx2.notify();
+        });
+      }
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  // collect runs the fixed collector once. A failed or slow run keeps the last
+  // good result, which then reads stale by its age.
+  async collect() {
+    const r = await collectorRun(this.rules);
+    const next = { collecting: false };
+    if (r === null) {
+      next.err = "not run while herdr-app check loads the mod";
+    } else if (r.rejected) {
+      next.err = firstLine(r.stderr) || this.rules.words.collector_failed;
+    } else if (r.code !== 0) {
+      next.err = "exit " + r.code + ": " + firstLine(r.stderr);
+    } else {
+      try {
+        const doc = JSON.parse(r.stdout);
+        if (!Array.isArray(doc.burn_units)) throw new Error("no burn_units");
+        next.data = normDoc(doc);
+        next.source = "collector";
+        next.err = "";
+      } catch (e) {
+        next.err = "the collector gave no JSON";
+      }
+    }
+    this.put(next);
+  }
+
+  tok(name) {
+    const t = theme();
+    const themeName = this.tokens[name];
+    if (!themeName || !t[themeName]) {
+      if (!this.missingTokens[name]) {
+        this.missingTokens[name] = true;
+        console.log("znd token missing: " + name);
+      }
+      return t.foreground;
+    }
+    return t[themeName];
+  }
+
+  showTerminals() {
+    run("layout.select", { stack: "centre", child: "terminals" });
+  }
+
+  // terminalCounts maps each unit key to the number of Herdr terminals whose
+  // folder name equals it. A terminal with no unit counts for nobody.
+  terminalCounts(units) {
+    const w = window();
+    const platform = w ? w.platform : "";
+    const keys = (terminals() || []).map((t) => matchKey(this.rules, platform, t.cwd));
+    const out = {};
+    for (const u of units) {
+      const k = matchKey(this.rules, platform, u.project);
+      out[u.project] = keys.filter((x) => x === k).length;
+    }
+    return out;
+  }
+
+  stateToken(state) {
+    const m = this.rules.state_tokens;
+    return m[state] || m.other;
+  }
+
+  render(cx) {
+    if (!this.rules) {
+      return v_flex().size_full().bg(this.tok("surface")).p(8).child(div().text_size(13).text_color(this.tok("text_dim")).child("Loading"));
+    }
+    return this.kind === "line" ? this.renderLine(cx) : this.renderBurn(cx);
+  }
+
+  button(id, label, onClick) {
+    return div().id(id).h(24).px(10).flex().items_center().rounded(4)
+      .bg(this.tok("button")).text_color(this.tok("button_text")).text_size(12)
+      .hover((s) => s.bg(this.tok("accent"))).on_click((e, cx) => onClick(e, cx))
+      .child(label);
+  }
+
+  // The burn line: tokens per minute, the cost of those 5 minutes with its label,
+  // the source word and the age.
+  renderLine(cx) {
+    const r = this.rules;
+    const w = r.words;
+    const st = this.cur();
+    const bar = h_flex().size_full().items_center().gap(12).px(12).bg(this.tok("surface"));
+    if (!st.data || !st.data.burn) {
+      const text = st.collecting ? w.collecting : w.no_burn_data;
+      return bar.child(div().flex_1().truncate().text_size(12).text_color(this.tok("warn")).tooltip(st.err || text).child(text));
+    }
+    const b = st.data.burn;
+    const label = (b.cost && b.cost.label) || "";
+    const costText = fmtCost(r, b.cost && b.cost.eur) + " " + w.last_5_min + " (" + label + ")";
+    const now = Date.now();
+    return bar
+      .child(div().text_size(12).text_color(this.tok("text")).child(fmtTokens(r, b.tokens_per_minute) + " " + w.tokens_per_minute))
+      .child(div().flex_1().truncate().text_size(12).text_color(this.tok("text_muted")).tooltip(costText).child(costText))
+      .child(div().text_size(12).text_color(this.tok("text_dim")).tooltip(st.err || "").child(headerWord(r, st, now)));
+  }
+
+  renderBurn(cx) {
+    const r = this.rules;
+    const w = r.words;
+    const st = this.cur();
+    const now = Date.now();
+    const units = st.data ? st.data.units : [];
+    const counts = st.data ? this.terminalCounts(units) : {};
+    let tokens = 0;
+    let eur = 0;
+    for (const u of units) {
+      tokens += Number(u.tokens) || 0;
+      eur += (u.cost && u.cost.eur) || 0;
+    }
+    const label = units.length && units[0].cost ? units[0].cost.label : "";
+    const headText = st.data
+      ? w.total + ": " + fmtTokens(r, tokens) + " tokens  |  " + fmtCost(r, eur) + " (" + label + ")"
+      : st.collecting ? w.collecting : w.no_burn_data;
+    const header = h_flex().h(r.row_px).px(8).gap(8).items_center()
+      .child(this.button("back", w.back, () => this.showTerminals()))
+      .child(div().flex_1().truncate().text_size(13).text_color(this.tok("text")).tooltip(headText).child(headText))
+      .child(div().text_size(12).text_color(this.tok("text_dim")).tooltip(st.err || "").child(headerWord(r, st, now)));
+
+    let body;
+    if (!st.data) {
+      body = [
+        div().p(10).text_size(13).text_color(this.tok("warn")).child(st.collecting ? w.collecting : w.no_burn_data),
+        div().px(10).text_size(12).text_color(this.tok("text_muted")).tooltip(st.err || "").child(
+          home() + "/.burnmon/snapshot.json  |  " + r.collector.program + " " + r.collector.argv.join(" ") + (st.err ? "  |  " + st.err : "")),
+      ];
+    } else if (units.length === 0) {
+      body = [div().p(10).text_size(13).text_color(this.tok("text_muted")).child(w.no_sessions)];
+    } else {
+      body = units.map((u) => this.renderUnit(u, counts[u.project] || 0, st, now));
+    }
+    return v_flex().id("burn-root").size_full().bg(this.tok("surface")).track_focus(this.focus)
+      .on_mouse_down("back", () => this.showTerminals())
+      .on_key_down((e, cx2) => {
+        if (e.keystroke === "escape") {
+          this.selected = "";
+          this.detail = "";
+          cx2.notify();
+        }
+      })
+      .child(header)
+      .child(this.renderColumns())
+      .child(v_flex().flex_1().overflow_y_scrollbar().children(body))
+      .child(this.renderDetail(st));
+  }
+
+  renderColumns() {
+    const r = this.rules;
+    const cell = (text, width) => {
+      const d = div().text_size(12).text_color(this.tok("text_dim")).child(text);
+      return width ? d.w(width) : d.flex_1();
+    };
+    const c = r.columns;
+    return h_flex().h(r.row_px).px(8).gap(8).items_center().bg(this.tok("surface_raised"))
+      .child(div().w(8))
+      .child(cell(c[1]))
+      .child(cell(c[2], 110))
+      .child(cell(c[3], 70))
+      .child(cell(c[4], 80))
+      .child(cell(c[5], 90))
+      .child(cell(c[6], 90));
+  }
+
+  renderUnit(u, count, st, now) {
+    const r = this.rules;
+    const w = r.words;
+    const ageSec = (Number(u.age_seconds) || 0) + Math.max(0, (now - st.data.atMs) / 1000);
+    const terms = count >= 2 ? count + " " + w.shared : String(count);
+    const costText = fmtCost(r, u.cost && u.cost.eur);
+    return h_flex().id("unit-" + u.project).h(r.row_px).px(8).gap(8).items_center()
+      .bg(this.selected === u.project ? this.tok("surface_selected") : this.tok("surface"))
+      .hover((s) => s.bg(this.tok("surface_hover")))
+      .on_click((e, cx2) => {
+        this.selected = u.project;
+        this.focus.focus();
+        if (e.click_count >= 2) this.detail = this.detail === u.project ? "" : u.project;
+        cx2.notify();
+      })
+      .child(div().w(8).h(8).rounded(2).bg(this.tok(this.stateToken(u.state))).tooltip(String(u.state || "")))
+      .child(div().flex_1().truncate().text_size(13).text_color(this.tok("text")).tooltip(u.project).child(u.project))
+      .child(div().w(110).truncate().text_size(12).text_color(this.tok("text_muted")).tooltip(terms).child(terms))
+      .child(div().w(70).text_size(12).text_color(this.tok("text_muted")).child(String(u.session_count)))
+      .child(div().w(80).text_size(12).text_color(this.tok("text")).tooltip(String(u.tokens)).child(fmtTokens(r, u.tokens)))
+      .child(div().w(90).truncate().text_size(12).text_color(this.tok("text")).tooltip(costText + " (" + ((u.cost && u.cost.label) || "") + ")").child(costText))
+      .child(div().w(90).text_size(12).text_color(this.tok("text_dim")).tooltip(u.last_activity || "").child(fmtAge(r, ageSec)));
+  }
+
+  // The detail has a fixed size: detail_rows rows, so no zone moves when it fills.
+  renderDetail(st) {
+    const r = this.rules;
+    const w = r.words;
+    const box = v_flex().h(r.row_px * r.detail_rows).px(8).bg(this.tok("surface_raised"));
+    if (!this.detail || !st.data) {
+      return box.child(div().text_size(12).text_color(this.tok("text_dim")).child(w.detail_empty));
+    }
+    const all = st.data.sessions.filter((s) => s.folder === this.detail);
+    const shown = all.length > r.detail_rows ? all.slice(0, r.detail_rows - 1) : all;
+    const rows = shown.map((s) => {
+      const cost = fmtCost(r, s.eur);
+      return h_flex().h(r.row_px).gap(8).items_center()
+        .child(div().w(90).truncate().text_size(12).text_color(this.tok("text_muted")).tooltip(s.vendor).child(s.vendor))
+        .child(div().w(110).truncate().text_size(12).text_color(this.tok("text_muted")).tooltip(s.agent).child(s.agent))
+        .child(div().flex_1().truncate().text_size(12).text_color(this.tok("text")).tooltip(s.model).child(s.model))
+        .child(div().w(90).text_size(12).text_color(this.tok("text_muted")).child(s.state))
+        .child(div().w(80).text_size(12).text_color(this.tok("text")).tooltip(String(s.tokens)).child(fmtTokens(r, s.tokens)))
+        .child(div().w(90).text_size(12).text_color(this.tok("text")).child(cost));
+    });
+    if (all.length > shown.length) {
+      rows.push(div().h(r.row_px).flex().items_center().text_size(12).text_color(this.tok("text_dim")).child("+" + (all.length - shown.length) + " more"));
+    }
+    return box.children(rows);
+  }
+}
