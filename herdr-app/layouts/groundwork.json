@@ -37,6 +37,11 @@
               "id": "waits",
               "type": "block",
               "content": { "mod": "next-move", "props": { "view": "waits" } }
+            },
+            {
+              "id": "settings",
+              "type": "block",
+              "content": { "mod": "znd-settings" }
             }
           ]
         },

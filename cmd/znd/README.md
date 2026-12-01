@@ -3,10 +3,9 @@
 One program for Windows and Mac. It answers a Foreman spec gate, runs a git recipe,
 updates mod folders and writes audit lines. It makes no network call and starts no shell.
 
-Every acting command takes exactly one of `--dry-run` (print, change nothing) or
-`--yes` (act). A button press equals `--yes`. Every act writes a start line and a result
-line to `controls-audit.ndjson` next to the BurnMon store file. If the start line
-cannot be written, nothing runs.
+Every acting command takes exactly one of `--dry-run` (print, change nothing) or `--yes`
+(act). A button press equals `--yes`. Every act writes a start line and a result line to
+`controls-audit.ndjson` next to the BurnMon store file. No start line, nothing runs.
 
 ## Commands
 
@@ -15,24 +14,25 @@ cannot be written, nothing runs.
     znd update-mods --from <folder> --to <mod folder> (--dry-run | --yes)
     znd audit --control <name> --target <text> --exit <code>
     znd waits [--json] [-foreman <dir>] [-config <file>] [-snapshot <file>]
+    znd settings show --json
+    znd settings set <key> <value> (--dry-run | --yes)
     znd --version
 
-- `waits`: a read command. It prints what waits on you, as text or `--json` (`-json` also works).
-  The JSON holds `wait_items`, `wait_counts` and `next_move` (plus `outcome_items` when it reads
-  Foreman). It takes no `--dry-run` and no `--yes` (exit 2), changes nothing and writes no audit
-  line. `burnmon-cli waits` is its alias and prints the same bytes.
+- `waits`: a read command. It prints what waits on you, as text or `--json` (`-json` also
+  works): `wait_items`, `wait_counts`, `next_move` (plus `outcome_items` when it reads Foreman).
+  It takes no `--dry-run` and no `--yes` (exit 2), writes no audit line. `burnmon-cli waits` is its alias.
 - `answer`: spec gates only. The accept gate stays with the owner.
 - `git`: the five recipes of snip.py v0.7.0. Flags: `--message`, `--body`, `--co-author`,
   `--files <f>...`, `--tag`, `--subject`, `--expect`, `--runs-in`, `--needs`.
-  The block is the snip.py text. The dry run adds `# runs N of M:` lines with the exact
-  argv that `--yes` runs (for `land`, the resolved python path, not `py -3`).
-- `update-mods`: `--from` is a local folder holding `herdr-app\mods.json` (mod names and
-  a SHA-256 per file) and one folder per mod. `--to` is the mod folder of the app.
-  A file you edited moves to `znd-kept\<UTC stamp>\<mod>\`. The old folder moves to
-  `znd-old\<UTC stamp>\<mod>\`. Both sit next to `--to`. Nothing is deleted. The hashes
-  installed last time sit in `znd-installed.json`, also next to `--to`.
-- `audit`: control name `[a-z_]{1,32}`, target cut to 200 characters, no line break.
-  It runs nothing, so it has no dry run.
+  The dry run adds `# runs N of M:` lines with the exact argv that `--yes` runs (for `land`,
+  the resolved python path, not `py -3`).
+- `update-mods`: `--from` is a local folder holding `herdr-app\mods.json` (mod names and a
+  SHA-256 per file) and one folder per mod. `--to` is the mod folder of the app. A file you
+  edited moves to `znd-kept\<UTC stamp>\<mod>\`, the old folder to `znd-old\<UTC stamp>\<mod>\`,
+  both next to `--to`. Nothing is deleted. Hashes installed last time: `znd-installed.json`.
+- `audit`: control name `[a-z_]{1,32}`, target cut to 200 characters. It runs nothing: no dry run.
+- `settings`: `show` reads only (exit 5 on a `znd.json` that is not JSON). `set` changes one key
+  of the `znd.json` znd reads, keeps the rest, and keeps the old file as `znd.json.prev`.
 
 ## Exit codes
 
@@ -42,7 +42,7 @@ cannot be written, nothing runs.
 | 1 | a step failed (git line, update step, audit write) |
 | 2 | usage error, bad `znd.json`, or a recipe that refuses its input |
 | 3 | `answer`: the gate changed or was already decided |
-| 4 | `answer`: the verdict is not valid |
+| 4 | `answer`: the verdict is not valid. `settings set`: the value is not allowed |
 | 5 | refused: a precondition is not met, with the reason on stderr |
 
 ## What it needs
@@ -51,9 +51,8 @@ In `burnmon.json`: `foreman_root` for `answer`, `groundwork_engine` (full path o
 `git_flow.py`) for `git land`. `answer` also needs python on PATH (`python3` first on
 a Mac) and BurnMon or BurnMon Dev open, unless `znd.json` says otherwise.
 
-`znd.json`, next to the `znd` exe or in the BurnMon data folder:
-
-    { "gate_without_snapshot": "refuse" }
+`znd.json`, next to the `znd` exe or in the BurnMon data folder, for example
+`{ "gate_without_snapshot": "refuse" }`. The settings are listed by `znd settings show`.
 
 - `refuse` (default): with no current snapshot, `answer` refuses.
 - `foreman_read`: with no current snapshot, `answer` decides from a fresh Foreman read.

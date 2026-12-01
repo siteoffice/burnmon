@@ -38,6 +38,7 @@ type deps struct {
 	git       func() gitEnv
 	audit     func() auditEnv
 	now       func() time.Time // clock of the read command waits; nil means time.Now
+	settings  func() settingsEnv
 }
 
 func realDeps() deps {
@@ -62,6 +63,11 @@ func realDeps() deps {
 			return gitEnv{Git: git, Python: python, Engine: controlsenv.LoadBurnmonConfig(exeDir, dataDir).GroundworkEngine,
 				AuditPath: controls.AuditPath(storePath), Runner: controls.ExecRunner{}, Now: time.Now}
 		},
+		settings: func() settingsEnv {
+			// The catalog sits in the Herdr app home, the place the next-move mod reads it.
+			home, _ := os.UserHomeDir()
+			return settingsEnv{ExeDir: exeDir, DataDir: dataDir, CatalogPath: filepath.Join(home, ".config", "herdr-app", "catalog.json")}
+		},
 		zndConfig: func() (controlsenv.ZndConfig, error) { return controlsenv.LoadZndConfig(exeDir, dataDir) },
 		env: func(z controlsenv.ZndConfig) controls.Env {
 			snapPath, _ := snapshot.DefaultPath()
@@ -79,7 +85,9 @@ const usage = "usage: znd answer <gate-wait-id> approve|send-back (--dry-run | -
 	"       znd git save|share|land|tag|sync --cwd <repo> [recipe flags] (--dry-run | --yes)\n" +
 	"       znd update-mods --from <folder> --to <mod folder> (--dry-run | --yes)\n" +
 	"       znd audit --control <name> --target <text> --exit <code>\n" +
-	"       znd waits [--json] [-foreman <dir>] [-config <file>] [-snapshot <file>]   (read command)"
+	"       znd waits [--json] [-foreman <dir>] [-config <file>] [-snapshot <file>]   (read command)\n" +
+	"       znd settings show --json   (read command)\n" +
+	"       znd settings set <key> <value> (--dry-run | --yes)"
 
 func run(args []string, stdout, stderr io.Writer, d deps) int {
 	if len(args) == 0 {
@@ -97,6 +105,8 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		return runAudit(args[1:], stdout, stderr, d)
 	case "waits":
 		return runWaits(args[1:], stdout, stderr, d)
+	case "settings":
+		return runSettings(args[1:], stdout, stderr, d)
 	case "--version":
 		fmt.Fprintln(stdout, "znd "+version)
 		return exitOK

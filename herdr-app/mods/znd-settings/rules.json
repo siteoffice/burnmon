@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "title": "ZND settings",
+  "show_argv": ["settings", "show", "--json"],
+  "dry_run_argv": ["settings", "set", "{key}", "{value}", "--dry-run"],
+  "confirm_argv": ["settings", "set", "{key}", "{value}", "--yes"],
+  "stdout_limit": 65536,
+  "exit_text": {
+    "0": "Saved",
+    "2": "znd refused the call (usage)",
+    "4": "Value not allowed; nothing saved",
+    "5": "Refused: {stderr}",
+    "other": "znd failed with exit {code}"
+  },
+  "strip_title": "Change {title} to {label}?",
+  "empty_strip": "Pick a value to change a setting",
+  "no_file_line": "No settings file yet; defaults in use",
+  "second_file_line": "Second file ignored: {path}",
+  "inactive_line": "Takes effect with skin packs",
+  "invalid_line": "Not a valid value; znd uses {default}",
+  "no_znd_text": "znd not found; install it from the catalog",
+  "bad_json_text": "znd.json is not valid JSON; fix it by hand. Nothing is written.",
+  "oversize_text": "znd settings show gave more than 64 KiB",
+  "gear_label": "Settings",
+  "viewer_mod": "znd-viewer",
+  "age_units": [
+    { "min": 86400, "div": 86400, "unit": "d" },
+    { "min": 3600, "div": 3600, "unit": "h" },
+    { "min": 60, "div": 60, "unit": "min" },
+    { "min": 0, "div": 1, "unit": "s" }
+  ],
+  "row_px": 28,
+  "strip_rows": 4
+}

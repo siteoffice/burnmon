@@ -10,6 +10,7 @@ import { appHome, home, exec, readTextFile, watchFolder, checking, theme, run, s
 
 const CMD_SLOT = "znd.next-move.command";
 const SEL_SLOT = "znd.next-move.selected";
+const OPEN_SETTINGS_SLOT = "znd.settings.open";
 
 function fill(text, values) {
   let out = String(text);
@@ -339,7 +340,13 @@ export default class NextMove extends View {
 
   renderDock(cx) {
     return h_flex().size_full().items_center().px(10).gap(8).bg(this.tok("surface_raised"))
-      .child(this.button("dock-terminals", "Terminals", () => this.showCentre("terminals")));
+      .child(this.button("dock-terminals", "Terminals", () => this.showCentre("terminals")))
+      .child(div().flex_1())
+      // The settings gear (spec of znd-settings, scope step 8). The stamp tells the page to read again.
+      .child(this.button("dock-settings", "Settings", () => {
+        setShared(OPEN_SETTINGS_SLOT, Date.now());
+        this.showCentre("settings");
+      }));
   }
 
   renderBurn(cx) {

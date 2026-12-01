@@ -64,5 +64,18 @@
     "source": { "repo": "burnmon", "folder": "herdr-app/mods/znd-viewer" },
     "platforms": ["windows", "macos"],
     "recipe": "herdr-app/mods/znd-viewer/RECIPE.md"
+  },
+  {
+    "id": "znd-settings",
+    "kind": "mod",
+    "title": "ZND settings",
+    "does": "Shows ZND settings via znd; changes one in znd.json after your confirm.",
+    "needs": ["groundwork-layout", "znd", "znd-viewer"],
+    "recommends": [
+      { "id": "next-move", "reason": "Uses the gate answer setting when you answer a spec gate" }
+    ],
+    "source": { "repo": "burnmon", "folder": "herdr-app/mods/znd-settings" },
+    "platforms": ["windows", "macos"],
+    "recipe": "herdr-app/mods/znd-settings/RECIPE.md"
   }
 ]

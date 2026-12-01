@@ -1,0 +1,220 @@
+// Package settings holds every ZND setting that znd.json carries: its key,
+// allowed values, default and help line, in one table. znd answer, znd settings
+// show and znd settings set all read through it, so no two readers can parse one
+// key in two ways (UI standard rule 16). It starts no program, makes no network
+// call and imports neither controlsenv nor any window code.
+package settings
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"burnmon/internal/controls"
+)
+
+// FileName is the settings file, next to the znd exe or in the BurnMon data folder.
+const FileName = "znd.json"
+
+// Value is one allowed value and the label a screen shows for it.
+type Value struct {
+	Value string `json:"value"`
+	Label string `json:"label"`
+}
+
+// Setting is one row of the table. Needs is a catalog id, or empty.
+type Setting struct {
+	Key     string  `json:"key"`
+	Title   string  `json:"title"`
+	Group   string  `json:"group"`
+	Values  []Value `json:"values"`
+	Default string  `json:"default"`
+	Help    string  `json:"help"`
+	Needs   string  `json:"-"`
+}
+
+const (
+	idGate       = "gate_without_snapshot"
+	idHerdr      = "theme_follow_herdr"
+	idBurnmonDev = "theme_follow_burnmon_dev"
+	idCentre     = "theme_follow_control_centre"
+)
+
+var themeValues = []Value{{"follow", "Follow"}, {"opt_out", "Opt out"}}
+
+var table = []Setting{
+	{Key: idGate, Title: "Answer without a snapshot", Group: "Gates",
+		Values:  []Value{{controls.GateRefuse, "Refuse"}, {controls.GateForemanRead, "Read Foreman"}},
+		Default: controls.GateRefuse, Help: "Without a current snapshot: refuse, or ask Foreman first."},
+	{Key: idHerdr, Title: "Herdr follows the theme", Group: "Theme",
+		Values: themeValues, Default: "follow", Help: "Herdr takes the current ZND theme, or keeps its own.", Needs: "skin-packs"},
+	{Key: idBurnmonDev, Title: "BurnMon Dev follows the theme", Group: "Theme",
+		Values: themeValues, Default: "follow", Help: "BurnMon Dev takes the current ZND theme, or keeps its own.", Needs: "skin-packs"},
+	{Key: idCentre, Title: "Control Centre follows the theme", Group: "Theme",
+		Values: themeValues, Default: "follow", Help: "The Control Centre takes the current ZND theme, or keeps its own.", Needs: "skin-packs"},
+}
+
+// Table returns a copy of the table, in screen order.
+func Table() []Setting { return append([]Setting(nil), table...) }
+
+// Find returns the setting for a key.
+func Find(key string) (Setting, bool) {
+	for _, s := range table {
+		if s.Key == key {
+			return s, true
+		}
+	}
+	return Setting{}, false
+}
+
+// Allowed reports whether v is one of the setting's values.
+func (s Setting) Allowed(v string) bool {
+	for _, a := range s.Values {
+		if a.Value == v {
+			return true
+		}
+	}
+	return false
+}
+
+// AllowedList is the values joined for an error text: "refuse or foreman_read".
+func (s Setting) AllowedList() string {
+	var out []string
+	for _, a := range s.Values {
+		out = append(out, a.Value)
+	}
+	return strings.Join(out, " or ")
+}
+
+// Entry is one setting as show reports it. Raw is set only when the file holds
+// a value that is not allowed (or not a string); Current is then the default.
+type Entry struct {
+	Setting
+	Current string `json:"current"`
+	Valid   bool   `json:"valid"`
+	Raw     string `json:"raw,omitempty"`
+	Active  bool   `json:"active"`
+}
+
+// Report is the output of znd settings show --json.
+type Report struct {
+	File       string  `json:"file"`
+	Exists     bool    `json:"exists"`
+	Modified   string  `json:"modified"`
+	SecondFile string  `json:"second_file"`
+	Settings   []Entry `json:"settings"`
+}
+
+// Entry returns the report row for a key, or the zero Entry.
+func (r Report) Entry(key string) Entry {
+	for _, e := range r.Settings {
+		if e.Key == key {
+			return e
+		}
+	}
+	return Entry{}
+}
+
+// Locate finds the file znd reads: next to the exe first (exeDir "" skips that
+// tier), then in dataDir. file is where a change goes: the first file that
+// exists, else dataDir\znd.json. second is another existing file that is
+// ignored, or "".
+func Locate(exeDir, dataDir string) (file string, exists bool, second string) {
+	var found []string
+	dirs := []string{dataDir}
+	if exeDir != "" {
+		dirs = []string{exeDir, dataDir}
+	}
+	for _, d := range dirs {
+		p := filepath.Join(d, FileName)
+		if fi, err := os.Stat(p); err == nil && !fi.IsDir() {
+			found = append(found, p)
+		}
+	}
+	switch len(found) {
+	case 0:
+		return filepath.Join(dataDir, FileName), false, ""
+	case 1:
+		return found[0], true, ""
+	}
+	return found[0], true, found[1]
+}
+
+// ReadObject reads a settings file as a JSON object. An error names the file.
+func ReadObject(path string) (map[string]json.RawMessage, []byte, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, nil, fmt.Errorf("%s: %w", path, err)
+	}
+	var obj map[string]json.RawMessage
+	if err := json.Unmarshal(b, &obj); err != nil || obj == nil {
+		if err == nil {
+			err = fmt.Errorf("not a JSON object")
+		}
+		return nil, b, fmt.Errorf("%s: %w", path, err)
+	}
+	return obj, b, nil
+}
+
+// Show reads the settings for znd settings show. catalogPath is the Herdr app
+// home catalog.json, read only to decide active; "" or a file that cannot be
+// read makes every row with a needs part inactive. No file gives every default.
+// A file that is not a JSON object is an error that names it.
+func Show(exeDir, dataDir, catalogPath string) (Report, error) {
+	file, exists, second := Locate(exeDir, dataDir)
+	r := Report{File: file, Exists: exists, SecondFile: second}
+	var obj map[string]json.RawMessage
+	if exists {
+		var err error
+		if obj, _, err = ReadObject(file); err != nil {
+			return r, err
+		}
+		if fi, err := os.Stat(file); err == nil {
+			r.Modified = fi.ModTime().UTC().Format(time.RFC3339)
+		}
+	}
+	ids := catalogIDs(catalogPath)
+	for _, s := range table {
+		e := Entry{Setting: s, Current: s.Default, Valid: true, Active: s.Needs == "" || ids[s.Needs]}
+		if raw, ok := obj[s.Key]; ok {
+			var v string
+			switch err := json.Unmarshal(raw, &v); {
+			case err != nil:
+				e.Valid, e.Raw = false, strings.TrimSpace(string(raw))
+			case v == "":
+				// An empty value gives the default, as LoadZndConfig reads it.
+			case s.Allowed(v):
+				e.Current = v
+			default:
+				e.Valid, e.Raw = false, v
+			}
+		}
+		r.Settings = append(r.Settings, e)
+	}
+	return r, nil
+}
+
+// catalogIDs reads the ids of a catalog.json list. Any problem gives none.
+func catalogIDs(path string) map[string]bool {
+	ids := map[string]bool{}
+	if path == "" {
+		return ids
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return ids
+	}
+	var rows []struct {
+		ID string `json:"id"`
+	}
+	if json.Unmarshal(b, &rows) != nil {
+		return ids
+	}
+	for _, r := range rows {
+		ids[r.ID] = true
+	}
+	return ids
+}
