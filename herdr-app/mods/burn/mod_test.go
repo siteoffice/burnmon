@@ -46,6 +46,7 @@ type rules struct {
 	RowPX           int               `json:"row_px"`
 	DetailRows      int               `json:"detail_rows"`
 	Words           map[string]string `json:"words"`
+	StateWords      map[string]string `json:"state_words"`
 }
 
 type ageUnit struct {
@@ -276,9 +277,33 @@ func header(r rules, source string, tick int, ageSec float64) string {
 		limit = float64(r.Collector.MinIntervalMS) / 1000
 	}
 	if ageSec > limit {
-		return "stale"
+		return "stale, " + ageText(r, int64(ageSec))
 	}
-	return source
+	return source + ", " + ageText(r, int64(ageSec))
+}
+
+// ageText is fmtAge of main.js: the first unit of rules.json whose min the
+// seconds reach.
+func ageText(r rules, sec int64) string {
+	for _, u := range r.AgeUnits {
+		if sec >= u.Min {
+			return strconv.FormatInt(sec/u.Div, 10) + " " + u.Unit
+		}
+	}
+	return strconv.FormatInt(sec, 10) + " s"
+}
+
+// costText is fmtCost of main.js: an unpriced model reads "no price", never 0.00
+// (Wilco's verdict on run E, B4.3 F1); a figure with an unpriced part says so.
+func costText(r rules, eur float64, noPrice bool) string {
+	fig := r.Words["currency"] + " " + strconv.FormatFloat(eur, 'f', 2, 64)
+	if !noPrice {
+		return fig
+	}
+	if eur > 0 {
+		return fig + " + " + r.Words["no_price"]
+	}
+	return r.Words["no_price"]
 }
 
 // stale_never_current: a result past its window is never shown without "stale".
@@ -288,7 +313,7 @@ func TestStaleNeverCurrent(t *testing.T) {
 		source string
 		age    float64
 		want   string
-	}{{"file", 10, "file"}, {"file", 16, "stale"}, {"collector", 20, "collector"}, {"collector", 31, "stale"}} {
+	}{{"file", 10, "file, 10 s"}, {"file", 16, "stale, 16 s"}, {"collector", 20, "collector, 20 s"}, {"collector", 31, "stale, 31 s"}, {"file", 4, "file, 4 s"}} {
 		if got := header(r, c.source, 5, c.age); got != c.want {
 			t.Errorf("%s at %.0f s: %q, want %q", c.source, c.age, got, c.want)
 		}
@@ -401,18 +426,12 @@ func TestParseBothShapes(t *testing.T) {
 func near(a, b float64) bool { d := a - b; return d < 1e-9 && d > -1e-9 }
 
 // age_format: 45, 720, 18000 and 1641600 seconds give "45 s", "12 min", "5 h", "19 d".
+// UI rule 17 (B4.3 F2): hours under two days, then days.
 func TestAgeFormat(t *testing.T) {
 	r := loadRules(t)
-	format := func(sec int64) string {
-		for _, u := range r.AgeUnits {
-			if sec >= u.Min {
-				return strconv.FormatInt(sec/u.Div, 10) + " " + u.Unit
-			}
-		}
-		return strconv.FormatInt(sec, 10) + " s"
-	}
-	for sec, want := range map[int64]string{45: "45 s", 720: "12 min", 18000: "5 h", 1641600: "19 d", 0: "0 s", 59: "59 s", 60: "1 min"} {
-		if got := format(sec); got != want {
+	for sec, want := range map[int64]string{45: "45 s", 720: "12 min", 18000: "5 h", 1641600: "19 d", 0: "0 s", 59: "59 s", 60: "1 min",
+		86400: "24 h", 100000: "27 h", 172799: "47 h", 172800: "2 d"} {
+		if got := ageText(r, sec); got != want {
 			t.Errorf("%d s: %q, want %q", sec, got, want)
 		}
 	}
@@ -420,6 +439,74 @@ func TestAgeFormat(t *testing.T) {
 		if r.AgeUnits[i-1].Min <= r.AgeUnits[i].Min {
 			t.Errorf("age_units must run from the largest unit down: %+v", r.AgeUnits)
 		}
+	}
+}
+
+// no_price (B4.3 F1): the unit row, the detail row and the header read "no price"
+// for an unpriced model; the mod carries no_price from both document shapes.
+func TestNoPriceReadsNoPrice(t *testing.T) {
+	r := loadRules(t)
+	if r.Words["no_price"] != "no price" {
+		t.Fatalf("words.no_price = %q", r.Words["no_price"])
+	}
+	for _, c := range []struct {
+		eur     float64
+		noPrice bool
+		want    string
+	}{{0, true, "no price"}, {0, false, "EUR 0.00"}, {1.5, false, "EUR 1.50"}, {1.5, true, "EUR 1.50 + no price"}} {
+		if got := costText(r, c.eur, c.noPrice); got != c.want {
+			t.Errorf("cost %.2f no_price %v: %q, want %q", c.eur, c.noPrice, got, c.want)
+		}
+	}
+	src := readFile(t, "main.js")
+	for _, need := range []string{"noPrice: !!s.no_price", "fmtCost(r, u.cost && u.cost.eur, u.no_price)", "fmtCost(r, s.eur, s.noPrice)", "words.no_price", "units.some((u) => u.no_price)"} {
+		if !strings.Contains(src, need) {
+			t.Errorf("main.js lacks %q", need)
+		}
+	}
+	if strings.Contains(src, "fmtCost(r, eur)") {
+		t.Error("the header still prints its sum without the no_price case")
+	}
+}
+
+// exact_time_on_hover (B4.3 F4, UI rule 17): the age cells, the header and the
+// burn line show the exact local time on hover, 24 hours, from one function.
+func TestExactTimeOnHover(t *testing.T) {
+	src := readFile(t, "main.js")
+	if !strings.Contains(src, "function fmtExact") || !strings.Contains(src, "getHours()") {
+		t.Error("main.js has no local 24-hour exact time function")
+	}
+	if strings.Contains(src, "tooltip(u.last_activity") {
+		t.Error("the unit age hover still shows the raw UTC string")
+	}
+	if n := strings.Count(src, "fmtExact("); n < 4 {
+		t.Errorf("fmtExact is used %d times, want the function plus the unit age, the header and the burn line", n)
+	}
+}
+
+// state_words (B4.3 F10, UI rule 15): the mod holds its state words in
+// rules.json and the three state colour keys name stages that have a word.
+func TestStateWords(t *testing.T) {
+	r := loadRules(t)
+	if len(r.StateWords) == 0 {
+		t.Fatal("rules.json has no state_words")
+	}
+	for _, stage := range []string{"waiting", "dormant", "coding", "running", "thinking", "arriving", "reading", "fetching", "planning", "delegating", "compacting"} {
+		if strings.TrimSpace(r.StateWords[stage]) == "" {
+			t.Errorf("no state word for %q", stage)
+		}
+	}
+	src := readFile(t, "main.js")
+	if !strings.Contains(src, "stateWord(") || !strings.Contains(src, "state_words") {
+		t.Error("main.js does not read state_words")
+	}
+}
+
+// cost_basis (B4.3 F9): the recipe names the basis of the cost figure, so a
+// difference to the Sessions list of BurnMon Dev reads as basis, not fault.
+func TestRecipeNamesCostBasis(t *testing.T) {
+	if !strings.Contains(readFile(t, "RECIPE.md"), "Cost basis:") {
+		t.Error("RECIPE.md has no line 'Cost basis:' in Watch out")
 	}
 }
 

@@ -1,6 +1,9 @@
 package snapshot
 
 import (
+	"encoding/json"
+	"os"
+	"strings"
 	"testing"
 	"time"
 )
@@ -128,6 +131,49 @@ func TestRollupState(t *testing.T) {
 		units := BurnUnits(ss, t0)
 		if len(units) != 1 || units[0].State != c.want {
 			t.Fatalf("%s: got %+v, want state %s", c.name, units, c.want)
+		}
+	}
+}
+
+// rollup_no_price (B4.3 F1): a unit with one unpriced session carries
+// no_price, a unit of priced sessions does not.
+func TestRollupNoPrice(t *testing.T) {
+	unpriced := unitSession("app", "coding", 941000, 0, 0, t0)
+	unpriced.NoPrice = true
+	units := BurnUnits([]Session{
+		unpriced,
+		unitSession("app", "coding", 10, 1, 0.5, t0),
+		unitSession("lib", "coding", 7, 0.1, 0.05, t0),
+	}, t0)
+	if !unitByProject(t, units, "app").NoPrice {
+		t.Fatal("unit app has an unpriced session and must carry no_price")
+	}
+	if unitByProject(t, units, "lib").NoPrice {
+		t.Fatal("unit lib has only priced sessions and must not carry no_price")
+	}
+}
+
+// state_words (B4.3 F10, UI rule 15): the Burn mod keeps one word per stage in
+// rules.json, and the stages are the ones this roll-up ranks.
+func TestStateWordsCoverEveryStage(t *testing.T) {
+	raw, err := os.ReadFile("../../herdr-app/mods/burn/rules.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var r struct {
+		StateWords map[string]string `json:"state_words"`
+	}
+	if err := json.Unmarshal(raw, &r); err != nil {
+		t.Fatal(err)
+	}
+	for stage := range attentionRank {
+		if strings.TrimSpace(r.StateWords[stage]) == "" {
+			t.Errorf("rules.json state_words has no word for the stage %q", stage)
+		}
+	}
+	for stage := range r.StateWords {
+		if _, ok := attentionRank[stage]; !ok {
+			t.Errorf("rules.json state_words holds %q, which is no stage of the roll-up", stage)
 		}
 	}
 }

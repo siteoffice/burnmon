@@ -32,8 +32,38 @@ function fmtTokens(rules, n) {
   return String(Math.round(v));
 }
 
-function fmtCost(rules, eur) {
-  return rules.words.currency + " " + (Number(eur) || 0).toFixed(2);
+// fmtCost: a model with no rate in the price book reads "no price", never 0.00.
+// A figure with an unpriced part keeps the figure and says so.
+function fmtCost(rules, eur, noPrice) {
+  const n = Number(eur) || 0;
+  const fig = rules.words.currency + " " + n.toFixed(2);
+  if (!noPrice) return fig;
+  return n > 0 ? fig + " + " + rules.words.no_price : rules.words.no_price;
+}
+
+function pad2(n) {
+  return (n < 10 ? "0" : "") + n;
+}
+
+// fmtExact is the exact local time for a hover (UI rule 17): 24 hours, no AM/PM,
+// as the other ZND apps print it. Not a number that came from BurnMon, only a label.
+function fmtExact(ms) {
+  const d = new Date(ms);
+  if (isNaN(d.getTime())) return "";
+  return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()) + " " +
+    pad2(d.getHours()) + ":" + pad2(d.getMinutes()) + ":" + pad2(d.getSeconds());
+}
+
+// stateWord is the word of a stage, from rules.json (UI rule 15); a stage the
+// file does not know shows as it is.
+function stateWord(rules, state) {
+  return (rules.state_words && rules.state_words[state]) || String(state || "");
+}
+
+// hoverText is the hover of the freshness word: the error, if any, and the exact
+// local time of the data.
+function hoverText(st, exact) {
+  return [st.err || "", exact ? "data from " + exact : ""].filter((x) => x).join(" | ");
 }
 
 function firstLine(text) {
@@ -76,13 +106,14 @@ function windowSec(rules, data, source) {
   return rules.stale_factor * (Number(data.tick) || 0);
 }
 
-// headerWord is the freshness word of the header: a result past its window is
-// never shown without "stale, <age>", and a running collector says "collecting".
+// headerWord is the freshness word of the header: the source and the age of the
+// data, "stale, <age>" once the result is past its window, and a running collector
+// says "collecting".
 function headerWord(rules, st, nowMs) {
   let word = "";
   if (st.data) {
     const age = Math.max(0, (nowMs - st.data.atMs) / 1000);
-    word = age > windowSec(rules, st.data, st.source) ? rules.words.stale + ", " + fmtAge(rules, age) : rules.words[st.source];
+    word = age > windowSec(rules, st.data, st.source) ? rules.words.stale + ", " + fmtAge(rules, age) : rules.words[st.source] + ", " + fmtAge(rules, age);
   }
   if (st.collecting) word = word ? word + " | " + rules.words.collecting : rules.words.collecting;
   return word;
@@ -132,6 +163,7 @@ function flatten(doc) {
       state: s.state || s.stage || "",
       tokens: Number(s.tokens) || 0,
       eur: live ? s.cost * (fx[folder] || 0) : (s.cost && s.cost.eur) || 0,
+      noPrice: !!s.no_price,
     });
     for (const sub of s.subagents || []) add(sub);
   };
@@ -315,10 +347,11 @@ export default class Burn extends View {
     const label = (b.cost && b.cost.label) || "";
     const costText = fmtCost(r, b.cost && b.cost.eur) + " " + w.last_5_min + " (" + label + ")";
     const now = Date.now();
+    const exact = fmtExact(st.data.atMs);
     return bar
       .child(div().text_size(12).text_color(this.tok("text")).child(fmtTokens(r, b.tokens_per_minute) + " " + w.tokens_per_minute))
       .child(div().flex_1().truncate().text_size(12).text_color(this.tok("text_muted")).tooltip(costText).child(costText))
-      .child(div().text_size(12).text_color(this.tok("text_dim")).tooltip(st.err || "").child(headerWord(r, st, now)));
+      .child(div().text_size(12).text_color(this.tok("text_dim")).tooltip(hoverText(st, exact)).child(headerWord(r, st, now)));
   }
 
   renderBurn(cx) {
@@ -334,14 +367,15 @@ export default class Burn extends View {
       tokens += Number(u.tokens) || 0;
       eur += (u.cost && u.cost.eur) || 0;
     }
+    const anyNoPrice = units.some((u) => u.no_price);
     const label = units.length && units[0].cost ? units[0].cost.label : "";
     const headText = st.data
-      ? w.total + ": " + fmtTokens(r, tokens) + " tokens  |  " + fmtCost(r, eur) + " (" + label + ")"
+      ? w.total + ": " + fmtTokens(r, tokens) + " tokens  |  " + fmtCost(r, eur, anyNoPrice) + " (" + label + ")"
       : st.collecting ? w.collecting : w.no_burn_data;
     const header = h_flex().h(r.row_px).px(8).gap(8).items_center()
       .child(this.button("back", w.back, () => this.showTerminals()))
       .child(div().flex_1().truncate().text_size(13).text_color(this.tok("text")).tooltip(headText).child(headText))
-      .child(div().text_size(12).text_color(this.tok("text_dim")).tooltip(st.err || "").child(headerWord(r, st, now)));
+      .child(div().text_size(12).text_color(this.tok("text_dim")).tooltip(hoverText(st, st.data ? fmtExact(st.data.atMs) : "")).child(headerWord(r, st, now)));
 
     let body;
     if (!st.data) {
@@ -392,7 +426,7 @@ export default class Burn extends View {
     const w = r.words;
     const ageSec = (Number(u.age_seconds) || 0) + Math.max(0, (now - st.data.atMs) / 1000);
     const terms = count >= 2 ? count + " " + w.shared : String(count);
-    const costText = fmtCost(r, u.cost && u.cost.eur);
+    const costText = fmtCost(r, u.cost && u.cost.eur, u.no_price);
     return h_flex().id("unit-" + u.project).h(r.row_px).px(8).gap(8).items_center()
       .bg(this.selected === u.project ? this.tok("surface_selected") : this.tok("surface"))
       .hover((s) => s.bg(this.tok("surface_hover")))
@@ -402,13 +436,13 @@ export default class Burn extends View {
         if (e.click_count >= 2) this.detail = this.detail === u.project ? "" : u.project;
         cx2.notify();
       })
-      .child(div().w(8).h(8).rounded(2).bg(this.tok(this.stateToken(u.state))).tooltip(String(u.state || "")))
+      .child(div().w(8).h(8).rounded(2).bg(this.tok(this.stateToken(u.state))).tooltip(stateWord(r, u.state)))
       .child(div().flex_1().truncate().text_size(13).text_color(this.tok("text")).tooltip(u.project).child(u.project))
       .child(div().w(110).truncate().text_size(12).text_color(this.tok("text_muted")).tooltip(terms).child(terms))
       .child(div().w(70).text_size(12).text_color(this.tok("text_muted")).child(String(u.session_count)))
       .child(div().w(80).text_size(12).text_color(this.tok("text")).tooltip(String(u.tokens)).child(fmtTokens(r, u.tokens)))
       .child(div().w(90).truncate().text_size(12).text_color(this.tok("text")).tooltip(costText + " (" + ((u.cost && u.cost.label) || "") + ")").child(costText))
-      .child(div().w(90).text_size(12).text_color(this.tok("text_dim")).tooltip(u.last_activity || "").child(fmtAge(r, ageSec)));
+      .child(div().w(90).text_size(12).text_color(this.tok("text_dim")).tooltip(fmtExact(Date.parse(u.last_activity))).child(fmtAge(r, ageSec)));
   }
 
   // The detail has a fixed size: detail_rows rows, so no zone moves when it fills.
@@ -422,14 +456,14 @@ export default class Burn extends View {
     const all = st.data.sessions.filter((s) => s.folder === this.detail);
     const shown = all.length > r.detail_rows ? all.slice(0, r.detail_rows - 1) : all;
     const rows = shown.map((s) => {
-      const cost = fmtCost(r, s.eur);
+      const cost = fmtCost(r, s.eur, s.noPrice);
       return h_flex().h(r.row_px).gap(8).items_center()
         .child(div().w(90).truncate().text_size(12).text_color(this.tok("text_muted")).tooltip(s.vendor).child(s.vendor))
         .child(div().w(110).truncate().text_size(12).text_color(this.tok("text_muted")).tooltip(s.agent).child(s.agent))
         .child(div().flex_1().truncate().text_size(12).text_color(this.tok("text")).tooltip(s.model).child(s.model))
-        .child(div().w(90).text_size(12).text_color(this.tok("text_muted")).child(s.state))
+        .child(div().w(90).text_size(12).text_color(this.tok("text_muted")).child(stateWord(r, s.state)))
         .child(div().w(80).text_size(12).text_color(this.tok("text")).tooltip(String(s.tokens)).child(fmtTokens(r, s.tokens)))
-        .child(div().w(90).text_size(12).text_color(this.tok("text")).child(cost));
+        .child(div().w(90).truncate().text_size(12).text_color(this.tok("text")).tooltip(cost).child(cost));
     });
     if (all.length > shown.length) {
       rows.push(div().h(r.row_px).flex().items_center().text_size(12).text_color(this.tok("text_dim")).child("+" + (all.length - shown.length) + " more"));

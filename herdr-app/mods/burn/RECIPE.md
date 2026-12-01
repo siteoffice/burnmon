@@ -105,6 +105,7 @@ Host calls:
 
 ### 4. Watch out
 
+- Cost basis: the cost of a unit is the API price equivalent of the events of its sessions (`cost`). The Sessions list of BurnMon Dev shows `cost_usd` from the business cost. The two can differ for the same sessions; that is the basis, not a fault. A model with no rate in the price book reads "no price", never 0.00.
 - The snapshot is missing and `znd` is not installed: the error state shows. No other numbers appear.
 - The snapshot is over 1 MiB: the read fails and the error state names the limit. The collector then takes over.
 - The collector shows a console window on Windows: row A17 fails, and the build stops (D2). The spec

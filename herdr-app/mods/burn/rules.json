@@ -11,7 +11,7 @@
   },
   "case_insensitive_platforms": ["windows"],
   "age_units": [
-    { "min": 86400, "div": 86400, "unit": "d" },
+    { "min": 172800, "div": 86400, "unit": "d" },
     { "min": 3600, "div": 3600, "unit": "h" },
     { "min": 60, "div": 60, "unit": "min" },
     { "min": 0, "div": 1, "unit": "s" }
@@ -40,9 +40,15 @@
     "no_sessions": "No sessions in the last 5 minutes",
     "detail_empty": "Double click a unit to see its sessions",
     "back": "Back",
+    "no_price": "no price",
     "collector_failed": "The collector did not finish; showing the last result"
   },
   "state_tokens": { "waiting": "state_waiting", "dormant": "state_idle", "other": "state_working" },
+  "state_words": {
+    "waiting": "waiting", "arriving": "arriving", "reading": "reading", "fetching": "fetching",
+    "planning": "planning", "coding": "coding", "running": "running", "thinking": "thinking",
+    "delegating": "delegating", "compacting": "compacting", "dormant": "dormant"
+  },
   "columns": ["state", "unit", "terminals", "sessions", "tokens", "cost", "last activity"],
   "detail_columns": ["vendor", "agent", "model", "state", "tokens", "cost"]
 }

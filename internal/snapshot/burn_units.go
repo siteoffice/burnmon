@@ -21,6 +21,9 @@ type BurnUnit struct {
 	State        string `json:"state"`
 	Source       string `json:"source"`
 	AgeSeconds   int64  `json:"age_seconds"` // seconds since last_activity
+	// NoPrice is true when one session of the unit has a model with no rate in
+	// the price book: the cost is then not complete and no screen may show 0.00.
+	NoPrice bool `json:"no_price,omitempty"`
 }
 
 // attentionRank orders the Station stages for a unit's state: a waiting
@@ -68,6 +71,7 @@ func BurnUnits(sessions []Session, now time.Time) []BurnUnit {
 		u.Tokens += s.Tokens
 		u.Cost.USD += s.Cost.USD
 		u.Cost.EUR += s.Cost.EUR
+		u.NoPrice = u.NoPrice || s.NoPrice
 		if rank(s.State) < rank(u.State) {
 			u.State = s.State
 		}
