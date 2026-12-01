@@ -58,6 +58,9 @@ type snapshotJSON struct {
 	WaitItems  []waits.Item `json:"wait_items"`
 	WaitCounts waits.Counts `json:"wait_counts"`
 	NextMove   *string      `json:"next_move"`
+	// NoList is true only when there was no Foreman folder and no snapshot file,
+	// so the empty list means "unknown", not "nothing waits".
+	NoList bool `json:"no_list,omitempty"`
 }
 
 // Run prints the Foreman waits and outcomes, or the waits of the running
@@ -132,9 +135,11 @@ func fromSnapshot(w io.Writer, path string, asJSON bool, env Env) int {
 		path = p
 	}
 	var items []waits.Item
+	noList := false
 	snap, err := snapshot.Read(path)
 	switch {
 	case errors.Is(err, os.ErrNotExist):
+		noList = true
 		fmt.Fprintln(os.Stderr, "no snapshot yet: open BurnMon to write one ("+path+")")
 	case err != nil:
 		fmt.Fprintln(os.Stderr, "could not read the snapshot:", err)
@@ -149,7 +154,7 @@ func fromSnapshot(w io.Writer, path string, asJSON bool, env Env) int {
 		if items == nil {
 			items = []waits.Item{}
 		}
-		return encode(w, snapshotJSON{WaitItems: items, WaitCounts: waits.CountOf(items), NextMove: waits.NextMove(items)})
+		return encode(w, snapshotJSON{WaitItems: items, WaitCounts: waits.CountOf(items), NextMove: waits.NextMove(items), NoList: noList})
 	}
 	var b strings.Builder
 	b.WriteString("Waits on you\n")

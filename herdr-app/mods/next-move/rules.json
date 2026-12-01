@@ -37,6 +37,11 @@
     "your_turn": "Your turn"
   },
   "group_fallback": { "your_turn": "Your turn", "other": "Blocked" },
+  "source_words": {
+    "snapshot": "from BurnMon",
+    "foreman": "from Foreman, BurnMon closed",
+    "stale_snapshot": "from the last BurnMon snapshot"
+  },
   "empty_banner": "Nothing waits on you",
   "no_list_banner": "No list: start BurnMon, or set foreman_root in burnmon.json",
   "no_znd_text": "znd not found; install it from the catalog",

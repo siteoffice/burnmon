@@ -56,7 +56,11 @@ export default class ZndViewer extends View {
         .child("Close"))
       .child(div().flex_1().truncate().text_size(12).text_color(this.tok("text_muted")).tooltip(this.file).child(this.file));
     const body = this.lines.length
-      ? this.lines.map((l, i) => div().id("l" + i).h(18).text_size(12).text_color(this.tok("text")).child(l === "" ? " " : l))
+      ? this.lines.map((l, i) => {
+          const row = div().id("l" + i).h(18).text_size(12).text_color(this.tok("text"));
+          // A line longer than the pane is cut off; its full text is the hover text (UI rule 12).
+          return (l.length > 80 ? row.tooltip(l) : row).child(l === "" ? " " : l);
+        })
       : [div().p(10).text_size(13).text_color(this.tok("text_muted")).child(this.note)];
     return v_flex().id("viewer-root").size_full().bg(this.tok("surface"))
       .on_mouse_down("back", () => this.closeViewer())

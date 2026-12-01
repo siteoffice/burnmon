@@ -116,9 +116,9 @@ export default class NextMove extends View {
         cx2.notify();
       }
     });
-    // A Foreman change writes no snapshot, so with waits as the source the data tick also runs.
+    // A Foreman change writes no snapshot, and a closed BurnMon writes nothing, so the
+    // data tick runs for every source: refresh re-reads the snapshot and its age.
     cx.timer.every(this.rules ? this.rules.poll_ms : 3000, (cx2) => {
-      if (this.state.source !== "waits") return;
       cx2.spawn(async (cx3) => {
         await this.refresh();
         cx3.notify();
@@ -150,6 +150,7 @@ export default class NextMove extends View {
         } else {
           try {
             const j = JSON.parse(r.stdout);
+            if (j.no_list) st.err = { text: this.rules.no_list_banner, detail: "no snapshot yet and no foreman_root" };
             st.items = j.wait_items || [];
             st.counts = j.wait_counts || null;
             st.nextMove = j.next_move == null ? null : j.next_move;
@@ -310,7 +311,7 @@ export default class NextMove extends View {
       .child(this.groupMark(item))
       .child(div().text_size(12).text_color(this.tok("text_muted")).child(this.wordFor(item)))
       .child(div().flex_1().truncate().text_size(13).text_color(this.tok("text")).tooltip(item.title + " | " + (item.detail || "")).child(item.title))
-      .child(div().text_size(12).text_color(this.tok("text_muted")).truncate().child(item.project || ""))
+      .child(div().text_size(12).text_color(this.tok("text_muted")).truncate().tooltip(item.project || "").child(item.project || ""))
       .child(div().text_size(12).text_color(this.tok("text_dim")).tooltip(item.since || "").child(fmtAge(this.rules, item.age_seconds)))
       .child(this.button("banner-act", specGate ? "Answer" : "Open", () => {
         if (specGate) {
@@ -348,7 +349,8 @@ export default class NextMove extends View {
 
   countLine() {
     const c = this.state.counts;
-    const src = this.state.source === "snapshot" ? "from BurnMon" : "from Foreman, BurnMon closed";
+    const w = this.rules.source_words;
+    const src = this.state.source === "snapshot" ? w.snapshot : this.state.staleNote ? w.stale_snapshot : w.foreman;
     const parts = c ? ["blocked " + c.blocked, "your turn " + c.your_turn, "done " + c.done] : ["no counts"];
     if (this.state.staleNote) parts.push(this.state.staleNote);
     parts.push(src);
@@ -371,7 +373,7 @@ export default class NextMove extends View {
           if (e.click_count >= 2) this.openItem(item);
         })
         .child(this.groupMark(item))
-        .child(div().w(120).truncate().text_size(12).text_color(this.tok("text_muted")).child(this.wordFor(item)))
+        .child(div().w(120).truncate().text_size(12).text_color(this.tok("text_muted")).tooltip(this.wordFor(item)).child(this.wordFor(item)))
         .child(div().flex_1().truncate().text_size(13).text_color(this.tok("text")).tooltip(item.title + " | " + (item.detail || "")).child(item.title))
         .child(div().w(140).truncate().text_size(12).text_color(this.tok("text_muted")).tooltip(item.project || "").child(item.project || ""))
         .child(div().w(60).text_size(12).text_color(this.tok("text_dim")).tooltip(item.since || "").child(fmtAge(r, item.age_seconds)));
@@ -399,7 +401,7 @@ export default class NextMove extends View {
       })
       .child(h_flex().h(r.row_px).px(8).gap(8).items_center()
         .child(this.button("back", "Back", () => this.showCentre("terminals")))
-        .child(div().flex_1().truncate().text_size(12).text_color(this.tok("text_muted")).child(this.countLine())))
+        .child(div().flex_1().truncate().text_size(12).text_color(this.tok("text_muted")).tooltip(this.countLine()).child(this.countLine())))
       .child(v_flex().flex_1().overflow_y_scrollbar().children(body))
       .child(this.renderStrip(cx));
   }

@@ -130,6 +130,43 @@ func TestWaitsJSONSnapshotFormHasCountsAndNextMove(t *testing.T) {
 	}
 }
 
+// F2 of the B2.3 check: no Foreman folder and no snapshot file is told apart
+// from an empty list. The json carries no_list true; a read snapshot carries no
+// such key, and the exit code stays 0.
+func TestWaitsJSONNoSnapshotNoForemanSaysNoList(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "snapshot.json")
+	var buf, warn bytes.Buffer
+	args := []string{"--json", "-config", filepath.Join("testdata", "empty_config.json"), "-snapshot", missing}
+	if code := Run(&buf, args, testEnv(&warn)); code != 0 {
+		t.Fatalf("exit %d, want 0", code)
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(buf.Bytes(), &raw); err != nil {
+		t.Fatal(err)
+	}
+	if string(raw["no_list"]) != "true" {
+		t.Fatalf("no_list = %s, want true: %s", raw["no_list"], buf.String())
+	}
+	if string(raw["next_move"]) != "null" || len(raw["wait_counts"]) == 0 {
+		t.Fatalf("next_move and wait_counts stay in the form: %s", buf.String())
+	}
+}
+
+func TestWaitsJSONReadSnapshotHasNoNoListKey(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "snapshot.json")
+	if err := os.WriteFile(p, []byte(`{"schema_version":1,"wait_items":[]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var buf, warn bytes.Buffer
+	args := []string{"--json", "-config", filepath.Join("testdata", "empty_config.json"), "-snapshot", p}
+	if code := Run(&buf, args, testEnv(&warn)); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	if strings.Contains(buf.String(), "no_list") {
+		t.Fatalf("an empty snapshot that exists is a real empty list: %s", buf.String())
+	}
+}
+
 // The text form does not change: no counts, no next move.
 func TestWaitsTextFormUnchanged(t *testing.T) {
 	var buf, warn bytes.Buffer

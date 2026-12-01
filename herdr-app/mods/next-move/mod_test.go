@@ -329,6 +329,74 @@ func TestSourcePick(t *testing.T) {
 	}
 }
 
+// F1 of the B2.3 check: the data tick refreshes whatever the source is, so a
+// snapshot that goes stale while the mod is open is noticed. The timer body
+// must not branch on state.source.
+func TestTimerRefreshesEverySource(t *testing.T) {
+	src := readFile(t, "main.js")
+	at := strings.Index(src, "cx.timer.every(")
+	if at < 0 {
+		t.Fatal("main.js has no data timer")
+	}
+	end := strings.Index(src[at:], "\n    });")
+	if end < 0 {
+		t.Fatal("cannot find the end of the timer body")
+	}
+	body := src[at : at+end]
+	if strings.Contains(body, "state.source") {
+		t.Errorf("the timer body branches on state.source, so a stale snapshot is never noticed:\n%s", body)
+	}
+	if !strings.Contains(body, "this.refresh()") {
+		t.Error("the timer body does not call refresh")
+	}
+}
+
+// F2: the answer of znd waits with no list at all gives the error banner.
+func TestNoListGivesErrorBanner(t *testing.T) {
+	src := readFile(t, "main.js")
+	if !strings.Contains(src, "no_list") {
+		t.Fatal("main.js does not read the no_list field of znd waits --json")
+	}
+	i := strings.Index(src, "j.no_list")
+	if i < 0 || !strings.Contains(src[i:i+200], "no_list_banner") {
+		t.Error("a no_list answer must set the no_list_banner error")
+	}
+}
+
+// F3: the count line takes its source words from rules.json, and a stale
+// snapshot read through znd waits is not called Foreman.
+func TestCountLineSourceWords(t *testing.T) {
+	var rr struct {
+		Words map[string]string `json:"source_words"`
+	}
+	if err := json.Unmarshal([]byte(readFile(t, "rules.json")), &rr); err != nil {
+		t.Fatal(err)
+	}
+	if rr.Words["snapshot"] != "from BurnMon" || rr.Words["foreman"] != "from Foreman, BurnMon closed" {
+		t.Errorf("source_words = %v", rr.Words)
+	}
+	if w := rr.Words["stale_snapshot"]; w == "" || strings.Contains(w, "Foreman") {
+		t.Errorf("stale_snapshot word %q must exist and must not say Foreman", w)
+	}
+	src := readFile(t, "main.js")
+	if strings.Contains(src, `"from Foreman`) || !strings.Contains(src, "source_words") {
+		t.Error("main.js holds its own source words instead of reading source_words")
+	}
+	if !strings.Contains(src, "stale_snapshot") {
+		t.Error("main.js has no stale_snapshot source")
+	}
+}
+
+// F10: a cut-off text in the banner and the rows has hover text (UI rule 12).
+func TestCutTextHasHover(t *testing.T) {
+	src := readFile(t, "main.js")
+	for _, line := range strings.Split(src, "\n") {
+		if strings.Contains(line, ".truncate()") && !strings.Contains(line, ".tooltip(") {
+			t.Errorf("a truncated text has no tooltip: %s", strings.TrimSpace(line))
+		}
+	}
+}
+
 // recipe_parts: RECIPE.md has the five part names in the order of
 // RECIPE_FORMAT.md, and the two fixed lines.
 func TestRecipeParts(t *testing.T) {
