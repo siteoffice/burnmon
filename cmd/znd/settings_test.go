@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -362,6 +364,24 @@ func TestSettingsShowBrokenJSON(t *testing.T) {
 	code, out, errs := r.run("settings", "show", "--json")
 	if code != 5 || out != "" || !strings.Contains(errs, p) {
 		t.Errorf("code %d out %q err %q", code, out, errs)
+	}
+}
+
+// Run RP, Q21: exit 5 of show says by its cause whether znd.json cannot be read
+// or is not valid JSON, so the Herdr settings page can show the right words.
+func TestSettingsShowRefusalWords(t *testing.T) {
+	r := newSettingsRig(t)
+	r.put(r.data, `{"a": `)
+	if _, _, errs := r.run("settings", "show", "--json"); !strings.Contains(errs, "znd.json is not valid JSON") {
+		t.Errorf("broken file: stderr %q lacks 'znd.json is not valid JSON'", errs)
+	}
+	read := settingsShowRefusal(&fs.PathError{Op: "open", Path: `C:\x\znd.json`, Err: errors.New("Access is denied.")})
+	if !strings.HasPrefix(read, "refused: cannot read znd.json: ") || !strings.Contains(read, "Access is denied.") {
+		t.Errorf("read error: %q", read)
+	}
+	bad := settingsShowRefusal(errors.New(`C:\x\znd.json: unexpected end of JSON input`))
+	if !strings.HasPrefix(bad, "refused: znd.json is not valid JSON: ") {
+		t.Errorf("parse error: %q", bad)
 	}
 }
 

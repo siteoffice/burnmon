@@ -28,8 +28,10 @@ Rules relied on (UI standards):
 - 6, 7, 8, 10: fixed sections, dense rows, one focus, text over the full width.
 - 11: no horizontal scrollbar.
 - 12: hover text for cut-off text.
-- 13: double click opens.
+- 13: a single click opens (the file path).
 - 14: Back in one place.
+- 19: every button has the five looks (default, hover, pressed, focus ring, off).
+- 20: the title names znd, and an error shows plain words plus the first error line.
 - 15: the value words come from the one word file.
 - 16 and 17: one rule per fact, one time format.
 
@@ -53,10 +55,16 @@ Two files: when a second `znd.json` exists, the head line adds "Second file igno
   0 "Saved"; 2 "znd refused the call (usage)"; 4 "Value not allowed; nothing saved";
   5 "Refused: " and the first stderr line. Any other code: "znd failed with exit <code>".
 - **Cancel** and **Esc** clear the strip. **Enter** in the strip equals Confirm.
-- **Double click** on the file path opens `znd.json` in Herdr's file viewer, read only.
-  A double click on a row does nothing, because a row has no next page.
+- **Single click** on the file path opens `znd.json` in Herdr's file viewer, read only.
+  A click on a row does nothing, because a row has no next page.
 - **Back** (the fixed button at the top left of the centre stack, and the mouse back button)
-  returns to Terminals.
+  returns to Terminals. While the page shows, the mouse back button works anywhere in the window: the page
+  listens with `on_window_mouse_up("back")` (DOCUMENTED in `gpui-kit.d.ts` and the Herdr guide, not measured)
+  next to the zone handler. If Wilco's look shows it does not reach a terminal, that is a Herdr limit and
+  rule 14 holds for the zone only.
+- **An error** shows plain words and the first line of the error. A timeout reads "znd did not answer in 20 s".
+  Exit 5 of `show` reads "cannot read znd.json" or "znd.json is not valid JSON; fix it by hand. Nothing is
+  written.", by the cause `znd` names on stderr.
 - **Redraw**: the page runs `znd settings show --json` when it opens and after each Confirm.
   No timer and no folder watch (call C9). A hand edit shows the next time the page opens.
 
@@ -87,6 +95,9 @@ acts: yes
   say it is read only, because it is not.
 
 ### 3. Built from
+
+Depends on: `znd` on the PATH of Herdr. It reads and writes `znd.json` for the page, and the page reads
+nothing itself. With `znd` missing the page says "znd not found; install it from the catalog".
 
 | File | Owner | Read limit |
 |---|---|---|

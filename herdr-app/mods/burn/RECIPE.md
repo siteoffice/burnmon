@@ -16,7 +16,7 @@ Before install, this zone says "Burn panel not installed" (Next move spec).
 - **Unit rows**: one dense row per `burn_units[]` item (rule 7). Columns: state mark, unit, terminals,
   sessions, tokens, cost, last activity. Rows keep the order of the snapshot.
 - **Detail** (fixed, eight rows): the sessions of the selected unit. Columns: vendor, agent, model,
-  state, tokens, cost. Empty, it says "Double click a unit to see its sessions".
+  state, tokens, cost. Empty, it says "Click a unit to see its sessions".
 
 The column "terminals" counts Herdr panes whose folder name equals the unit. A unit with no pane
 shows 0. A unit with two or more panes shows the count and the mark "shared" (see Watch out).
@@ -28,8 +28,10 @@ Rules relied on:
 - 10: titles use the full row.
 - 11: no horizontal scrollbar.
 - 12: cut text shows in full on hover.
-- 13: double click opens.
+- 13: a single click opens.
 - 14: Back in one place, as in the layout.
+- 19: every button has the five looks (default, hover, pressed, focus ring, off).
+- 20: the header names its source in plain words, and the empty state names what the panel needs.
 - 15: state words come from the one word file.
 - 16: burn numbers come from BurnMon, never from the mod.
 - 17: ages as "45 s", "12 min", "5 h", "19 d", exact time on hover.
@@ -46,9 +48,16 @@ collector. While it waits, the header line says "stale, <age>".
 
 ### 2. How it behaves
 
-- **Single click** on a unit row selects it. **Double click** fills the detail with its sessions.
-  A second double click on the same row empties it.
+- **Single click** on a unit row selects it and fills the detail with its sessions.
+  A second click on the same row empties it.
 - **Back** returns to Terminals, as in the layout. **Esc** clears the selection.
+  The mouse back button works anywhere in the window while this view shows: the view listens with
+  `on_window_mouse_up("back")` (DOCUMENTED in `gpui-kit.d.ts` and the Herdr guide, not measured) next to the zone
+  handler. If Wilco's look shows it does not reach a terminal, that is a Herdr limit and rule 14 holds for the zone only.
+- **Header source word** (rule 20): "from BurnMon Dev's snapshot" while the file is fresh, "BurnMon Dev closed,
+  collector every minute" when the collector gave the data. The header total and its label "(API price equivalent)"
+  come from `burn_units_total` of BurnMon; with zero units the label still shows.
+- **An error** shows plain words and the first line of the error. A timeout reads "znd did not answer in 40 s".
 - **Data source, in this order.** First `%USERPROFILE%\.burnmon\snapshot.json` when its `written_at`
   is younger than three ticks. Else the collector: the mod runs `znd live --json` and reads stdout.
   The collector never runs while a fresh snapshot exists. It runs at most once at a time, and at most
@@ -74,6 +83,10 @@ acts: no
 ```
 
 ### 3. Built from
+
+Depends on: the Burn panel needs BurnMon Dev running (it writes `%USERPROFILE%\.burnmon\snapshot.json`),
+or `znd` on the PATH of Herdr (the collector `znd live --json`, which reads the BurnMon store). With neither,
+the panel says "No burn data" and names both.
 
 | File or call | Owner | Limit |
 |---|---|---|

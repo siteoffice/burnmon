@@ -7,8 +7,8 @@ Written by lane A, run B2 (A14, Wilco 2026-12-01: this build ships its own viewe
 
 One pane with two parts, each of fixed size.
 - **Header** (one row). A Close button at the left, the file path at the right.
-- **Text.** The file, one line per row, plain text. Up to 4000 lines show.
-  A note at the bottom says when the file is cut.
+- **Text.** The file, plain text, up to 4000 lines. A line longer than the pane wraps and its row
+  grows to fit, so no line is cut and none draws over another. A note at the bottom says when the file is cut.
 
 Rules relied on:
 - 6: sections keep their size.
@@ -16,6 +16,10 @@ Rules relied on:
 - 11: no horizontal scrollbar.
 - 12: cut text shows in full on hover.
 - 14: Back in one fixed place. Here Close is that button, and the mouse back button does the same.
+  In the pane only: a window-wide mouse back button would close the viewer when the person meant to
+  leave the page beside it, so this mod has no `on_window_mouse_up`.
+- 19: Close has the five looks (default, hover, pressed, focus ring, off), also in the no-token state.
+- 20: the header names the file the pane shows.
 
 Empty state: with no file given the pane says "No file given".
 Error state: a file that is absent, over 1 MiB or not text shows one sentence with its path.
@@ -33,6 +37,9 @@ acts: no
 ```
 
 ### 3. Built from
+
+Depends on: nothing but Herdr and the file named in `props.file`. The ZND token file
+`tokens\znd.json` gives the colours; without it the pane says so and keeps a Close button.
 
 | File or program | Owner | Read limit |
 |---|---|---|
@@ -60,7 +67,8 @@ Host calls:
 ### 5. Done when
 
 On Windows and on the Mac:
-- A double click on a row of Waits on you that has a spec path opens that file in a pane at the right.
+- The Open button of a row of Waits on you that has a spec path opens that file in a pane at the right.
+- A line longer than the pane wraps; no line is cut and none draws over another.
 - Close and the mouse back button close the pane.
 - A path that does not exist shows "File not found".
 - `herdr-app check` passes on the mod folder.

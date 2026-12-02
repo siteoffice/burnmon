@@ -2,8 +2,10 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"time"
@@ -55,7 +57,7 @@ func runSettingsShow(args []string, stdout, stderr io.Writer, env settingsEnv) i
 	}
 	rep, err := settings.Show(env.ExeDir, env.DataDir, env.CatalogPath)
 	if err != nil {
-		fmt.Fprintln(stderr, "refused: "+err.Error())
+		fmt.Fprintln(stderr, settingsShowRefusal(err))
 		return exitRefused
 	}
 	b, err := json.MarshalIndent(rep, "", "  ")
@@ -65,6 +67,17 @@ func runSettingsShow(args []string, stdout, stderr io.Writer, env settingsEnv) i
 	}
 	fmt.Fprintln(stdout, string(b))
 	return exitOK
+}
+
+// settingsShowRefusal is the stderr line of exit 5 for show. A file that cannot
+// be read (an operating system error) and a file that is not valid JSON are two
+// causes, and the Herdr settings page picks its words by them.
+func settingsShowRefusal(err error) string {
+	var pe *fs.PathError
+	if errors.As(err, &pe) {
+		return "refused: cannot read znd.json: " + err.Error()
+	}
+	return "refused: znd.json is not valid JSON: " + err.Error()
 }
 
 // runSettingsSet changes one value in znd.json. The file is the one znd reads

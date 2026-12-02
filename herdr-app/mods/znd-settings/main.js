@@ -32,6 +32,22 @@ function firstLine(text) {
   return String(text || "").split("\n").map((l) => l.trim()).filter((l) => l.length > 0)[0] || "";
 }
 
+// rejectWords picks the plain words of a run that Herdr rejected: a timeout, a
+// program that is not there, or any other failure to start. The reason of the host
+// is not documented, so the choice reads its text (inferred, not measured).
+function rejectWords(rules, r) {
+  const s = String(r.stderr || "");
+  if (/time(d)? ?out/i.test(s)) return rules.timeout_text;
+  if (/not found|no such file|cannot find|not installed/i.test(s)) return rules.no_znd_text;
+  return rules.znd_failed_text;
+}
+
+// rejectText is those words plus the first line of the error (UI rule 20).
+function rejectText(rules, r) {
+  const line = firstLine(r.stderr);
+  return rejectWords(rules, r) + (line ? ": " + line : "");
+}
+
 // zndRun is the only place a program starts. While herdr-app check loads the
 // mod, init runs for real, so nothing starts then. znd runs by its bare name,
 // so Herdr must have started with znd on its PATH; otherwise the run is
@@ -68,6 +84,7 @@ export default class ZndSettings extends View {
     this.seenOpen = 0;
     this.strip = { phase: "empty", text: "", title: "", ok: true };
     this.stripSeq = 0;
+    this.fhs = {};
     this.focus = cx.focus_handle();
     cx.spawn(async (cx2) => {
       await this.loadStatic();
@@ -127,11 +144,13 @@ export default class ZndSettings extends View {
     if (r === null) {
       err = { text: "not run while herdr-app check loads the mod", detail: "" };
     } else if (r.rejected) {
-      err = { text: this.rules.no_znd_text, detail: firstLine(r.stderr) };
+      err = { text: rejectWords(this.rules, r), detail: firstLine(r.stderr) };
     } else if (r.stdout.length > this.rules.stdout_limit) {
       err = { text: this.rules.oversize_text, detail: "" };
     } else if (r.code === 5) {
-      err = { text: this.rules.bad_json_text, detail: firstLine(r.stderr) };
+      // Exit 5 names its cause on stderr (cmd\znd\settings.go settingsShowRefusal).
+      const cannot = /cannot read/i.test(firstLine(r.stderr));
+      err = { text: cannot ? this.rules.cannot_read_text : this.rules.bad_json_text, detail: firstLine(r.stderr) };
     } else if (r.code !== 0) {
       err = { text: firstLine(r.stderr) || fill(this.rules.exit_text.other, { code: r.code }), detail: "znd settings show exit " + r.code };
     } else {
@@ -149,7 +168,7 @@ export default class ZndSettings extends View {
     run("layout.select", { stack: "centre", child: child });
   }
 
-  // A double click on the file path opens znd.json in the build's own viewer mod.
+  // A click on the file path opens znd.json in the build's own viewer mod (rule 13).
   openFile() {
     if (!this.report || !this.report.exists) return;
     run("pane.split", { direction: "right", mod: this.rules.viewer_mod, props: { file: this.report.file } });
@@ -168,7 +187,7 @@ export default class ZndSettings extends View {
       if (r === null) {
         this.strip = { phase: "result", text: "not run while herdr-app check loads the mod", title: title, ok: false };
       } else if (r.rejected) {
-        this.strip = { phase: "result", text: this.rules.no_znd_text, title: title, ok: false };
+        this.strip = { phase: "result", text: rejectText(this.rules, r), title: title, ok: false };
       } else if (r.code !== 0) {
         this.strip = { phase: "result", text: this.exitText(r), title: title, ok: false };
       } else {
@@ -189,7 +208,7 @@ export default class ZndSettings extends View {
       if (seq !== this.stripSeq) return;
       let text;
       if (r === null) text = "not run while herdr-app check loads the mod";
-      else if (r.rejected) text = this.rules.no_znd_text;
+      else if (r.rejected) text = rejectText(this.rules, r);
       else text = this.exitText(r);
       this.strip = { phase: "result", text: text, title: s.title, ok: r !== null && !r.rejected && r.code === 0 };
       await this.refresh();
@@ -208,7 +227,6 @@ export default class ZndSettings extends View {
     return fill(tpl, { stderr: firstLine(r.stderr).replace(/^refused:\s*/i, ""), code: r.code });
   }
 
-  // The dock button of next-move stamps OPEN_SLOT. A new stamp means the page was opened again.
   // renderNoTokens: without the token file every tok() is the theme foreground,
   // so the page would draw text on a background of the same colour. It names the
   // missing file instead, in theme colours by their Herdr names.
@@ -221,6 +239,7 @@ export default class ZndSettings extends View {
       .child(div().flex_1().truncate().text_size(12).text_color(t.blocked).tooltip(word + " " + path).child(word + " " + path));
   }
 
+  // The dock button of next-move stamps OPEN_SLOT. A new stamp means the page was opened again.
   takeOpen(cx) {
     const stamp = shared(OPEN_SLOT);
     if (!stamp || stamp === this.seenOpen) return;
@@ -237,29 +256,60 @@ export default class ZndSettings extends View {
     return String(text || "").split("\n").map((l) => l.trim()).filter((l) => prefixes.some((p) => l.startsWith(p)));
   }
 
+  // fh is one focus handle per button id, made on first use from the render context.
+  fh(id) {
+    if (!this.fhs[id]) this.fhs[id] = this.rcx.focus_handle();
+    return this.fhs[id];
+  }
+
+  // button has the five looks of UI rule 19: default, hover, pressed (active), a 2 px
+  // focus ring, and off. An off button still takes the keyboard focus. Enter or Space
+  // on a focused button presses it.
   button(id, label, onClick, enabled) {
     const on = enabled !== false;
-    return div().id(id).h(24).px(10).flex().items_center().rounded(4)
+    return div().id(id).h(24).px(10).flex().items_center().rounded(4).track_focus(this.fh(id))
       .bg(on ? this.tok("button") : this.tok("surface_raised"))
       .text_color(on ? this.tok("button_text") : this.tok("text_dim")).text_size(12)
-      .when(on, (el) => el.hover((s) => s.bg(this.tok("accent"))).on_click((e, cx) => onClick(e, cx)))
+      .focus((s) => s.border_2().border_color(this.tok("text")))
+      .when(on, (el) => el
+        .hover((s) => s.bg(this.tok("accent")))
+        .active((s) => s.bg(this.tok("surface_selected")))
+        .on_click((e, cx) => onClick(e, cx))
+        .on_key_down((e, cx) => {
+          if (e.keystroke === "enter" || e.keystroke === "space") {
+            cx.stop_propagation();
+            onClick(e, cx);
+          }
+        }))
       .child(label);
   }
 
-  // One value button of a setting row. The five looks are reduced to three here:
-  // the current value is marked, a value that can be picked, and off (an error shows).
+  // One value button of a setting row, with the same five looks. The current value is
+  // marked (accent) and does nothing; off shows while an error is on screen.
   valueButton(setting, v, current, enabled) {
     const isCurrent = setting.valid !== false && v.value === current;
     const on = enabled && !isCurrent;
-    return div().id("val-" + setting.key + "-" + v.value).h(24).px(10).flex().items_center().rounded(4)
+    const id = "val-" + setting.key + "-" + v.value;
+    return div().id(id).h(24).px(10).flex().items_center().rounded(4).track_focus(this.fh(id))
       .bg(isCurrent ? this.tok("accent") : on ? this.tok("button") : this.tok("surface_raised"))
       .text_color(isCurrent ? this.tok("accent_text") : on ? this.tok("button_text") : this.tok("text_dim")).text_size(12)
       .tooltip(v.label)
-      .when(on, (el) => el.hover((s) => s.bg(this.tok("accent"))).on_click((e, cx) => this.pressValue(setting, v, cx)))
+      .focus((s) => s.border_2().border_color(this.tok("text")))
+      .when(on, (el) => el
+        .hover((s) => s.bg(this.tok("accent")))
+        .active((s) => s.bg(this.tok("surface_selected")))
+        .on_click((e, cx) => this.pressValue(setting, v, cx))
+        .on_key_down((e, cx) => {
+          if (e.keystroke === "enter" || e.keystroke === "space") {
+            cx.stop_propagation();
+            this.pressValue(setting, v, cx);
+          }
+        }))
       .child(v.label);
   }
 
   render(cx) {
+    this.rcx = cx;
     if (!this.rules) {
       return v_flex().size_full().bg(this.tok("surface")).p(8).child(div().text_size(13).text_color(this.tok("text_dim")).child("Loading"));
     }
@@ -289,6 +339,9 @@ export default class ZndSettings extends View {
     }
     return v_flex().id("settings-root").size_full().bg(this.tok("surface")).track_focus(this.focus)
       .on_mouse_down("back", () => this.showCentre("terminals"))
+      // Rule 14: the mouse back button acts anywhere in the window while this page shows
+      // (on_window_mouse_up, DOCUMENTED in gpui-kit.d.ts; the zone handler above stays).
+      .on_window_mouse_up("back", () => this.showCentre("terminals"))
       .on_key_down((e, cx2) => {
         if (e.keystroke === "escape") this.cancel(cx2);
         else if (e.keystroke === "enter") this.confirm(cx2);
@@ -318,7 +371,7 @@ export default class ZndSettings extends View {
       .child(this.button("back", "Back", () => this.showCentre("terminals")))
       .child(div().text_size(13).text_color(this.tok("text")).child(r.title))
       .child(div().id("file-path").flex_1().truncate().text_size(12).text_color(this.tok("text_muted")).tooltip(file)
-        .on_click((e) => { if (e.click_count >= 2) this.openFile(); })
+        .on_click(() => this.openFile())
         .child(file))
       .child(div().w(60).text_size(12).text_color(this.tok("text_dim")).tooltip(exact).child(age));
   }

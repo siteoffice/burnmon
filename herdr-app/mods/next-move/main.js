@@ -42,6 +42,22 @@ function pickSource(rules, snap, nowMs) {
   return age > rules.stale_factor * tick ? "waits" : "snapshot";
 }
 
+// rejectWords picks the plain words of a run that Herdr rejected: a timeout, a
+// program that is not there, or any other failure to start. The reason of the host
+// is not documented, so the choice reads its text (inferred, not measured).
+function rejectWords(rules, r) {
+  const s = String(r.stderr || "");
+  if (/time(d)? ?out/i.test(s)) return rules.timeout_text;
+  if (/not found|no such file|cannot find|not installed/i.test(s)) return rules.no_znd_text;
+  return rules.znd_failed_text;
+}
+
+// rejectText is those words plus the first line of the error (UI rule 20).
+function rejectText(rules, r) {
+  const line = firstLine(r.stderr);
+  return rejectWords(rules, r) + (line ? ": " + line : "");
+}
+
 // zndRun is the only place a program starts. While herdr-app check loads the
 // mod, init runs for real, so nothing starts then. znd runs by its bare name,
 // so Herdr must have started with znd on its PATH; otherwise the run is
@@ -82,6 +98,7 @@ export default class NextMove extends View {
     this.stripSeq = 0;
     this.busy = false;
     this.seenCmd = 0;
+    this.fhs = {};
     this.focus = cx.focus_handle();
     cx.spawn(async (cx2) => {
       await this.loadStatic();
@@ -170,7 +187,7 @@ export default class NextMove extends View {
         if (r === null) {
           st.err = { text: "not run while herdr-app check loads the mod" };
         } else if (r.rejected) {
-          st.err = { text: this.rules.no_znd_text, detail: firstLine(r.stderr) };
+          st.err = { text: rejectWords(this.rules, r), detail: firstLine(r.stderr) };
         } else if (r.code !== 0) {
           st.err = { text: this.rules.no_list_banner, detail: "znd waits exit " + r.code + ": " + firstLine(r.stderr) };
         } else {
@@ -245,7 +262,7 @@ export default class NextMove extends View {
       if (r === null) {
         this.strip = { phase: "result", text: "not run while herdr-app check loads the mod", title: this.strip.title, id: item.id, verdict: v.id, ok: false };
       } else if (r.rejected) {
-        this.strip = { phase: "result", text: this.rules.no_znd_text, title: this.strip.title, id: item.id, verdict: v.id, ok: false };
+        this.strip = { phase: "result", text: rejectText(this.rules, r), title: this.strip.title, id: item.id, verdict: v.id, ok: false };
       } else if (r.code !== 0) {
         this.strip = { phase: "result", text: this.exitText(r), title: this.strip.title, id: item.id, verdict: v.id, ok: false };
       } else {
@@ -266,7 +283,7 @@ export default class NextMove extends View {
       if (seq !== this.stripSeq) return;
       let text;
       if (r === null) text = "not run while herdr-app check loads the mod";
-      else if (r.rejected) text = this.rules.no_znd_text;
+      else if (r.rejected) text = rejectText(this.rules, r);
       else text = this.exitText(r);
       this.strip = { phase: "result", text: text, title: s.title, id: s.id, verdict: s.verdict, ok: r !== null && !r.rejected && r.code === 0 };
       await this.refresh();
@@ -295,7 +312,14 @@ export default class NextMove extends View {
     if (item && this.isSpecGate(item)) this.pressVerdict(item, "approve", cx);
   }
 
+  // fh is one focus handle per button id, made on first use from the render context.
+  fh(id) {
+    if (!this.fhs[id]) this.fhs[id] = this.rcx.focus_handle();
+    return this.fhs[id];
+  }
+
   render(cx) {
+    this.rcx = cx;
     if (!this.tokensOk) return this.renderNoTokens();
     if (!this.rules) {
       return v_flex().size_full().bg(this.tok("surface")).p(8).child(div().text_size(13).text_color(this.tok("text_dim")).child("Loading"));
@@ -326,12 +350,26 @@ export default class NextMove extends View {
     return div().w(8).h(8).rounded(2).bg(this.tok(name)).tooltip(String(item.group || ""));
   }
 
-  button(id, label, onClick, enabled) {
+  // button has the five looks of UI rule 19: default, hover, pressed (active), a 2 px
+  // focus ring, and off. An off button still takes the keyboard focus; offTip is its
+  // hover text. Enter or Space on a focused button presses it.
+  button(id, label, onClick, enabled, offTip) {
     const on = enabled !== false;
-    return div().id(id).h(24).px(10).flex().items_center().rounded(4)
+    return div().id(id).h(24).px(10).flex().items_center().rounded(4).track_focus(this.fh(id))
       .bg(on ? this.tok("button") : this.tok("surface_raised"))
       .text_color(on ? this.tok("button_text") : this.tok("text_dim")).text_size(12)
-      .when(on, (el) => el.hover((s) => s.bg(this.tok("accent"))).on_click((e, cx) => onClick(e, cx)))
+      .focus((s) => s.border_2().border_color(this.tok("text")))
+      .when(on, (el) => el
+        .hover((s) => s.bg(this.tok("accent")))
+        .active((s) => s.bg(this.tok("surface_selected")))
+        .on_click((e, cx) => onClick(e, cx))
+        .on_key_down((e, cx) => {
+          if (e.keystroke === "enter" || e.keystroke === "space") {
+            cx.stop_propagation();
+            onClick(e, cx);
+          }
+        }))
+      .when(!on && !!offTip, (el) => el.tooltip(offTip))
       .child(label);
   }
 
@@ -339,7 +377,9 @@ export default class NextMove extends View {
     const st = this.state;
     const bar = h_flex().size_full().items_center().gap(8).px(12).bg(this.tok("surface"));
     if (st.err) {
-      return bar.child(div().flex_1().truncate().text_size(13).text_color(this.tok("warn")).tooltip(st.err.detail || st.err.text).child(st.err.text));
+      // The words and the first error line (UI rule 20); the hover holds the same.
+      const msg = st.err.text + (st.err.detail ? ": " + st.err.detail : "");
+      return bar.child(div().flex_1().truncate().text_size(13).text_color(this.tok("warn")).tooltip(msg).child(msg));
     }
     const item = st.nextMove ? st.items.find((i) => i.id === st.nextMove) : null;
     if (!item) {
@@ -352,6 +392,7 @@ export default class NextMove extends View {
       .child(div().flex_1().truncate().text_size(13).text_color(this.tok("text")).tooltip(item.title + " | " + (item.detail || "")).child(item.title))
       .child(div().text_size(12).text_color(this.tok("text_muted")).truncate().tooltip(item.project || "").child(item.project || ""))
       .child(div().text_size(12).text_color(this.tok("text_dim")).tooltip(item.since || "").child(fmtAge(this.rules, item.age_seconds)))
+      // Open is off, with its reason on hover, when the item has no file (Q4, rule 19 off look).
       .child(this.button("banner-act", specGate ? "Answer" : "Open", () => {
         if (specGate) {
           setShared(SEL_SLOT, item.id);
@@ -360,7 +401,7 @@ export default class NextMove extends View {
         } else {
           this.openItem(item);
         }
-      }));
+      }, specGate || !!this.itemFile(item), this.rules.no_file_text));
   }
 
   renderViews(cx) {
@@ -368,7 +409,7 @@ export default class NextMove extends View {
       ? this.views.map((v) =>
           h_flex().id("view-" + v.id).h(this.rules.row_px).px(10).items_center()
             .hover((s) => s.bg(this.tok("surface_hover")))
-            .on_click((e) => { if (e.click_count >= 2) this.showCentre(v.child); })
+            .on_click(() => this.showCentre(v.child))
             .child(div().flex_1().truncate().text_size(13).text_color(this.tok("text")).tooltip(v.title).child(v.title)))
       : [div().px(10).text_size(12).text_color(this.tok("text_dim")).child("No views installed")];
     return v_flex().size_full().bg(this.tok("surface_raised"))
@@ -395,6 +436,8 @@ export default class NextMove extends View {
   countLine() {
     const c = this.state.counts;
     const w = this.rules.source_words;
+    // Until the first read has named its source the line says so, not a guess (H5).
+    if (!this.state.loaded) return w.reading;
     const src = this.state.source === "snapshot" ? w.snapshot : this.state.staleNote ? w.stale_snapshot : w.foreman;
     const parts = c ? ["blocked " + c.blocked, "your turn " + c.your_turn, "done " + c.done] : ["no counts"];
     if (this.state.staleNote) parts.push(this.state.staleNote);
@@ -412,16 +455,17 @@ export default class NextMove extends View {
       const row = h_flex().id("row-" + item.id).h(r.row_px).px(8).gap(8).items_center()
         .bg(sel === item.id ? this.tok("surface_selected") : this.tok("surface"))
         .hover((s) => s.bg(this.tok("surface_hover")))
-        .on_click((e) => {
+        // A row that feeds action buttons: a click selects, its Open button opens (rule 13 exception).
+        .on_click(() => {
           setShared(SEL_SLOT, item.id);
           this.focus.focus();
-          if (e.click_count >= 2) this.openItem(item);
         })
         .child(this.groupMark(item))
         .child(div().w(120).truncate().text_size(12).text_color(this.tok("text_muted")).tooltip(this.wordFor(item)).child(this.wordFor(item)))
         .child(div().flex_1().truncate().text_size(13).text_color(this.tok("text")).tooltip(item.title + " | " + (item.detail || "")).child(item.title))
         .child(div().w(140).truncate().text_size(12).text_color(this.tok("text_muted")).tooltip(item.project || "").child(item.project || ""))
         .child(div().w(60).text_size(12).text_color(this.tok("text_dim")).tooltip(item.since || "").child(fmtAge(r, item.age_seconds)));
+      row.child(this.button("btn-open-" + item.id, "Open", () => this.openItem(item), !!this.itemFile(item), r.no_file_text));
       if (spec) {
         for (const v of r.verdicts) {
           row.child(this.button("btn-" + v.id + "-" + item.id, v.label, (e, cx2) => this.pressVerdict(item, v.id, cx2)));
@@ -440,6 +484,9 @@ export default class NextMove extends View {
     }
     return v_flex().id("waits-root").size_full().bg(this.tok("surface")).track_focus(this.focus)
       .on_mouse_down("back", () => this.showCentre("terminals"))
+      // Rule 14: the mouse back button acts anywhere in the window while this view shows
+      // (on_window_mouse_up, DOCUMENTED in gpui-kit.d.ts; the zone handler above stays).
+      .on_window_mouse_up("back", () => this.showCentre("terminals"))
       .on_key_down((e, cx2) => {
         if (e.keystroke === "escape") this.cancel(cx2);
         else if (e.keystroke === "enter") this.confirm(cx2);

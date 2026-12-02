@@ -16,6 +16,7 @@ export default class ZndViewer extends View {
     this.tokensOk = false;
     this.tokensRead = false;
     this.lines = [];
+    this.fhs = {};
     this.note = this.file ? "Loading" : "No file given";
     cx.spawn(async (cx2) => {
       try {
@@ -57,35 +58,63 @@ export default class ZndViewer extends View {
     run("pane.close", {});
   }
 
+  // fh is one focus handle per button id, made on first use from the render context.
+  fh(id) {
+    if (!this.fhs[id]) this.fhs[id] = this.rcx.focus_handle();
+    return this.fhs[id];
+  }
+
+  // closeButton is the Close button with the five looks of UI rule 19: default,
+  // hover, pressed, a 2 px focus ring and off (never off here). c names the
+  // colours, so the no-token state can pass theme colours instead of tokens.
+  closeButton(c) {
+    return div().id("viewer-close").h(24).px(10).flex().items_center().rounded(4).track_focus(this.fh("viewer-close"))
+      .bg(c.button).text_color(c.text).text_size(12)
+      .hover((s) => s.bg(c.hover))
+      .active((s) => s.bg(c.pressed))
+      .focus((s) => s.border_2().border_color(c.ring))
+      .on_key_down((e, cx) => {
+        if (e.keystroke === "enter" || e.keystroke === "space") {
+          cx.stop_propagation();
+          this.closeViewer();
+        }
+      })
+      .on_click(() => this.closeViewer())
+      .child("Close");
+  }
+
   // renderNoTokens: without the token file every tok() is the theme foreground,
   // so the pane would draw text on a background of the same colour. It names the
-  // missing file instead, in theme colours by their Herdr names. The viewer has
-  // no rules file, so the sentence lives here.
+  // missing file instead, in theme colours by their Herdr names, and keeps a Close
+  // button. The viewer has no rules file, so the sentence lives here.
   renderNoTokens() {
     const t = theme();
     const text = "The ZND token file is missing; close and open the viewer again: " + appHome() + "/tokens/znd.json";
-    return v_flex().id("viewer-root").size_full().p(8).bg(t.surface)
+    const c = { button: t.solid, text: t.solid_foreground, hover: t.accent, pressed: t.selected, ring: t.foreground };
+    return v_flex().id("viewer-root").size_full().p(8).gap(8).bg(t.surface)
       .on_mouse_down("back", () => this.closeViewer())
+      .child(h_flex().h(28).items_center().child(this.closeButton(c)))
       .child(div().truncate().text_size(12).text_color(t.blocked).tooltip(text).child(text));
   }
 
   render(cx) {
+    this.rcx = cx;
     if (!this.tokensOk) {
       if (this.tokensRead) return this.renderNoTokens();
       return v_flex().size_full().bg(theme().surface);
     }
+    const c = {
+      button: this.tok("button"), text: this.tok("button_text"), hover: this.tok("accent"),
+      pressed: this.tok("surface_selected"), ring: this.tok("text"),
+    };
     const header = h_flex().h(28).px(8).gap(8).items_center().bg(this.tok("surface_raised"))
-      .child(div().id("viewer-close").h(24).px(10).flex().items_center().rounded(4)
-        .bg(this.tok("button")).text_color(this.tok("button_text")).text_size(12)
-        .hover((s) => s.bg(this.tok("accent")))
-        .on_click(() => this.closeViewer())
-        .child("Close"))
+      .child(this.closeButton(c))
       .child(div().flex_1().truncate().text_size(12).text_color(this.tok("text_muted")).tooltip(this.file).child(this.file));
+    // A long line wraps and its row grows to fit: no fixed height, so no overlap and no cut (Q3, J1).
     const body = this.lines.length
       ? this.lines.map((l, i) => {
-          const row = div().id("l" + i).h(18).text_size(12).text_color(this.tok("text"));
-          // A line longer than the pane is cut off; its full text is the hover text (UI rule 12).
-          return (l.length > 80 ? row.tooltip(l) : row).child(l === "" ? " " : l);
+          const row = div().id("l" + i).w_full().min_h(18).whitespace_normal().text_size(12).text_color(this.tok("text"));
+          return row.child(l === "" ? " " : l);
         })
       : [div().p(10).text_size(13).text_color(this.tok("text_muted")).child(this.note)];
     return v_flex().id("viewer-root").size_full().bg(this.tok("surface"))
@@ -93,6 +122,6 @@ export default class ZndViewer extends View {
       .child(header)
       .child(v_flex().flex_1().px(8).overflow_y_scrollbar().children(body))
       .when(this.lines.length > 0 && this.note !== "", (el) =>
-        el.child(div().h(24).px(8).flex().items_center().text_size(12).text_color(this.tok("text_dim")).child(this.note)));
+        el.child(div().min_h(24).px(8).flex().items_center().text_size(12).text_color(this.tok("text_dim")).child(this.note)));
   }
 }

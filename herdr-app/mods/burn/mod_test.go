@@ -596,10 +596,11 @@ func TestCutTextHasHover(t *testing.T) {
 	}
 }
 
-// Rule 14, 13: Back with the mouse back button, double click on a unit row.
+// Rule 14, 13: Back with the mouse back button, a single click on a unit row
+// (rule 13 changed on 2026-12-02; rp2_test.go holds the single click test).
 func TestBackAndDoubleClick(t *testing.T) {
 	src := readFile(t, "main.js")
-	for _, need := range []string{`on_mouse_down("back"`, "click_count >= 2", `run("layout.select"`, `"escape"`} {
+	for _, need := range []string{`on_mouse_down("back"`, `run("layout.select"`, `"escape"`} {
 		if !strings.Contains(src, need) {
 			t.Errorf("main.js lacks %q", need)
 		}

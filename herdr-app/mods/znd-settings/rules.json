@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "title": "ZND settings",
+  "title": "ZND settings (through znd)",
   "show_argv": ["settings", "show", "--json"],
   "dry_run_argv": ["settings", "set", "{key}", "{value}", "--dry-run"],
   "confirm_argv": ["settings", "set", "{key}", "{value}", "--yes"],
@@ -19,6 +19,9 @@
   "inactive_line": "Takes effect with skin packs",
   "invalid_line": "Not a valid value; znd uses {default}",
   "no_znd_text": "znd not found; install it from the catalog",
+  "timeout_text": "znd did not answer in 20 s",
+  "znd_failed_text": "znd could not run",
+  "cannot_read_text": "cannot read znd.json",
   "colour_map_missing": "The ZND token file is missing; reading it again on open:",
   "bad_json_text": "znd.json is not valid JSON; fix it by hand. Nothing is written.",
   "oversize_text": "znd settings show gave more than 64 KiB",

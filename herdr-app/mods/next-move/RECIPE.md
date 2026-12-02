@@ -8,7 +8,7 @@ The layout has five zones. Each keeps its size when its content changes (rule 6)
 - **Banner** (top, one row). The next move: a group mark, the kind, the title, the project and the age.
   One button at the right end. It is the one focus of the screen (rule 8).
 - **Units rail** (left). Herdr's own spaces list. No unit state dot in this build: row A15 failed, and the dot is its own run after B2 (Wilco, 2026-12-01).
-- **Centre stack.** Terminals by default. A double click in the Views list shows that view here.
+- **Centre stack.** Terminals by default. A click in the Views list shows that view here.
 - **Dock** (right). The Views list on top, then the dock buttons.
   The Settings button opens the settings page in the centre stack; Back returns to Terminals.
 - **Burn line** (bottom, one row). In this step it says "Burn panel not installed".
@@ -30,8 +30,10 @@ Rules relied on:
 - 10: titles use the full row.
 - 11: no horizontal scrollbar.
 - 12: cut text shows in full on hover.
-- 13: double click opens.
+- 13: a single click opens; in Waits, whose rows feed action buttons, a click selects and the Open button opens.
 - 14: Back in one fixed place.
+- 19: every button has the five looks (default, hover, pressed, focus ring, off).
+- 20: the count line names its source, and an error shows plain words plus the first error line.
 - 15: state words from the one word file.
 - 16 and 17: ages as "45 s", "12 min", "5 h", "19 d", exact time on hover.
 
@@ -46,17 +48,22 @@ Stale state: the snapshot is stale and `waits` read no Foreman folder. The count
 
 ### 2. How it behaves
 
-- **Single click** on a row selects it.
-- **Double click** opens its `spec_path` or `result_path` in Herdr's file viewer beside the terminal.
-  A row with neither path does nothing on double click.
-- **Double click** in the Views list shows the view in the centre stack.
+- **Single click** on a Waits row selects it (rule 13 exception: the rows feed Approve and Send back).
+- **Open**, a button on each row, opens its `spec_path` or `result_path` in Herdr's file viewer beside the terminal.
+  A row with neither path has Open off, and its hover says "no file for this item".
+- **Single click** in the Views list shows the view in the centre stack.
 - **Back** returns to Terminals. It is a fixed button at the top left of the centre stack, and the mouse back button.
+  While Waits shows, the mouse back button works anywhere in the window: the view listens with
+  `on_window_mouse_up("back")` (DOCUMENTED in `gpui-kit.d.ts` and the Herdr guide, not measured) next to the zone
+  handler. If Wilco's look shows it does not reach a terminal, that is a Herdr limit and rule 14 holds for the zone only.
+- **Reading.** Until the first read has named its source, the count line says "reading".
+- **An error** shows plain words and the first line of the error. A timeout reads "znd did not answer in 20 s".
 - **Esc** clears the confirm strip. **Enter** in the strip equals Confirm.
 - **Redraw**: on a change in the folder `%USERPROFILE%\.burnmon\`, through a folder watch, if row A11 passes.
   Else on a data timer of 3 s. Herdr's rule: timers are for data only (DOCUMENTED).
   Nothing else redraws. With `waits` as the source, the timer runs too: a Foreman change writes no snapshot.
 - **Banner button**: on a spec gate, "Answer". It shows Waits on you, selects that row and puts the Approve dry run in the strip.
-  On any other item, "Open", which acts as a double click.
+  On any other item, "Open", which opens the file like the Open button of a row, and is off when the item has no file.
 
 Answer buttons show only on rows whose `id` has the form `gate:<flow id>:spec` (fact 3). Each such row gets two buttons:
 - **Approve.** The mod runs `znd answer <id> approve --dry-run`. Stdout goes in the confirm strip.
@@ -81,6 +88,10 @@ acts: yes
 ```
 
 ### 3. Built from
+
+Depends on: BurnMon (its snapshot `%USERPROFILE%\.burnmon\snapshot.json`, from BurnMon Dev) or Foreman through
+`znd waits --json`, and `znd` on the PATH of Herdr. The count line says which one fed the list. The Views list
+needs `herdr-app\catalog.json`. The banner, Waits and Views are the panels of this mod.
 
 | File or program | Owner | Read limit |
 |---|---|---|

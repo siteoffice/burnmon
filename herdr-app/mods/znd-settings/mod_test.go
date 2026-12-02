@@ -160,7 +160,8 @@ func TestInactiveLine(t *testing.T) {
 	if j := strings.Index(body, "\n  }\n"); j > 0 {
 		body = body[:j]
 	}
-	if strings.Contains(body, "active") {
+	// The pressed look of rule 19 is the gpui style `.active(`; only a read of the flag counts here.
+	if strings.Contains(strings.ReplaceAll(body, ".active(", ""), "active") {
 		t.Error("valueButton reads active, so an inactive row would lose its buttons")
 	}
 }
@@ -232,10 +233,10 @@ func TestNoNetworkNoTimer(t *testing.T) {
 }
 
 // Cut text has hover text (rule 12), the mouse back button returns (rule 14),
-// and a double click on the path opens znd.json in the viewer (rule 13, A14).
+// and a single click on the path opens znd.json in the viewer (rule 13 as changed on 2026-12-02, A14).
 func TestBehaviourSource(t *testing.T) {
 	src := readFile(t, "main.js")
-	for _, need := range []string{".tooltip(", `on_mouse_down("back"`, `showCentre("terminals")`, "click_count >= 2",
+	for _, need := range []string{".tooltip(", `on_mouse_down("back"`, `showCentre("terminals")`,
 		`"pane.split"`, "rules.viewer_mod", `"escape"`, `"enter"`} {
 		if !strings.Contains(src, need) {
 			t.Errorf("main.js lacks %s", need)

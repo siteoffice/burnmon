@@ -41,6 +41,12 @@ function fmtCost(rules, eur, noPrice) {
   return n > 0 ? fig + " + " + rules.words.no_price : rules.words.no_price;
 }
 
+// costLabel is the label of a cost: the one BurnMon wrote, else the rules word.
+// It is never empty, so a header with no units still says what the figure is (Q5).
+function costLabel(rules, cost) {
+  return (cost && cost.label) || rules.words.cost_label;
+}
+
 function pad2(n) {
   return (n < 10 ? "0" : "") + n;
 }
@@ -185,6 +191,8 @@ function normDoc(doc) {
     atMs: Date.parse(doc.written_at),
     tick: Number(doc.tick_seconds) || 0,
     units: doc.burn_units,
+    // burn_units_total: tokens, cost { eur, label } and no_price over all units, written by BurnMon (Q9).
+    total: doc.burn_units_total || null,
     burn: doc.burn || null,
     sessions: flatten(doc),
   };
@@ -204,6 +212,7 @@ export default class Burn extends View {
     this.lastReadMs = 0;
     this.selected = "";
     this.detail = "";
+    this.fhs = {};
     this.focus = cx.focus_handle();
     cx.spawn(async (cx2) => {
       await this.loadStatic();
@@ -283,9 +292,15 @@ export default class Burn extends View {
     if (r === null) {
       next.err = "not run while herdr-app check loads the mod";
     } else if (r.rejected) {
-      next.err = r.stderr.indexOf("not found") >= 0 ? this.rules.words.no_znd : firstLine(r.stderr) || this.rules.words.collector_failed;
+      // Plain words plus the first error line. A timeout is not "not found". The host's
+      // reason is not documented, so the words are chosen by its text (inferred).
+      const w = this.rules.words;
+      const s = String(r.stderr || "");
+      const words = /time(d)? ?out/i.test(s) ? w.timeout : /not found|no such file|cannot find|not installed/i.test(s) ? w.no_znd : w.znd_failed;
+      const line = firstLine(r.stderr);
+      next.err = words + (line ? ": " + line : "");
     } else if (r.code !== 0) {
-      next.err = "exit " + r.code + ": " + firstLine(r.stderr);
+      next.err = this.rules.words.znd_failed + " (exit " + r.code + ")" + (firstLine(r.stderr) ? ": " + firstLine(r.stderr) : "");
     } else {
       try {
         const doc = JSON.parse(r.stdout);
@@ -336,7 +351,14 @@ export default class Burn extends View {
     return m[state] || m.other;
   }
 
+  // fh is one focus handle per button id, made on first use from the render context.
+  fh(id) {
+    if (!this.fhs[id]) this.fhs[id] = this.rcx.focus_handle();
+    return this.fhs[id];
+  }
+
   render(cx) {
+    this.rcx = cx;
     if (!this.tokensOk) return this.renderNoTokens();
     if (!this.rules) {
       return v_flex().size_full().bg(this.tok("surface")).p(8).child(div().text_size(13).text_color(this.tok("text_dim")).child("Loading"));
@@ -356,10 +378,25 @@ export default class Burn extends View {
       .child(div().flex_1().truncate().text_size(12).text_color(t.blocked).tooltip(word + " " + path).child(word + " " + path));
   }
 
-  button(id, label, onClick) {
-    return div().id(id).h(24).px(10).flex().items_center().rounded(4)
-      .bg(this.tok("button")).text_color(this.tok("button_text")).text_size(12)
-      .hover((s) => s.bg(this.tok("accent"))).on_click((e, cx) => onClick(e, cx))
+  // button has the five looks of UI rule 19: default, hover, pressed (active), a 2 px
+  // focus ring, and off. An off button still takes the keyboard focus. Enter or Space
+  // on a focused button presses it.
+  button(id, label, onClick, enabled) {
+    const on = enabled !== false;
+    return div().id(id).h(24).px(10).flex().items_center().rounded(4).track_focus(this.fh(id))
+      .bg(on ? this.tok("button") : this.tok("surface_raised"))
+      .text_color(on ? this.tok("button_text") : this.tok("text_dim")).text_size(12)
+      .focus((s) => s.border_2().border_color(this.tok("text")))
+      .when(on, (el) => el
+        .hover((s) => s.bg(this.tok("accent")))
+        .active((s) => s.bg(this.tok("surface_selected")))
+        .on_click((e, cx) => onClick(e, cx))
+        .on_key_down((e, cx) => {
+          if (e.keystroke === "enter" || e.keystroke === "space") {
+            cx.stop_propagation();
+            onClick(e, cx);
+          }
+        }))
       .child(label);
   }
 
@@ -375,7 +412,7 @@ export default class Burn extends View {
       return bar.child(div().flex_1().truncate().text_size(12).text_color(this.tok("warn")).tooltip(st.err || text).child(text));
     }
     const b = st.data.burn;
-    const label = (b.cost && b.cost.label) || "";
+    const label = costLabel(r, b.cost);
     const costText = fmtCost(r, b.cost && b.cost.eur) + " " + w.last_5_min + " (" + label + ")";
     const now = Date.now();
     const exact = fmtExact(st.data.atMs);
@@ -392,17 +429,27 @@ export default class Burn extends View {
     const now = Date.now();
     const units = st.data ? st.data.units : [];
     const counts = st.data ? this.terminalCounts(units) : {};
+    // The total is BurnMon's burn_units_total when it wrote one (Q9). Until RP.4 writes it
+    // the sum of the units stands in, and RP.4 removes that sum.
+    const tot = st.data ? st.data.total : null;
     let tokens = 0;
     let eur = 0;
-    for (const u of units) {
-      tokens += Number(u.tokens) || 0;
-      eur += (u.cost && u.cost.eur) || 0;
+    let anyNoPrice = units.some((u) => u.no_price);
+    if (tot) {
+      tokens = Number(tot.tokens) || 0;
+      eur = (tot.cost && tot.cost.eur) || 0;
+      anyNoPrice = !!tot.no_price;
+    } else {
+      for (const u of units) {
+        tokens += Number(u.tokens) || 0;
+        eur += (u.cost && u.cost.eur) || 0;
+      }
     }
-    const anyNoPrice = units.some((u) => u.no_price);
-    const label = units.length && units[0].cost ? units[0].cost.label : "";
+    // The label shows also with zero units (Q5, J3).
+    const label = costLabel(r, tot ? tot.cost : units.length ? units[0].cost : null);
     const headText = st.data
       ? w.total + ": " + fmtTokens(r, tokens) + " tokens  |  " + fmtCost(r, eur, anyNoPrice) + " (" + label + ")"
-      : isCollecting(r, st, Date.now()) ? w.collecting : w.no_burn_data;
+      : (isCollecting(r, st, Date.now()) ? w.collecting : w.no_burn_data) + " (" + label + ")";
     const header = h_flex().h(r.row_px).px(8).gap(8).items_center()
       .child(this.button("back", w.back, () => this.showTerminals()))
       .child(div().flex_1().truncate().text_size(13).text_color(this.tok("text")).tooltip(headText).child(headText))
@@ -413,7 +460,7 @@ export default class Burn extends View {
       body = [
         div().p(10).text_size(13).text_color(this.tok("warn")).child(isCollecting(r, st, Date.now()) ? w.collecting : w.no_burn_data),
         div().px(10).text_size(12).text_color(this.tok("text_muted")).tooltip(st.err || "").child(
-          home() + "/.burnmon/snapshot.json  |  " + r.collector.program + " " + r.collector.argv.join(" ") + (st.err ? "  |  " + st.err : "")),
+          w.needs + "  |  " + home() + "/.burnmon/snapshot.json  |  " + r.collector.program + " " + r.collector.argv.join(" ") + (st.err ? "  |  " + st.err : "")),
       ];
     } else if (units.length === 0) {
       body = [div().p(10).text_size(13).text_color(this.tok("text_muted")).child(w.no_sessions)];
@@ -422,6 +469,9 @@ export default class Burn extends View {
     }
     return v_flex().id("burn-root").size_full().bg(this.tok("surface")).track_focus(this.focus)
       .on_mouse_down("back", () => this.showTerminals())
+      // Rule 14: the mouse back button acts anywhere in the window while this view shows
+      // (on_window_mouse_up, DOCUMENTED in gpui-kit.d.ts; the zone handler above stays).
+      .on_window_mouse_up("back", () => this.showTerminals())
       .on_key_down((e, cx2) => {
         if (e.keystroke === "escape") {
           this.selected = "";
@@ -461,10 +511,11 @@ export default class Burn extends View {
     return h_flex().id("unit-" + u.project).h(r.row_px).px(8).gap(8).items_center()
       .bg(this.selected === u.project ? this.tok("surface_selected") : this.tok("surface"))
       .hover((s) => s.bg(this.tok("surface_hover")))
+      // A single click opens the sessions of the unit; a second click closes them (rule 13).
       .on_click((e, cx2) => {
         this.selected = u.project;
         this.focus.focus();
-        if (e.click_count >= 2) this.detail = this.detail === u.project ? "" : u.project;
+        this.detail = this.detail === u.project ? "" : u.project;
         cx2.notify();
       })
       .child(div().w(8).h(8).rounded(2).bg(this.tok(this.stateToken(u.state))).tooltip(stateWord(r, u.state)))
