@@ -1,6 +1,12 @@
 package main
 
-import "fmt"
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+)
 
 // gear/g1 to g13 and rule19/size: the settings gear of BurnMon Dev with four
 // tabs, a Save per tab (U.3 of lane A, spec 2026-12-01_settings_and_panes_spec.md
@@ -41,8 +47,21 @@ const gearLibEnd = `
   return fail.join('; ');
 })()`
 
+// gearStubs is the statement that replaces the six write bindings with recorders.
+const gearStubs = `['bdevSetSections', 'bdevSetToast', 'bdevSetCloudPull', 'bdevSetStationTheme', 'bdevSetLamp', 'bdevPreviewLamp'].forEach(function(n){
+    try{ Object.defineProperty(window, n, { value: function(){ calls.push([n].concat([].slice.call(arguments))); return Promise.resolve(); }, configurable: true, writable: true }); }catch(e){}
+  });`
+
+// gearLibReal is gearLib without the recorders: a Save reaches the real binding and so the settings
+// file in the run's temp folder (BURNMON_DEV_SETTINGS_DIR). RP.3, Q19.
+var gearLibReal = strings.Replace(gearLib, gearStubs, "", 1)
+
 // gearCase runs body inside gearLib on the frozen example page at 1600x900.
 func gearCase(name, body string, scrollbar bool, extra map[string]any) func(hwnd uintptr, args []string) error {
+	return gearCaseLib(gearLib, name, body, scrollbar, extra)
+}
+
+func gearCaseLib(lib, name, body string, scrollbar bool, extra map[string]any) func(hwnd uintptr, args []string) error {
 	return func(hwnd uintptr, args []string) error {
 		snap, err := d34Snapshot(false)
 		if err != nil {
@@ -56,7 +75,7 @@ func gearCase(name, body string, scrollbar bool, extra map[string]any) func(hwnd
 			return err
 		}
 		var res string
-		if err := evalAwait(gearLib+body+gearLibEnd, &res); err != nil {
+		if err := evalAwait(lib+body+gearLibEnd, &res); err != nil {
 			return fmt.Errorf("gear/%s: %w", name, err)
 		}
 		if res != "" {
@@ -272,6 +291,82 @@ func gearDefaultsExtra() map[string]any {
 	}}
 }
 
+// gear/g15 (RP.3, Q19, run U F4 and F11): a real Save of the Controls tab reaches the settings file.
+// The page presses Save with the real binding; this process then reads burnmon-dev.json in the temp
+// folder and compares toast_enabled with what the page saved. It flips the switch twice, so the
+// file is read after a change in each direction. Only the toast switch changes: the cloud switch
+// writes the shared burnmon.json, which a check never touches.
+const gearRealToastBody = `
+  tab('controls');
+  var cb = $('#secToast');
+  var want = !cb.checked;
+  tick(cb, want);
+  ck(/^1 change not saved/.test(state('controls')), 'controls state before Save: ' + state('controls'));
+  ` + gearThaw + `
+  $('[data-gear-save="controls"]').click();
+  await wait(900);
+  ck(state('controls') === 'Saved', 'state after Save: ' + state('controls'));
+  window.__rp3Want = want;
+`
+
+func caseGearRealWrite(hwnd uintptr, args []string) error {
+	dir, err := devSettingsDir()
+	if err != nil {
+		return err
+	}
+	for step := 1; step <= 2; step++ {
+		if step == 1 {
+			// Step 1 loads the example page and presses Save for real.
+			if err := gearCaseLib(gearLibReal, "g15", gearRealToastBody, true, nil)(hwnd, args); err != nil {
+				return fmt.Errorf("gear/g15 step %d: %w", step, err)
+			}
+		} else {
+			// Step 2 stays on the thawed page, so its baseline is what step 1 saved: the flip goes the other way.
+			var res string
+			if err := evalAwait(gearLibReal+gearRealToastBody+gearLibEnd, &res); err != nil {
+				return fmt.Errorf("gear/g15 step %d: %w", step, err)
+			}
+			if res != "" {
+				return fmt.Errorf("gear/g15 step %d: %s", step, res)
+			}
+		}
+		want, err := evalBool(`window.__rp3Want === true`)
+		if err != nil {
+			return err
+		}
+		raw, err := os.ReadFile(filepath.Join(dir, "burnmon-dev.json"))
+		if err != nil {
+			return fmt.Errorf("gear/g15 step %d: the settings file was not written: %w", step, err)
+		}
+		var got struct {
+			Toast *bool `json:"toast_enabled"`
+		}
+		if err := json.Unmarshal(raw, &got); err != nil || got.Toast == nil {
+			return fmt.Errorf("gear/g15 step %d: burnmon-dev.json has no toast_enabled: %v %s", step, err, raw)
+		}
+		if *got.Toast != want {
+			return fmt.Errorf("gear/g15 step %d: the page saved toast %v, the file holds %v", step, want, *got.Toast)
+		}
+	}
+	fmt.Println("uicheck: gear/g15: PASS (the file followed two real saves)")
+	return nil
+}
+
+// gear/g16 (RP.3, Q19, run U F4): a write that fails says "Not saved: <reason>", keeps the change and
+// leaves Save on, so nothing is lost without a sign. The failing binding is a stub; the state line,
+// the tab mark and the Save button are the real page.
+const gearFailedWriteBody = `
+  Object.defineProperty(window, 'bdevSetToast', { value: function(){ return Promise.reject(new Error('disk full')); }, configurable: true, writable: true });
+  tab('controls');
+  tick($('#secToast'), !$('#secToast').checked);
+  ` + gearThaw + `
+  $('[data-gear-save="controls"]').click();
+  await wait(700);
+  ck(/^Not saved: disk full/.test(state('controls')), 'state after a failed write: ' + state('controls'));
+  ck(!off('[data-gear-save="controls"]'), 'Save is off after a failed write: the change cannot be tried again');
+  ck($('[data-gear-tab="controls"]').classList.contains('changed'), 'the tab lost its changed mark after a failed write');
+`
+
 func gearCases() []devCase {
 	var out []devCase
 	for _, n := range []string{"g1", "g2", "g3", "g4", "g5", "g6", "g7", "g8", "g9", "g10", "g11", "g12", "g13", "g14"} {
@@ -286,6 +381,7 @@ func gearCases() []devCase {
 		}
 		out = append(out, devCase{n, gearCase(n, gearBodies[n], scrollbar, extra)})
 	}
+	out = append(out, devCase{"g15", caseGearRealWrite}, devCase{"g16", gearCase("g16", gearFailedWriteBody, true, nil)})
 	return out
 }
 

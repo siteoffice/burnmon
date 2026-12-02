@@ -99,10 +99,10 @@ func TestSessionCounts(t *testing.T) {
 	}
 	rows, _, _ := buildList(t, events, map[string]string{"working": "coding", "waiting": "waiting", "headless-done": "dormant"}, now)
 	got := CountSessions(rows, now, testConfig().RunningWindowSeconds())
-	// Inside the running window: working, waiting and the headless run that just
-	// ended (3 sessions). Open: not ended, so working and waiting (2).
-	if got.Running != 3 || got.Open != 2 {
-		t.Fatalf("counts %+v, want running 3 open 2", got)
+	// Inside the running window and not ended: working and waiting. The headless run that
+	// just ended is not running (RP.3 Q17), so running never exceeds open (2 and 2).
+	if got.Running != 2 || got.Open != 2 {
+		t.Fatalf("counts %+v, want running 2 open 2", got)
 	}
 	if c := CountSessions(nil, now, 600); c.Running != 0 || c.Open != 0 {
 		t.Fatalf("empty list counts %+v", c)
@@ -268,5 +268,58 @@ func TestSessionsListKeepsOpenAskAfterWindow(t *testing.T) {
 	}
 	if c := CountSessions(rows, now, cfg.RunningWindowSeconds()); c.Open != 1 || c.Running != 0 {
 		t.Errorf("counts %+v, want open 1 running 0", c)
+	}
+}
+
+// RP.3 Q17 (run U F6): the writer hands BuildSessionsList only the events of the last
+// ChartWindow, but a run row counts every subagent of the run, also one whose last turn is older
+// than that, so it agrees with the BurnMon run row.
+func TestListRowCountsSubagentOlderThanTheWindow(t *testing.T) {
+	now := time.Date(2026, 12, 1, 20, 0, 0, 0, time.UTC)
+	m := "claude-sonnet-5"
+	parent := listEvent("parent", "sdk-cli", m, now.Add(-20*time.Minute), "")
+	child := listEvent("agent-1", "sdk-cli", m, now.Add(-40*time.Minute), "parent")
+	all := []schema.Event{parent, child}
+	st := recentStore(t, all)
+	cfg := testConfig()
+	windowed := []schema.Event{parent}
+	snap := BuildSnapshot(windowed, cfg, now)
+	if err := ApplySessionTotals(snap.Sessions, st, cfg); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := BuildSessionsList(windowed, snap, st, cfg, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 1 {
+		t.Fatalf("want one row, got %+v", rows)
+	}
+	if r := rows[0]; r.Subagents != 1 || r.Turns != 2 || r.Tokens != 300 {
+		t.Fatalf("the row must carry the older subagent: %+v", r)
+	}
+	runs, err := BuildRecentUnattended(st, cfg, now.Add(2*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range runs {
+		if r.SessionID == "parent" && (r.Turns != rows[0].Turns || r.Tokens != rows[0].Tokens) {
+			t.Fatalf("run row %+v differs from list row %+v", r, rows[0])
+		}
+	}
+}
+
+// RP.3 Q17 (run U F7): an ended run is not running, so running never exceeds open.
+func TestRunningNeverAboveOpen(t *testing.T) {
+	now := time.Date(2026, 12, 1, 20, 0, 0, 0, time.UTC)
+	m := "claude-sonnet-5"
+	events := []schema.Event{
+		listEvent("working", "cli", m, now.Add(-20*time.Second), ""),
+		listEvent("headless-done", "sdk-cli", m, now.Add(-3*time.Minute), ""),
+		listEvent("headless-done-2", "sdk-cli", m, now.Add(-1*time.Minute), ""),
+	}
+	rows, _, _ := buildList(t, events, map[string]string{"working": "coding", "headless-done": "dormant", "headless-done-2": "dormant"}, now)
+	got := CountSessions(rows, now, testConfig().RunningWindowSeconds())
+	if got.Running != 1 || got.Open != 1 || got.Running > got.Open {
+		t.Fatalf("counts %+v, want running 1 open 1", got)
 	}
 }

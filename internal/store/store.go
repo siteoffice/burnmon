@@ -937,6 +937,43 @@ GROUP BY vendor, session_id, model, long_prompt`
 	return out, rows.Err()
 }
 
+// SubagentRef is one subagent: its session and the session it belongs to.
+type SubagentRef struct {
+	Vendor    string
+	SessionID string
+	ParentID  string
+}
+
+// SubagentSessions returns every subagent of the given sessions, from the whole events table,
+// not a window. A subagent is a session with a real turn and a parent_id equal to one of keys.
+// The sessions list counts these into its run row, as UnattendedSessions does (RP.3, Q17).
+func (s *Store) SubagentSessions(keys []SessionKey) ([]SubagentRef, error) {
+	if len(keys) == 0 {
+		return nil, nil
+	}
+	clauses := make([]string, len(keys))
+	args := make([]any, 0, len(keys)*2)
+	for i, k := range keys {
+		clauses[i] = "(vendor = ? AND parent_id = ?)"
+		args = append(args, k.Vendor, k.SessionID)
+	}
+	rows, err := s.readDB.Query(`SELECT DISTINCT vendor, session_id, parent_id FROM events WHERE (`+strings.Join(clauses, " OR ")+`)
+	AND NOT (model = '' AND input = 0 AND output = 0) ORDER BY vendor, session_id`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []SubagentRef
+	for rows.Next() {
+		var r SubagentRef
+		if err := rows.Scan(&r.Vendor, &r.SessionID, &r.ParentID); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
 // UnattendedSession is one (vendor, session_id, model) group of an
 // unattended run, SQL-summed like SessionModelTotal, plus the project the
 // group's rows carry.

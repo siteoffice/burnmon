@@ -3967,8 +3967,11 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
   var SEC_STATE_PLAIN = {
     arriving:'starting up', reading:'reading files', fetching:'looking things up', planning:'planning',
     coding:'writing code', running:'running a command', thinking:'thinking', delegating:'handing work to a helper',
-    waiting:'waiting for you', dormant:'idle', compacting:'tidying its memory'
+    waiting:'waiting for you', dormant:'ended', compacting:'tidying its memory'
   };
+  // The word of each state of the sessions list. A session that waits on the person reads "your turn", as in Waits on
+  // you; the old word "idle" meant two things (rule 15, RP.3 Q16).
+  var SES_STATE_WORD = {running:'running', idle:'your turn', ended:'ended'};
   var secState = { plain:false, scrollbar:false, parts:{}, standard:{}, plainSet:{}, groups:[], stationTheme:'space', toast:true, lamp:{ enabled:false, position:'top-center', language:'en', lines:true, foreman_items:true, ticker_rows:1, size:150, monitor:'', theme:'system', motion:'lively', quiet:'hide', backdrop:'clear', burn_floor:300000 }, sectionsPct:pctDefaults(PCT_DEFAULT_SECTIONS), panesPct:pctDefaults(PCT_DEFAULT_PANES) };
   var secReading = { status:'missing', age_seconds:0 };
   // secLine is Go's sentence about the snapshot. The window opens before the
@@ -4411,7 +4414,7 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
     var body = rows.map(function(x, i){
       var sec = (Date.now() - new Date(x.last_turn).getTime()) / 1000;
       var subs = x.subagents ? ', includes ' + x.subagents + (x.subagents === 1 ? ' subagent' : ' subagents') : '';
-      return '<tr class="sesrow ses-' + esc(x.state) + '"><td title="' + esc(x.state + ', last turn ' + secDurExact(sec) + ' ago' + (x.cloud_age ? ', ' + x.cloud_age : '')) + '">' + esc(x.state + ' ' + secDur(sec)) + (x.cloud_age ? ' · ' + esc(x.cloud_age) : '') + '</td>' +
+      return '<tr class="sesrow ses-' + esc(x.state) + '"><td title="' + esc((SES_STATE_WORD[x.state] || x.state) + ', last turn ' + secDurExact(sec) + ' ago' + (x.cloud_age ? ', ' + x.cloud_age : '')) + '">' + esc((SES_STATE_WORD[x.state] || x.state) + ' ' + secDur(sec)) + (x.cloud_age ? ' · ' + esc(x.cloud_age) : '') + '</td>' +
         cell(secBase(x.project), '', x.project + subs) + cell(x.kind) + cell(x.model || '-') + cell(String(x.turns || 0), 'num') +
         cell(fmtTokens(x.tokens), 'num') + cell(x.no_price ? 'no price' : fmtCost(x.cost_usd), 'num') +
         (withCtl ? '<td class="ctlcell">' + ctls[i].chips + '</td>' : '') + '</tr>' +
@@ -4754,6 +4757,15 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
     if(dc) gearSetOff(dc, !n || busy);
     var tb = document.querySelector('[data-gear-tab="' + tab + '"]');
     if(tb){ tb.classList.toggle('changed', n > 0); tb.title = n ? GEAR_TAB_NAME[tab] + ' has ' + n + (n === 1 ? ' change' : ' changes') + ' not saved' : ''; }
+    gearReportHeld();
+  }
+  // The window asks first when it is closed with a change held (RP.3, Q12): tell it whether one is held.
+  var gearHeldSent = false, gearWindowClose = false;
+  function gearReportHeld(){
+    var on = !!gearFirstDirty();
+    if(on === gearHeldSent) return;
+    gearHeldSent = on;
+    if(window.bdevSetHeld) window.bdevSetHeld(on);
   }
   function gearRenderAll(){ GEAR_TABS.forEach(gearRender); }
   function gearSelectTab(tab){
@@ -4919,7 +4931,12 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
   function gearCheckEl(){ return document.getElementById('gearCloseCheck'); }
   function gearRequestClose(){
     var tab = gearFirstDirty();
-    if(!tab){ gearCheckEl().hidden = true; secSettingsOpen(false); return true; }
+    if(!tab){
+      gearCheckEl().hidden = true;
+      secSettingsOpen(false);
+      if(gearWindowClose){ gearWindowClose = false; if(window.bdevCloseNow) window.bdevCloseNow(); }
+      return true;
+    }
     gearSelectTab(tab);
     var n = gearChanges(tab).length, why = gearWhy(tab);
     gearCloseTab = tab;
@@ -4931,7 +4948,14 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
     return false;
   }
   document.getElementById('gearClose').addEventListener('click', function(){ gearRequestClose(); });
-  document.getElementById('gearCloseKeep').addEventListener('click', function(){ gearCheckEl().hidden = true; });
+  document.getElementById('gearCloseKeep').addEventListener('click', function(){ gearWindowClose = false; gearCheckEl().hidden = true; });
+  // The Go side swallowed a window close because a change is held: show the check; Save or Discard then closes.
+  window.bdevAskClose = function(){
+    if(!gearFirstDirty()){ if(window.bdevCloseNow) window.bdevCloseNow(); return; }
+    gearWindowClose = true;
+    secSettingsOpen(true);
+    gearRequestClose();
+  };
   document.getElementById('gearCloseDiscard').addEventListener('click', function(){ gearDiscard(gearCloseTab); gearRequestClose(); });
   document.getElementById('gearCloseSave').addEventListener('click', function(e6){
     if(gearIsOff(e6.currentTarget)) return;

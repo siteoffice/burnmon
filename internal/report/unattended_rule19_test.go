@@ -73,3 +73,31 @@ func TestRule19UsesAppPalette(t *testing.T) {
 		t.Error("template.html does not map --bm-edge to its own palette")
 	}
 }
+
+// RP.3 Q18: past the cap the list says how many runs there are, in words ("showing 200 of N").
+func TestUnattendedListSaysShowingOfTotal(t *testing.T) {
+	i := strings.Index(tpl, "function renderHistUnattended(payload){")
+	if i < 0 {
+		t.Fatal("no renderHistUnattended")
+	}
+	body := tpl[i : i+strings.Index(tpl[i:], "\n}\n")]
+	for _, want := range []string{"payload.unattended_total", "showing_of"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("renderHistUnattended lacks %s", want)
+		}
+	}
+	if !strings.Contains(tpl, "showing_of:function(v){ return 'showing '+v.shown+' of '+v.total; }") {
+		t.Error("the dictionary has no showing_of line in the words of the issue")
+	}
+}
+
+// RP.3 Q1 (rule 13, 2026-12-02): nothing in BurnMon opens on a double click. MEASURED by search on
+// 2026-12-02: the report page has no double click handler, so a row that opens anything already
+// opens on one click. This keeps it so.
+func TestReportHasNoDoubleClick(t *testing.T) {
+	for _, bad := range []string{"dblclick", "ondblclick"} {
+		if strings.Contains(tpl, bad) {
+			t.Errorf("template.html contains %s; rule 13 says a single click opens", bad)
+		}
+	}
+}

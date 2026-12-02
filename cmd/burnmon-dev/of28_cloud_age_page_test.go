@@ -70,7 +70,7 @@ func TestStationTooltipShowsCloudAge(t *testing.T) {
 
 func TestPageSessionsTableShowsCloudAge(t *testing.T) {
 	body := idleFn(t, "sesListHTML")
-	const want = `esc(x.state + ' ' + secDur(sec)) + (x.cloud_age ? ' · ' + esc(x.cloud_age) : '') + '</td>`
+	const want = `esc((SES_STATE_WORD[x.state] || x.state) + ' ' + secDur(sec)) + (x.cloud_age ? ' · ' + esc(x.cloud_age) : '') + '</td>`
 	if !strings.Contains(body, want) {
 		t.Errorf("sesListHTML lacks %q", want)
 	}

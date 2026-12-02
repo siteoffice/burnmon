@@ -99,9 +99,10 @@ func TestSettingsHeldLogicRuns(t *testing.T) {
 		t.Skip("node is not installed")
 	}
 	js := "var settings = {width: 80, menu: 'text', weeks: 2, theme: 'system', git_prs: false, panel: 'normal', panel_px: 0};\n" +
-		"var held = null, heldSegs = [], heldBar = null;\n" +
+		"var held = null, heldSegs = [], heldBar = null, heldSent = false;\n" +
+		"var api = {held: function() {}};\n" +
 		strings.Join([]string{pageFunc(t, "heldInit"), pageFunc(t, "settingBase"), pageFunc(t, "settingCur"), pageFunc(t, "rootDirty"),
-			pageFunc(t, "heldCount"), pageFunc(t, "heldWhy"), pageFunc(t, "paintHeld"), pageFunc(t, "heldTouch"),
+			pageFunc(t, "heldCount"), pageFunc(t, "heldWhy"), pageFunc(t, "paintHeld"), pageFunc(t, "reportHeld"), pageFunc(t, "heldTouch"),
 			pageFunc(t, "holdSetting"), pageFunc(t, "holdControl"), pageFunc(t, "holdRoot")}, "\n") + `
 var out = [];
 holdSetting('theme', 'dark'); out.push(heldCount(), settingCur('theme'));

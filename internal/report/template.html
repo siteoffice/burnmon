@@ -640,6 +640,7 @@ en:{
   chart_share_title:'Share of your token volume',
   tooltip_calls_tokens:function(v){ return v.calls+' calls · '+v.tokens+' tokens'; },
   nothing_in_period:'Nothing in this period.',
+  showing_of:function(v){ return 'showing '+v.shown+' of '+v.total; },
   week_label:function(v){ return 'Week '+v.n+', '+v.y; },
   chart_cost_per_week:function(v){ return 'Cost per week ('+v.sym+')'; },
   chart_cost_label:'Cost',
@@ -2422,6 +2423,11 @@ function renderHistUnattended(payload){
       + '<td class="cut" title="'+esc(r.model)+'">'+esc(r.model)+'</td>'
       + '<td>'+n(r.turns)+'</td><td>'+tok(r.tokens)+'</td><td>'+price+'</td></tr>';
   }).join('');
+  // Past the cap the list stops; say how many runs the filters match (RP.3, Q18).
+  var total = payload.unattended_total || 0;
+  if(total > rows.length){
+    tb.innerHTML += '<tr><td colspan="6" class="small">'+esc(t('showing_of', {shown: rows.length, total: total}))+'</td></tr>';
+  }
 }
 
 // renderHistClients is K3's per-client table, hidden while no client rule

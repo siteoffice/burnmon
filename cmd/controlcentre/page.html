@@ -306,7 +306,9 @@ var api = {
   git: function(r){ return ccGit(r) },
   gitRepo: function(id){ return ccGitRepo(id) },
   controls: function(){ return ccControls() },
-  controlSet: function(c){ return ccControlSet(c) }
+  controlSet: function(c){ return ccControlSet(c) },
+  held: function(on){ return ccHeld(on) },
+  closeNow: function(){ return ccCloseNow() }
 };
 (function(){
   var NS = 'http://www.w3.org/2000/svg';
@@ -375,7 +377,7 @@ var api = {
   var drawSeq = 0;
   var boxW = 0;
   // openNow: the open target of the thing in the detail pane, or null; set by every detail() call.
-  var openNow = null;
+  var openNow = null, openOnly = false;
   // hist: the views of this run, oldest first, the current one last; the rules mirror internal\centre\history.go.
   var hist = [];
   var HIST_MAX = 50;
@@ -522,6 +524,7 @@ var api = {
     if (key === 'panel') s.panel_px = 0; // a preset replaces a dragged width
     return Promise.resolve(api.settingsSet(s)).then(function(saved) {
       applySettings(saved);
+      heldRebase();
       return loadState();
     }, function(e) { fail('Could not save the setting', e); });
   }
@@ -640,15 +643,24 @@ var api = {
     openc.disabled = !target.kind;
     res.textContent = '';
     openNow = o.open || null;
+    openOnly = isOpenOnly(o);
     remember();
   }
 
-  // openSel: the one open function; every Open button, double-click and Enter runs it.
+  // openSel: the one open function; every Open button, a click on an open-only row and Enter runs it.
   function openSel() { if (openNow) openNow(); }
 
-  // wireOpen: a double-click opens what its clicks just selected; Enter selects and opens, Space selects.
+  // isOpenOnly: the detail has an open target and no action but Open. Rule 13: then the click that selects also opens;
+  // a row that feeds other actions (Approve, Send back, Stop) only selects and its Open button opens.
+  function isOpenOnly(o) {
+    if (!o.open) return false;
+    return !o.act || o.act.every(function(x) { return x[1] === openSel; });
+  }
+
+  // wireOpen: a click opens what it just selected when Open is the only action (the pick handler of the row runs first);
+  // Enter selects and opens, Space selects.
   function wireOpen(el, pick) {
-    el.addEventListener('dblclick', function(ev) { ev.preventDefault(); openSel(); });
+    el.addEventListener('click', function() { if (openOnly) openSel(); });
     el.addEventListener('keydown', function(ev) {
       if (ev.key === 'Enter') { ev.preventDefault(); pick(); openSel(); }
       else if (ev.key === ' ') { ev.preventDefault(); pick(); }
@@ -1451,7 +1463,7 @@ var api = {
   // held lives outside the page function, so a redraw (resize, the top right theme switch) keeps the changes.
   // held.settings: key to value, only where the value differs from the saved one; held.controls: id to tick,
   // the same; held.rootText: the text typed in the Root field, or null; held.rootCheck: the check of that text.
-  var held = null, heldSegs = [], heldBar = null;
+  var held = null, heldSegs = [], heldBar = null, heldSent = false;
 
   function heldInit() {
     if (!held) held = {settings: {}, controls: {}, rootText: null, rootCheck: null, rootNow: '', busy: false, fail: '', flash: false};
@@ -1495,6 +1507,7 @@ var api = {
 
   // paintHeld: the state line, the two buttons and the pressed look of every segment, from held.
   function paintHeld() {
+    reportHeld();
     heldSegs.forEach(function(g) {
       g[1].forEach(function(p) { p[0].setAttribute('aria-pressed', String(settingCur(g[0]) === p[1])); });
     });
@@ -1512,6 +1525,32 @@ var api = {
     setOff(heldBar.dc, !n || !!hd.busy);
   }
 
+  // reportHeld tells the window whether a change is held, so closing the window asks first (RP.3, Q12). It sends
+  // only when the answer changed.
+  function reportHeld() {
+    var on = heldCount() > 0;
+    if (on === heldSent) return;
+    heldSent = on;
+    Promise.resolve(api.held(on)).then(null, function() {});
+  }
+
+  // lockHeld: while a Save runs the segments, ticks and the Root field are off, so a change cannot be made
+  // between the write and the clearing of what was written (RP.3, G1).
+  function lockHeld(busy) {
+    heldSegs.forEach(function(g) { g[1].forEach(function(p) { setOff(p[0], busy); }); });
+    Array.prototype.forEach.call(pane.querySelectorAll('input'), function(i) { i.disabled = busy; });
+  }
+
+  // heldRebase: a held value that now equals the saved one is no change. The top right theme switch saves at
+  // once, so it can make a held theme equal to the saved one (RP.3, G3).
+  function heldRebase() {
+    if (!held) return;
+    Object.keys(held.settings).forEach(function(k) {
+      if (held.settings[k] === settingBase(k)) delete held.settings[k];
+    });
+    paintHeld();
+  }
+
   function heldTouch() {
     held.fail = '';
     held.flash = false;
@@ -1519,6 +1558,7 @@ var api = {
   }
 
   function holdSetting(key, value) {
+    if (held && held.busy) return;
     var hd = heldInit();
     if (value === settingBase(key)) delete hd.settings[key];
     else hd.settings[key] = value;
@@ -1526,6 +1566,7 @@ var api = {
   }
 
   function holdControl(id, on, saved) {
+    if (held && held.busy) return;
     var hd = heldInit();
     if (on === !!saved) delete hd.controls[id];
     else hd.controls[id] = on;
@@ -1533,6 +1574,7 @@ var api = {
   }
 
   function holdRoot(text) {
+    if (held && held.busy) return;
     var hd = heldInit();
     hd.rootText = text;
     hd.rootCheck = null;
@@ -1547,6 +1589,7 @@ var api = {
     hd.busy = true;
     hd.fail = '';
     hd.flash = false;
+    lockHeld(true);
     paintHeld();
     if (Object.keys(hd.settings).length) {
       chain = chain.then(function() {
@@ -1577,11 +1620,13 @@ var api = {
     return chain.then(function() {
       held = null;
       heldInit().flash = true;
+      reportHeld();
       if (rootChanged) hist = [];
       return loadState().then(function() { return true; });
     }, function(e) {
       hd.busy = false;
       hd.fail = e && e.message ? e.message : String(e);
+      lockHeld(false);
       paintHeld();
       return false;
     });
@@ -1590,6 +1635,7 @@ var api = {
   function heldDiscard() {
     if (!held || held.busy) return;
     held = null;
+    reportHeld();
     render();
   }
 
@@ -1599,6 +1645,14 @@ var api = {
     if (view.page !== 'settings' || !heldCount()) return true;
     leaveAsk(proceed);
     return false;
+  }
+
+  // askClose runs when the person closes the window (the Go side swallowed that close because a change is
+  // held): the same check as leaving the page, ending in Save or Discard then the real close (RP.3, Q12).
+  function askClose() {
+    if (!heldCount()) { api.closeNow(); return; }
+    if (view.page !== 'settings') { view = {page: 'settings', arg: null}; sub = {tab: 'Structure', page: 0, more: '', sel: ''}; render(); }
+    leaveAsk(function() { api.closeNow(); });
   }
 
   function leaveAsk(proceed) {
@@ -2296,6 +2350,7 @@ var api = {
       clearTimeout(resizeTimer);
       resizeTimer = setTimeout(loadState, 200);
     });
+    window.ccAskClose = askClose;
     panelEdge();
     render();
     // The shell is drawn here; the first state can take a while on a big folder, so say what is running.

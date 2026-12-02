@@ -37,6 +37,7 @@ function ctlAgentFor(){ return null; }
 function ctlChips(){ return ''; }
 function ctlLines(){ return ''; }
 function secCostLine(){ return ''; }
+var SES_STATE_WORD = {running:'running', idle:'your turn', ended:'ended'};
 `
 
 // D-S1: one list in the section "Sessions, last 30 min". The Sessions pane, the

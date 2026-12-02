@@ -84,12 +84,17 @@ func main() {
 		},
 	})
 
+	// Closing the window with a change held asks first: the guard swallows the close and asks the page.
+	guard := &winbind.CloseGuard{Ask: func() { w.Dispatch(func() { w.Eval("window.ccAskClose && window.ccAskClose()") }) }}
+	if !winbind.InstallCloseGuard(w, guard) {
+		guard = nil
+	}
 	bindAll(bindEnv{
 		w: w, root: root, roots: newRootBox(root, *rootFlag != ""), dataDir: dataDir, settingsPath: settingsPath,
 		snapPath: snapPath, auditPath: auditPath, now: time.Now,
 		svc: svc, svcWhy: svcWhy,
 		settings: newSettingsBox(settings),
-		git:      git, pickFolder: newFolderPicker(w),
+		git:      git, pickFolder: newFolderPicker(w), guard: guard,
 	})
 	w.SetHtml(assemblePage(settings))
 	w.Run()

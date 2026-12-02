@@ -223,10 +223,15 @@ func main() {
 			}
 		}()
 	}
+	// Closing the window with a change held in the gear asks first: the guard swallows the close and asks the page.
+	guard := &winbind.CloseGuard{Ask: func() { w.Dispatch(func() { w.Eval("window.bdevAskClose && window.bdevAskClose()") }) }}
+	if !winbind.InstallCloseGuard(w, guard) {
+		guard = nil
+	}
 	bindDev(devBindEnv{
 		w: w, a: a, st: st, sys: sys,
 		setDir: setDir, dataDir: dataDir, snapPath: snapPath,
-		ctlSvc: ctlSvc, devCfg: devCfg, hooks: hooks, lampKid: lampKid,
+		ctlSvc: ctlSvc, devCfg: devCfg, hooks: hooks, lampKid: lampKid, guard: guard,
 	})
 
 	// Dispatch heartbeat (alpha.7): why it exists is in winbind.StartHeartbeat.
@@ -253,6 +258,7 @@ type devBindEnv struct {
 	devCfg   devConfig
 	hooks    windowHooks
 	lampKid  *lampChild // the lamp process of the gear's Lamp group
+	guard    *winbind.CloseGuard // nil when the window cannot be guarded
 }
 
 // bindDev registers every bdev binding on the window, in the order of
@@ -277,6 +283,21 @@ func bindDev(e devBindEnv) {
 	// the actual paint follows immediately after, in the same
 	// requestAnimationFrame), so "first full render" is measured from the
 	// page's own perspective rather than guessed at from the Go side.
+	// bdevSetHeld: the gear tells the window a change is held; bdevCloseNow: Save or Discard ended, close.
+	if err := w.Bind("bdevSetHeld", func(on bool) {
+		if e.guard != nil {
+			e.guard.SetHeld(on)
+		}
+	}); err != nil {
+		log.Println("could not bind bdevSetHeld:", err)
+	}
+	if err := w.Bind("bdevCloseNow", func() {
+		if e.guard != nil {
+			e.guard.CloseNow()
+		}
+	}); err != nil {
+		log.Println("could not bind bdevCloseNow:", err)
+	}
 	if err := w.Bind("bdevMarkFirstRender", func() {
 		startupMark("first full render")
 	}); err != nil {

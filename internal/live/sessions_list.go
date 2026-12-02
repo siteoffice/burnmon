@@ -56,7 +56,7 @@ func CountSessions(rows []ListRow, now time.Time, runningWindowSeconds float64) 
 	var c Counts
 	window := time.Duration(runningWindowSeconds * float64(time.Second))
 	for _, r := range rows {
-		if at, err := time.Parse(time.RFC3339, r.LastTurn); err == nil && now.Sub(at) <= window {
+		if at, err := time.Parse(time.RFC3339, r.LastTurn); err == nil && now.Sub(at) <= window && r.State != StateEnded {
 			c.Running++
 		}
 		if r.State != StateEnded {
@@ -115,6 +115,19 @@ func BuildSessionsList(events []schema.Event, snap Snapshot, st *store.Store, cf
 			roots = append(roots, k)
 		}
 		members[r] = append(members[r], k)
+	}
+	// A run row counts every subagent of the run, also one whose last turn is older than the window,
+	// so it agrees with BurnMon's run row (RP.3, Q17).
+	subs, err := st.SubagentSessions(roots)
+	if err != nil {
+		return nil, err
+	}
+	for _, sr := range subs {
+		sk := store.SessionKey{Vendor: sr.Vendor, SessionID: sr.SessionID}
+		rk := store.SessionKey{Vendor: sr.Vendor, SessionID: sr.ParentID}
+		if !containsKey(members[rk], sk) {
+			members[rk] = append(members[rk], sk)
+		}
 	}
 	var all []store.SessionKey
 	for _, k := range roots {
@@ -208,4 +221,13 @@ func BuildSessionsList(events []schema.Event, snap Snapshot, st *store.Store, cf
 		return rows[i].SessionID < rows[j].SessionID
 	})
 	return rows, nil
+}
+
+func containsKey(keys []store.SessionKey, k store.SessionKey) bool {
+	for _, x := range keys {
+		if x == k {
+			return true
+		}
+	}
+	return false
 }

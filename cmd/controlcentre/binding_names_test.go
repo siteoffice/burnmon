@@ -12,8 +12,9 @@ import (
 
 func TestCCBindingNamesMatchPage(t *testing.T) {
 	// 17 since 2026-11-15: ccControls and ccControlSet (the four controls moved from BurnMon Dev's gear).
-	if len(ccBindingNames) != 17 {
-		t.Fatalf("ccBindingNames has %d names, want 17", len(ccBindingNames))
+	// 19 since RP.3 (2026-12-02): ccHeld and ccCloseNow, the close guard.
+	if len(ccBindingNames) != 19 {
+		t.Fatalf("ccBindingNames has %d names, want 19", len(ccBindingNames))
 	}
 	seen := map[string]bool{}
 	for _, n := range ccBindingNames {
