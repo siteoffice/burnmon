@@ -13,7 +13,14 @@
     "languages": [
       "en"
     ],
-    "timeRegistration": false
+    "timeRegistration": false,
+    "git": {
+      "checks": [
+        "go vet ./...",
+        "go test ./... -count=1"
+      ],
+      "checkTimeoutSeconds": 900
+    }
   },
   "labels": {},
   "display_name": "BurnMon",
