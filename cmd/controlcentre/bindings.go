@@ -50,6 +50,8 @@ type bindEnv struct {
 	settings                                         *settingsBox
 	git                                              *centre.GitScanner
 	pickFolder                                       func(start string) (string, bool, error)
+	// guard decides what closing the window does while the page holds a change (nil in tests).
+	guard *winbind.CloseGuard
 }
 
 func (e bindEnv) clock() time.Time {
@@ -122,6 +124,17 @@ func bindAll(e bindEnv) {
 	})
 	bind("ccControlSet", func(c ControlSwitch) (ControlsView, error) {
 		return controlSet(e, c)
+	})
+	// ccHeld: the page tells the window whether a change is held; ccCloseNow: Save or Discard ended, close.
+	bind("ccHeld", func(on bool) {
+		if e.guard != nil {
+			e.guard.SetHeld(on)
+		}
+	})
+	bind("ccCloseNow", func() {
+		if e.guard != nil {
+			e.guard.CloseNow()
+		}
 	})
 }
 

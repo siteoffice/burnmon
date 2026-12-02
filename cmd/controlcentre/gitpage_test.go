@@ -325,13 +325,14 @@ func TestPageGitChangesNothing(t *testing.T) {
 	}
 }
 
-// TestPageRootRow: Root field, Browse and Save on the Settings page; the
-// check runs before Save, Save reloads every page, --root is read-only.
+// TestPageRootRow: Root field and Browse on the Settings page; the check
+// runs before Save, the page's one Save writes the root (U.9, 2026-12-01),
+// the Save reloads every page, --root is read-only.
 func TestPageRootRow(t *testing.T) {
 	mustContain(t, "pageSettings", "rootRow();")
-	mustContain(t, "rootRow", "'Root'", "h('input')", "'Browse'", "'Save'", "api.root()", "api.rootCheck(inp.value)",
-		"api.rootSet(inp.value)", "api.rootBrowse(inp.value)", "save.disabled = !c.ok || c.path === cur",
-		"rv.by_flag", "inp.readOnly = true", "'Set by --root.", "loadState()", "hist = []")
+	mustContain(t, "rootRow", "'Root'", "h('input')", "'Browse'", "api.root()", "api.rootCheck(text)",
+		"api.rootBrowse(inp.value)", "holdRoot(inp.value)", "rv.by_flag", "inp.readOnly = true", "'Set by --root.")
+	mustContain(t, "heldSave", "api.rootSet(hd.rootText)", "loadState()", "hist = []")
 }
 
 func TestPageGitHoverCells(t *testing.T) {

@@ -413,8 +413,10 @@ func caseGitpageStrip(hwnd uintptr, args []string) error {
 	return failed("strip after clearing", gitpageStripProblems(back, len(gitpageWantLanes)))
 }
 
-// gitpage/lane: every row's dots and stop, then a real click on one row and
-// its lane in the detail pane.
+// gitpage/lane: every row's dots and stop, then one row selected with the Space key and
+// its lane in the detail pane. Since RP.3 (rule 13 of 2026-12-02) a click on a repo row,
+// whose only action is Open, opens the repo page; Space still only selects. A real click
+// on the same row then leaves the list, which this case also checks.
 func caseGitpageLane(hwnd uintptr, args []string) error {
 	r, err := gitpageOpen(hwnd, 1280, 800)
 	if err != nil {
@@ -423,8 +425,8 @@ func caseGitpageLane(hwnd uintptr, args []string) error {
 	if bad := gitpageLaneProblems(r); len(bad) > 0 {
 		return failed("lane", bad)
 	}
-	if err := clickSelector(hwnd, `#pane .rw[data-repo="dirty"]`); err != nil {
-		return fmt.Errorf("click the dirty repo: %w", err)
+	if _, err := evalRaw(`(function(){ var el = document.querySelector('#pane .rw[data-repo="dirty"]'); el.focus(); el.dispatchEvent(new KeyboardEvent('keydown', {key: ' ', bubbles: true})); return true; })()`); err != nil {
+		return fmt.Errorf("select the dirty repo with Space: %w", err)
 	}
 	time.Sleep(400 * time.Millisecond)
 	var d struct {
@@ -451,6 +453,19 @@ func caseGitpageLane(hwnd uintptr, args []string) error {
 	}
 	if _, err := screenshot(hwnd, "gitpage-lane-detail"); err != nil {
 		return err
+	}
+	if len(bad) == 0 {
+		if err := clickSelector(hwnd, `#pane .rw[data-repo="dirty"]`); err != nil {
+			return fmt.Errorf("click the dirty repo: %w", err)
+		}
+		time.Sleep(400 * time.Millisecond)
+		left, err := evalBool(`document.querySelector('#pane .rw[data-repo="dirty"]') === null`)
+		if err != nil {
+			return err
+		}
+		if !left {
+			bad = append(bad, "a click on a repo row did not open the repo page (rule 13)")
+		}
 	}
 	return failed("lane detail", bad)
 }

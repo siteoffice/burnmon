@@ -145,7 +145,7 @@ type wording struct {
 var plainStates = map[string]string{
 	"arriving": "starting up", "reading": "reading files", "fetching": "looking things up", "planning": "planning",
 	"coding": "writing code", "running": "running a command", "thinking": "thinking", "delegating": "handing work to a helper",
-	"waiting": "waiting for you", "dormant": "idle", "compacting": "tidying its memory",
+	"waiting": "waiting for you", "dormant": "ended", "compacting": "tidying its memory",
 }
 
 func wordsFor(plain bool) wording {

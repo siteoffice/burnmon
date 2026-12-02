@@ -28,6 +28,9 @@ type sectionsPayload struct {
 	Mode   string           `json:"mode"`
 	Parts  map[string]bool  `json:"parts"`
 	Groups []sections.Group `json:"groups"`
+	// Defaults is the install state: the gear's "Default layout" button fills
+	// the Layout tab from it.
+	Defaults sections.State `json:"defaults"`
 	// Panes gives the page the panes of each section for the size boxes.
 	Panes []sections.Pane `json:"panes"`
 	// StationTheme is the saved startup theme ("space" or "site") for the
@@ -105,6 +108,9 @@ type sectionsChange struct {
 	// (the gear's one Save sends both). Each mode is checked with the page's
 	// rules (sections.CheckPct); one refused mode saves nothing.
 	Pct map[string]pctModeChange `json:"pct,omitempty"`
+	// Layout, alone, is what the gear's Layout tab saves with one press: the
+	// ticks and the numbers of the modes it names, in one write.
+	Layout *sections.Layout `json:"layout,omitempty"`
 }
 
 // pctModeChange is one mode's numbers: section id or pane id to a percent.
@@ -139,6 +145,7 @@ func sectionsPayloadWith(dataDir, snapPath string, now time.Time, avail func() c
 		Mode:         st.Mode(),
 		Parts:        st.Current(),
 		Groups:       sections.Groups,
+		Defaults:     sections.Default(),
 		Panes:        sections.Panes,
 		StationTheme: dc.StationTheme,
 		ToastEnabled: dc.ToastEnabled,
@@ -186,8 +193,17 @@ func snapshotStamp(path string) string {
 // it does not understand is refused and the file is left as it was.
 func applySectionsChange(dataDir string, c sectionsChange) error {
 	cur := loadSections(dataDir)
-	hasPart := c.Mode != "" || c.Section != "" || c.On != nil || c.Control != "" || c.Pct != nil
+	hasPart := c.Mode != "" || c.Section != "" || c.On != nil || c.Control != "" || c.Pct != nil || c.Layout != nil
 	switch {
+	case c.Layout != nil:
+		if c.Plain != nil || c.Scrollbar != nil || c.Mode != "" || c.Section != "" || c.On != nil || c.Control != "" || c.Pct != nil {
+			return fmt.Errorf("layout is a change of its own")
+		}
+		next, err := cur.WithLayout(*c.Layout)
+		if err != nil {
+			return err
+		}
+		return saveSections(dataDir, next)
 	case c.Plain != nil && c.Scrollbar == nil && !hasPart:
 		return saveSections(dataDir, cur.WithPlain(*c.Plain))
 	case c.Scrollbar != nil && c.Plain == nil && !hasPart:
@@ -231,5 +247,5 @@ func applySectionsChange(dataDir string, c sectionsChange) error {
 		}
 		return saveSections(dataDir, next)
 	}
-	return fmt.Errorf("sections change needs plain, scrollbar, control with on, mode with section and on, or pct")
+	return fmt.Errorf("sections change needs plain, scrollbar, control with on, mode with section and on, pct or layout")
 }

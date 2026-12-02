@@ -544,8 +544,6 @@ func caseD15(hwnd uintptr, args []string) error {
   sessions.forEach(function(s){
     var seg = document.querySelector('#burnBars .bar i[data-session="' + s.session_id + '"]');
     out.chart[s.session_id] = seg ? getComputedStyle(seg).backgroundColor : null;
-    var fill = document.querySelector('#sessionCards .card[data-session="' + s.session_id + '"] .ctxbar i');
-    out.card[s.session_id] = fill ? getComputedStyle(fill).backgroundColor : null;
     var dot = document.querySelector('#burnLegend .legenditem[data-session="' + s.session_id + '"] .dot');
     out.legendDot[s.session_id] = dot ? getComputedStyle(dot).backgroundColor : null;
   });
@@ -598,15 +596,12 @@ func caseD15(hwnd uintptr, args []string) error {
 		errs = append(errs, fmt.Sprintf("%s: chart colour %s != legend dot colour %s", lateSid, out.Chart[lateSid], out.LegendDot[lateSid]))
 	}
 
-	// 1. chart colour == card colour == legend dot colour, for every
+	// 1. chart colour == legend dot colour (run U removed the session cards), for every
 	// open session (fake-late-1 included, now that its vendor is known).
 	for sid := range vendorOf {
-		if out.Chart[sid] == "" || out.Card[sid] == "" || out.LegendDot[sid] == "" {
-			errs = append(errs, fmt.Sprintf("%s: missing chart (%q), card (%q) or legend dot (%q) colour", sid, out.Chart[sid], out.Card[sid], out.LegendDot[sid]))
+		if out.Chart[sid] == "" || out.LegendDot[sid] == "" {
+			errs = append(errs, fmt.Sprintf("%s: missing chart (%q) or legend dot (%q) colour", sid, out.Chart[sid], out.LegendDot[sid]))
 			continue
-		}
-		if out.Chart[sid] != out.Card[sid] {
-			errs = append(errs, fmt.Sprintf("%s: chart colour %s != card colour %s", sid, out.Chart[sid], out.Card[sid]))
 		}
 		if out.Chart[sid] != out.LegendDot[sid] {
 			errs = append(errs, fmt.Sprintf("%s: chart colour %s != legend dot colour %s", sid, out.Chart[sid], out.LegendDot[sid]))
@@ -702,7 +697,7 @@ func caseD15(hwnd uintptr, args []string) error {
 	if len(errs) > 0 {
 		return fmt.Errorf("d15: %d problem(s):\n%s", len(errs), strings.Join(errs, "\n"))
 	}
-	fmt.Println("uicheck: d15: vendor colour families check clean (chart==card==legend dot, hue+saturation held per vendor, shades separated, legend collision resolved, late-vendor recolour proven)")
+	fmt.Println("uicheck: d15: vendor colour families check clean (chart==legend dot, hue+saturation held per vendor, shades separated, legend collision resolved, late-vendor recolour proven)")
 	return nil
 }
 
@@ -1319,7 +1314,14 @@ func caseD20(hwnd uintptr, args []string) error {
 	}
 	// Own starting state: the sections the dev store holds change between runs and
 	// checks (Plain mode drops the heatmap row, which then measures 0 of 0).
-	if _, err := evalRaw(`window.__bdevSections.apply(` + d29Payload(d29Opts{Status: "ok"}) + `)`); err != nil {
+	// The heatmap pane gets half of its section: run U added the Sessions list pane
+	// to the frozen layout, which leaves the heatmap less than its ten rows need.
+	d20Panes := map[string]int{"status_row1": 100, "burn_30min": 15, "sessions_list": 10, "vendor_strip": 10, "activity_heatmap": 50, "turn_ticker": 15, "system": 50, "process_groups": 30, "processes": 20}
+	d20Payload, err := d41Payload(d29Opts{Status: "ok"}, map[string]any{"panes_pct": map[string]any{"standard": d20Panes, "plain": d20Panes}})
+	if err != nil {
+		return err
+	}
+	if _, err := evalRaw(`window.__bdevSections.apply(` + d20Payload + `)`); err != nil {
 		return fmt.Errorf("d20: set the starting state: %w", err)
 	}
 	time.Sleep(300 * time.Millisecond)

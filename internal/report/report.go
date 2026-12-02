@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"os"
 	"strings"
+
+	"burnmon/internal/uistyle"
 )
 
 //go:embed template.html
@@ -24,7 +26,8 @@ func Render(jsonBlob []byte) (string, error) {
 		return "", fmt.Errorf("embedded template has no __USAGE_DATA__ placeholder")
 	}
 	blob := strings.ReplaceAll(string(jsonBlob), "</", "<\\/")
-	return strings.Replace(tpl, "__USAGE_DATA__", blob, 1), nil
+	page := uistyle.Inject(tpl) // rule 19: the one block of button styles all three apps share
+	return strings.Replace(page, "__USAGE_DATA__", blob, 1), nil
 }
 
 // Write renders the report and writes it to path.

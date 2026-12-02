@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -30,49 +31,97 @@ func TestPollOnce_MissingFile(t *testing.T) {
 }
 
 // TestPollOnce_Fixture parses the real (stripped) span file and checks the
-// facts SESSION_LOG.md's A4 entry documents: ten distinct requests (13
-// inference lines, one response id repeated four times), the repeated one
-// resolved to its last line in file order (not its largest output), two
-// distinct sessions grouping the requests that follow each session.start,
-// and github/copilot-vscode/vscode on every event.
+// facts SESSION_LOG.md's A4 entry documents: 13 inference lines are 13
+// events (one response id is repeated four times, and each repeat is its own
+// call), two distinct sessions grouping the calls that follow each
+// session.start, and github/copilot-vscode/vscode on every event.
 func TestPollOnce_Fixture(t *testing.T) {
 	events, err := PollOnce(fixturePath)
 	if err != nil {
 		t.Fatalf("PollOnce(fixture): %v", err)
 	}
-	if len(events) != 10 {
-		t.Fatalf("len(events) = %d, want 10", len(events))
+	if len(events) != 13 {
+		t.Fatalf("len(events) = %d, want 13", len(events))
 	}
 
 	bySessionCount := map[string]int{}
-	var repeated *eventByRequest
+	var lastOfRepeated *eventByRequest
 	for i := range events {
 		e := events[i]
 		if e.Vendor != "github" || e.Agent != "copilot-vscode" || e.Surface != "vscode" {
 			t.Fatalf("event %d: vendor/agent/surface = %q/%q/%q, want github/copilot-vscode/vscode", i, e.Vendor, e.Agent, e.Surface)
 		}
 		bySessionCount[e.SessionID]++
-		if e.RequestID == "dc0615ba-1c0a-4396-a2da-3456c613e556" {
-			repeated = &eventByRequest{input: e.Input, output: e.Output, model: e.Model}
+		if strings.HasPrefix(e.RequestID, "dc0615ba-1c0a-4396-a2da-3456c613e556") {
+			lastOfRepeated = &eventByRequest{input: e.Input, output: e.Output, model: e.Model}
 		}
 	}
 
-	if repeated == nil {
+	if lastOfRepeated == nil {
 		t.Fatal("did not find the repeated request id dc0615ba-...")
 	}
-	// Last line in file order for that id (not the largest-output one,
-	// which would also be 1197 here by coincidence): input 103664, output
-	// 1197, per the fixture's own last occurrence.
-	if repeated.input != 103664 || repeated.output != 1197 || repeated.model != "claude-sonnet-5" {
+	// Events come back in file order, so the last one seen for that id is
+	// the fixture's fourth record: input 103664, output 1197.
+	if lastOfRepeated.input != 103664 || lastOfRepeated.output != 1197 || lastOfRepeated.model != "claude-sonnet-5" {
 		t.Fatalf("repeated request resolved to input=%d output=%d model=%q, want 103664/1197/claude-sonnet-5",
-			repeated.input, repeated.output, repeated.model)
+			lastOfRepeated.input, lastOfRepeated.output, lastOfRepeated.model)
 	}
 
 	if got := bySessionCount["f48556df-99e0-447b-b11f-9c7da4fb3258"]; got != 7 {
-		t.Fatalf("first session's request count = %d, want 7", got)
+		t.Fatalf("first session's call count = %d, want 7", got)
 	}
-	if got := bySessionCount["9fec09c7-6e4f-4834-97e6-314bee5820c0"]; got != 3 {
-		t.Fatalf("second session's request count = %d, want 3", got)
+	if got := bySessionCount["9fec09c7-6e4f-4834-97e6-314bee5820c0"]; got != 6 {
+		t.Fatalf("second session's call count = %d, want 6", got)
+	}
+}
+
+// TestPollOnce_SharedResponseIDCountsEveryCall: Copilot Chat writes one
+// gen_ai.response.id for every model call of one agent turn (microsoft/vscode
+// issue 351434), so the four inference records sharing dc0615ba-... are four
+// calls and their input tokens add up to 350728, not the 103664 of the last.
+func TestPollOnce_SharedResponseIDCountsEveryCall(t *testing.T) {
+	events, err := PollOnce(fixturePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var calls int
+	var input int64
+	keys := map[string]bool{}
+	for _, e := range events {
+		keys[e.RequestID] = true
+		if strings.HasPrefix(e.RequestID, "dc0615ba-1c0a-4396-a2da-3456c613e556") {
+			calls++
+			input += e.Input
+		}
+	}
+	if calls != 4 || input != 350728 {
+		t.Fatalf("shared response id: %d calls, %d input tokens; want 4 calls, 350728", calls, input)
+	}
+	if len(events) != 13 || len(keys) != 13 {
+		t.Fatalf("%d events, %d distinct request ids; want 13 and 13 (one per inference record)", len(events), len(keys))
+	}
+}
+
+// TestTail_ReReadDoesNotCountTwice: a second read of the same bytes (an app
+// restart resets the Tail offset) must yield the same keys, so the store's
+// upsert sees the same rows again and nothing is counted twice.
+func TestTail_ReReadDoesNotCountTwice(t *testing.T) {
+	first, err := PollOnce(fixturePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var tail Tail
+	second, err := tail.Poll(fixturePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(first) != len(second) {
+		t.Fatalf("%d events then %d", len(first), len(second))
+	}
+	for i := range first {
+		if first[i].RequestID != second[i].RequestID {
+			t.Fatalf("event %d: key %q then %q", i, first[i].RequestID, second[i].RequestID)
+		}
 	}
 }
 
@@ -153,8 +202,8 @@ func TestTail_ResetsWhenFileShrinksOrIsReplaced(t *testing.T) {
 	}
 	var tail Tail
 	full, err := tail.Poll(path)
-	if err != nil || len(full) != 10 {
-		t.Fatalf("first poll: %d events, err %v; want 10", len(full), err)
+	if err != nil || len(full) != 13 {
+		t.Fatalf("first poll: %d events, err %v; want 13", len(full), err)
 	}
 
 	// Shrink: rewrite with the first half only, smaller than the offset.
@@ -180,8 +229,8 @@ func TestTail_ResetsWhenFileShrinksOrIsReplaced(t *testing.T) {
 		t.Fatal(err)
 	}
 	replaced, err := tail.Poll(path)
-	if err != nil || len(replaced) != 10 {
-		t.Fatalf("after replace: %d events, err %v; want 10 from a re-read from byte 0", len(replaced), err)
+	if err != nil || len(replaced) != 13 {
+		t.Fatalf("after replace: %d events, err %v; want 13 from a re-read from byte 0", len(replaced), err)
 	}
 }
 

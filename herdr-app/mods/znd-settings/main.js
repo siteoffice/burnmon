@@ -1,0 +1,451 @@
+// znd-settings: the settings page of the groundwork layout. It shows every ZND
+// setting that znd.json carries, and changes one after a confirm.
+//
+// It reads files and runs one program, znd. It writes no file and makes no
+// network call: only `znd settings set` writes znd.json (spec call C1). It
+// reads through `znd settings show --json` (call C4), so the table, the place
+// rule and the defaults stay in znd. The words and argv live in rules.json,
+// which the Go tests check; this file only applies them. The page redraws when
+// it opens and after each Confirm, with no timer and no folder watch (call C9).
+import { View, div } from "gpui-kit";
+import { v_flex, h_flex } from "gpui-base";
+import { appHome, home, exec, readTextFile, checking, theme, run, shared } from "herdr";
+
+// The dock button of next-move puts a stamp here, so a reopened page reads again.
+const OPEN_SLOT = "znd.settings.open";
+
+function fill(text, values) {
+  let out = String(text);
+  for (const k of Object.keys(values)) out = out.split("{" + k + "}").join(String(values[k]));
+  return out;
+}
+
+function fmtAge(rules, sec) {
+  const s = Math.max(0, Math.floor(Number(sec) || 0));
+  for (const u of rules.age_units) {
+    if (s >= u.min) return Math.floor(s / u.div) + " " + u.unit;
+  }
+  return s + " s";
+}
+
+function firstLine(text) {
+  return String(text || "").split("\n").map((l) => l.trim()).filter((l) => l.length > 0)[0] || "";
+}
+
+// rejectWords picks the plain words of a run that Herdr rejected: a timeout, a
+// program that is not there, or any other failure to start. The reason of the host
+// is not documented, so the choice reads its text (inferred, not measured).
+function rejectWords(rules, r) {
+  const s = String(r.stderr || "");
+  if (/time(d)? ?out/i.test(s)) return rules.timeout_text;
+  if (/not found|no such file|cannot find|not installed/i.test(s)) return rules.no_znd_text;
+  return rules.znd_failed_text;
+}
+
+// rejectText is those words plus the first line of the error (UI rule 20).
+function rejectText(rules, r) {
+  const line = firstLine(r.stderr);
+  return rejectWords(rules, r) + (line ? ": " + line : "");
+}
+
+// zndRun is the only place a program starts. While herdr-app check loads the
+// mod, init runs for real, so nothing starts then. znd runs by its bare name,
+// so Herdr must have started with znd on its PATH; otherwise the run is
+// rejected and the mod shows no_znd_text.
+async function zndRun(rules, args) {
+  if (checking()) return null;
+  try {
+    return await exec("znd", args, { timeout: 20000 });
+  } catch (e) {
+    return { code: -1, stdout: "", stderr: String(e), rejected: true };
+  }
+}
+
+async function readJson(path) {
+  try {
+    const text = await readTextFile(path);
+    if (text == null) return null;
+    return JSON.parse(text);
+  } catch (e) {
+    return null;
+  }
+}
+
+export default class ZndSettings extends View {
+  init(initProps, cx) {
+    this.rules = null;
+    this.tokens = {};
+    this.tokensOk = false;
+    this.missingTokens = {};
+    this.report = null;
+    this.err = null;
+    this.loaded = false;
+    this.busy = false;
+    this.seenOpen = 0;
+    this.strip = { phase: "empty", text: "", title: "", ok: true };
+    this.stripSeq = 0;
+    this.fhs = {};
+    this.fhSeen = {};
+    this.fhPool = [];
+    this.focus = cx.focus_handle();
+    for (let i = 0; i < 48; i++) this.fhPool.push(cx.focus_handle());
+    cx.spawn(async (cx2) => {
+      await this.loadStatic();
+      await this.refresh();
+      cx2.notify();
+    });
+  }
+
+  async loadStatic() {
+    this.rules = await readJson(appHome() + "/mods/znd-settings/rules.json");
+    const tf = await readJson(appHome() + "/tokens/znd.json");
+    this.tokens = (tf && tf.tokens) || {};
+    this.tokensOk = !!(tf && tf.tokens);
+    this.tokensRead = true;
+  }
+
+  tok(name) {
+    const t = theme();
+    const themeName = this.tokens[name];
+    if (!themeName || !t[themeName]) {
+      if (!this.missingTokens[name]) {
+        this.missingTokens[name] = true;
+        console.log("znd token missing: " + name);
+      }
+      return t.foreground;
+    }
+    return t[themeName];
+  }
+
+  // One run of `znd settings show --json`. An error keeps the last good report,
+  // and the value buttons go off while the error shows.
+  async refresh() {
+    // A copy that started before the token file was in the app home reads it
+    // again on each open (no timer, call C9).
+    if (!this.tokensOk) await this.loadStatic();
+    if (!this.rules) return;
+    if (this.busy) {
+      this.again = true; // a request made while busy runs once more after this one
+      return;
+    }
+    this.busy = true;
+    this.again = false;
+    try {
+      await this.refreshOnce();
+      while (this.again) {
+        this.again = false;
+        await this.refreshOnce();
+      }
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  async refreshOnce() {
+    const r = await zndRun(this.rules, this.rules.show_argv);
+    let err = null;
+    if (r === null) {
+      err = { text: "not run while herdr-app check loads the mod", detail: "" };
+    } else if (r.rejected) {
+      err = { text: rejectWords(this.rules, r), detail: firstLine(r.stderr) };
+    } else if (r.stdout.length > this.rules.stdout_limit) {
+      err = { text: this.rules.oversize_text, detail: "" };
+    } else if (r.code === 5) {
+      // Exit 5 names its cause on stderr (cmd\znd\settings.go settingsShowRefusal).
+      const cannot = /cannot read/i.test(firstLine(r.stderr));
+      err = { text: cannot ? this.rules.cannot_read_text : this.rules.bad_json_text, detail: firstLine(r.stderr) };
+    } else if (r.code !== 0) {
+      err = { text: firstLine(r.stderr) || fill(this.rules.exit_text.other, { code: r.code }), detail: "znd settings show exit " + r.code };
+    } else {
+      try {
+        this.report = JSON.parse(r.stdout);
+      } catch (e) {
+        err = { text: "znd settings show gave no JSON", detail: "" };
+      }
+    }
+    this.err = err;
+    this.loaded = true;
+  }
+
+  showCentre(child) {
+    run("layout.select", { stack: "centre", child: child });
+  }
+
+  // A click on the file path opens znd.json in the build's own viewer mod (rule 13).
+  openFile() {
+    if (!this.report || !this.report.exists) return;
+    run("pane.split", { direction: "right", mod: this.rules.viewer_mod, props: { file: this.report.file } });
+  }
+
+  // A press on a value runs the dry run. Its stdout is the confirm text.
+  pressValue(setting, v, cx) {
+    const seq = ++this.stripSeq;
+    const title = fill(this.rules.strip_title, { title: setting.title, label: v.label });
+    this.strip = { phase: "dry-running", text: "", title: title, key: setting.key, value: v.value, ok: true };
+    this.focus.focus();
+    cx.notify();
+    cx.spawn(async (cx2) => {
+      const r = await zndRun(this.rules, this.rules.dry_run_argv.map((x) => fill(x, { key: setting.key, value: v.value })));
+      if (seq !== this.stripSeq) return;
+      if (r === null) {
+        this.strip = { phase: "result", text: "not run while herdr-app check loads the mod", title: title, ok: false };
+      } else if (r.rejected) {
+        this.strip = { phase: "result", text: rejectText(this.rules, r), title: title, ok: false };
+      } else if (r.code !== 0) {
+        this.strip = { phase: "result", text: this.exitText(r), title: title, ok: false };
+      } else {
+        this.strip = { phase: "dry", text: String(r.stdout).trim(), title: title, key: setting.key, value: v.value, ok: true };
+      }
+      cx2.notify();
+    });
+  }
+
+  confirm(cx) {
+    if (this.strip.phase !== "dry") return;
+    const s = this.strip;
+    const seq = ++this.stripSeq;
+    this.strip = { phase: "running", text: "", title: s.title, ok: true };
+    cx.notify();
+    cx.spawn(async (cx2) => {
+      const r = await zndRun(this.rules, this.rules.confirm_argv.map((x) => fill(x, { key: s.key, value: s.value })));
+      if (seq !== this.stripSeq) return;
+      let text;
+      if (r === null) text = "not run while herdr-app check loads the mod";
+      else if (r.rejected) text = rejectText(this.rules, r);
+      else text = this.exitText(r);
+      this.strip = { phase: "result", text: text, title: s.title, ok: r !== null && !r.rejected && r.code === 0 };
+      await this.refresh();
+      cx2.notify();
+    });
+  }
+
+  cancel(cx) {
+    this.stripSeq++;
+    this.strip = { phase: "empty", text: "", title: "", ok: true };
+    cx.notify();
+  }
+
+  exitText(r) {
+    const tpl = this.rules.exit_text[String(r.code)] || this.rules.exit_text.other;
+    return fill(tpl, { stderr: firstLine(r.stderr).replace(/^refused:\s*/i, ""), code: r.code }).replace(/:\s*$/, "");
+  }
+
+  // renderNoTokens: without the token file every tok() is the theme foreground,
+  // so the page would draw text on a background of the same colour. It names the
+  // missing file instead, in theme colours by their Herdr names.
+  renderNoTokens() {
+    const t = theme();
+    if (!this.tokensRead) return h_flex().size_full().bg(t.surface);
+    const path = appHome() + "/tokens/znd.json";
+    const word = this.rules.colour_map_missing;
+    return h_flex().size_full().items_center().px(8).bg(t.surface)
+      .child(div().flex_1().truncate().text_size(12).text_color(t.blocked).tooltip(word + " " + path).child(word + " " + path));
+  }
+
+  // The dock button of next-move stamps OPEN_SLOT. A new stamp means the page was opened again.
+  takeOpen(cx) {
+    const stamp = shared(OPEN_SLOT);
+    if (!stamp || stamp === this.seenOpen) return;
+    this.seenOpen = stamp;
+    cx.spawn(async (cx2) => {
+      await this.refresh();
+      cx2.notify();
+    });
+  }
+
+  // The lines of a dry-run snippet that name the change (rules.strip_snippet_prefixes).
+  snippetLines(text) {
+    const prefixes = this.rules.strip_snippet_prefixes;
+    return String(text || "").split("\n").map((l) => l.trim()).filter((l) => prefixes.some((p) => l.startsWith(p)));
+  }
+
+  // fh gives one focus handle per button id. Handles are made in init only, as herdr's
+  // gpui-kit.d.ts asks (never in render). A button that stops rendering gives its handle back
+  // at the next render. With the pool empty a button shares the mod's own handle.
+  fh(id) {
+    this.fhSeen[id] = true;
+    if (!this.fhs[id]) this.fhs[id] = this.fhPool.pop() || this.focus;
+    return this.fhs[id];
+  }
+
+  // fhRelease returns the handles of buttons the last render did not draw.
+  fhRelease() {
+    const seen = this.fhSeen;
+    this.fhSeen = {};
+    for (const id of Object.keys(this.fhs)) {
+      if (seen[id]) continue;
+      if (this.fhs[id] !== this.focus) this.fhPool.push(this.fhs[id]);
+      delete this.fhs[id];
+    }
+  }
+
+  // button has the five looks of UI rule 19: default, hover, pressed (active), a 2 px
+  // focus ring, and off. An off button still takes the keyboard focus. Enter or Space
+  // on a focused button presses it.
+  button(id, label, onClick, enabled) {
+    const on = enabled !== false;
+    return div().id(id).h(24).px(10).flex().items_center().rounded(4).track_focus(this.fh(id))
+      .bg(on ? this.tok("button") : this.tok("surface_raised"))
+      .text_color(on ? this.tok("button_text") : this.tok("text_dim")).text_size(12)
+      .focus((s) => s.border_2().border_color(this.tok("text")))
+      .when(on, (el) => el
+        .hover((s) => s.bg(this.tok("accent")))
+        .active((s) => s.bg(this.tok("surface_selected")))
+        .on_click((e, cx) => onClick(e, cx))
+        .on_key_down((e, cx) => {
+          if (e.keystroke === "enter" || e.keystroke === "space") {
+            cx.stop_propagation();
+            onClick(e, cx);
+          }
+        }))
+      .child(label);
+  }
+
+  // One value button of a setting row, with the same five looks. The current value is
+  // marked (accent) and does nothing; off shows while an error is on screen.
+  valueButton(setting, v, current, enabled) {
+    const isCurrent = setting.valid !== false && v.value === current;
+    const on = enabled && !isCurrent;
+    const id = "val-" + setting.key + "-" + v.value;
+    return div().id(id).h(24).px(10).flex().items_center().rounded(4).track_focus(this.fh(id))
+      .bg(isCurrent ? this.tok("accent") : on ? this.tok("button") : this.tok("surface_raised"))
+      .text_color(isCurrent ? this.tok("accent_text") : on ? this.tok("button_text") : this.tok("text_dim")).text_size(12)
+      .tooltip(v.label)
+      .focus((s) => s.border_2().border_color(this.tok("text")))
+      .when(on, (el) => el
+        .hover((s) => s.bg(this.tok("accent")))
+        .active((s) => s.bg(this.tok("surface_selected")))
+        .on_click((e, cx) => this.pressValue(setting, v, cx))
+        .on_key_down((e, cx) => {
+          if (e.keystroke === "enter" || e.keystroke === "space") {
+            cx.stop_propagation();
+            this.pressValue(setting, v, cx);
+          }
+        }))
+      .child(v.label);
+  }
+
+  render(cx) {
+    this.rcx = cx;
+    this.fhRelease();
+    if (!this.rules) {
+      return v_flex().size_full().bg(this.tok("surface")).p(8).child(div().text_size(13).text_color(this.tok("text_dim")).child("Loading"));
+    }
+    this.takeOpen(cx);
+    if (!this.tokensOk) return this.renderNoTokens();
+    const r = this.rules;
+    const rep = this.report;
+    const rows = [];
+    if (this.err) {
+      rows.push(div().id("err-text").px(10).py(4).text_size(13).text_color(this.tok("warn")).tooltip(this.err.text).child(this.err.text));
+      if (this.err.detail) {
+        rows.push(div().id("err-detail").px(10).text_size(12).text_color(this.tok("text_muted")).tooltip(this.err.detail).child(this.err.detail));
+      }
+    }
+    if (rep && Array.isArray(rep.settings)) {
+      const enabled = !this.err;
+      let group = "";
+      for (const e of rep.settings) {
+        if (e.group !== group) {
+          group = e.group;
+          rows.push(div().id("group-" + group).h(r.row_px).px(10).flex().items_center().text_size(12).text_color(this.tok("text_muted")).child(group));
+        }
+        rows.push(this.renderRow(e, enabled));
+      }
+    } else if (!this.err) {
+      rows.push(div().px(10).py(4).text_size(13).text_color(this.tok("text_muted")).child(this.loaded ? "No settings" : "Loading"));
+    }
+    return v_flex().id("settings-root").size_full().bg(this.tok("surface")).track_focus(this.focus)
+      .on_mouse_down("back", () => this.showCentre("terminals"))
+      // Rule 14: the mouse back button acts anywhere in the window while this page shows
+      // (on_window_mouse_up, DOCUMENTED in gpui-kit.d.ts; the zone handler above stays).
+      .on_window_mouse_up("back", () => this.showCentre("terminals"))
+      .on_key_down((e, cx2) => {
+        if (e.keystroke === "escape") this.cancel(cx2);
+        else if (e.keystroke === "enter") this.confirm(cx2);
+      })
+      .child(this.renderHead())
+      .child(v_flex().flex_1().children(rows))
+      .child(this.renderStrip());
+  }
+
+  renderHead() {
+    const r = this.rules;
+    const rep = this.report;
+    let file = r.no_file_line;
+    let age = "";
+    let exact = "";
+    if (rep && rep.exists) {
+      file = rep.file;
+      if (rep.modified) {
+        age = fmtAge(r, (Date.now() - Date.parse(rep.modified)) / 1000);
+        exact = rep.modified;
+      }
+    } else if (rep && rep.file) {
+      file = r.no_file_line;
+    }
+    if (rep && rep.second_file) file += "  |  " + fill(r.second_file_line, { path: rep.second_file });
+    return h_flex().h(r.row_px).px(8).gap(8).items_center()
+      .child(this.button("back", "Back", () => this.showCentre("terminals")))
+      .child(div().text_size(13).text_color(this.tok("text")).child(r.title))
+      .child(div().id("file-path").flex_1().truncate().text_size(12).text_color(this.tok("text_muted")).tooltip(file)
+        .on_click(() => this.openFile())
+        .child(file))
+      .child(div().w(60).text_size(12).text_color(this.tok("text_dim")).tooltip(exact).child(age));
+  }
+
+  // The key of the setting with a change waiting for Confirm, or "".
+  pendingKey() {
+    const s = this.strip;
+    return s.phase === "dry" || s.phase === "dry-running" ? s.key || "" : "";
+  }
+
+  // One dense row: title, the value buttons, the help line over the rest of the width.
+  renderRow(e, enabled) {
+    const r = this.rules;
+    let help = e.help;
+    let warn = false;
+    if (e.valid === false) {
+      help = '"' + e.raw + '": ' + fill(r.invalid_line, { default: e.default });
+      warn = true;
+    } else if (e.active === false) {
+      help = this.rules.inactive_line + "  |  " + e.help;
+    }
+    const buttons = h_flex().gap(4);
+    for (const v of e.values) buttons.child(this.valueButton(e, v, e.current, enabled));
+    // Rule 8: the row with a pending change leads, the Theme rows recede.
+    const pending = e.key === this.pendingKey();
+    const recede = !pending && e.group === r.recede_group;
+    const row = h_flex().id("row-" + e.key).h(r.row_px).px(8).gap(8).items_center();
+    if (pending) row.bg(this.tok("surface_raised"));
+    return row
+      .child(div().w(220).truncate().text_size(13).text_color(recede ? this.tok("text_dim") : this.tok("text")).tooltip(e.title).child(e.title))
+      .child(buttons)
+      .child(div().flex_1().truncate().text_size(12).text_color(warn ? this.tok("warn") : this.tok("text_dim")).tooltip(help).child(help));
+  }
+
+  // The confirm strip: four rows, the same strip as in Waits on you.
+  renderStrip() {
+    const r = this.rules;
+    const s = this.strip;
+    const box = v_flex().h(r.row_px * r.strip_rows).px(10).py(4).gap(2).bg(this.tok("surface_raised"));
+    if (s.phase === "empty") {
+      return box.child(div().text_size(12).text_color(this.tok("text_dim")).child(r.empty_strip));
+    }
+    box.child(div().truncate().text_size(13).text_color(this.tok("text")).tooltip(s.title).child(s.title));
+    const color = s.ok ? this.tok("text_muted") : this.tok("warn");
+    if (s.phase === "dry-running" || s.phase === "running") {
+      box.child(div().text_size(12).text_color(color).child("Working"));
+    } else {
+      // A dry-run snippet shows its change lines; any other text is one line. The tooltip holds all of it.
+      const lines = s.phase === "dry" ? this.snippetLines(s.text) : [];
+      for (const l of lines.length > 0 ? lines : [s.text]) {
+        box.child(div().truncate().text_size(12).text_color(color).tooltip(s.text).child(l));
+      }
+    }
+    const buttons = h_flex().gap(8)
+      .child(this.button("strip-confirm", "Confirm", (e, cx2) => this.confirm(cx2), s.phase === "dry"))
+      .child(this.button("strip-cancel", "Cancel", (e, cx2) => this.cancel(cx2)));
+    return box.child(buttons);
+  }
+}

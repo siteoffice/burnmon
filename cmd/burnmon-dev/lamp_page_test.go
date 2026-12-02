@@ -183,7 +183,7 @@ func TestLampPageModesAndInteraction(t *testing.T) {
 		"lampNextLine(", "dblclick", "lampOpenDev(", "lampState(", "lampGlim(", "lampSize(", "lampArea(",
 		"window.lampRender=function", "window.lampFreeze",
 		"p.quiet", "look.quiet", "look.size", "look.theme", "look.backdrop",
-		"e.target.closest('#hang')||e.target.closest('.trow')",
+		"e.target.closest('#hang'))lampOpenDev()", "e.target.closest('.trow')",
 	} {
 		if !strings.Contains(lampHTML, want) {
 			t.Errorf("lamp.html lacks %q", want)

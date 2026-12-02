@@ -448,7 +448,7 @@ func (e *lampEngine) payload(now time.Time) lampPayload {
 		return e.finish(st, lamp.DemoSettings(sec), lamp.DemoBase(), "dark")
 	}
 	set := lamp.DefaultSettings()
-	if b, err := os.ReadFile(devConfigReadPath(e.setDir)); err == nil {
+	if b, err := lampSettingsBytes(e.setDir); err == nil {
 		set = lamp.ParseSettings(b)
 	}
 	if e.lastRead.IsZero() || now.Sub(e.lastRead) >= e.tick || now.Before(e.lastRead) {

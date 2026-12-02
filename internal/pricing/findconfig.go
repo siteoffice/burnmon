@@ -36,3 +36,16 @@ func FindConfigFunc(exeDir, fallbackDir string, usable func(path string) bool) s
 	}
 	return ""
 }
+
+// ResolveConfig is the lookup the read commands share: the explicit file when
+// one is named, else burnmon.json next to the exe, then in dataDir. The note
+// names the file used, or says that none was found, so a caller can print it.
+func ResolveConfig(explicit, exeDir, dataDir string) (path, note string) {
+	if explicit != "" {
+		return explicit, "config: " + explicit
+	}
+	if p := FindConfig(exeDir, dataDir); p != "" {
+		return p, "config: " + p
+	}
+	return "", "config: no burnmon.json found, using the defaults"
+}

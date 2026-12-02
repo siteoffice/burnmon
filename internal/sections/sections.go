@@ -22,8 +22,7 @@ const (
 	Burn             = "burn"
 	Git              = "git"
 	AgentsMap        = "agents_map"
-	Sessions         = "sessions"
-	RecentUnattended = "recent_unattended"
+	SessionsList     = "sessions_list"
 	Burn30           = "burn_30min"
 	VendorStrip      = "vendor_strip"
 	Activity         = "activity"
@@ -50,22 +49,21 @@ type Group struct {
 
 // Groups is the gear list: four groups, in page order.
 var Groups = []Group{
-	{ID: "status", Label: "Status", Parts: []Part{
+	{ID: "status", Label: SectionNames["status"], Parts: []Part{
 		{Waits, "Waits on you"}, {Outcomes, "Outcomes"}, {Burn, "Burn"},
-		{Git, "Git"}, {AgentsMap, "Agents map"}, {Sessions, "Sessions"},
-		{RecentUnattended, "Recent unattended runs"},
+		{Git, "Git"}, {AgentsMap, "Agents map"},
 	}},
-	{ID: "sessions_30min", Label: "Sessions last 30 min", Parts: []Part{
-		{Burn30, "Burn last 30 min"}, {VendorStrip, "Vendor strip"},
+	{ID: "sessions_30min", Label: SectionNames["sessions_30min"], Parts: []Part{
+		{Burn30, PaneNames["burn_30min"]}, {SessionsList, PaneNames["sessions_list"]}, {VendorStrip, "Vendor strip"},
 		{Activity, "Activity"}, {Heatmap, "Heatmap harness x minute"},
 		{TurnTicker, "Turn ticker"},
 	}},
-	{ID: "processes_30min", Label: "Processes last 30 min", Parts: []Part{
+	{ID: "processes_30min", Label: SectionNames["processes_30min"], Parts: []Part{
 		{System, "System"},
 		{ProcessGroups, "Process groups (with memory, disks and network)"},
 		{Processes, "Processes"},
 	}},
-	{ID: "todo", Label: "Microsoft To Do", Parts: []Part{{Todo, "To Do"}}},
+	{ID: "todo", Label: SectionNames["todo"], Parts: []Part{{Todo, "To Do"}}},
 }
 
 // IDs lists every part id in group order.
@@ -127,14 +125,14 @@ func listOf(on func(id string) bool) map[string]bool {
 // Default is what a fresh install starts with (Wilco, 2026-11-16): Standard
 // mode, the Overall scrollbar off, one part list per mode, every control off and
 // the sizes of DefaultSectionsPct and DefaultPanesPct. Standard shows Waits on
-// you, Agents map, Sessions, the Sessions last 30 min parts (Burn, Vendor strip,
-// Activity, Heatmap, Turn ticker) and System and Process groups. Plain shows
-// Waits on you, Agents map, Sessions, Burn last 30 min, Vendor strip and System.
+// you, Agents map, the Sessions, last 30 min parts (Chart, Sessions list, Vendor
+// strip, Activity, Heatmap, Turn ticker) and System and Process groups. Plain
+// shows Waits on you, Agents map, Chart, Sessions list, Vendor strip and System.
 func Default() State {
-	standard := map[string]bool{Waits: true, AgentsMap: true, Sessions: true,
+	standard := map[string]bool{Waits: true, AgentsMap: true, SessionsList: true,
 		Burn30: true, VendorStrip: true, Activity: true, Heatmap: true, TurnTicker: true,
 		System: true, ProcessGroups: true}
-	plain := map[string]bool{Waits: true, AgentsMap: true, Sessions: true,
+	plain := map[string]bool{Waits: true, AgentsMap: true, SessionsList: true,
 		Burn30: true, VendorStrip: true, System: true}
 	return State{
 		Scrollbar:   false,
@@ -249,10 +247,13 @@ func r8Fill(saved map[string]bool, plain bool) map[string]bool {
 func migrateR8(plain bool, standard, plainSet map[string]bool) State {
 	std := listOf(func(string) bool { return false })
 	pl := listOf(func(string) bool { return false })
-	for _, id := range []string{Waits, Outcomes, Git, AgentsMap, Sessions} {
+	for _, id := range []string{Waits, Outcomes, Git, AgentsMap} {
 		std[id] = standard[id]
 		pl[id] = plainSet[id]
 	}
+	// The R8 id "sessions" is the Sessions list now.
+	std[SessionsList] = standard["sessions"]
+	pl[SessionsList] = plainSet["sessions"]
 	for _, id := range []string{Burn, Burn30, VendorStrip, Activity, Heatmap, TurnTicker} {
 		std[id] = standard[Burn]
 	}
@@ -291,10 +292,10 @@ func Load(path string) State {
 	}
 	st := migrateR8(f.Plain, r8Fill(f.R8Std, false), r8Fill(f.R8Plain, true))
 	if f.Standard != nil {
-		st.Standard = f.Standard
+		st.Standard = oldSessionsTick(f.Standard)
 	}
 	if f.PlainSet != nil {
-		st.PlainSet = f.PlainSet
+		st.PlainSet = oldSessionsTick(f.PlainSet)
 	}
 	if f.Scrollbar != nil {
 		st.Scrollbar = *f.Scrollbar
@@ -306,9 +307,55 @@ func Load(path string) State {
 		st.SectionsPct = f.SectionsPct
 	}
 	if f.PanesPct != nil {
-		st.PanesPct = f.PanesPct
+		st.PanesPct = dropOldPanePct(f.PanesPct)
 	}
 	return st.Normalize()
+}
+
+// oldSessionsTick carries the tick of the old Sessions part over to the
+// Sessions list (run U). A list that already has the new key is left alone; the
+// old keys are dropped by Normalize.
+func oldSessionsTick(list map[string]bool) map[string]bool {
+	out := make(map[string]bool, len(list)+1)
+	for k, v := range list {
+		out[k] = v
+	}
+	if _, has := out[SessionsList]; !has {
+		if v, ok := out["sessions"]; ok {
+			out[SessionsList] = v
+		}
+	}
+	return out
+}
+
+// dropOldPanePct gives a mode that names an old pane ("sessions" or
+// "recent_unattended") the install numbers for the panes of the section that
+// held it: the old numbers add up for panes that no longer exist. Panes of other
+// sections keep what was saved, and so does a mode with no old key.
+func dropOldPanePct(m map[string]map[string]int) map[string]map[string]int {
+	out := map[string]map[string]int{}
+	for mode, v := range m {
+		out[mode] = v
+		_, a := v["sessions"]
+		_, b := v["recent_unattended"]
+		if !a && !b {
+			continue
+		}
+		kept := copyInts(v)
+		delete(kept, "sessions")
+		delete(kept, "recent_unattended")
+		for _, p := range Panes {
+			if p.Section == "sessions_30min" {
+				if d, ok := DefaultPanesPct[mode][p.ID]; ok {
+					kept[p.ID] = d
+				} else {
+					delete(kept, p.ID)
+				}
+			}
+		}
+		out[mode] = kept
+	}
+	return out
 }
 
 // Save writes the state into the view file at path and keeps every other key

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"burnmon/internal/centre"
+	"burnmon/internal/uistyle"
 	"burnmon/internal/winbind"
 )
 
@@ -35,8 +36,8 @@ func TestAssemblePageTheme(t *testing.T) {
 	if !strings.Contains(got, `<html lang="en">`) || strings.Contains(got, `<html lang="en" data-theme=`) {
 		t.Error("theme system must leave <html lang=\"en\"> as is")
 	}
-	if got != pageHTML {
-		t.Error("theme system must return the page unchanged")
+	if got != uistyle.Inject(pageHTML) {
+		t.Error("theme system must return the page with only the shared rule 19 block added")
 	}
 }
 

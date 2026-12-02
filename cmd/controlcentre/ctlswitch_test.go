@@ -53,6 +53,6 @@ func TestControlSwitchesWriteTheViewFile(t *testing.T) {
 // the two bindings.
 func TestSettingsPageControls(t *testing.T) {
 	mustContain(t, "pageSettings", "controlsRows();")
-	mustContain(t, "controlsRows", "api.controls()", "api.controlSet(", "'Attach to a session'", "'Approve a gate'",
+	mustContain(t, "controlsRows", "api.controls()", "holdControl(", "'Attach to a session'", "'Approve a gate'",
 		"'Send a gate back'", "'Close sprint'", "python on PATH and foreman_root", "claude_path and agent_view")
 }

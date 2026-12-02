@@ -9,6 +9,9 @@ import (
 	"time"
 )
 
+// sleep is the pause between two tries of ReadFileRetry; a test counts it.
+var sleep = time.Sleep
+
 // ReadFileRetry reads path, trying again briefly when the read fails for a
 // reason other than a missing file. On Windows a read that meets the instant of
 // WriteFileAtomic's rename fails with an access error; a caller must not take
@@ -20,7 +23,7 @@ func ReadFileRetry(path string) ([]byte, error) {
 		if b, err = os.ReadFile(path); err == nil || errors.Is(err, fs.ErrNotExist) {
 			return b, err
 		}
-		time.Sleep(5 * time.Millisecond)
+		sleep(5 * time.Millisecond)
 	}
 	return b, err
 }

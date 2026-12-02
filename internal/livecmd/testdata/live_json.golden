@@ -1,0 +1,322 @@
+{
+ "schema_version": 1,
+ "written_at": "2026-12-01T10:00:00Z",
+ "tick_seconds": 5,
+ "generated_at": "2026-12-01T10:00:00Z",
+ "running_window_seconds": 600,
+ "sessions": [
+  {
+   "vendor": "anthropic",
+   "session_id": "s1",
+   "agent": "claude-code",
+   "surface": "cli",
+   "model": "claude-opus-5-5",
+   "project": "app",
+   "start": "2026-12-01T09:59:20Z",
+   "last_turn": "2026-12-01T09:59:20Z",
+   "turn_count": 1,
+   "context": 500,
+   "context_window": 1000000,
+   "tokens": 550,
+   "cost": 0.0054255,
+   "business_cost": {
+    "basis": "api_list",
+    "label": "API list (upper bound)",
+    "usd": 0.003
+   },
+   "cache_hit_ratio": 0,
+   "runway": "runway unknown",
+   "stage": "waiting",
+   "stage_since": "2026-12-01T09:59:20Z"
+  },
+  {
+   "vendor": "anthropic",
+   "session_id": "s2",
+   "agent": "claude-code",
+   "surface": "cli",
+   "model": "claude-opus-5-5",
+   "project": "app",
+   "start": "2026-12-01T09:59:40Z",
+   "last_turn": "2026-12-01T09:59:40Z",
+   "turn_count": 1,
+   "context": 300,
+   "context_window": 1000000,
+   "tokens": 330,
+   "cost": 0.0032553,
+   "business_cost": {
+    "basis": "api_list",
+    "label": "API list (upper bound)",
+    "usd": 0.0018
+   },
+   "cache_hit_ratio": 0,
+   "runway": "runway unknown",
+   "stage": "waiting",
+   "stage_since": "2026-12-01T09:59:40Z"
+  },
+  {
+   "vendor": "openai",
+   "session_id": "s3",
+   "agent": "codex",
+   "surface": "cli",
+   "model": "gpt-5.6-terra",
+   "project": "lib",
+   "start": "2026-12-01T09:59:50Z",
+   "last_turn": "2026-12-01T09:59:50Z",
+   "turn_count": 1,
+   "context": 800,
+   "context_window": 400000,
+   "tokens": 880,
+   "cost": 0.00256,
+   "business_cost": {
+    "basis": "api_list",
+    "label": "API list (upper bound)",
+    "usd": 0.00256
+   },
+   "cache_hit_ratio": 0,
+   "runway": "runway unknown",
+   "stage": "arriving",
+   "stage_since": "2026-12-01T09:59:50Z"
+  }
+ ],
+ "window_start": "2026-12-01T09:30:00Z",
+ "bucket_seconds": 60,
+ "chart": [
+  {
+   "at": "2026-12-01T09:30:00Z",
+   "cost": 0
+  },
+  {
+   "at": "2026-12-01T09:31:00Z",
+   "cost": 0
+  },
+  {
+   "at": "2026-12-01T09:32:00Z",
+   "cost": 0
+  },
+  {
+   "at": "2026-12-01T09:33:00Z",
+   "cost": 0
+  },
+  {
+   "at": "2026-12-01T09:34:00Z",
+   "cost": 0
+  },
+  {
+   "at": "2026-12-01T09:35:00Z",
+   "cost": 0
+  },
+  {
+   "at": "2026-12-01T09:36:00Z",
+   "cost": 0
+  },
+  {
+   "at": "2026-12-01T09:37:00Z",
+   "cost": 0
+  },
+  {
+   "at": "2026-12-01T09:38:00Z",
+   "cost": 0
+  },
+  {
+   "at": "2026-12-01T09:39:00Z",
+   "cost": 0
+  },
+  {
+   "at": "2026-12-01T09:40:00Z",
+   "cost": 0
+  },
+  {
+   "at": "2026-12-01T09:41:00Z",
+   "cost": 0
+  },
+  {
+   "at": "2026-12-01T09:42:00Z",
+   "cost": 0
+  },
+  {
+   "at": "2026-12-01T09:43:00Z",
+   "cost": 0
+  },
+  {
+   "at": "2026-12-01T09:44:00Z",
+   "cost": 0
+  },
+  {
+   "at": "2026-12-01T09:45:00Z",
+   "cost": 0
+  },
+  {
+   "at": "2026-12-01T09:46:00Z",
+   "cost": 0
+  },
+  {
+   "at": "2026-12-01T09:47:00Z",
+   "cost": 0
+  },
+  {
+   "at": "2026-12-01T09:48:00Z",
+   "cost": 0
+  },
+  {
+   "at": "2026-12-01T09:49:00Z",
+   "cost": 0
+  },
+  {
+   "at": "2026-12-01T09:50:00Z",
+   "cost": 0
+  },
+  {
+   "at": "2026-12-01T09:51:00Z",
+   "cost": 0
+  },
+  {
+   "at": "2026-12-01T09:52:00Z",
+   "cost": 0
+  },
+  {
+   "at": "2026-12-01T09:53:00Z",
+   "cost": 0
+  },
+  {
+   "at": "2026-12-01T09:54:00Z",
+   "cost": 0
+  },
+  {
+   "at": "2026-12-01T09:55:00Z",
+   "cost": 0
+  },
+  {
+   "at": "2026-12-01T09:56:00Z",
+   "cost": 0
+  },
+  {
+   "at": "2026-12-01T09:57:00Z",
+   "cost": 0
+  },
+  {
+   "at": "2026-12-01T09:58:00Z",
+   "cost": 0
+  },
+  {
+   "at": "2026-12-01T09:59:00Z",
+   "by_session": {
+    "s1": {
+     "fresh": 500,
+     "cache_write": 0,
+     "cache_read": 0,
+     "output": 50
+    },
+    "s2": {
+     "fresh": 300,
+     "cache_write": 0,
+     "cache_read": 0,
+     "output": 30
+    },
+    "s3": {
+     "fresh": 800,
+     "cache_write": 0,
+     "cache_read": 0,
+     "output": 80
+    }
+   },
+   "cost": 0.011240799999999999
+  }
+ ],
+ "turns": [
+  {
+   "vendor": "openai",
+   "agent": "codex",
+   "session_id": "s3",
+   "model": "gpt-5.6-terra",
+   "turn": 1,
+   "at": "2026-12-01T09:59:50Z",
+   "fresh": 800,
+   "cache_write": 0,
+   "cache_read": 0,
+   "output": 80
+  },
+  {
+   "vendor": "anthropic",
+   "agent": "claude-code",
+   "session_id": "s2",
+   "model": "claude-opus-5-5",
+   "turn": 1,
+   "at": "2026-12-01T09:59:40Z",
+   "fresh": 300,
+   "cache_write": 0,
+   "cache_read": 0,
+   "output": 30
+  },
+  {
+   "vendor": "anthropic",
+   "agent": "claude-code",
+   "session_id": "s1",
+   "model": "claude-opus-5-5",
+   "turn": 1,
+   "at": "2026-12-01T09:59:20Z",
+   "fresh": 500,
+   "cache_write": 0,
+   "cache_read": 0,
+   "output": 50
+  }
+ ],
+ "chart_agents": {
+  "s1": "claude-code",
+  "s2": "claude-code",
+  "s3": "codex"
+ },
+ "chart_projects": {
+  "s1": "app",
+  "s2": "app",
+  "s3": "lib"
+ },
+ "burn": {
+  "tokens_last_5min": 1760,
+  "tokens_per_minute": 352,
+  "cost": {
+   "usd": 0.011240799999999999,
+   "eur": 0.010341535999999998,
+   "label": "API price equivalent"
+  },
+  "source": "store",
+  "age_seconds": 0
+ },
+ "burn_units": [
+  {
+   "project": "app",
+   "session_count": 2,
+   "tokens": 880,
+   "cost": {
+    "usd": 0.008680799999999999,
+    "eur": 0.007986336,
+    "label": "API price equivalent"
+   },
+   "last_activity": "2026-12-01T09:59:40Z",
+   "state": "waiting",
+   "source": "store",
+   "age_seconds": 20
+  },
+  {
+   "project": "lib",
+   "session_count": 1,
+   "tokens": 880,
+   "cost": {
+    "usd": 0.00256,
+    "eur": 0.0023552000000000004,
+    "label": "API price equivalent"
+   },
+   "last_activity": "2026-12-01T09:59:50Z",
+   "state": "arriving",
+   "source": "store",
+   "age_seconds": 10
+  }
+ ],
+ "burn_units_total": {
+  "tokens": 1760,
+  "cost": {
+   "usd": 0.011240799999999999,
+   "eur": 0.010341536,
+   "label": "API price equivalent"
+  }
+ }
+}

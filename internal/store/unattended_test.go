@@ -94,3 +94,76 @@ func TestUnattendedSessions(t *testing.T) {
 		t.Fatalf("MaxAt = %v", r.MaxAt)
 	}
 }
+
+// C2: the last turn decides. A session that began as `claude -p` and was
+// resumed by a person (newest turn entrypoint cli) is the person's, so it gets no
+// row. A session whose newest turn is sdk-cli still does, whatever came before.
+func TestUnattendedSessionsLastTurnDecides(t *testing.T) {
+	st := openUnattended(t)
+	base := time.Date(2026, 11, 30, 10, 0, 0, 0, time.UTC)
+	ev := func(sess, req, entry string, min int) schema.Event {
+		return schema.Event{Vendor: "anthropic", Agent: "claude-code", Surface: "cli", SessionID: sess,
+			RequestID: req, Model: "claude-x", Entrypoint: entry, At: base.Add(time.Duration(min) * time.Minute), Input: 5, Output: 5}
+	}
+	if err := st.UpsertEvents([]schema.Event{
+		ev("resumed", "a", "sdk-cli", 1), ev("resumed", "b", "cli", 2),
+		ev("headless", "a", "cli", 1), ev("headless", "b", "sdk-cli", 2),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := st.UnattendedSessions(base, base.Add(10*time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range rows {
+		if r.SessionID == "resumed" {
+			t.Fatalf("a session resumed by a person is listed as unattended: %+v", r)
+		}
+	}
+	found := false
+	for _, r := range rows {
+		if r.SessionID == "headless" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("a session whose newest turn is sdk-cli is missing: %+v", rows)
+	}
+}
+
+// RP.3 Q17: SubagentSessions lists every subagent of the given sessions from the whole table,
+// whatever its age, so the sessions list counts the same subagents as the run row of BurnMon.
+func TestSubagentSessionsIgnoresAge(t *testing.T) {
+	st := openUnattended(t)
+	base := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	ev := func(sess, parent string, at time.Time, in, out int64) schema.Event {
+		return schema.Event{Vendor: "anthropic", Agent: "claude-code", Surface: "cli", SessionID: sess, ParentID: parent,
+			RequestID: "r-" + sess, Model: "claude-x", Entrypoint: "sdk-cli", At: at, Input: in, Output: out}
+	}
+	if err := st.UpsertEvents([]schema.Event{
+		ev("p", "", base.Add(time.Hour), 5, 5),
+		ev("a1", "p", base, 5, 5),
+		ev("a2", "p", base.Add(2*time.Hour), 5, 5),
+		ev("other", "", base, 5, 5),
+		ev("o1", "other", base, 5, 5),
+		func() schema.Event { e := ev("empty", "p", base, 0, 0); e.Model = ""; return e }(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := st.SubagentSessions([]SessionKey{{Vendor: "anthropic", SessionID: "p"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]bool{"a1": true, "a2": true}
+	if len(got) != 2 {
+		t.Fatalf("want a1 and a2 of p, got %+v", got)
+	}
+	for _, k := range got {
+		if !want[k.SessionID] || k.ParentID != "p" {
+			t.Errorf("unexpected subagent %+v", k)
+		}
+	}
+	if k, err := st.SubagentSessions(nil); err != nil || k != nil {
+		t.Errorf("no roots: %v %v", k, err)
+	}
+}

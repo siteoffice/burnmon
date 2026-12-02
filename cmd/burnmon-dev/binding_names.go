@@ -7,6 +7,8 @@ package main
 var devBindingNames = []string{
 	"bdevToggleFullscreen",
 	"bdevExitFullscreen",
+	"bdevSetHeld",
+	"bdevCloseNow",
 	"bdevMarkFirstRender",
 	"bdevSetHidden",
 	"bdevSetUITheme",
@@ -14,6 +16,7 @@ var devBindingNames = []string{
 	"bdevSetToast",
 	"bdevSetCloudPull",
 	"bdevSetLamp",
+	"bdevPreviewLamp",
 	"bdevSections",
 	"bdevSnapshotStamp",
 	"bdevSetSections",

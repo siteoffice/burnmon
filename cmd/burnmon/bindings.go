@@ -11,6 +11,7 @@ import (
 	"burnmon/internal/insight"
 	"burnmon/internal/live"
 	"burnmon/internal/pricing"
+	"burnmon/internal/schema"
 	"burnmon/internal/store"
 	"burnmon/internal/vendorstrip"
 )
@@ -100,19 +101,103 @@ func (a *app) sessionInsight(st *store.Store, sessionID string) []insight.Findin
 
 // historyPayload is bmHistory (P2): queried on demand from the History tab's
 // filter controls, so it re-reads the whole store on every call.
-func (a *app) historyPayload(st *store.Store, f history.Filter) (history.Payload, error) {
+func (a *app) historyPayload(st *store.Store, f history.Filter) (historyResult, error) {
 	cfg := a.cfgSnapshot()
 	start := time.Now()
 	events, err := st.AllEvents()
 	if err != nil {
 		log.Println("bmHistory: AllEvents:", err)
-		return history.Payload{}, err
+		return historyResult{}, err
 	}
-	payload := history.Build(events, &cfg, f)
+	res := historyResult{Payload: history.Build(events, &cfg, f)}
+	if res.UnattendedRuns, res.UnattendedTotal, err = unattendedForFilter(st, &cfg, f, time.Now(), events); err != nil {
+		log.Println("bmHistory: unattended runs:", err)
+		return historyResult{}, err
+	}
 	if elapsed := time.Since(start); elapsed > 50*time.Millisecond {
 		log.Printf("bound bmHistory: %v waiting for the store, %d rows", elapsed, len(events))
 	}
-	return payload, nil
+	return res, nil
+}
+
+// historyRunsCap is the most unattended runs the History list carries.
+const historyRunsCap = 200
+
+// historyResult is bmHistory's return value: the History payload plus the list
+// "Unattended runs" of the period the page shows.
+type historyResult struct {
+	history.Payload
+	UnattendedRuns []live.RecentUnattended `json:"unattended_runs"`
+	// UnattendedTotal is how many runs the filters match; the list stops at historyRunsCap, and the
+	// page says "showing 200 of N" when this is larger than the rows it got.
+	UnattendedTotal int `json:"unattended_total"`
+}
+
+// historyWithRuns builds the whole bmHistory result from the store, as of now.
+func historyWithRuns(st *store.Store, cfg *pricing.Config, f history.Filter, now time.Time) (historyResult, error) {
+	events, err := st.AllEvents()
+	if err != nil {
+		return historyResult{}, err
+	}
+	res := historyResult{Payload: history.Build(events, cfg, f)}
+	res.UnattendedRuns, res.UnattendedTotal, err = unattendedForFilter(st, cfg, f, now, events)
+	return res, err
+}
+
+// unattendedForFilter lists the unattended runs whose last turn lies in the
+// filter's local days (From and To, inclusive), through live.UnattendedRuns, the
+// function BurnMon Dev's list of recent runs also reads. A run still inside the
+// running window is not listed. A claude -p run is a Claude Code run, so an
+// agent filter other than claude-code leaves none. The owner and client filters
+// narrow the list as they narrow the rest of the page: a run stays when one of
+// its events (a subagent's too) has that owner and that client (RP.3, Q18). The
+// list stops at historyRunsCap; the second result is how many runs match.
+func unattendedForFilter(st *store.Store, cfg *pricing.Config, f history.Filter, now time.Time, events []schema.Event) ([]live.RecentUnattended, int, error) {
+	if f.Vendor != "" && f.Vendor != "claude-code" {
+		return []live.RecentUnattended{}, 0, nil
+	}
+	var from time.Time
+	to := now.Add(-time.Duration(cfg.RunningWindowSeconds()) * time.Second)
+	if d, err := time.ParseInLocation("2006-01-02", f.From, time.Local); err == nil {
+		from = d
+	}
+	if d, err := time.ParseInLocation("2006-01-02", f.To, time.Local); err == nil {
+		if end := d.AddDate(0, 0, 1).Add(-time.Nanosecond); end.Before(to) {
+			to = end
+		}
+	}
+	rows, err := live.UnattendedRuns(st, cfg, from, to)
+	if err != nil {
+		return nil, 0, err
+	}
+	if f.Owner != "" || f.Client != "" {
+		keep := map[string]bool{}
+		for _, e := range events {
+			if (f.Owner != "" && e.Owner != f.Owner) || (f.Client != "" && e.Client != f.Client) {
+				continue
+			}
+			root := e.SessionID
+			if e.ParentID != "" {
+				root = e.ParentID
+			}
+			keep[e.Vendor+"|"+root] = true
+		}
+		kept := rows[:0:0]
+		for _, r := range rows {
+			if keep[r.Vendor+"|"+r.SessionID] {
+				kept = append(kept, r)
+			}
+		}
+		rows = kept
+	}
+	total := len(rows)
+	if len(rows) > historyRunsCap {
+		rows = rows[:historyRunsCap]
+	}
+	if rows == nil {
+		rows = []live.RecentUnattended{}
+	}
+	return rows, total, nil
 }
 
 // vendorStrip is bmVendorStrip (P3), called from the Now page's own

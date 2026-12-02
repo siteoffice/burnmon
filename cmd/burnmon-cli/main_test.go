@@ -336,11 +336,13 @@ func TestRunWaitsNoRootFreshSnapshotQuiet(t *testing.T) {
 	waitsStderr = &errBuf
 	t.Cleanup(func() { waitsNow, waitsStderr = old, oldErr })
 	var buf bytes.Buffer
-	if code := runWaitsTo(&buf, []string{"-config", noRootConfig(t), "-snapshot", staleSnapshot(t, "2026-10-23T09:59:55Z")}); code != 0 {
+	cfg := noRootConfig(t)
+	if code := runWaitsTo(&buf, []string{"-config", cfg, "-snapshot", staleSnapshot(t, "2026-10-23T09:59:55Z")}); code != 0 {
 		t.Fatalf("exit %d, want 0", code)
 	}
-	if errBuf.Len() != 0 {
-		t.Fatalf("warning on a fresh snapshot: %q", errBuf.String())
+	// Quiet but for the one note of the config file used (Q20, run RP).
+	if want := "config: " + cfg + "\n"; errBuf.String() != want {
+		t.Fatalf("stderr on a fresh snapshot: %q, want only %q", errBuf.String(), want)
 	}
 }
 
@@ -366,8 +368,12 @@ func TestRunWaitsNoRootJSON(t *testing.T) {
 	if err := json.Unmarshal(buf.Bytes(), &out); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := out["outcome_items"]; ok || len(out) != 1 {
-		t.Fatalf("want wait_items only, got %s", buf.String())
+	// Run B2 adds wait_counts and next_move to --json; there are still no outcomes.
+	if _, ok := out["outcome_items"]; ok || len(out) != 3 {
+		t.Fatalf("want wait_items, wait_counts and next_move only, got %s", buf.String())
+	}
+	if string(out["next_move"]) != `"s-1"` {
+		t.Fatalf("next_move = %s", out["next_move"])
 	}
 	var items []waits.Item
 	if err := json.Unmarshal(out["wait_items"], &items); err != nil || len(items) != 1 || items[0].ID != "s-1" {

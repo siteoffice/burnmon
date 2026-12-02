@@ -36,6 +36,21 @@ type RecentUnattended struct {
 func BuildRecentUnattended(st *store.Store, cfg *pricing.Config, now time.Time) ([]RecentUnattended, error) {
 	to := now.Add(-time.Duration(cfg.RunningWindowSeconds()) * time.Second)
 	from := now.Add(-time.Duration(cfg.UnattendedHours() * float64(time.Hour)))
+	out, err := UnattendedRuns(st, cfg, from, to)
+	if err != nil {
+		return nil, err
+	}
+	if len(out) > recentUnattendedCap {
+		out = out[:recentUnattendedCap]
+	}
+	return out, nil
+}
+
+// UnattendedRuns lists every unattended run whose last turn lies in [from, to],
+// newest first, uncapped. It is the one place that reads store.UnattendedSessions
+// and prices the rows: the History page of BurnMon and BuildRecentUnattended
+// both call it, so both show the same run with the same figures.
+func UnattendedRuns(st *store.Store, cfg *pricing.Config, from, to time.Time) ([]RecentUnattended, error) {
 	rows, err := st.UnattendedSessions(from, to)
 	if err != nil {
 		return nil, err
@@ -54,9 +69,9 @@ func BuildRecentUnattended(st *store.Store, cfg *pricing.Config, now time.Time) 
 		}
 		u.Turns += int(r.Count)
 		u.Tokens += r.Input + r.CacheWrite + r.CacheRead + r.Output
-		cw, cr, long := r.CacheWrite, r.CacheRead, r.LongPrompt
+		cw, cw1, cr, long := r.CacheWrite, r.CacheWrite1h, r.CacheRead, r.LongPrompt
 		ev := schema.Event{Vendor: r.Vendor, Model: r.Model,
-			Input: r.Input, CacheWrite: &cw, CacheRead: &cr, Output: r.Output, LongPrompt: &long}
+			Input: r.Input, CacheWrite: &cw, CacheWrite1h: &cw1, CacheRead: &cr, Output: r.Output, LongPrompt: &long}
 		if _, _, _, unpriced := cfg.EventCost(ev); unpriced {
 			u.NoPrice = true
 		}
@@ -84,9 +99,6 @@ func BuildRecentUnattended(st *store.Store, cfg *pricing.Config, now time.Time) 
 		out = append(out, *u)
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Ended > out[j].Ended })
-	if len(out) > recentUnattendedCap {
-		out = out[:recentUnattendedCap]
-	}
 	return out, nil
 }
 

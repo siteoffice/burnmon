@@ -1,6 +1,14 @@
 {
   "schema_version": 1,
   "allow": [
-    "Bash(go test ./... -count=1)"
+    "Bash(go test ./... -count=1)",
+    "Bash(herdr-app check:*)",
+    "Bash(herdr-app status:*)",
+    "Bash(herdr-app shot:*)",
+    "Bash(herdr-app commands:*)",
+    "Bash(herdr-app do layout.select:*)",
+    "Bash(znd waits:*)",
+    "Bash(znd live:*)",
+    "Bash(znd settings show:*)"
   ]
 }

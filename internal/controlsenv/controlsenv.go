@@ -13,6 +13,7 @@ import (
 	"burnmon/internal/controls"
 	"burnmon/internal/pricing"
 	"burnmon/internal/sections"
+	"burnmon/internal/settings"
 )
 
 // LoadBurnmonConfig reads the shared BurnMon config in the order
@@ -76,12 +77,14 @@ func LoadZndConfig(exeDir, dataDir string) (ZndConfig, error) {
 		if err := json.Unmarshal(b, &raw); err != nil {
 			return z, fmt.Errorf("%s: %w", p, err)
 		}
-		switch raw.GateWithoutSnapshot {
-		case "":
-		case controls.GateRefuse, controls.GateForemanRead:
+		// internal\settings holds the one table of allowed values.
+		gate, _ := settings.Find("gate_without_snapshot")
+		switch {
+		case raw.GateWithoutSnapshot == "":
+		case gate.Allowed(raw.GateWithoutSnapshot):
 			z.GateWithoutSnapshot = raw.GateWithoutSnapshot
 		default:
-			return z, fmt.Errorf("%s: gate_without_snapshot %q is not %s or %s", p, raw.GateWithoutSnapshot, controls.GateRefuse, controls.GateForemanRead)
+			return z, fmt.Errorf("%s: gate_without_snapshot %q is not %s", p, raw.GateWithoutSnapshot, gate.AllowedList())
 		}
 		return z, nil
 	}

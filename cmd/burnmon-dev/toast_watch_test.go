@@ -356,14 +356,13 @@ func TestPageToastSwitch(t *testing.T) {
 	if body := idleFn(t, "secApplyPayload"); !strings.Contains(body, "toast:p.toast_enabled !== false") {
 		t.Error("secApplyPayload does not set secState.toast from p.toast_enabled")
 	}
-	if body := idleFn(t, "secRenderSettings"); !strings.Contains(body, "if(tg) tg.checked = !!secState.toast;") {
+	if body := idleFn(t, "secRenderSettings"); !strings.Contains(body, "gearSync(document.getElementById('secToast'), secState.toast ? '1' : '0');") {
 		t.Error("secRenderSettings does not tick secToast from secState.toast")
 	}
+	// Nothing is saved by the tick itself: Save controls calls bdevSetToast, and a failed save keeps the box changed with the reason in the state line.
 	for _, want := range []string{
-		"else if(t.id === 'secToast'){",
-		"Promise.resolve(window.bdevSetToast(t.checked))",
-		"console.log('bdevSetToast:', e);",
-		"t.checked = !!secState.toast;",
+		"gearCall('bdevSetToast', tg.checked)",
+		"gearFail[tab] = String((e4 && e4.message) || e4);",
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("page.html lacks %q", want)

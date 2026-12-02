@@ -40,7 +40,7 @@ const d47ReadJS = `(function(){
   return { room: f.room || 0, err: f.err || '', two: !!f.two, fitScroll: !!f.fitScroll,
     psH: ps.clientHeight, psScroll: ps.scrollHeight,
     sec: { status: h('#secHost'), sessions_30min: h('.zone.burn'), processes_30min: h('.zone.system'), todo: h('#todoPanel') },
-    pane: { burn_30min: span(['.burnchart', '#burnLegend', '#sessionCards']), vendor_strip: h('#vendorStripPanel'),
+    pane: { burn_30min: span(['.burnchart', '#burnLegend']), sessions_list: h('#sessionsList'), vendor_strip: h('#vendorStripPanel'),
       activity_heatmap: h('#activityHeatmapRow'), turn_ticker: h('#turnTickerPanel') },
     panePx: px };
 })()`
@@ -108,13 +108,13 @@ func d47Check(v d47Variant, r d47Read) []string {
 
 func d47Variants() []d47Variant {
 	secs := map[string]int{"status": 30, "sessions_30min": 50, "processes_30min": 20}
-	panes := map[string]int{"burn_30min": 40, "vendor_strip": 20, "activity_heatmap": 20, "turn_ticker": 20}
+	panes := map[string]int{"burn_30min": 30, "sessions_list": 25, "vendor_strip": 20, "activity_heatmap": 15, "turn_ticker": 10}
 	over := map[string]int{"status": 40, "sessions_30min": 50, "processes_30min": 30}
 	return []d47Variant{
 		{name: "stacked", w: 1280, h: 900, secs: secs, panes: panes, want: map[string]float64{"status": 30, "sessions_30min": 50, "processes_30min": 20}},
 		// Side by side the row is the sum, 50 + 20 = 70; Status keeps its 30 (second look 2026-11-15).
 		{name: "wide", w: 1920, h: 1080, secs: secs, panes: panes, want: map[string]float64{"status": 30, "sessions_30min": 70, "processes_30min": 70}},
-		{name: "scroll", w: 1280, h: 900, scrollbar: true, secs: over, want: map[string]float64{"status": 40, "sessions_30min": 50, "processes_30min": 30}, scrolls: true},
+		{name: "scroll", w: 1280, h: 900, scrollbar: true, secs: over, panes: panes, want: map[string]float64{"status": 40, "sessions_30min": 50, "processes_30min": 30}, scrolls: true},
 		{name: "refused", w: 1280, h: 900, secs: over, want: map[string]float64{"status": 40.0 / 1.2, "sessions_30min": 50.0 / 1.2, "processes_30min": 30.0 / 1.2},
 			err: "Sections add up to 120 percent; switch on Overall scrollbar or lower a number", gear: true},
 	}
@@ -124,7 +124,7 @@ const d47GearJS = `(function(){
   var set = function(id, v){ var i = document.querySelector('#secSizeGrid input[data-pct-kind="sections"][data-pct-id="' + id + '"][data-mode="standard"]'); i.value = v; };
   set('status', '60'); set('sessions_30min', '52'); set('processes_30min', ''); set('todo', '');
   document.getElementById('secSizeGrid').dispatchEvent(new Event('input', {bubbles: true}));
-  return { disabled: document.getElementById('secSizeSave').disabled, why: document.getElementById('secSizeWhy').textContent };
+  return { disabled: document.getElementById('secSizeSave').getAttribute('aria-disabled') === 'true', why: document.getElementById('secSizeWhy').textContent };
 })()`
 
 func caseD47(hwnd uintptr, args []string) error {

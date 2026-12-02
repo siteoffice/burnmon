@@ -179,22 +179,25 @@ func TestPctGearSaveAndBoxes(t *testing.T) {
 	page := idlePage()
 	for _, want := range []string{
 		`id="secSizeGrid"`, `id="secSizeSave"`, `id="secSizeWhy"`,
-		"if(save) save.disabled = !!why;",
-		"if(line) line.textContent = why;",
+		"if(sv) gearSetOff(sv, !n || !!why || busy);",
+		"if(st){ st.textContent = text;",
 		"i.disabled = !shown;",
 		"(multi ? box('panes', p.id, m, p.label) : '')",
 		"placeholder=\"auto\"",
-		"secSend({ pct: v.pct });",
+		"{ layout: { parts: c.parts, pct: c.pct } }",
 		"Type a whole number from 1 to 100, or leave the box empty",
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("page lacks %q", want)
 		}
 	}
-	// The boxes come back from the payload only while nobody typed.
+	// The boxes come back from the payload only while nobody typed: gearSync moves a box only if it is unchanged.
 	body := idleFn(t, "pctRenderSizes")
-	if !strings.Contains(body, "if(!pctDirty){") {
-		t.Error("pctRenderSizes overwrites typed boxes")
+	if !strings.Contains(body, "gearSync(i, v ? String(v) : '');") {
+		t.Error("pctRenderSizes does not sync the boxes through gearSync")
+	}
+	if !strings.Contains(idleFn(t, "gearSync"), "gearVal(el) === el.__gs") {
+		t.Error("gearSync overwrites a changed control")
 	}
 }
 

@@ -531,8 +531,12 @@ func Build(in Input) (wait, outcomes []Item) {
 		if _, isBlocked := sessions[key]; isBlocked || (known && (n.Attrs["wait"] == graph.WaitWorking || n.Attrs["wait"] == graph.WaitDone || n.Attrs["can_close"] == "true")) {
 			continue
 		}
+		// The age of an idle entry: the last turn of the session when the graph
+		// knows it, else the first poll that saw it idle (the poller sets Since).
 		since := a.Since
-		if since.IsZero() {
+		if known {
+			since = now.Add(-time.Duration(n.AgeSeconds) * time.Second)
+		} else if since.IsZero() {
 			since = now
 		}
 		spec, result := specResult(key)

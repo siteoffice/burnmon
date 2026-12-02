@@ -13,14 +13,25 @@
 // "gen_ai.client.inference.operation.details" is one LLM call: model
 // (gen_ai.response.model, falling back to gen_ai.request.model) and tokens
 // (gen_ai.usage.input_tokens / .output_tokens) come from its own
-// attributes, keyed for dedup by gen_ai.response.id. That id is not always
-// a wire "request" 1:1: a real multi-step agent turn recorded four lines
-// sharing one response id, each with different token counts (60281/434,
-// 91502/369, 95281/256, 103664/1197 tokens, in file order): read as the
-// same in-flight response being re-emitted as it grows, so "last write
-// wins per request" (the spec's own phrase, decision #8 of the v0.3 grill)
-// means keyed on response.id, keep the line last seen in file order, not
-// the one with the largest output. session.id only appears as its own
+// attributes. Each record counts as one call, never merged with another:
+// Copilot Chat writes the same gen_ai.response.id on every model call of one
+// agent turn (microsoft/vscode issue 351434; defaultIntentRequestHandler.ts
+// hands one messageId per user turn to every loop iteration, chatMLFetcher.ts
+// writes it as the response id). A real turn recorded four lines sharing one
+// id, with 60281/434, 91502/369, 95281/256 and 103664/1197 input/output
+// tokens in file order: four calls, 350728 input tokens, where keeping only
+// the last line per id counted 103664. The record carries no span or record
+// id of its own, so the dedup key (Event.RequestID) is the response id plus
+// the record's own hrTime, "<response.id>@<seconds>.<nanoseconds>": unique
+// per call in practice (calls of one turn are seconds apart, hrTime has
+// millisecond resolution), and identical on every re-read of the same bytes,
+// which is what lets the store's upsert absorb a Tail restart or a PollOnce
+// repeat without counting a record twice. A line ordinal would not do: Tail
+// resumes at a byte offset and would number the same record differently. A
+// record without an hrTime falls back to the bare response id, so it merges
+// with other such records of that id, last write wins.
+//
+// session.id only appears as its own
 // attribute on "copilot_chat.session.start" lines (a real per-conversation
 // id, distinct from the constant resource-level session.id every line
 // shares for the life of the VS Code window); every inference line between
@@ -46,6 +57,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"time"
@@ -82,7 +94,7 @@ var workspaceAttrCandidates = []string{
 
 // PollOnce reads path (the VS Code otel.outfile the README's two settings
 // produce) from the start and returns one Event per distinct
-// gen_ai.response.id seen, last write wins in file order. Both apps now
+// inference record (see the package comment for the key). Both apps now
 // poll through Tail below instead; PollOnce stays for a one-shot read. No offset: like
 // Hermes and Copilot CLI, this is a plain 5-second poll of the whole file,
 // not an incremental tail (5-second poll, per the spec's own "like Hermes"
@@ -120,8 +132,8 @@ func parse(r io.Reader) ([]schema.Event, error) {
 	return c.events(), nil
 }
 
-// collector turns log-record lines into Events, one per distinct
-// gen_ai.response.id, last write wins in line order. sessionID is the
+// collector turns log-record lines into Events, one per inference record
+// (keyed by recordKey; a repeated key is last write wins). sessionID is the
 // session the next inference line belongs to: the last
 // copilot_chat.session.start seen, carried across Tail polls.
 type collector struct {
@@ -159,7 +171,7 @@ func (c *collector) line(line []byte) {
 		if _, seen := c.byRequest[e.RequestID]; !seen {
 			c.order = append(c.order, e.RequestID)
 		}
-		c.byRequest[e.RequestID] = e // last write wins per request
+		c.byRequest[e.RequestID] = e // same key twice in one read: last write wins
 	}
 }
 
@@ -180,7 +192,7 @@ func (c *collector) events() []schema.Event {
 // shrinks, or the path now names a different file (VS Code replaced it).
 // The offset lives in memory, so the first Poll after an app start reads
 // the whole file once; the store's upsert (largest output per request)
-// makes that re-read a no-op for what is already stored. Not safe for
+// makes that re-read a no-op for what is already stored (keys repeat exactly). Not safe for
 // concurrent use; each app's single poll goroutine owns one.
 type Tail struct {
 	path      string
@@ -247,23 +259,34 @@ func inferenceEvent(rec logRecord, sessionID string) (schema.Event, bool) {
 		model, _ = rec.Attributes["gen_ai.request.model"].(string)
 	}
 
+	at, hasTime := hrTimeToTime(rec.HrTime)
+	if !hasTime {
+		at = time.Now().UTC()
+	}
+
 	e := schema.Event{
 		Vendor:    "github",
 		Agent:     "copilot-vscode",
 		Surface:   "vscode",
 		SessionID: sessionID,
-		RequestID: requestID,
+		RequestID: recordKey(requestID, rec.HrTime),
 		Model:     model,
 		Project:   workspaceProject(rec.Attributes),
 		Input:     asInt(rec.Attributes["gen_ai.usage.input_tokens"]),
 		Output:    asInt(rec.Attributes["gen_ai.usage.output_tokens"]),
-	}
-	if t, ok := hrTimeToTime(rec.HrTime); ok {
-		e.At = t
-	} else {
-		e.At = time.Now().UTC()
+		At:        at,
 	}
 	return e, true
+}
+
+// recordKey names one inference record: the response id (shared by every
+// call of an agent turn) plus the record's hrTime, which tells the calls
+// apart and is the same on every read of the file. See the package comment.
+func recordKey(responseID string, hr []float64) string {
+	if len(hr) != 2 {
+		return responseID
+	}
+	return fmt.Sprintf("%s@%d.%09d", responseID, int64(hr[0]), int64(hr[1]))
 }
 
 func workspaceProject(attrs map[string]any) string {

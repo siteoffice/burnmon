@@ -1,0 +1,9 @@
+/* Rule 19, buttons respond: five looks, one block for BurnMon Dev, BurnMon and the Control Centre.
+   :where() keeps the specificity of the base at zero, so an app's own class still sets its colours.
+   Pressed shows within 150 ms: no transition below is longer than 100 ms. */
+:where(button,.bm-btn,[role="button"]){min-width:24px;min-height:24px;cursor:pointer;transition:background-color 80ms,border-color 80ms,color 80ms,transform 80ms}
+:where(button,.bm-btn,[role="button"]):hover:not(:disabled):not([aria-disabled="true"]){background-color:var(--bm-hover-bg,var(--panel2,#2a2a2a));border-color:var(--bm-edge,var(--blu,#5aa9ff))}
+.seg>button:hover:not(:disabled):not([aria-disabled="true"]){background-color:var(--bm-seg-hover-bg,color-mix(in srgb,var(--bm-edge,var(--blu,#5aa9ff)) 18%,transparent))}
+:where(button,.bm-btn,[role="button"]):active:not(:disabled):not([aria-disabled="true"]){background-color:var(--bm-press-bg,var(--bd,#3a3a3a));border-color:var(--bm-press-edge,var(--amber,#ffa028));transform:translateY(1px)}
+:where(button,.bm-btn,[role="button"]):focus-visible{outline:2px solid var(--bm-edge,var(--blu,#5aa9ff));outline-offset:2px}
+:where(button,.bm-btn,[role="button"])[aria-disabled="true"],:where(button,.bm-btn,[role="button"]):disabled{opacity:.45;cursor:default;transform:none}

@@ -434,9 +434,14 @@ document.addEventListener('click',function(e){
     draw();
   }).catch(function(){});
 });
+/* Rule 13: one click on a ticker row opens BurnMon Dev. One click on Glim shows the next line, so only there it takes two. */
+document.addEventListener('click',function(e){
+  if(!e.target.closest||!e.target.closest('.trow'))return;
+  lampOpenDev().catch(function(){});
+});
 document.addEventListener('dblclick',function(e){
   if(!e.target.closest)return;
-  if(e.target.closest('#hang')||e.target.closest('.trow'))lampOpenDev().catch(function(){});
+  if(e.target.closest('#hang'))lampOpenDev().catch(function(){});
 });
 setInterval(poll,1000);
 poll();

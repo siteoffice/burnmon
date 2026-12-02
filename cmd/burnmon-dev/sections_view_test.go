@@ -46,7 +46,7 @@ func TestSectionsPayloadFromFrozenExample(t *testing.T) {
 	if p.Mode != "standard" || p.Plain {
 		t.Errorf("first run mode %q, want standard", p.Mode)
 	}
-	if len(p.Parts) != 16 || p.Parts["git"] || !p.Parts["waits"] || !p.Parts["agents_map"] {
+	if len(p.Parts) != 15 || p.Parts["git"] || !p.Parts["waits"] || !p.Parts["agents_map"] {
 		t.Errorf("current list %v: standard shows the install layout (git off, waits and agents_map on)", p.Parts)
 	}
 	if len(p.Groups) != 4 {
@@ -185,7 +185,7 @@ func TestPageTagsEveryPart(t *testing.T) {
 		}
 	}
 	for _, want := range []string{
-		`var SEC_ORDER = ['waits','outcomes','burn','git','agents_map','sessions','recent_unattended'];`,
+		`var SEC_ORDER = ['waits','outcomes','burn','git','agents_map'];`,
 		`id="secScrollbar"`,
 		`name="secStationStart"`,
 	} {
@@ -198,8 +198,8 @@ func TestPageTagsEveryPart(t *testing.T) {
 func TestPageHasScrollbarFitPass(t *testing.T) {
 	for _, want := range []string{
 		`window.__bdevFit = `,
-		`bdevSetStationTheme:', e);`,
-		`r.checked = r.value === secState.stationTheme`,
+		`gearCall('bdevSetStationTheme', st.value)`,
+		`gearSync(r, r.value === secState.stationTheme ? '1' : '0')`,
 		`getElementById('activityHeatmapRow').classList.toggle('split-one'`,
 		`body.scroll-on #pageScroll`,
 		`classList.toggle('scroll-on'`,
@@ -406,7 +406,7 @@ func TestPageConfirmIsSeparateDebouncedAndExpires(t *testing.T) {
 }
 
 func TestPageControlWordsAndGear(t *testing.T) {
-	for _, want := range []string{"var CTL_WORD = { stop:['stop','Stop'] };", `id="secControls"`, "secControlsSync(", "{ control: t.getAttribute('data-ctl-sw'), on: t.checked }"} {
+	for _, want := range []string{"var CTL_WORD = { stop:['stop','Stop'] };", `id="secControls"`, "secControlsSync(", "{ control: i.getAttribute('data-ctl-sw'), on: i.checked }"} {
 		if !strings.Contains(pageHTML, want) {
 			t.Errorf("page lacks %q", want)
 		}
@@ -529,7 +529,7 @@ func TestSetSectionsPctFromPage(t *testing.T) {
 	}
 	// Plain shows Sessions and Processes parts at install; its one section number
 	// below is Status 100, so hide those parts first (the empty boxes would be starved).
-	for _, part := range []string{"burn_30min", "vendor_strip", "system"} {
+	for _, part := range []string{"burn_30min", "sessions_list", "vendor_strip", "system"} {
 		if err := applySectionsChange(dir, sectionsChange{Mode: "plain", Section: part, On: new(bool)}); err != nil {
 			t.Fatal(err)
 		}

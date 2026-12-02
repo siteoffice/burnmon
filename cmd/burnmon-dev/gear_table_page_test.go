@@ -24,6 +24,7 @@ func gearNode(t *testing.T, s sections.State, script string) string {
 	groups, _ := json.Marshal(sections.Groups)
 	js := pctPageJS(t) +
 		"\nfunction esc(x){ return String(x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/\"/g,'&quot;'); }" +
+		"\nvar PCT_HIDDEN_TIP = 'hidden', PCT_MINUS_TIP = 'minus';" +
 		"\n" + idleFn(t, "pctBuildTable") +
 		"\nvar P = " + string(parts) + "; secState.standard = P.standard; secState.plainSet = P.plain; secState.groups = " + string(groups) + ";" +
 		"\n" + script
@@ -100,8 +101,8 @@ func TestGearGroupingAndPaneTotal(t *testing.T) {
 	}
 	s := sections.Default()
 	out := gearNode(t, s, `console.log(JSON.stringify([
-  pctPaneTotal('standard', 'status', {status_row1:50, sessions:50}),
-  pctPaneTotal('standard', 'sessions_30min', {burn_30min:60, vendor_strip:50, activity_heatmap:20, turn_ticker:20}),
+  pctPaneTotal('standard', 'status', {status_row1:100}),
+  pctPaneTotal('standard', 'sessions_30min', {burn_30min:60, sessions_list:30, vendor_strip:30, activity_heatmap:20, turn_ticker:20}),
   pctPaneTotal('standard', 'processes_30min', {system:50}),
   pctPaneTotal('standard', 'todo', {})
 ]));`)
@@ -115,7 +116,7 @@ func TestGearGroupingAndPaneTotal(t *testing.T) {
 	want := []struct {
 		text string
 		over bool
-	}{{"panes 100 of 100", false}, {"panes 150 of 100", true}, {"panes 50 + auto of 100", false}, {"", false}}
+	}{{"", false}, {"panes 160 of 100", true}, {"panes 50 + auto of 100", false}, {"", false}}
 	for i, w := range want {
 		if got[i].Text != w.text || got[i].Over != w.over {
 			t.Errorf("pane total %d = %+v, want %q over %v", i, got[i], w.text, w.over)
@@ -123,7 +124,7 @@ func TestGearGroupingAndPaneTotal(t *testing.T) {
 	}
 	// A hidden pane does not count.
 	h := s.With("standard", sections.VendorStrip, false)
-	out = gearNode(t, h, `console.log(pctPaneTotal('standard', 'sessions_30min', {burn_30min:40, vendor_strip:20, activity_heatmap:20, turn_ticker:20}).text);`)
+	out = gearNode(t, h, `console.log(pctPaneTotal('standard', 'sessions_30min', {burn_30min:40, sessions_list:20, vendor_strip:20, activity_heatmap:10, turn_ticker:10}).text);`)
 	if out != "panes 80 of 100" {
 		t.Errorf("with the vendor strip hidden: %q, want panes 80 of 100", out)
 	}
@@ -146,7 +147,7 @@ func TestGearHiddenTipAndTotalLines(t *testing.T) {
 	}
 	// To Do is hidden at install in both modes; show it in Standard, the way the table lists it.
 	s := sections.Default().With("plain", sections.Todo, false).With("standard", sections.Todo, true)
-	for _, p := range []string{sections.Waits, sections.Outcomes, sections.Burn, sections.Git, sections.AgentsMap, sections.Sessions,
+	for _, p := range []string{sections.Waits, sections.Outcomes, sections.Burn, sections.Git, sections.AgentsMap, sections.SessionsList,
 		sections.Burn30, sections.System} {
 		s = s.With("plain", p, true)
 	}

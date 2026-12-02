@@ -50,15 +50,16 @@ func ClaudeAgentView(claudePath string) func(ctx context.Context) ([]byte, error
 
 // agentPoll is the poller's state between ticks.
 type agentPoll struct {
-	mu      sync.Mutex
-	running bool
-	started time.Time // start of the newest run
-	done    bool      // a run has finished
-	at      time.Time // end of the last finished run
-	err     error
-	entries []waits.AgentEntry
-	seen    map[string]time.Time
-	idle    map[string]bool // keys that were idle on the previous poll
+	mu        sync.Mutex
+	running   bool
+	started   time.Time // start of the newest run
+	done      bool      // a run has finished
+	at        time.Time // end of the last finished run
+	err       error
+	entries   []waits.AgentEntry
+	seen      map[string]time.Time
+	idle      map[string]bool      // keys that were idle on the previous poll
+	idleSince map[string]time.Time // first poll that saw each idle key, kept while it stays idle
 }
 
 func (gr *GraphReaders) clock() time.Time {
@@ -87,17 +88,24 @@ func (gr *GraphReaders) runAgentView(ctx context.Context) {
 	defer p.mu.Unlock()
 	p.running, p.done, p.at, p.err = false, true, at, err
 	if err != nil {
-		p.entries, p.seen, p.idle = nil, nil, nil
+		p.entries, p.seen, p.idle, p.idleSince = nil, nil, nil, nil
 		return
 	}
 	entries = waits.WithoutDir(entries, gr.IgnoreDir)
 	seen := map[string]time.Time{}
 	idle := map[string]bool{}
+	idleSince := map[string]time.Time{}
 	for i := range entries {
 		if entries[i].YourTurn() { // JustIdle is still false here: the poller sets it below
 			k := entries[i].Key()
 			idle[k] = true
 			entries[i].JustIdle = !p.idle[k]
+			firstIdle, ok := p.idleSince[k]
+			if !ok {
+				firstIdle = at
+			}
+			idleSince[k] = firstIdle
+			entries[i].Since = firstIdle
 		}
 		if !entries[i].Waiting() {
 			continue
@@ -110,7 +118,7 @@ func (gr *GraphReaders) runAgentView(ctx context.Context) {
 		seen[k] = first
 		entries[i].Since = first
 	}
-	p.entries, p.seen, p.idle = entries, seen, idle
+	p.entries, p.seen, p.idle, p.idleSince = entries, seen, idle, idleSince
 }
 
 // PollAgentViewNow runs one poll synchronously and stores its result. It does

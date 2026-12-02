@@ -76,10 +76,12 @@ func caseD49(hwnd uintptr, args []string) error {
 	}
 	want("Cowork (Cloud)", 0, "not measured", tip)
 	want("Cowork (Cloud)", 1, "not measured", tip)
-	want("Cowork (Cloud)", 2, "779.5M+", tip)
+	// A plus sign carries its own explanation first (run U, D-P10), then the reason.
+	plusTip := "The plus sign means at least this much: part of the cloud data is not read yet. " + tip
+	want("Cowork (Cloud)", 2, "779.5M+", plusTip)
 	want("Total", 0, "1.2M", "")
 	want("Total", 1, "2.4M", "")
-	want("Total", 2, "788.5M+", tip)
+	want("Total", 2, "788.5M+", plusTip)
 	want("Claude Code", 0, "1.2M", "")
 	fmt.Printf("uicheck: d49 cells: %v\n", out)
 	if len(errs) > 0 {

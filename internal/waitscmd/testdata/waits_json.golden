@@ -1,0 +1,23 @@
+{
+  "wait_items": [
+    {
+      "kind": "gate",
+      "id": "gate:f-1:G4",
+      "title": "example-flow",
+      "project": "example",
+      "detail": "G4",
+      "since": "2026-10-23T08:00:00Z",
+      "age_seconds": 7200,
+      "source": "foreman",
+      "group": "blocked",
+      "holds": 1
+    }
+  ],
+  "outcome_items": [],
+  "wait_counts": {
+    "blocked": 1,
+    "your_turn": 0,
+    "done": 0
+  },
+  "next_move": "gate:f-1:G4"
+}

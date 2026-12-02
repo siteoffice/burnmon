@@ -11,13 +11,13 @@ import (
 
 // The gear carries the switch "Read Cowork (Cloud) sessions" with the same
 // lines as burnmon.exe (cloudpull.SwitchLines is the one source), saves it
-// through bdevSetCloudPull and ticks it from the payload's cloud_pull.
+// through bdevSetCloudPull on Save controls and ticks it from the payload's cloud_pull.
 func TestPageCloudPullSwitch(t *testing.T) {
 	for _, want := range append([]string{
 		`id="secCloudPull"> ` + cloudpull.SwitchLabel + `</label>`,
-		"window.bdevSetCloudPull(t.checked)",
+		"gearCall('bdevSetCloudPull', cp.checked)",
 		"cloudPull:!!p.cloud_pull",
-		"cp.checked = !!secState.cloudPull",
+		"gearSync(document.getElementById('secCloudPull'), secState.cloudPull ? '1' : '0')",
 	}, cloudpull.SwitchLines...) {
 		if !strings.Contains(pageHTML, want) {
 			t.Errorf("page.html lacks %q", want)

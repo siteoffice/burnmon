@@ -20,6 +20,10 @@ const (
 	GhSignedOutLine = "gh is not signed in, so pull requests are not shown. Run gh auth login."
 )
 
+// gitStatusTimeout is the bound GitStatusRunner applies. A test raises it, so a
+// loaded machine does not turn a slow git into a failed scan (Q24, run RP).
+var gitStatusTimeout = GitStatusTimeout
+
 // GitStatusRunner returns a function that runs GitStatusArgs in a folder
 // with GitStatusTimeout, or nil and GitMissingLine when git does not resolve.
 func GitStatusRunner(look func(string) (string, error)) (func(dir string) (string, error), string) {
@@ -28,7 +32,7 @@ func GitStatusRunner(look func(string) (string, error)) (func(dir string) (strin
 		return nil, GitMissingLine
 	}
 	return func(dir string) (string, error) {
-		ctx, cancel := context.WithTimeout(context.Background(), GitStatusTimeout)
+		ctx, cancel := context.WithTimeout(context.Background(), gitStatusTimeout)
 		defer cancel()
 		cmd := exec.CommandContext(ctx, git, GitStatusArgs...)
 		cmd.Dir = dir

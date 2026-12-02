@@ -288,10 +288,10 @@ earlier seven-section layout is migrated in memory and written in the new shape 
 
 ### Sections, Plain mode and the Overall scrollbar
 
-The window is 16 switchable parts in four groups. The gear dialog has one list of part switches per mode.
-A fresh install starts in Standard with these parts on. Standard: Waits on you, Agents map, Sessions, Burn last
-30 min, Vendor strip, Activity, Heatmap, Turn ticker, System and Process groups. Plain: Waits on you, Agents
-map, Sessions, Burn last 30 min, Vendor strip and System, in plain words. Outcomes, Burn, Git, Recent unattended runs, Processes and To Do
+The window is 15 switchable parts in four groups. The gear dialog has one list of part switches per mode.
+A fresh install starts in Standard with these parts on. Standard: Waits on you, Agents map, Chart, Sessions list,
+Vendor strip, Activity, Heatmap, Turn ticker, System and Process groups. Plain: Waits on you, Agents
+map, Chart, Sessions list, Vendor strip and System, in plain words. Outcomes, Burn, Git, Processes and To Do
 are off in both modes, and so is every control (Stop included). Plain mode makes no model call. The Overall
 scrollbar switch (`overall_scrollbar`) is off by default; switched on, it lets the page scroll instead of
 dropping parts that do not fit, and a note counts the sections a small window hides. A saved
@@ -304,16 +304,15 @@ dropping parts that do not fit, and a note counts the sections a small window hi
 | `burn` | Burn | Status |
 | `git` | Git | Status |
 | `agents_map` | Agents map | Status |
-| `sessions` | Sessions | Status |
-| `recent_unattended` | Recent unattended runs | Status |
-| `burn_30min` | Burn last 30 min | Sessions last 30 min |
-| `vendor_strip` | Vendor strip | Sessions last 30 min |
-| `activity` | Activity | Sessions last 30 min |
-| `heatmap` | Heatmap harness x minute | Sessions last 30 min |
-| `turn_ticker` | Turn ticker | Sessions last 30 min |
-| `system` | System | Processes last 30 min |
-| `process_groups` | Process groups (with memory, disks and network) | Processes last 30 min |
-| `processes` | Processes | Processes last 30 min |
+| `burn_30min` | Chart | Sessions, last 30 min |
+| `sessions_list` | Sessions list | Sessions, last 30 min |
+| `vendor_strip` | Vendor strip | Sessions, last 30 min |
+| `activity` | Activity | Sessions, last 30 min |
+| `heatmap` | Heatmap harness x minute | Sessions, last 30 min |
+| `turn_ticker` | Turn ticker | Sessions, last 30 min |
+| `system` | System | Processes, last 30 min |
+| `process_groups` | Process groups (with memory, disks and network) | Processes, last 30 min |
+| `processes` | Processes | Processes, last 30 min |
 | `todo` | To Do | Microsoft To Do |
 
 #### Section sizes are typed numbers
@@ -340,12 +339,17 @@ that count.
 - Go validates the same rules as the page (`internal\sections\pct.go`). Values are stored per mode as
   `sections_pct` and `panes_pct`.
 - A fresh install starts with these numbers, one set per mode. A part that is hidden at install keeps its
-  number, so it has a size when you tick it. Sections, both modes: Status 15, `sessions_30min` 40,
-  `processes_30min` 45, To Do 10 (hidden). The shown sections add up to 100, and so do the shown panes of each
-  section. Panes, Standard: `status_row1` 60, `sessions` 40, `recent_unattended` 15 (hidden), `burn_30min` 40, `vendor_strip` 20,
-  `activity_heatmap` 20, `turn_ticker` 20, `system` 50, `process_groups` 50, `processes` 20 (hidden). Panes,
-  Plain: `status_row1` 60, `sessions` 40, `recent_unattended` 15 (hidden), `burn_30min` 50, `vendor_strip` 50, `activity_heatmap` 20 (hidden),
+  number, so it has a size when you tick it. Sections, both modes: Status 20, `sessions_30min` 40,
+  `processes_30min` 40, To Do 10 (hidden). The shown sections add up to 100, and so do the shown panes of each
+  section. Panes, Standard: `status_row1` 100, `burn_30min` 30, `sessions_list` 30, `vendor_strip` 15,
+  `activity_heatmap` 10, `turn_ticker` 15, `system` 50, `process_groups` 50, `processes` 20 (hidden). Panes,
+  Plain: `status_row1` 100, `burn_30min` 35, `sessions_list` 40, `vendor_strip` 25, `activity_heatmap` 20 (hidden),
   `turn_ticker` 20 (hidden), `system` 100, `process_groups` 50 (hidden), `processes` 20 (hidden).
+- One sessions list (run U): the pane "Sessions list" under the chart holds every session with a turn in the last
+  30 minutes, running first, then idle, then ended. It replaces the old Sessions pane, the Recent unattended runs
+  pane and the bars under the chart. Older unattended runs are in BurnMon's history. A saved file that names the
+  old panes loads the install pane numbers, and the old Sessions tick becomes the tick of the list. The page
+  refuses a Layout in which the list is too small to show its head and two rows.
 - From 1600 px wide, Sessions and Processes sit side by side on one row. The row takes the sum of their two
   percents, and Status and To Do keep theirs. The total line then says "wide layout: Sessions and Processes share
   one row of 70".

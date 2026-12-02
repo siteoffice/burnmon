@@ -146,7 +146,10 @@ func TestEmptyListsEncodeAsArraysNotNull(t *testing.T) {
 	}
 }
 
-func TestRecentUnattendedAlwaysPresent(t *testing.T) {
+// Run U: the one sessions list and the two session counts are always written
+// (arrays and objects, never null). The Recent unattended runs list and its
+// look-back are gone from the file: BurnMon reads old runs from the store.
+func TestSessionsListAlwaysPresent(t *testing.T) {
 	b, err := json.Marshal(Build(Input{Now: t0, TickSeconds: 5}))
 	if err != nil {
 		t.Fatal(err)
@@ -155,22 +158,64 @@ func TestRecentUnattendedAlwaysPresent(t *testing.T) {
 	if err := json.Unmarshal(b, &m); err != nil {
 		t.Fatal(err)
 	}
-	if got := string(m["recent_unattended"]); got != "[]" {
-		t.Fatalf("recent_unattended = %s, want []", got)
+	if got := string(m["sessions_list"]); got != "[]" {
+		t.Fatalf("sessions_list = %s, want []", got)
 	}
-	s := Build(Input{Now: t0, TickSeconds: 5, RecentUnattended: []live.RecentUnattended{
-		{Vendor: "anthropic", SessionID: "x", Ended: "e", Project: "p", Model: "m", Turns: 2, Tokens: 3, CostUSD: 0.5}}})
+	if _, ok := m["session_counts"]; !ok {
+		t.Fatal("session_counts missing")
+	}
+	for _, gone := range []string{"recent_unattended", "recent_unattended_hours"} {
+		if _, ok := m[gone]; ok {
+			t.Errorf("%s is still written", gone)
+		}
+	}
+	s := Build(Input{Now: t0, TickSeconds: 5,
+		SessionsList: []live.ListRow{{Vendor: "anthropic", SessionID: "x", Project: "p", Model: "m", Kind: "unattended",
+			State: "ended", LastTurn: "e", Turns: 2, Tokens: 3, CostUSD: 0.5, Subagents: 1}},
+		SessionCounts: live.Counts{Running: 2, Open: 1}})
 	b, _ = json.Marshal(s)
 	var l struct {
-		R []map[string]any `json:"recent_unattended"`
+		R []map[string]any `json:"sessions_list"`
+		C map[string]int   `json:"session_counts"`
 	}
 	if err := json.Unmarshal(b, &l); err != nil || len(l.R) != 1 {
 		t.Fatalf("list not written: %s", b)
 	}
-	for _, k := range []string{"vendor", "session_id", "ended", "project", "model", "turns", "tokens", "cost_usd"} {
+	for _, k := range []string{"vendor", "session_id", "project", "model", "kind", "state", "last_turn", "turns", "tokens", "cost_usd", "no_price", "subagents"} {
 		if _, ok := l.R[0][k]; !ok {
 			t.Fatalf("key %s missing in %s", k, b)
 		}
+	}
+	if l.C["running"] != 2 || l.C["open"] != 1 {
+		t.Fatalf("counts = %v", l.C)
+	}
+}
+
+// A2: an unpriced model's session carries no_price in the file.
+func TestSessionNoPriceIsWritten(t *testing.T) {
+	ls := liveFixture()
+	ls.Sessions[0].NoPrice = true
+	b, _ := json.Marshal(Build(Input{Now: t0, TickSeconds: 5, Live: ls}))
+	var o struct {
+		S []struct {
+			ID      string `json:"id"`
+			NoPrice bool   `json:"no_price"`
+		} `json:"sessions"`
+	}
+	if err := json.Unmarshal(b, &o); err != nil {
+		t.Fatal(err)
+	}
+	var parent, sub bool
+	for _, s := range o.S {
+		if s.ID == "s-parent" {
+			parent = s.NoPrice
+		}
+		if s.ID == "s-sub" {
+			sub = s.NoPrice
+		}
+	}
+	if !parent || sub {
+		t.Fatalf("no_price parent %v sub %v, want true false", parent, sub)
 	}
 }
 
@@ -551,5 +596,36 @@ func TestAgentViewStatusRoundTrip(t *testing.T) {
 	}
 	if r := Load(filepath.Join("..", "..", "testdata", "snapshot_example.json"), time.Now()); r.Status == StatusUnreadable || r.Status == StatusUnsupported {
 		t.Fatalf("older fixture no longer loads: %+v", r)
+	}
+}
+
+// snapshot_has_next_move: a written snapshot holds next_move equal to the
+// function result, and null when nothing waits.
+func TestSnapshotHasNextMove(t *testing.T) {
+	items := []waits.Item{
+		{Kind: waits.KindYourTurn, ID: "session:example:y", Group: waits.GroupYourTurn, AgeSeconds: 900},
+		{Kind: waits.KindGate, ID: "gate:example:spec", Group: waits.GroupBlocked, AgeSeconds: 10},
+	}
+	s := Build(Input{Now: t0, TickSeconds: 5, WaitItems: items})
+	want := waits.NextMove(items)
+	if s.NextMove == nil || want == nil || *s.NextMove != *want || *s.NextMove != "gate:example:spec" {
+		t.Fatalf("next_move = %v, want %v", s.NextMove, want)
+	}
+	b, err := json.Marshal(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out map[string]json.RawMessage
+	if err := json.Unmarshal(b, &out); err != nil {
+		t.Fatal(err)
+	}
+	if string(out["next_move"]) != `"gate:example:spec"` {
+		t.Fatalf("next_move in file = %s", out["next_move"])
+	}
+	empty, _ := json.Marshal(Build(Input{Now: t0, TickSeconds: 5}))
+	var eo map[string]json.RawMessage
+	_ = json.Unmarshal(empty, &eo)
+	if v, ok := eo["next_move"]; !ok || string(v) != "null" {
+		t.Fatalf("empty next_move = %s (present %v), want null", v, ok)
 	}
 }

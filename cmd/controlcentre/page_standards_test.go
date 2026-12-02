@@ -76,9 +76,11 @@ func TestPageOneSettingsPage(t *testing.T) {
 		}
 	}
 	all := strings.Count(pageHTML, "api.settingsSet(")
-	in := strings.Count(pageFunc(t, "saveSetting"), "api.settingsSet(")
+	// saveSetting writes at once (theme switch, menu toggle, panel edge); heldSave writes the held
+	// changes of the Settings page (U.9, 2026-12-01). No other function writes a setting.
+	in := strings.Count(pageFunc(t, "saveSetting"), "api.settingsSet(") + strings.Count(pageFunc(t, "heldSave"), "api.settingsSet(")
 	if in == 0 || all != in {
-		t.Errorf("api.settingsSet( appears %d times, %d of them in saveSetting; want all in saveSetting", all, in)
+		t.Errorf("api.settingsSet( appears %d times, %d of them in saveSetting or heldSave; want all there", all, in)
 	}
 	// panelEdge saves the width dragged at the right panel edge (first look 2026-11-15).
 	allowed := map[string]bool{"pageSettings": true, "themeSwitch": true, "menu": true, "panelEdge": true}

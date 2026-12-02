@@ -100,18 +100,19 @@ func TestPlanningFixedUsesWarning(t *testing.T) {
 
 func TestPageSettingsFour(t *testing.T) {
 	ps := pageFunc(t, "pageSettings")
-	calls := regexp.MustCompile(`saveSetting\('(\w+)'`).FindAllStringSubmatch(ps, -1)
+	// Each row holds its key; the page's one Save writes them (U.9, 2026-12-01).
+	calls := regexp.MustCompile(`\brow\('(\w+)'`).FindAllStringSubmatch(ps, -1)
 	got := map[string]bool{}
 	for _, c := range calls {
 		got[c[1]] = true
 	}
 	for _, k := range []string{"width", "menu", "weeks", "theme", "git_prs", "panel"} {
 		if !got[k] {
-			t.Errorf("pageSettings does not call saveSetting('%s'", k)
+			t.Errorf("pageSettings has no row('%s'", k)
 		}
 	}
-	if len(got) != 6 || strings.Count(ps, "saveSetting(") != len(calls) {
-		t.Errorf("pageSettings calls saveSetting with keys %v; want only width, menu, weeks, theme, git_prs, panel as literals", got)
+	if len(got) != 6 || len(calls) != 6 {
+		t.Errorf("pageSettings has rows with keys %v; want only width, menu, weeks, theme, git_prs, panel as literals", got)
 	}
 	for _, label := range []string{"'Screen use'", "'Menu'", "'Planning horizon'", "'Theme'",
 		"'60%'", "'80%'", "'100%'", "'Icons and text'", "'Icons only'", "'2 weeks'", "'4 weeks'",

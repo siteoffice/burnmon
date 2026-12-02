@@ -50,7 +50,7 @@ var devGroups = []devGroup{
 	// The typed section and pane sizes (2026-11-15), each variant sets its own size.
 	{"pct", []devCase{{"d47", caseD47}}, sizedStart(1280, 900)},
 	// Wilco's second look (2026-11-15): panes stay in their boxes at 1600 and 2560 wide.
-	{"panes", []devCase{{"d48", caseD48}, {"d51", caseD51}}, sizedStart(1600, 900)},
+	{"panes", []devCase{{"d48", caseD48}, {"d51", caseD51}, {"one-list", caseOneList}, {"rowh", caseRowHeight}, {"three-rows", caseThreeRows}, {"fixed", caseFixed}}, sizedStart(1600, 900)},
 	{"map", []devCase{
 		{"d30", caseD30}, {"d31", caseD31}, {"d35", caseD35}, {"d38", caseD38},
 		{"d40", caseD40},
@@ -59,6 +59,9 @@ var devGroups = []devGroup{
 		{"d36", caseD36}, {"d37", caseD37}, {"d39", caseD39}, {"d44", caseD44},
 		{"d45", caseD45}, {"d46", caseD46},
 	}, sizedStart(1920, 1080)}, // size as in check_d36.go:88
+	// The settings gear with four tabs and a Save per tab, and rule 19 (lane A run U, U.3).
+	{"gear", gearCases(), sizedStart(1600, 900)},
+	{"rule19", []devCase{{"size", caseRule19Size}}, sizedStart(1600, 900)},
 	{"shell", []devCase{
 		{"d0", caseD0}, {"d1", caseD1}, {"d24", caseD24}, {"d32", caseD32},
 	}, sizedStart(1152, 2048)}, // size as in check_d0.go:17

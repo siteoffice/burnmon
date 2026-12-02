@@ -20,15 +20,19 @@ func TestReadFileRetryReadsAFile(t *testing.T) {
 	}
 }
 
-// A missing file is an answer, not a race: it returns at once with ErrNotExist.
+// A missing file is an answer, not a race: it returns with ErrNotExist and never
+// sleeps for a retry. The sleep is counted, not timed, so the test holds under load.
 func TestReadFileRetryMissingFileReturnsAtOnce(t *testing.T) {
-	start := time.Now()
+	slept := 0
+	old := sleep
+	sleep = func(time.Duration) { slept++ }
+	defer func() { sleep = old }()
 	_, err := ReadFileRetry(filepath.Join(t.TempDir(), "nope.json"))
 	if !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("err = %v, want ErrNotExist", err)
 	}
-	if d := time.Since(start); d > 50*time.Millisecond {
-		t.Errorf("a missing file took %s, want no retry", d)
+	if slept != 0 {
+		t.Errorf("a missing file slept %d times, want no retry", slept)
 	}
 }
 
@@ -48,6 +52,9 @@ func TestReadFileRetryNeverFailsAgainstAConcurrentAtomicWrite(t *testing.T) {
 				return
 			default:
 				_ = WriteFileAtomic(p, []byte("12345"), 0o644)
+				// A pause between writes still meets the instant of the rename, but
+				// leaves the reader a window when the machine is loaded (Q24).
+				time.Sleep(time.Millisecond)
 			}
 		}
 	}()

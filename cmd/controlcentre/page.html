@@ -24,6 +24,9 @@
   --accent:#3EDCB0; --accent-fill:rgba(62,220,176,.12); --line:#2A3C58; --line-soft:#1C2C46;
   --amber:#F5B950; --amber-fill:rgba(245,185,80,.12); --desk:#060D18; --red:#FF8A7A; color-scheme:dark }
 
+/* Rule 19: the shared button block (internal/uistyle) reads these four names, so every look uses the Control Centre's own palette. */
+:root{--bm-edge:var(--accent); --bm-hover-bg:var(--surface2); --bm-press-bg:var(--line-soft); --bm-press-edge:var(--amber)}
+
 [hidden]{display:none!important}
 html,body{height:100%;margin:0;overflow:hidden}
 body{background:var(--desk);color:var(--text);font-family:var(--font);font-size:13px;line-height:1.45}
@@ -173,6 +176,15 @@ path.edge.rel{stroke:var(--accent);stroke-width:2;opacity:1}
 .rootline.warn{color:var(--amber)}
 .ctlsw{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px 14px;flex:1 1 auto;min-width:0}
 .ctlsw label{display:flex;align-items:center;gap:5px;white-space:nowrap;cursor:pointer}
+/* the one Save bar of the Settings page: state line, Discard, Save settings (the gear of BurnMon Dev, one tab) */
+.setsave{display:flex;flex:none;align-items:center;gap:8px;padding:0 0 8px;border-bottom:1px solid var(--line)}
+.setsave .gstate{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--muted)}
+.setsave .gstate.warn{color:var(--amber)}
+.setsave .gstate.ok{color:var(--accent)}
+.setsave .gstate.bad{color:var(--red)}
+.setcheck{flex:none;margin:8px 0 0;padding:8px 10px;border:1px solid var(--amber);background:var(--amber-fill);border-radius:6px;display:flex;flex-direction:column;gap:6px}
+.setcheck .tx{color:var(--amber)}
+.setcheck .acts{display:flex;gap:8px}
 
 /* Git page: one dense row per repo, a unit line before each unit's first row */
 .g1{flex:.8 .3 64px;min-width:0;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -240,6 +252,7 @@ path.edge.rel{stroke:var(--accent);stroke-width:2;opacity:1}
 .cmrow{display:flex;align-items:center;gap:8px}
 .popmsg{color:var(--amber)}
 </style>
+<style id="bm-uistyle">/*BM_UISTYLE*/</style>
 </head>
 <body>
 <div class="app" id="app">
@@ -293,14 +306,16 @@ var api = {
   git: function(r){ return ccGit(r) },
   gitRepo: function(id){ return ccGitRepo(id) },
   controls: function(){ return ccControls() },
-  controlSet: function(c){ return ccControlSet(c) }
+  controlSet: function(c){ return ccControlSet(c) },
+  held: function(on){ return ccHeld(on) },
+  closeNow: function(){ return ccCloseNow() }
 };
 (function(){
   var NS = 'http://www.w3.org/2000/svg';
   var THEMES = ['system','light','dark'];
   var THEME_UI = {system: ['sys', 'System'], light: ['sun', 'Light'], dark: ['moon', 'Dark']};
   // Every selector with text-overflow:ellipsis, plus the clipped lead and crumb.
-  var HOVER_SEL = '.ell,.lead,.crumb,.rw .tag,.rw .nm,.rw .fn,.rw .ro,.rw .rl,.c1 .chip,.c2,.c3,.c5,.it,.att span,.g1,.g2,.gl,.gst,.lbig b,.lbig span,.lst span,.vlane .vt,.det .mini .n';
+  var HOVER_SEL = '.ell,.lead,.crumb,.rw .tag,.rw .nm,.rw .fn,.rw .ro,.rw .rl,.c1 .chip,.c2,.c3,.c5,.it,.att span,.g1,.g2,.gl,.gst,.lbig b,.lbig span,.lst span,.vlane .vt,.det .mini .n,.setsave .gstate';
   var ROW_H = 28;
   // The lane of the Git page: the five stages of the Fleet's Git tab plus Released, in order.
   var LANE_STAGES = ['Changes', 'Saved', 'Shared', 'Review', 'Merged', 'Released'];
@@ -362,7 +377,7 @@ var api = {
   var drawSeq = 0;
   var boxW = 0;
   // openNow: the open target of the thing in the detail pane, or null; set by every detail() call.
-  var openNow = null;
+  var openNow = null, openOnly = false;
   // hist: the views of this run, oldest first, the current one last; the rules mirror internal\centre\history.go.
   var hist = [];
   var HIST_MAX = 50;
@@ -509,6 +524,7 @@ var api = {
     if (key === 'panel') s.panel_px = 0; // a preset replaces a dragged width
     return Promise.resolve(api.settingsSet(s)).then(function(saved) {
       applySettings(saved);
+      heldRebase();
       return loadState();
     }, function(e) { fail('Could not save the setting', e); });
   }
@@ -627,15 +643,25 @@ var api = {
     openc.disabled = !target.kind;
     res.textContent = '';
     openNow = o.open || null;
+    openOnly = isOpenOnly(o);
     remember();
   }
 
-  // openSel: the one open function; every Open button, double-click and Enter runs it.
+  // openSel: the one open function; every Open button, a click on an open-only row and Enter runs it.
   function openSel() { if (openNow) openNow(); }
 
-  // wireOpen: a double-click opens what its clicks just selected; Enter selects and opens, Space selects.
-  function wireOpen(el, pick) {
-    el.addEventListener('dblclick', function(ev) { ev.preventDefault(); openSel(); });
+  // isOpenOnly: the detail has an open target and no action but Open. Rule 13: then the click that selects also opens;
+  // a row that feeds other actions (Approve, Send back, Stop) only selects and its Open button opens.
+  function isOpenOnly(o) {
+    if (!o.open) return false;
+    return !o.act || o.act.every(function(x) { return x[1] === openSel; });
+  }
+
+  // wireOpen: a click opens what it just selected when Open is the only action (the pick handler of the row runs first);
+  // a list whose rows feed action buttons (Waits) passes selectOnly, so every row of it only selects (RP.5 F9).
+  // Enter selects and opens, Space selects.
+  function wireOpen(el, pick, selectOnly) {
+    el.addEventListener('click', function() { if (openOnly && !selectOnly) openSel(); });
     el.addEventListener('keydown', function(ev) {
       if (ev.key === 'Enter') { ev.preventDefault(); pick(); openSel(); }
       else if (ev.key === ' ') { ev.preventDefault(); pick(); }
@@ -680,6 +706,7 @@ var api = {
     var r = histBack(hist, !pop.hidden);
     if (r.closePopup) { closePop(); return; }
     if (!r.moved) return;
+    if (!leaveOk(function() { hist = r.history; restoreView(r.show); })) return;
     hist = r.history;
     restoreView(r.show);
   }
@@ -718,6 +745,8 @@ var api = {
 
   // go opens a page; tab picks the unit view's switch (Structure when left out).
   function go(page, arg, tab) {
+    // Settings to Settings keeps the held changes; any other page change asks first.
+    if (page !== 'settings' && !leaveOk(function() { go(page, arg, tab); })) return;
     view = {page: page, arg: arg == null ? null : arg};
     sub = {tab: tab || 'Structure', page: 0, more: '', sel: ''};
     render();
@@ -730,6 +759,8 @@ var api = {
     if (!state) return;
     crumbs();
     drawSeq++;
+    heldSegs = [];
+    heldBar = null;
     lead.textContent = '';
     pane.textContent = '';
     if (state.root === '' && view.page !== 'settings') { pageNoRoot(); return; }
@@ -1248,7 +1279,7 @@ var api = {
           else sprintWaitDetail(r);
         };
         var b = btn('rw warn' + (sub.sel === k ? ' sel' : ''), null, pick);
-        wireOpen(b, pick);
+        wireOpen(b, pick, true);
         b.appendChild(h('span', 'c3', fl ? 'Flow' : 'Sprint'));
         var c = h('span', 'c1');
         c.appendChild(h('span', 'chip', r.project));
@@ -1428,50 +1459,287 @@ var api = {
     }
   }
 
+  // The Settings page holds its changes, as the gear of BurnMon Dev does. A control on the page only records
+  // a change in held; nothing is written or applied until the one Save of the page, and Discard drops them.
+  // held lives outside the page function, so a redraw (resize, the top right theme switch) keeps the changes.
+  // held.settings: key to value, only where the value differs from the saved one; held.controls: id to tick,
+  // the same; held.rootText: the text typed in the Root field, or null; held.rootCheck: the check of that text.
+  var held = null, heldSegs = [], heldBar = null, heldSent = false;
+
+  function heldInit() {
+    if (!held) held = {settings: {}, controls: {}, rootText: null, rootCheck: null, rootNow: '', busy: false, fail: '', flash: false};
+    return held;
+  }
+
+  // settingBase: the saved value a row compares with. A dragged panel width has no preset, so every preset is a change.
+  function settingBase(key) {
+    if (key === 'panel') return settings.panel_px ? '' : settings.panel;
+    if (key === 'git_prs') return !!settings.git_prs;
+    return settings[key];
+  }
+
+  function settingCur(key) {
+    return held && key in held.settings ? held.settings[key] : settingBase(key);
+  }
+
+  // rootDirty: a typed root that is not the root now. The same folder typed another way is no change.
+  function rootDirty() {
+    if (!held || held.rootText === null || held.rootText === held.rootNow) return false;
+    var c = held.rootCheck;
+    return !(c && c.text === held.rootText && c.path === held.rootNow);
+  }
+
+  function heldCount() {
+    if (!held) return 0;
+    return Object.keys(held.settings).length + Object.keys(held.controls).length + (rootDirty() ? 1 : 0);
+  }
+
+  // heldWhy: the sentence that stops a Save, '' when the held changes can be saved.
+  function heldWhy() {
+    if (!rootDirty()) return '';
+    var c = held.rootCheck;
+    if (!c || c.text !== held.rootText) return 'Checking the folder.';
+    return c.ok ? '' : c.line;
+  }
+
+  // An off button is aria-disabled, not disabled: it keeps its place in the Tab order and ignores a click.
+  function isOff(b) { return b.getAttribute('aria-disabled') === 'true'; }
+  function setOff(b, off) { b.setAttribute('aria-disabled', off ? 'true' : 'false'); }
+
+  // paintHeld: the state line, the two buttons and the pressed look of every segment, from held.
+  function paintHeld() {
+    reportHeld();
+    heldSegs.forEach(function(g) {
+      g[1].forEach(function(p) { p[0].setAttribute('aria-pressed', String(settingCur(g[0]) === p[1])); });
+    });
+    if (!heldBar || !heldBar.st.isConnected) return;
+    var n = heldCount(), why = n ? heldWhy() : '', hd = held || {};
+    var text = 'No changes', cls = '';
+    if (hd.fail) { text = 'Not saved: ' + hd.fail; cls = 'bad'; }
+    else if (why) { text = why; cls = 'bad'; }
+    else if (n) { text = n + (n === 1 ? ' change' : ' changes') + ' not saved'; cls = 'warn'; }
+    else if (hd.flash) { text = 'Saved'; cls = 'ok'; }
+    heldBar.st.textContent = text;
+    heldBar.st.title = text;
+    heldBar.st.className = 'gstate' + (cls ? ' ' + cls : '');
+    setOff(heldBar.sv, !n || !!why || !!hd.busy);
+    setOff(heldBar.dc, !n || !!hd.busy);
+  }
+
+  // reportHeld tells the window whether a change is held, so closing the window asks first (RP.3, Q12). It sends
+  // only when the answer changed.
+  function reportHeld() {
+    var on = heldCount() > 0;
+    if (on === heldSent) return;
+    heldSent = on;
+    Promise.resolve(api.held(on)).then(null, function() {});
+  }
+
+  // lockHeld: while a Save runs the segments, ticks and the Root field are off, so a change cannot be made
+  // between the write and the clearing of what was written (RP.3, G1).
+  function lockHeld(busy) {
+    heldSegs.forEach(function(g) { g[1].forEach(function(p) { setOff(p[0], busy); }); });
+    Array.prototype.forEach.call(pane.querySelectorAll('input'), function(i) { i.disabled = busy; });
+  }
+
+  // heldRebase: a held value that now equals the saved one is no change. The top right theme switch saves at
+  // once, so it can make a held theme equal to the saved one (RP.3, G3).
+  function heldRebase() {
+    if (!held) return;
+    Object.keys(held.settings).forEach(function(k) {
+      if (held.settings[k] === settingBase(k)) delete held.settings[k];
+    });
+    paintHeld();
+  }
+
+  function heldTouch() {
+    held.fail = '';
+    held.flash = false;
+    paintHeld();
+  }
+
+  function holdSetting(key, value) {
+    if (held && held.busy) return;
+    var hd = heldInit();
+    if (value === settingBase(key)) delete hd.settings[key];
+    else hd.settings[key] = value;
+    heldTouch();
+  }
+
+  function holdControl(id, on, saved) {
+    if (held && held.busy) return;
+    var hd = heldInit();
+    if (on === !!saved) delete hd.controls[id];
+    else hd.controls[id] = on;
+    heldTouch();
+  }
+
+  function holdRoot(text) {
+    if (held && held.busy) return;
+    var hd = heldInit();
+    hd.rootText = text;
+    hd.rootCheck = null;
+    heldTouch();
+  }
+
+  // heldSave writes the held settings, then the held controls, then the held root. Each part is cleared once
+  // it is written, so a failure keeps what was not written and says why. It resolves true when all is saved.
+  function heldSave() {
+    if (!held || held.busy || !heldCount() || heldWhy()) return Promise.resolve(false);
+    var hd = held, rootChanged = false, chain = Promise.resolve();
+    hd.busy = true;
+    hd.fail = '';
+    hd.flash = false;
+    lockHeld(true);
+    paintHeld();
+    if (Object.keys(hd.settings).length) {
+      chain = chain.then(function() {
+        var s = {width: settings.width, menu: settings.menu, weeks: settings.weeks, theme: settings.theme, git_prs: !!settings.git_prs,
+          panel: settings.panel, panel_px: settings.panel_px || 0};
+        Object.keys(hd.settings).forEach(function(k) {
+          s[k] = hd.settings[k];
+          if (k === 'panel') s.panel_px = 0; // a preset replaces a dragged width
+        });
+        return Promise.resolve(api.settingsSet(s)).then(function(saved) { applySettings(saved); hd.settings = {}; });
+      });
+    }
+    Object.keys(hd.controls).forEach(function(id) {
+      chain = chain.then(function() {
+        return Promise.resolve(api.controlSet({id: id, on: hd.controls[id]})).then(function() { delete hd.controls[id]; });
+      });
+    });
+    if (rootDirty()) {
+      chain = chain.then(function() {
+        return Promise.resolve(api.rootSet(hd.rootText)).then(function(rv) {
+          rootSaved = 'Saved. Every page now reads ' + rv.root + '. ' + rv.check.line;
+          rootChanged = true;
+          hd.rootText = null;
+          hd.rootCheck = null;
+        });
+      });
+    }
+    return chain.then(function() {
+      held = null;
+      heldInit().flash = true;
+      reportHeld();
+      if (rootChanged) hist = [];
+      return loadState().then(function() { return true; });
+    }, function(e) {
+      hd.busy = false;
+      hd.fail = e && e.message ? e.message : String(e);
+      lockHeld(false);
+      paintHeld();
+      return false;
+    });
+  }
+
+  // heldDiscard drops the held changes. It returns false when a Save is running, so a caller
+  // that closes after it never closes on a Discard that did nothing (RP.5 F5).
+  function heldDiscard() {
+    if (!held || held.busy) return false;
+    held = null;
+    reportHeld();
+    render();
+    return true;
+  }
+
+  // leaveOk: true when the page may change. With a change held on the Settings page it shows the check and
+  // returns false; proceed runs once the change is saved or discarded.
+  function leaveOk(proceed) {
+    if (view.page !== 'settings' || !heldCount()) return true;
+    leaveAsk(proceed);
+    return false;
+  }
+
+  // askClose runs when the person closes the window (the Go side swallowed that close because a change is
+  // held): the same check as leaving the page, ending in Save or Discard then the real close (RP.3, Q12).
+  function askClose() {
+    if (!heldCount()) { api.closeNow(); return; }
+    // The answer to the guard: the check is on screen, so it keeps swallowing the close (RP.5 F8).
+    Promise.resolve(api.held(true)).then(null, function() {});
+    if (view.page !== 'settings') { view = {page: 'settings', arg: null}; sub = {tab: 'Structure', page: 0, more: '', sel: ''}; render(); }
+    leaveAsk(function() { api.closeNow(); });
+  }
+
+  function leaveAsk(proceed) {
+    var old = document.getElementById('setcheck');
+    if (old) old.remove();
+    var n = heldCount(), why = heldWhy();
+    var box = h('div', 'setcheck');
+    box.id = 'setcheck';
+    box.setAttribute('role', 'alert');
+    box.appendChild(h('div', 'tx', 'The settings have ' + n + (n === 1 ? ' change' : ' changes') + ' not saved' + (why ? ': ' + why : '') + '.'));
+    var a = h('div', 'acts');
+    var sv = btn('primary', 'Save settings', function() {
+      if (isOff(sv)) return;
+      heldSave().then(function(ok) { if (ok) proceed(); });
+    });
+    setOff(sv, !!why);
+    a.appendChild(sv);
+    a.appendChild(btn('', 'Discard', function() {
+      if (held && held.busy) return;
+      if (!heldDiscard()) return;
+      proceed();
+    }));
+    a.appendChild(btn('', 'Keep editing', function() { box.remove(); }));
+    box.appendChild(a);
+    pane.insertBefore(box, pane.children[1] || null);
+  }
+
+  // settingsBar: the one Save and one Discard of the page with the state line beside them. It comes first in the
+  // pane, so a tall page never cuts it off.
+  function settingsBar() {
+    var bar = h('div', 'setsave'), st = h('span', 'gstate', 'No changes');
+    var dc = btn('', 'Discard', function() { if (!isOff(dc)) heldDiscard(); });
+    var sv = btn('primary', 'Save settings', function() { if (!isOff(sv)) heldSave(); });
+    setOff(dc, true);
+    setOff(sv, true);
+    bar.appendChild(st);
+    bar.appendChild(dc);
+    bar.appendChild(sv);
+    heldBar = {st: st, dc: dc, sv: sv};
+    return bar;
+  }
+
   function pageSettings() {
+    heldInit();
     lead.textContent = state.root === '' ? 'Settings. No folder is chosen yet.' :
       'Settings. Every setting of the app lives on this page.';
-    function row(label, help, opts, cur, fn) {
+    pane.appendChild(settingsBar());
+    function row(key, label, help, opts) {
       var r = h('div', 'setrow'), lb = h('span', 'lb', label);
       lb.appendChild(h('span', 'hp', help));
       r.appendChild(lb);
-      var s = h('div', 'seg');
+      var s = h('div', 'seg'), group = [];
       s.setAttribute('role', 'group');
       s.setAttribute('aria-label', label);
       opts.forEach(function(o) {
-        var b = btn('', o[1], function() { fn(o[0]); });
-        b.setAttribute('aria-pressed', String(cur === o[0]));
+        var b = btn('', o[1], function() { holdSetting(key, o[0]); });
+        group.push([b, o[0]]);
         s.appendChild(b);
       });
+      heldSegs.push([key, group]);
       r.appendChild(s);
       pane.appendChild(r);
     }
-    row('Screen use', 'How much of the screen width the app takes.', [[60, '60%'], [80, '80%'], [100, '100%']], settings.width,
-      function(v) { saveSetting('width', v); });
-    row('Menu', 'Icons with text, or icons only.', [['text', 'Icons and text'], ['icons', 'Icons only']], settings.menu,
-      function(v) { saveSetting('menu', v); });
-    row('Planning horizon', 'Weeks shown on the Planning page.', [[2, '2 weeks'], [4, '4 weeks']], settings.weeks,
-      function(v) { saveSetting('weeks', v); });
-    row('Theme', 'Also at the top right of every page.', [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']], settings.theme,
-      function(v) { saveSetting('theme', v); });
-    row('GitHub pull requests', 'Show GitHub pull requests (runs gh, needs network).', [[false, 'Off'], [true, 'On']], !!settings.git_prs,
-      function(v) { saveSetting('git_prs', v); });
-    row('Right panel width', 'Or drag the panel edge; a double-click on the edge goes back to this width.',
-      [['narrow', 'Narrow'], ['normal', 'Normal'], ['wide', 'Wide']], settings.panel_px ? '' : settings.panel,
-      function(v) { saveSetting('panel', v); });
+    row('width', 'Screen use', 'How much of the screen width the app takes.', [[60, '60%'], [80, '80%'], [100, '100%']]);
+    row('menu', 'Menu', 'Icons with text, or icons only.', [['text', 'Icons and text'], ['icons', 'Icons only']]);
+    row('weeks', 'Planning horizon', 'Weeks shown on the Planning page.', [[2, '2 weeks'], [4, '4 weeks']]);
+    row('theme', 'Theme', 'Also at the top right of every page.', [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']]);
+    row('git_prs', 'GitHub pull requests', 'Show GitHub pull requests (runs gh, needs network).', [[false, 'Off'], [true, 'On']]);
+    row('panel', 'Right panel width', 'Or drag the panel edge; a double-click on the edge goes back to this width.',
+      [['narrow', 'Narrow'], ['normal', 'Normal'], ['wide', 'Wide']]);
     controlsRows();
     rootRow();
-    detail({k: 'Settings', t: 'Settings', d: 'Width, menu, horizon and theme are the same in every ZND UI. They and the pull request switch ' +
-      'are saved and applied at once. The root is checked first and saved with its own Save.'});
+    paintHeld();
+    detail({k: 'Settings', t: 'Settings', d: 'Width, menu, horizon and theme are the same in every ZND UI. A change on this page is held ' +
+      'until you press Save; Discard drops it. The theme switch at the top right applies at once.'});
   }
 
-  // rootRow: the Root field with Browse (the native folder picker) and Save. Typing or picking checks the
-  // folder and shows how many units it holds; Save is enabled only for a good folder that differs from the
-  // root now. Save writes controlcentre.json and every page reads the new root at once. With --root the
-  // field is read-only.
   // controlsRows: the four controls the Control Centre presses, switched here (they moved from BurnMon Dev's
   // gear on 2026-11-15; BurnMon Dev keeps Stop). The switches are the same keys in burnmon-dev-view.json. One
-  // row with a tick per control, and a line with the reason a ticked control cannot run now.
+  // row with a tick per control, and a line with the reason a ticked control cannot run now. A tick is held
+  // like any other change.
   function controlsRows() {
     var seq = drawSeq, NAMES = {attach: 'Attach to a session', approve: 'Approve a gate', send_back: 'Send a gate back', close_sprint: 'Close sprint'};
     var r = h('div', 'setrow'), lb = h('span', 'lb', 'Controls');
@@ -1489,10 +1757,8 @@ var api = {
       v.ids.forEach(function(id) {
         var l = h('label', null), c = h('input', null);
         c.type = 'checkbox';
-        c.checked = !!v.on[id];
-        c.onchange = function() {
-          Promise.resolve(api.controlSet({id: id, on: c.checked})).then(draw, function(e) { fail('Could not save the switch', e); });
-        };
+        c.checked = held && id in held.controls ? held.controls[id] : !!v.on[id];
+        c.onchange = function() { holdControl(id, c.checked, v.on[id]); };
         l.appendChild(c);
         l.appendChild(document.createTextNode(' ' + NAMES[id]));
         box.appendChild(l);
@@ -1504,8 +1770,11 @@ var api = {
     Promise.resolve(api.controls()).then(draw, function(e) { fail('Could not read the controls', e); });
   }
 
+  // rootRow: the Root field with Browse (the native folder picker). Typing or picking holds the text and checks
+  // the folder, showing how many units it holds; the page's one Save writes it, and only for a good folder that
+  // differs from the root now. Every page then reads the new root at once. With --root the field is read-only.
   function rootRow() {
-    var seq = drawSeq, cur = '', n = 0, timer = 0;
+    var seq = drawSeq, n = 0, timer = 0;
     var r = h('div', 'setrow'), lb = h('span', 'lb', 'Root');
     lb.appendChild(h('span', 'hp', state.root === '' ? 'Pick the folder to show with Browse, or type it, then Save.' : 'The folder every page reads.'));
     r.appendChild(lb);
@@ -1519,27 +1788,14 @@ var api = {
         if (b.line) { say(b.line, true); return; }
         if (!b.picked) return;
         inp.value = b.path;
+        holdRoot(b.path);
         check();
       }, function(e) { if (seq === drawSeq) say('The folder picker did not open: ' + (e && e.message ? e.message : String(e)), true); });
     });
     browse.appendChild(icon('folder'));
     browse.appendChild(h('span', null, 'Browse'));
-    var save = btn('primary', 'Save', function() {
-      save.disabled = true;
-      Promise.resolve(api.rootSet(inp.value)).then(function(rv) {
-        rootSaved = 'Saved. Every page now reads ' + rv.root + '. ' + rv.check.line;
-        hist = [];
-        return loadState();
-      }, function(e) {
-        if (seq !== drawSeq) return;
-        say('Not saved: ' + (e && e.message ? e.message : String(e)), true);
-        save.disabled = false;
-      });
-    });
-    save.disabled = true;
     f.appendChild(inp);
     f.appendChild(browse);
-    f.appendChild(save);
     r.appendChild(f);
     pane.appendChild(r);
     var line = h('p', 'rootline', 'Reading the root.');
@@ -1548,35 +1804,36 @@ var api = {
       line.textContent = text;
       line.className = 'rootline' + (warn ? ' warn' : '');
     }
-    function show(c) {
-      say(c.line, !c.ok);
-      save.disabled = !c.ok || c.path === cur;
-    }
+    // check: asks for the check of the typed text; the answer is kept with that text, so a stale one never counts.
     function check() {
-      var k = ++n;
-      Promise.resolve(api.rootCheck(inp.value)).then(function(c) {
-        if (k === n && seq === drawSeq) show(c);
+      var k = ++n, text = inp.value;
+      Promise.resolve(api.rootCheck(text)).then(function(c) {
+        if (k !== n || seq !== drawSeq) return;
+        heldInit().rootCheck = {text: text, ok: c.ok, line: c.line, path: c.path};
+        say(c.line, !c.ok);
+        paintHeld();
       });
     }
     inp.addEventListener('input', function() {
-      save.disabled = true;
+      holdRoot(inp.value);
       clearTimeout(timer);
       timer = setTimeout(check, 250);
     });
-    inp.addEventListener('keydown', function(ev) { if (ev.key === 'Enter' && !save.disabled) save.click(); });
+    inp.addEventListener('keydown', function(ev) { if (ev.key === 'Enter') heldSave(); });
     Promise.resolve(api.root()).then(function(rv) {
       if (seq !== drawSeq) return;
-      cur = rv.root;
-      inp.value = rv.root;
+      heldInit().rootNow = rv.root;
+      inp.value = held.rootText !== null ? held.rootText : rv.root;
       if (rv.by_flag) {
         inp.readOnly = true;
         browse.hidden = true;
-        save.hidden = true;
         say('Set by --root. Start the Control Centre without --root to change it here. ' + rv.check.line, false);
         return;
       }
+      if (held.rootText !== null) { check(); return; }
       if (rootSaved) { say(rootSaved, false); rootSaved = ''; return; }
-      show(rv.check);
+      say(rv.check.line, !rv.check.ok);
+      paintHeld();
     }, function(e) { if (seq === drawSeq) say('Could not read the root: ' + (e && e.message ? e.message : String(e)), true); });
   }
 
@@ -2103,6 +2360,7 @@ var api = {
       clearTimeout(resizeTimer);
       resizeTimer = setTimeout(loadState, 200);
     });
+    window.ccAskClose = askClose;
     panelEdge();
     render();
     // The shell is drawn here; the first state can take a while on a big folder, so say what is running.

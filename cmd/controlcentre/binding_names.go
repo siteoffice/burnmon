@@ -22,4 +22,6 @@ var ccBindingNames = []string{
 	"ccGitRepo",
 	"ccControls",
 	"ccControlSet",
+	"ccHeld",
+	"ccCloseNow",
 }

@@ -15,8 +15,10 @@ import (
 
 	"burnmon/internal/controls"
 	"burnmon/internal/controlsenv"
+	"burnmon/internal/livecmd"
 	"burnmon/internal/snapshot"
 	"burnmon/internal/store"
+	"burnmon/internal/waitscmd"
 )
 
 // Exit codes. 3 and 4 are the gate exit codes of Foreman's own script.
@@ -36,6 +38,11 @@ type deps struct {
 	wait      func(time.Duration)
 	git       func() gitEnv
 	audit     func() auditEnv
+	now       func() time.Time // clock of the read command waits; nil means time.Now
+	settings  func() settingsEnv
+	// live is the environment of the read command live; nil means the real
+	// store, the real session trails and the clock d.now.
+	live func(warn io.Writer) livecmd.Env
 }
 
 func realDeps() deps {
@@ -60,6 +67,11 @@ func realDeps() deps {
 			return gitEnv{Git: git, Python: python, Engine: controlsenv.LoadBurnmonConfig(exeDir, dataDir).GroundworkEngine,
 				AuditPath: controls.AuditPath(storePath), Runner: controls.ExecRunner{}, Now: time.Now}
 		},
+		settings: func() settingsEnv {
+			// The catalog sits in the Herdr app home, the place the next-move mod reads it.
+			home, _ := os.UserHomeDir()
+			return settingsEnv{ExeDir: exeDir, DataDir: dataDir, CatalogPath: filepath.Join(home, ".config", "herdr-app", "catalog.json")}
+		},
 		zndConfig: func() (controlsenv.ZndConfig, error) { return controlsenv.LoadZndConfig(exeDir, dataDir) },
 		env: func(z controlsenv.ZndConfig) controls.Env {
 			snapPath, _ := snapshot.DefaultPath()
@@ -76,7 +88,11 @@ func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr, realDeps())) }
 const usage = "usage: znd answer <gate-wait-id> approve|send-back (--dry-run | --yes)\n" +
 	"       znd git save|share|land|tag|sync --cwd <repo> [recipe flags] (--dry-run | --yes)\n" +
 	"       znd update-mods --from <folder> --to <mod folder> (--dry-run | --yes)\n" +
-	"       znd audit --control <name> --target <text> --exit <code>"
+	"       znd audit --control <name> --target <text> --exit <code>\n" +
+	"       znd waits [--json] [-foreman <dir>] [-config <file>] [-snapshot <file>]   (read command)\n" +
+	"       znd live [--json] [-config <file>]   (read command)\n" +
+	"       znd settings show --json   (read command)\n" +
+	"       znd settings set <key> <value> (--dry-run | --yes)"
 
 func run(args []string, stdout, stderr io.Writer, d deps) int {
 	if len(args) == 0 {
@@ -92,6 +108,12 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		return runUpdateMods(args[1:], stdout, stderr, d)
 	case "audit":
 		return runAudit(args[1:], stdout, stderr, d)
+	case "waits":
+		return runWaits(args[1:], stdout, stderr, d)
+	case "live":
+		return runLive(args[1:], stdout, stderr, d)
+	case "settings":
+		return runSettings(args[1:], stdout, stderr, d)
 	case "--version":
 		fmt.Fprintln(stdout, "znd "+version)
 		return exitOK
@@ -116,4 +138,36 @@ func splitFlags(args []string) (pos []string, dry, yes bool, bad string) {
 		}
 	}
 	return
+}
+
+// runWaits is the read command: what waits on the person, as text or --json.
+// It takes neither --dry-run nor --yes (exit 2), changes nothing and writes no
+// audit line. The body is shared with the alias "burnmon-cli waits".
+func runWaits(args []string, stdout, stderr io.Writer, d deps) int {
+	for _, a := range args {
+		if a == "--dry-run" || a == "--yes" {
+			fmt.Fprintln(stderr, "znd waits is a read command: it takes no --dry-run and no --yes")
+			return exitUsage
+		}
+	}
+	return waitscmd.Run(stdout, args, waitscmd.Env{Now: d.now, Warn: stderr})
+}
+
+// runLive is the read command live: one Collect pass, then the live document
+// with the file's burn fields as JSON. It takes neither --dry-run nor --yes
+// (exit 2) and writes no audit line. The body is shared with the alias
+// "burnmon-cli live". The Collect pass updates the BurnMon store, as the alias
+// always did.
+func runLive(args []string, stdout, stderr io.Writer, d deps) int {
+	for _, a := range args {
+		if a == "--dry-run" || a == "--yes" {
+			fmt.Fprintln(stderr, "znd live is a read command: it takes no --dry-run and no --yes")
+			return exitUsage
+		}
+	}
+	env := livecmd.Env{Now: d.now, Warn: stderr}
+	if d.live != nil {
+		env = d.live(stderr)
+	}
+	return livecmd.Run(stdout, args, env)
 }

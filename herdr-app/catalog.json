@@ -1,0 +1,95 @@
+[
+  {
+    "id": "burnmon-dev",
+    "kind": "app",
+    "title": "BurnMon Dev",
+    "does": "Shows live sessions, waits, tokens and cost from local session files in one window.",
+    "needs": [],
+    "recommends": [],
+    "source": { "repo": "burnmon", "folder": "cmd/burnmon-dev" },
+    "platforms": ["windows", "macos"]
+  },
+  {
+    "id": "burnmon-cli",
+    "kind": "program",
+    "title": "BurnMon command line",
+    "does": "Reads live sessions and waits as JSON; a thin alias of the znd read commands.",
+    "needs": [],
+    "recommends": [],
+    "source": { "repo": "burnmon", "folder": "cmd/burnmon-cli" },
+    "platforms": ["windows", "macos"]
+  },
+  {
+    "id": "znd",
+    "kind": "program",
+    "title": "ZND program",
+    "does": "Answers gate asks, runs the Git lane, updates mods and writes one audit line per action.",
+    "needs": [],
+    "recommends": [],
+    "source": { "repo": "burnmon", "folder": "cmd/znd" },
+    "platforms": ["windows", "macos"]
+  },
+  {
+    "id": "groundwork-layout",
+    "kind": "layout",
+    "title": "Groundwork layout",
+    "does": "Lays out banner, units, terminals, dock and burn line; lists installed views.",
+    "needs": [],
+    "recommends": [],
+    "source": { "repo": "burnmon", "folder": "herdr-app/layouts" },
+    "platforms": ["windows", "macos"]
+  },
+  {
+    "id": "next-move",
+    "kind": "mod",
+    "title": "Waits on you",
+    "does": "Shows what waits on you; runs znd answer on a spec gate after your confirm.",
+    "needs": ["groundwork-layout", "znd", "znd-viewer"],
+    "recommends": [
+      { "id": "burnmon-dev", "reason": "Writes the snapshot that lists your waits" }
+    ],
+    "source": { "repo": "burnmon", "folder": "herdr-app/mods/next-move" },
+    "platforms": ["windows", "macos"],
+    "recipe": "herdr-app/mods/next-move/RECIPE.md",
+    "view": "waits",
+    "setup": "Set foreman_root in burnmon.json, so the list works with BurnMon closed."
+  },
+  {
+    "id": "znd-viewer",
+    "kind": "mod",
+    "title": "File viewer",
+    "does": "Shows the text of one file beside the terminal, read only.",
+    "needs": [],
+    "recommends": [],
+    "source": { "repo": "burnmon", "folder": "herdr-app/mods/znd-viewer" },
+    "platforms": ["windows", "macos"],
+    "recipe": "herdr-app/mods/znd-viewer/RECIPE.md"
+  },
+  {
+    "id": "znd-settings",
+    "kind": "mod",
+    "title": "ZND settings",
+    "does": "Shows ZND settings via znd; changes one in znd.json after your confirm.",
+    "needs": ["groundwork-layout", "znd", "znd-viewer"],
+    "recommends": [
+      { "id": "next-move", "reason": "Uses the gate answer setting when you answer a spec gate" }
+    ],
+    "source": { "repo": "burnmon", "folder": "herdr-app/mods/znd-settings" },
+    "platforms": ["windows", "macos"],
+    "recipe": "herdr-app/mods/znd-settings/RECIPE.md"
+  },
+  {
+    "id": "burn",
+    "kind": "mod",
+    "title": "Burn",
+    "does": "Reads the BurnMon snapshot or runs znd live; shows burn per unit.",
+    "needs": ["groundwork-layout", "znd"],
+    "recommends": [
+      { "id": "burnmon-dev", "reason": "Writes the snapshot, so no collector run is needed" }
+    ],
+    "source": { "repo": "burnmon", "folder": "herdr-app/mods/burn" },
+    "platforms": ["windows", "macos"],
+    "recipe": "herdr-app/mods/burn/RECIPE.md",
+    "view": "burn"
+  }
+]

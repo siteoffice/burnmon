@@ -9,28 +9,21 @@ import (
 )
 
 // TestOpenSelIsTheOneOpen: detail keeps the selected thing's open target,
-// openSel runs it, and the one dblclick path lives in wireOpen next to the
-// Enter (select and open) and Space (select) paths.
+// openSel runs it, and the one click path lives in wireOpen next to the
+// Enter (select and open) and Space (select) paths. Since RP.3 (rule 13 of
+// 2026-12-02) a click opens when Open is the only action; no double click opens.
 func TestOpenSelIsTheOneOpen(t *testing.T) {
 	mustContain(t, "detail", "openNow = o.open || null")
 	mustContain(t, "openSel", "if (openNow) openNow()")
 	// The panel edge's double-click resets its width (panelEdge); it opens nothing.
-	opens := 0
 	for _, loc := range regexp.MustCompile(`'dblclick'`).FindAllStringIndex(pageHTML, -1) {
-		switch fn := enclosingFunc(loc[0]); fn {
-		case "panelEdge":
-		case "wireOpen":
-			opens++
-		default:
-			t.Errorf("'dblclick' lies in %q, want wireOpen (or panelEdge for the width reset)", fn)
+		if fn := enclosingFunc(loc[0]); fn != "panelEdge" {
+			t.Errorf("'dblclick' lies in %q, want only panelEdge for the width reset", fn)
 		}
 	}
-	if opens != 1 {
-		t.Fatalf("wireOpen has %d 'dblclick' listeners, want 1", opens)
-	}
-	mustContain(t, "wireOpen", "'dblclick'", "ev.key === 'Enter'", "ev.key === ' '", "pick();")
+	mustContain(t, "wireOpen", "'click'", "ev.key === 'Enter'", "ev.key === ' '", "pick();")
 	if n := strings.Count(pageFunc(t, "wireOpen"), "openSel();"); n != 2 {
-		t.Errorf("wireOpen calls openSel(); %d times, want 2 (dblclick and Enter)", n)
+		t.Errorf("wireOpen calls openSel(); %d times, want 2 (click and Enter)", n)
 	}
 }
 
