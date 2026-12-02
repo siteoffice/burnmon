@@ -51,6 +51,9 @@ of the graph edge they come from) and its `age_seconds`. `agent_sessions[]` item
 | `wait_items[]` | items that wait on the person (added in R9, still version 1). See "Waits and outcomes" |
 | `outcome_items[]` | items finished or failed in the last 24 hours (added in R9, still version 1). See "Waits and outcomes" |
 | `wait_counts` | the count of `wait_items[]` per `group`: `blocked`, `your_turn`, `done`. See "The wait contract" |
+| `next_move` | the `id` of the next move, or null when nothing waits (added in run B2, still version 1). See "The wait contract" |
+| `burn_units[]` | `sessions[]` rolled up per project folder (added in run B4, still version 1). See "burn_units[]" |
+| `burn_units_total` | the sum of `burn_units[]`: `tokens`, `cost`, `no_price` (added in run RP, still version 1). See "burn_units[]" |
 | `agent_sessions[]` | the last agent view poll (added in R10, still version 1). See "Agent sessions" |
 | `agent_view` | the writer's agent view state (added in B8, still version 1). See "Agent view state" |
 
@@ -58,12 +61,33 @@ of the graph edge they come from) and its `age_seconds`. `agent_sessions[]` item
 
 `vendor`, `agent`, `id`, `parent_id` (subagents only), `project`, `model`, `state`,
 `state_since`, `tokens` (whole session), `cost`, `last_activity`, `source`, `age_seconds`
-(seconds since `last_activity`).
+(seconds since `last_activity`). `project` is the last folder name of the working folder, never
+the full folder (run RP, privacy). `znd live --json` cuts `sessions[].project` and `chart_projects`
+the same way.
 
 `state` is one of the Station stages: `arriving`, `reading`, `fetching`, `planning`,
 `coding`, `running`, `thinking`, `delegating`, `waiting`, `dormant`, `compacting`. It is
 inferred from tool calls and silence, never observed (see `internal\stage\stage.go`).
 `waiting` means the turn ended and the person is up.
+
+### burn_units[]
+
+Added in run B4, still version 1. One item per project folder, rolled up from `sessions[]` by one
+function (`internal\snapshot\burn_units.go`), so no screen adds sessions up itself. The unit is the
+last folder name of the session's `project`, and a session with no project goes to the unit
+`unknown`. Fields: `project`, `session_count`, `tokens` (sum), `cost` (sum, same shape and label as
+below), `last_activity` (the newest), `state`, `source`, `age_seconds` (seconds since
+`last_activity`). `state` is the one with the highest attention among the unit's sessions:
+`waiting` first, then the stages in the order listed above, `dormant` last. Items sort by `tokens`
+descending, then by `project`. Subagents count as sessions. `znd live --json` prints the same field.
+
+`burn_units[]` may carry `no_price` (bool, omitted when false). It is true when a session of the
+unit has a model with no rate in the price book. A reader must not show such a cost as 0.00.
+
+`burn_units_total` (added in run RP, still version 1) is the sum of every item of `burn_units[]`,
+written by the same function (`BurnUnitsTotal`): `tokens`, `cost` (same shape as below, the label is
+there also with no units) and `no_price` (true when any unit has it, omitted when false). A reader
+shows this field and adds nothing up itself. `znd live --json` prints it too.
 
 ### cost
 
@@ -244,6 +268,11 @@ since `since`; `cost_partial` is true when that figure misses tokens older than 
 `wait_counts` is a top-level object with one number per group: `blocked`, `your_turn` and `done`. It
 counts `wait_items[]` by `group`, and every place that shows a number reads this one count.
 
+`next_move` is a top-level string or null. It is the `id` of the first item of the highest group
+(`blocked`, then `your_turn`, then `done`) in the ranked order of `wait_items[]`, and null when the list
+is empty. One function, `waits.NextMove` in `internal\waits`, makes it. `znd waits --json` prints the same
+field and the same `wait_counts`, so every screen shows one next move. `schema_version` stays 1.
+
 Four more kinds exist besides the table above: `your_turn` and the `done` kinds `close_out`,
 `can_close` and `branch_gone`. Their rules are in `internal\waits\waits.go`.
 
@@ -291,5 +320,10 @@ before B8. BurnMon Dev turns `off` and `refused` into one line in Waits on you.
 ## What is not in version 1
 
 - Plan limit figures: not in version 1.
+- `recent_unattended[]` and `recent_unattended_hours` (run E) are removed. A reader gets the one
+  list `sessions_list[]` and the counts `session_counts` (run U). The setting
+  `recent_unattended_hours` in `burnmon.json` is gone with them.
+- Old unattended runs are not in the snapshot. BurnMon reads them from the store (its history list
+  "Unattended runs").
 - A `processes[]` row for a harness with no running process: absent, not zero.
 - Machine-wide CPU and memory: `processes[]` covers harnesses only.
