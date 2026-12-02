@@ -214,3 +214,60 @@ func TestSnapshotHasBurnUnits(t *testing.T) {
 		t.Fatal("burn_units must be an empty array, not null")
 	}
 }
+
+// total_sum: BurnUnitsTotal adds the units up once, keeps the label and carries
+// no_price when one unit has it. With no units it is zero, with the label.
+func TestBurnUnitsTotal(t *testing.T) {
+	units := []BurnUnit{
+		{Project: "a", Tokens: 100, Cost: Cost{USD: 1, EUR: 0.5, Label: CostLabel}},
+		{Project: "b", Tokens: 20, Cost: Cost{USD: 0.2, EUR: 0.1, Label: CostLabel}, NoPrice: true},
+	}
+	tot := BurnUnitsTotal(units)
+	if tot.Tokens != 120 || tot.Cost.USD != 1.2 || tot.Cost.EUR != 0.6 || tot.Cost.Label != CostLabel || !tot.NoPrice {
+		t.Fatalf("total %+v, want 120 tokens, usd 1.2, eur 0.6, the label and no_price", tot)
+	}
+	zero := BurnUnitsTotal(nil)
+	if zero.Tokens != 0 || zero.Cost.Label != CostLabel || zero.NoPrice {
+		t.Fatalf("empty total %+v, want zero tokens, the label, no no_price", zero)
+	}
+}
+
+// snapshot_has_burn_units_total: a built snapshot holds burn_units_total equal
+// to the sum of its burn_units, and the JSON name is burn_units_total.
+func TestSnapshotHasBurnUnitsTotal(t *testing.T) {
+	s := buildFixture()
+	if want := BurnUnitsTotal(s.BurnUnits); s.BurnUnitsTotal != want {
+		t.Fatalf("burn_units_total %+v, want %+v", s.BurnUnitsTotal, want)
+	}
+	if s.BurnUnitsTotal.Tokens != 1500 {
+		t.Fatalf("fixture total tokens %d, want 1500", s.BurnUnitsTotal.Tokens)
+	}
+	b, err := json.Marshal(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]json.RawMessage
+	json.Unmarshal(b, &doc)
+	if _, ok := doc["burn_units_total"]; !ok {
+		t.Fatal("burn_units_total missing from the JSON")
+	}
+	empty := Build(Input{Now: t0, TickSeconds: 5})
+	if empty.BurnUnitsTotal.Cost.Label != CostLabel {
+		t.Fatalf("empty snapshot total %+v, want the label even with no units", empty.BurnUnitsTotal)
+	}
+}
+
+// project_last_folder: sessions[].project in the file is the last folder name,
+// never the full working folder (Q23, privacy). The fixture parent has
+// C:\ZND\50_projects\burnmon.
+func TestSnapshotSessionsProjectIsLastFolder(t *testing.T) {
+	s := buildFixture()
+	for _, ss := range s.Sessions {
+		if strings.ContainsAny(ss.Project, `\/`) {
+			t.Fatalf("session %s writes the full folder %q", ss.ID, ss.Project)
+		}
+	}
+	if s.Sessions[0].Project != "burnmon" {
+		t.Fatalf("parent project %q, want burnmon", s.Sessions[0].Project)
+	}
+}

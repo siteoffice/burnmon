@@ -150,6 +150,10 @@ type Snapshot struct {
 	// project folder, the one sum the Herdr Burn panel reads.
 	BurnUnits []BurnUnit `json:"burn_units"`
 
+	// Q9 (run RP), added to version 1 as a new field only: the sum of burn_units,
+	// so the Herdr Burn panel adds up nothing itself.
+	BurnUnitsTotal BurnTotal `json:"burn_units_total"`
+
 	// R10, added to version 1 as new fields only: the entries of the last
 	// finished "claude agents --json" poll. BurnMon Dev uses them to decide
 	// which control buttons show; cwd and name are never written.
@@ -263,7 +267,7 @@ func Build(in Input) Snapshot {
 		age := ageSeconds(in.Now, last)
 		s.Sessions = append(s.Sessions, Session{
 			Vendor: ls.Vendor, Agent: ls.Agent, ID: ls.SessionID, ParentID: parent,
-			Project: ls.Project, Model: ls.Model, State: ls.Stage, StateSince: ls.StageSince,
+			Project: lastFolder(ls.Project), Model: ls.Model, State: ls.Stage, StateSince: ls.StageSince,
 			Tokens: ls.Tokens, Cost: cost(ls.Cost, in.FXUSDEUR),
 			LastActivity: ls.LastTurn, Source: sourceStore, AgeSeconds: age, CloudAge: ls.CloudAge, NoPrice: ls.NoPrice,
 		})
@@ -284,6 +288,7 @@ func Build(in Input) Snapshot {
 	}
 
 	s.BurnUnits = BurnUnits(s.Sessions, in.Now)
+	s.BurnUnitsTotal = BurnUnitsTotal(s.BurnUnits)
 
 	var tokens int64
 	var usd float64

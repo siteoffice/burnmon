@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -83,5 +84,32 @@ func TestWaitsListedInUsage(t *testing.T) {
 	run(nil, &out, &errb, deps{})
 	if !strings.Contains(errb.String(), "znd waits") {
 		t.Fatalf("usage lacks znd waits:\n%s", errb.String())
+	}
+}
+
+// config_lookup (Q20): znd waits finds burnmon.json in %LOCALAPPDATA%\burnmon
+// when none sits next to the exe, and names it on stderr.
+func TestWaitsFindsConfigInLocalAppData(t *testing.T) {
+	lad := t.TempDir()
+	t.Setenv("LOCALAPPDATA", lad)
+	dir := filepath.Join(lad, "burnmon")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cfg := filepath.Join(dir, "burnmon.json")
+	root := foremanRoot(t, filepath.Join("..", "..", "internal", "waitscmd", "testdata", "flow.json"))
+	body := `{"foreman_root": ` + strconv.Quote(root) + `}`
+	if err := os.WriteFile(cfg, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var out, errb bytes.Buffer
+	if code := run([]string{"waits", "--json"}, &out, &errb, waitsDeps()); code != exitOK {
+		t.Fatalf("exit %d, stderr %s", code, errb.String())
+	}
+	if !strings.Contains(out.String(), "wait_items") || strings.Contains(out.String(), `"no_list"`) {
+		t.Fatalf("foreman_root of the config in LOCALAPPDATA not used: %s", out.String())
+	}
+	if !strings.Contains(errb.String(), "config: "+cfg) {
+		t.Fatalf("stderr %q does not name %s", errb.String(), cfg)
 	}
 }

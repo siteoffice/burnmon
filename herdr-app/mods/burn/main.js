@@ -106,10 +106,11 @@ function isCollecting(rules, st, nowMs) {
   return !!st.collecting && nowMs - (st.lastStartMs || 0) < rules.collector.timeout_ms;
 }
 
-// mayCollect: one collector run at a time, and at most one per min_interval_ms.
+// mayCollect: one collector run at a time, and the next one min_interval_ms after the
+// last run ENDED (Q10), so a slow run never leaves less than the interval before the next.
 function mayCollect(rules, st, nowMs) {
   if (isCollecting(rules, st, nowMs)) return false;
-  return !st.lastStartMs || nowMs - st.lastStartMs >= rules.collector.min_interval_ms;
+  return !st.lastEndMs || nowMs - st.lastEndMs >= rules.collector.min_interval_ms;
 }
 
 // windowSec is how long a result counts as current: a file for stale_factor ticks,
@@ -248,7 +249,7 @@ export default class Burn extends View {
   }
 
   cur() {
-    return shared(SLOT) || { data: null, source: "", err: "", collecting: false, lastStartMs: 0 };
+    return shared(SLOT) || { data: null, source: "", err: "", collecting: false, lastStartMs: 0, lastEndMs: 0 };
   }
 
   put(patch) {
@@ -288,7 +289,7 @@ export default class Burn extends View {
   // good result, which then reads stale by its age.
   async collect() {
     const r = await collectorRun(this.rules);
-    const next = { collecting: false };
+    const next = { collecting: false, lastEndMs: Date.now() };
     if (r === null) {
       next.err = "not run while herdr-app check loads the mod";
     } else if (r.rejected) {
@@ -429,25 +430,15 @@ export default class Burn extends View {
     const now = Date.now();
     const units = st.data ? st.data.units : [];
     const counts = st.data ? this.terminalCounts(units) : {};
-    // The total is BurnMon's burn_units_total when it wrote one (Q9). Until RP.4 writes it
-    // the sum of the units stands in, and RP.4 removes that sum.
+    // The total is BurnMon's burn_units_total (Q9); the mod sums nothing. A file from a
+    // BurnMon that does not write it has no total, and the header then says there is no data.
     const tot = st.data ? st.data.total : null;
-    let tokens = 0;
-    let eur = 0;
-    let anyNoPrice = units.some((u) => u.no_price);
-    if (tot) {
-      tokens = Number(tot.tokens) || 0;
-      eur = (tot.cost && tot.cost.eur) || 0;
-      anyNoPrice = !!tot.no_price;
-    } else {
-      for (const u of units) {
-        tokens += Number(u.tokens) || 0;
-        eur += (u.cost && u.cost.eur) || 0;
-      }
-    }
+    const tokens = tot ? Number(tot.tokens) || 0 : 0;
+    const eur = tot && tot.cost ? tot.cost.eur || 0 : 0;
+    const anyNoPrice = !!(tot && tot.no_price);
     // The label shows also with zero units (Q5, J3).
-    const label = costLabel(r, tot ? tot.cost : units.length ? units[0].cost : null);
-    const headText = st.data
+    const label = costLabel(r, tot ? tot.cost : null);
+    const headText = tot
       ? w.total + ": " + fmtTokens(r, tokens) + " tokens  |  " + fmtCost(r, eur, anyNoPrice) + " (" + label + ")"
       : (isCollecting(r, st, Date.now()) ? w.collecting : w.no_burn_data) + " (" + label + ")";
     const header = h_flex().h(r.row_px).px(8).gap(8).items_center()

@@ -7,7 +7,7 @@
     "program": "znd",
     "argv": ["live", "--json"],
     "timeout_ms": 40000,
-    "min_interval_ms": 30000
+    "min_interval_ms": 60000
   },
   "case_insensitive_platforms": ["windows"],
   "age_units": [

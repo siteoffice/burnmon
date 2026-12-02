@@ -11,7 +11,7 @@
    "agent": "claude-code",
    "surface": "cli",
    "model": "claude-opus-5-5",
-   "project": "C:\\work\\app",
+   "project": "app",
    "start": "2026-12-01T09:59:20Z",
    "last_turn": "2026-12-01T09:59:20Z",
    "turn_count": 1,
@@ -35,7 +35,7 @@
    "agent": "claude-code",
    "surface": "cli",
    "model": "claude-opus-5-5",
-   "project": "D:\\other\\app",
+   "project": "app",
    "start": "2026-12-01T09:59:40Z",
    "last_turn": "2026-12-01T09:59:40Z",
    "turn_count": 1,
@@ -59,7 +59,7 @@
    "agent": "codex",
    "surface": "cli",
    "model": "gpt-5.6-terra",
-   "project": "C:\\work\\lib",
+   "project": "lib",
    "start": "2026-12-01T09:59:50Z",
    "last_turn": "2026-12-01T09:59:50Z",
    "turn_count": 1,
@@ -266,9 +266,9 @@
   "s3": "codex"
  },
  "chart_projects": {
-  "s1": "C:\\work\\app",
-  "s2": "D:\\other\\app",
-  "s3": "C:\\work\\lib"
+  "s1": "app",
+  "s2": "app",
+  "s3": "lib"
  },
  "burn": {
   "tokens_last_5min": 1760,
@@ -310,5 +310,13 @@
    "source": "store",
    "age_seconds": 10
   }
- ]
+ ],
+ "burn_units_total": {
+  "tokens": 1760,
+  "cost": {
+   "usd": 0.011240799999999999,
+   "eur": 0.010341536,
+   "label": "API price equivalent"
+  }
+ }
 }

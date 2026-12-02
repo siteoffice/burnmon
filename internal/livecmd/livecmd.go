@@ -13,7 +13,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"time"
 
 	"burnmon/internal/dataset"
@@ -31,6 +30,9 @@ type Env struct {
 	Now func() time.Time
 	// Warn is where notes and errors go. Nil means os.Stderr.
 	Warn io.Writer
+	// ExeDir and DataDir are the two folders searched for burnmon.json. Empty
+	// means the folder of the running exe and the BurnMon data folder.
+	ExeDir, DataDir string
 	// StorePath is the store file. Empty means store.DefaultPath.
 	StorePath string
 	// Collect is the one pass that brings the store up to date. Nil means the
@@ -43,6 +45,20 @@ func (e Env) now() time.Time {
 		return time.Now()
 	}
 	return e.Now()
+}
+
+func (e Env) dirs() (exeDir, dataDir string) {
+	exeDir, dataDir = e.ExeDir, e.DataDir
+	if exeDir == "" || dataDir == "" {
+		exe, data := store.ExeAndDataDir()
+		if exeDir == "" {
+			exeDir = exe
+		}
+		if dataDir == "" {
+			dataDir = data
+		}
+	}
+	return exeDir, dataDir
 }
 
 func (e Env) warn() io.Writer {
@@ -64,6 +80,8 @@ type document struct {
 	live.Snapshot
 	Burn      snapshot.Burn       `json:"burn"`
 	BurnUnits []snapshot.BurnUnit `json:"burn_units"`
+	// BurnUnitsTotal is the one sum of the units (Q9); the Burn mod sums nothing.
+	BurnUnitsTotal snapshot.BurnTotal `json:"burn_units_total"`
 }
 
 // Run prints the live document and returns the exit code.
@@ -77,7 +95,11 @@ func Run(w io.Writer, args []string, env Env) int {
 		return 1
 	}
 
-	cfg, err := loadConfig(*cfgPath)
+	exeDir, dataDir := env.dirs()
+	cfgFile, note := pricing.ResolveConfig(*cfgPath, exeDir, dataDir)
+	// The note comes last, so the first line of stderr stays the error.
+	defer fmt.Fprintln(warn, note)
+	cfg, err := pricing.Load(cfgFile)
 	if err != nil {
 		fmt.Fprintln(warn, "config error:", err)
 		return 1
@@ -131,9 +153,10 @@ func Run(w io.Writer, args []string, env Env) int {
 	file := snapshot.Build(snapshot.Input{
 		Now: now, TickSeconds: int(snapshotwriter.Tick / time.Second), FXUSDEUR: cfg.FXUSDEUR, Live: snap,
 	})
+	lastFolderNames(&snap)
 	b, err := json.MarshalIndent(document{
 		SchemaVersion: file.SchemaVersion, WrittenAt: file.WrittenAt, TickSeconds: file.TickSeconds,
-		Snapshot: snap, Burn: file.Burn, BurnUnits: file.BurnUnits,
+		Snapshot: snap, Burn: file.Burn, BurnUnits: file.BurnUnits, BurnUnitsTotal: file.BurnUnitsTotal,
 	}, "", " ")
 	if err != nil {
 		fmt.Fprintln(warn, "internal error:", err)
@@ -141,6 +164,23 @@ func Run(w io.Writer, args []string, env Env) int {
 	}
 	fmt.Fprintln(w, string(b))
 	return 0
+}
+
+// lastFolderNames cuts sessions[].project (subagents too) and chart_projects to
+// the last folder name, so the document never holds a full working folder (Q23,
+// privacy). It runs after snapshot.Build, which reads the live sessions.
+func lastFolderNames(snap *live.Snapshot) {
+	var walk func(ss []*live.Session)
+	walk = func(ss []*live.Session) {
+		for _, s := range ss {
+			s.Project = snapshot.LastFolder(s.Project)
+			walk(s.Subagents)
+		}
+	}
+	walk(snap.Sessions)
+	for sid, p := range snap.ChartProjects {
+		snap.ChartProjects[sid] = snapshot.LastFolder(p)
+	}
 }
 
 // realCollect is one Collect pass. No sessions inside the reporting window is
@@ -158,16 +198,3 @@ func realCollect(st *store.Store, cfg *pricing.Config) error {
 	return nil
 }
 
-// loadConfig reads the pricing config named by path, else the one next to the
-// executable. It prints nothing when it finds one.
-func loadConfig(explicit string) (pricing.Config, error) {
-	path := explicit
-	if path == "" {
-		exeDir := ""
-		if exe, err := os.Executable(); err == nil {
-			exeDir = filepath.Dir(exe)
-		}
-		path = pricing.FindConfig(exeDir, "")
-	}
-	return pricing.Load(path)
-}

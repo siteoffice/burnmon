@@ -60,8 +60,8 @@ collector. While it waits, the header line says "stale, <age>".
 - **An error** shows plain words and the first line of the error. A timeout reads "znd did not answer in 40 s".
 - **Data source, in this order.** First `%USERPROFILE%\.burnmon\snapshot.json` when its `written_at`
   is younger than three ticks. Else the collector: the mod runs `znd live --json` and reads stdout.
-  The collector never runs while a fresh snapshot exists. It runs at most once at a time, and at most
-  once per 30 s (call C3).
+  The collector never runs while a fresh snapshot exists. It runs one at a time, and the
+  next run starts 60 s after the last run ended (Q10, run RP).
 - **Redraw.** The mod reads the file every 5 s while its view or the burn line shows. Herdr
   documents `window()?.visible` (DOCUMENTED). If row A16 confirms it, the read drops to once a
   minute while the window is hidden. The burn line is always visible while the window shows, so in
@@ -125,7 +125,7 @@ Host calls:
   gate then decides between a snapshot-only panel and a collector wrapper that hides the window.
 - Unattended `claude -p` runs may be missing from the units (known gap, fact 10 above). A unit can
   then show less than the real burn. The panel cannot tell.
-- The collector takes longer than its 40 s bound: the mod keeps the last good result marked "stale" and tries again after 30 s.
+- The collector takes longer than its 40 s bound: the mod keeps the last good result marked "stale" and tries again 60 s after that run ended.
 - Two terminals in one folder, or two folders with the same last name: they share one unit row, and the
   row shows "shared". Burn per agent is not known there. Plan call 4.3 accepted this.
 - A session whose folder is unknown has an empty `project`. BurnMon groups it under one unit named

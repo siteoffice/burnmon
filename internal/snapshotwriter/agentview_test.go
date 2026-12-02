@@ -117,7 +117,7 @@ func TestAgentViewHangDoesNotBlockTick(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-		case <-time.After(time.Second):
+		case <-time.After(10 * time.Second): // a bound that holds under full-suite load (Q24)
 			t.Fatalf("tick %d blocked on the agent view runner", i)
 		}
 	}

@@ -11,13 +11,13 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
 	"burnmon/internal/graph"
 	"burnmon/internal/pricing"
 	"burnmon/internal/snapshot"
+	"burnmon/internal/store"
 	"burnmon/internal/waits"
 )
 
@@ -25,8 +25,12 @@ import (
 type Env struct {
 	// Now is the clock. Nil means time.Now.
 	Now func() time.Time
-	// Warn is where the stale-snapshot warning goes. Nil means os.Stderr.
+	// Warn is where the stale-snapshot warning, every error and the note of the
+	// config file used go. Nil means os.Stderr.
 	Warn io.Writer
+	// ExeDir and DataDir are the two folders searched for burnmon.json. Empty
+	// means the folder of the running exe and the BurnMon data folder.
+	ExeDir, DataDir string
 }
 
 func (e Env) now() time.Time {
@@ -34,6 +38,20 @@ func (e Env) now() time.Time {
 		return time.Now()
 	}
 	return e.Now()
+}
+
+func (e Env) dirs() (exeDir, dataDir string) {
+	exeDir, dataDir = e.ExeDir, e.DataDir
+	if exeDir == "" || dataDir == "" {
+		exe, data := store.ExeAndDataDir()
+		if exeDir == "" {
+			exeDir = exe
+		}
+		if dataDir == "" {
+			dataDir = data
+		}
+	}
+	return exeDir, dataDir
 }
 
 func (e Env) warn() io.Writer {
@@ -71,12 +89,18 @@ func Run(w io.Writer, args []string, env Env) int {
 	foreman := fs.String("foreman", "", "Foreman folder (overrides foreman_root in the config)")
 	jsonOut := fs.Bool("json", false, "print the items as JSON")
 	snapPath := fs.String("snapshot", "", "snapshot file read when there is no Foreman folder (default: the running app's snapshot.json)")
+	warn := env.warn()
+	fs.SetOutput(warn)
 	if err := fs.Parse(args); err != nil {
-		return 1
+		return 2
 	}
-	cfg, err := loadConfig(*cfgPath)
+	exeDir, dataDir := env.dirs()
+	cfgFile, note := pricing.ResolveConfig(*cfgPath, exeDir, dataDir)
+	// The note comes last, so the first line of stderr stays the error.
+	defer fmt.Fprintln(warn, note)
+	cfg, err := pricing.Load(cfgFile)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "config error:", err)
+		fmt.Fprintln(warn, "config error:", err)
 		return 1
 	}
 	root := cfg.ForemanRoot
@@ -88,7 +112,7 @@ func Run(w io.Writer, args []string, env Env) int {
 	}
 	sprints, flows, err := graph.ReadForeman(root)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "could not read Foreman state:", err)
+		fmt.Fprintln(warn, "could not read Foreman state:", err)
 		return 1
 	}
 	wait, outcomes := waits.Build(waits.Input{Now: env.now(), Sprints: sprints, Flows: flows})
@@ -108,20 +132,6 @@ func encode(w io.Writer, v any) int {
 	return 0
 }
 
-// loadConfig reads the pricing config named by path, else the one next to the
-// executable. It prints nothing when it finds one.
-func loadConfig(explicit string) (pricing.Config, error) {
-	path := explicit
-	if path == "" {
-		exeDir := ""
-		if exe, err := os.Executable(); err == nil {
-			exeDir = filepath.Dir(exe)
-		}
-		path = pricing.FindConfig(exeDir, "")
-	}
-	return pricing.Load(path)
-}
-
 // fromSnapshot is the no-Foreman-folder form: it lists the wait items the
 // running app wrote to its snapshot file, with no outcomes. A missing file is
 // a note and exit 0, any other read error exits 1.
@@ -129,7 +139,7 @@ func fromSnapshot(w io.Writer, path string, asJSON bool, env Env) int {
 	if path == "" {
 		p, err := snapshot.DefaultPath()
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "internal error:", err)
+			fmt.Fprintln(env.warn(), "internal error:", err)
 			return 1
 		}
 		path = p
@@ -140,9 +150,9 @@ func fromSnapshot(w io.Writer, path string, asJSON bool, env Env) int {
 	switch {
 	case errors.Is(err, os.ErrNotExist):
 		noList = true
-		fmt.Fprintln(os.Stderr, "no snapshot yet: open BurnMon to write one ("+path+")")
+		fmt.Fprintln(env.warn(), "no snapshot yet: open BurnMon to write one ("+path+")")
 	case err != nil:
-		fmt.Fprintln(os.Stderr, "could not read the snapshot:", err)
+		fmt.Fprintln(env.warn(), "could not read the snapshot:", err)
 		return 1
 	default:
 		items = snap.WaitItems

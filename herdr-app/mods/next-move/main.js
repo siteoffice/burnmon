@@ -11,6 +11,9 @@ import { appHome, home, exec, readTextFile, watchFolder, checking, theme, run, p
 const CMD_SLOT = "znd.next-move.command";
 const SEL_SLOT = "znd.next-move.selected";
 const OPEN_SETTINGS_SLOT = "znd.settings.open";
+const WAITS_SLOT = "znd.next-move.waits-read";
+// A run of znd waits that has not answered after this long is no run (the exec timeout of zndRun).
+const WAITS_PENDING_MS = 20000;
 
 function fill(text, values) {
   let out = String(text);
@@ -183,7 +186,9 @@ export default class NextMove extends View {
         st.nextMove = snap.next_move == null ? null : snap.next_move;
       } else {
         st.source = "waits";
-        const r = await zndRun(this.rules, this.rules.waits_argv);
+        const r = await this.waitsRead(now);
+        // Another copy has a run under way: keep the last state this tick.
+        if (r === undefined) return;
         if (r === null) {
           st.err = { text: "not run while herdr-app check loads the mod" };
         } else if (r.rejected) {
@@ -210,6 +215,22 @@ export default class NextMove extends View {
     } finally {
       this.busy = false;
     }
+  }
+
+  // waitsRead runs `znd waits` once per tick for all copies of this mod. The banner and the
+  // Waits view are separate copies. The first to tick starts the run and keeps its raw result
+  // in shared(); the other copy uses that result (Q20, F9). A run still under way gives no
+  // second process: the caller gets undefined and keeps its last state for this tick.
+  async waitsRead(nowMs) {
+    const slot = shared(WAITS_SLOT);
+    if (slot) {
+      if (slot.r && nowMs - slot.startMs < this.rules.poll_ms) return slot.r;
+      if (!slot.r && nowMs - slot.startMs < WAITS_PENDING_MS) return undefined;
+    }
+    setShared(WAITS_SLOT, { startMs: nowMs });
+    const r = await zndRun(this.rules, this.rules.waits_argv);
+    if (r !== null) setShared(WAITS_SLOT, { startMs: nowMs, r: r });
+    return r;
   }
 
   tok(name) {

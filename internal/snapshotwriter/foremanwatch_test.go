@@ -127,6 +127,14 @@ func foremanWriter(t *testing.T, root string, tick time.Duration) (*Writer, *ato
 
 // startRun runs w with its own lock file and returns a stop that waits for
 // Run to return.
+// loadBound is the wait for something that must happen, and watchBound the wait for the
+// Foreman watch to beat the 7.5 s read. Both hold under the load of a full go test run
+// (Q24, run RP); the latency itself is logged, not asserted tight.
+const (
+	loadBound  = 10 * time.Second
+	watchBound = 6 * time.Second
+)
+
 func startRun(t *testing.T, w *Writer, lockPath string) func() {
 	t.Helper()
 	stop, done := make(chan struct{}), make(chan struct{})
@@ -205,7 +213,7 @@ func TestRunKickWritesAtOnce(t *testing.T) {
 	w, _ := foremanWriter(t, root, time.Hour)
 	stop := startRun(t, w, filepath.Join(t.TempDir(), "snapshot.lock"))
 	defer stop()
-	if !eventually(2*time.Second, func() bool { _, err := os.Stat(w.Path); return err == nil }) {
+	if !eventually(loadBound, func() bool { _, err := os.Stat(w.Path); return err == nil }) {
 		t.Fatal("no first write")
 	}
 	if sprintWaits(w.Path) {
@@ -213,8 +221,8 @@ func TestRunKickWritesAtOnce(t *testing.T) {
 	}
 	changed := time.Now()
 	writeFile(t, sprint, sprintBody("waiting-on-you"))
-	if !eventually(1500*time.Millisecond, func() bool { return sprintWaits(w.Path) }) {
-		t.Fatal("the waiting sprint did not reach the snapshot within 1.5 s")
+	if !eventually(watchBound, func() bool { return sprintWaits(w.Path) }) {
+		t.Fatal("the waiting sprint did not reach the snapshot within 6 s")
 	}
 	t.Logf("the waiting sprint reached the snapshot %d ms after the write", time.Since(changed).Milliseconds())
 }
@@ -226,7 +234,7 @@ func TestRunKickBurstIsOneRead(t *testing.T) {
 	w, writes := foremanWriter(t, root, time.Hour)
 	stop := startRun(t, w, filepath.Join(t.TempDir(), "snapshot.lock"))
 	defer stop()
-	if !eventually(2*time.Second, func() bool { return writes.Load() == 1 }) {
+	if !eventually(loadBound, func() bool { return writes.Load() == 1 }) {
 		t.Fatal("no first write")
 	}
 	settle := foremanDebounce + 500*time.Millisecond
@@ -244,7 +252,7 @@ func TestRunKickBurstIsOneRead(t *testing.T) {
 	for _, p := range board {
 		writeFile(t, p, "{\"n\":2}")
 	}
-	if !eventually(1500*time.Millisecond, func() bool { return writes.Load() >= 2 }) {
+	if !eventually(watchBound, func() bool { return writes.Load() >= 2 }) {
 		t.Fatal("the burst gave no write")
 	}
 	time.Sleep(settle)
@@ -266,7 +274,7 @@ func TestRunKickWithoutLock(t *testing.T) {
 	}
 	stop := startRun(t, w, lockPath)
 	defer stop()
-	if !eventually(2*time.Second, func() bool { return w.Status.View().State == StateOther }) {
+	if !eventually(loadBound, func() bool { return w.Status.View().State == StateOther }) {
 		t.Fatalf("writer state %+v, want other", w.Status.View())
 	}
 	writeFile(t, sprint, sprintBody("waiting-on-you"))
@@ -277,7 +285,7 @@ func TestRunKickWithoutLock(t *testing.T) {
 	}
 	other.Release()
 	w.Kick()
-	if !eventually(1500*time.Millisecond, func() bool { return sprintWaits(w.Path) }) {
+	if !eventually(watchBound, func() bool { return sprintWaits(w.Path) }) {
 		t.Fatal("a kick with the lock free wrote nothing")
 	}
 }
@@ -304,11 +312,11 @@ func TestRunForemanRootMissing(t *testing.T) {
 			defer log.SetOutput(os.Stderr)
 			w, writes := foremanWriter(t, root, 50*time.Millisecond)
 			stop := startRun(t, w, filepath.Join(t.TempDir(), "snapshot.lock"))
-			ok := eventually(2*time.Second, func() bool { return writes.Load() >= 3 })
+			ok := eventually(loadBound, func() bool { return writes.Load() >= 3 })
 			stop()
 			log.SetOutput(os.Stderr)
 			if !ok {
-				t.Fatalf("%d writes in 2 s with a 50 ms tick", writes.Load())
+				t.Fatalf("%d writes in 10 s with a 50 ms tick", writes.Load())
 			}
 			if n := strings.Count(buf.String(), "Foreman watch off"); n != c.offLines {
 				t.Fatalf("watch-off line logged %d times, want %d; log:\n%s", n, c.offLines, buf.String())

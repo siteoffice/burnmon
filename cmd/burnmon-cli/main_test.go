@@ -336,11 +336,13 @@ func TestRunWaitsNoRootFreshSnapshotQuiet(t *testing.T) {
 	waitsStderr = &errBuf
 	t.Cleanup(func() { waitsNow, waitsStderr = old, oldErr })
 	var buf bytes.Buffer
-	if code := runWaitsTo(&buf, []string{"-config", noRootConfig(t), "-snapshot", staleSnapshot(t, "2026-10-23T09:59:55Z")}); code != 0 {
+	cfg := noRootConfig(t)
+	if code := runWaitsTo(&buf, []string{"-config", cfg, "-snapshot", staleSnapshot(t, "2026-10-23T09:59:55Z")}); code != 0 {
 		t.Fatalf("exit %d, want 0", code)
 	}
-	if errBuf.Len() != 0 {
-		t.Fatalf("warning on a fresh snapshot: %q", errBuf.String())
+	// Quiet but for the one note of the config file used (Q20, run RP).
+	if want := "config: " + cfg + "\n"; errBuf.String() != want {
+		t.Fatalf("stderr on a fresh snapshot: %q, want only %q", errBuf.String(), want)
 	}
 }
 

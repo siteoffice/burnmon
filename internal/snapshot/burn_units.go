@@ -93,3 +93,28 @@ func BurnUnits(sessions []Session, now time.Time) []BurnUnit {
 	})
 	return units
 }
+
+// BurnTotal is the sum of every burn unit, written by BurnMon so a screen adds
+// nothing up itself (Q9, rule 16). The label is kept also with no units.
+type BurnTotal struct {
+	Tokens  int64 `json:"tokens"`
+	Cost    Cost  `json:"cost"`
+	NoPrice bool  `json:"no_price,omitempty"`
+}
+
+// BurnUnitsTotal adds up the units once. With no units it is zero tokens and
+// zero cost with the label, never an empty label.
+func BurnUnitsTotal(units []BurnUnit) BurnTotal {
+	t := BurnTotal{Cost: Cost{Label: CostLabel}}
+	for _, u := range units {
+		t.Tokens += u.Tokens
+		t.Cost.USD += u.Cost.USD
+		t.Cost.EUR += u.Cost.EUR
+		t.NoPrice = t.NoPrice || u.NoPrice
+	}
+	return t
+}
+
+// LastFolder is the last folder name of a Windows or POSIX path. Every file
+// and document BurnMon writes holds this, never the full working folder.
+func LastFolder(p string) string { return lastFolder(p) }

@@ -3,6 +3,7 @@ package pricing
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -106,5 +107,33 @@ func TestFindConfigFuncUsesTheCallersTest(t *testing.T) {
 	}
 	if got := FindConfigFunc("", fb, isFile); got != want {
 		t.Errorf("FindConfigFunc = %q, want %q", got, want)
+	}
+}
+
+// ResolveConfig is the one lookup the read commands share (Q20, run RP): an
+// explicit file wins, else burnmon.json next to the exe, else the data folder,
+// and the note names the file used or says that none was found.
+func TestResolveConfig(t *testing.T) {
+	exe, data := t.TempDir(), t.TempDir()
+	write := func(dir string) string {
+		p := filepath.Join(dir, "burnmon.json")
+		if err := os.WriteFile(p, []byte("{}"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	if path, note := ResolveConfig("", exe, data); path != "" || !strings.Contains(note, "no burnmon.json") {
+		t.Fatalf("no file: path %q note %q, want empty and a no-file note", path, note)
+	}
+	inData := write(data)
+	if path, note := ResolveConfig("", exe, data); path != inData || note != "config: "+inData {
+		t.Fatalf("data folder only: path %q note %q", path, note)
+	}
+	inExe := write(exe)
+	if path, note := ResolveConfig("", exe, data); path != inExe || note != "config: "+inExe {
+		t.Fatalf("both: path %q note %q, want the one next to the exe", path, note)
+	}
+	if path, note := ResolveConfig("x.json", exe, data); path != "x.json" || note != "config: x.json" {
+		t.Fatalf("explicit: path %q note %q", path, note)
 	}
 }

@@ -94,8 +94,8 @@ func TestRulesData(t *testing.T) {
 	if r.Collector.Program != "znd" || strings.Join(r.Collector.Argv, " ") != "live --json" {
 		t.Errorf("collector = %s %v, want znd live --json", r.Collector.Program, r.Collector.Argv)
 	}
-	if r.Collector.MinIntervalMS != 30000 {
-		t.Errorf("collector min_interval_ms = %d, want 30000", r.Collector.MinIntervalMS)
+	if r.Collector.MinIntervalMS != 60000 {
+		t.Errorf("collector min_interval_ms = %d, want 60000", r.Collector.MinIntervalMS)
 	}
 }
 
@@ -219,51 +219,57 @@ func TestFreshFileWins(t *testing.T) {
 	}
 }
 
-// mayCollect is the throttle: one run at a time, at most one per min_interval.
+// mayCollect is the throttle: one run at a time, the next one min_interval after
+// the last run ENDED, not after it started (Q10, run RP).
 type throttle struct {
 	running bool
-	last    int64 // ms of the last start, 0 for never
+	lastEnd int64 // ms the last run ended, 0 for never
 }
 
 func (th *throttle) may(r rules, nowMS int64) bool {
 	if th.running {
 		return false
 	}
-	return th.last == 0 || nowMS-th.last >= int64(r.Collector.MinIntervalMS)
+	return th.lastEnd == 0 || nowMS-th.lastEnd >= int64(r.Collector.MinIntervalMS)
 }
 
-func (th *throttle) start(nowMS int64) { th.running, th.last = true, nowMS }
+func (th *throttle) start() { th.running = true }
+func (th *throttle) end(nowMS int64) { th.running, th.lastEnd = false, nowMS }
 
-// collector_throttle: two stale reads 10 s apart start one run, not two. A run
-// in flight blocks a third. After 30 s a new run is allowed.
+// collector_throttle: a read 10 s after a run ended starts nothing. A run in
+// flight blocks a second one. A run that took 40 s still waits 60 s after its
+// end, so the gap between two starts is never below the interval.
 func TestCollectorThrottle(t *testing.T) {
 	r := loadRules(t)
 	var th throttle
 	t0 := int64(1_000_000)
-	started := 0
-	for _, at := range []int64{t0, t0 + 10_000} {
-		if th.may(r, at) {
-			th.start(at)
-			started++
-			th.running = false // the run ended at once, only the interval is tested
-		}
+	if !th.may(r, t0) {
+		t.Fatal("the first read must start a run")
 	}
-	if started != 1 {
-		t.Fatalf("two stale reads 10 s apart started %d runs, want 1", started)
-	}
-	th.running = true
-	if th.may(r, t0+60_000) {
+	th.start()
+	if th.may(r, t0+10_000) {
 		t.Error("a run in flight must block a second run")
 	}
-	th.running = false
-	if !th.may(r, t0+30_000) {
-		t.Error("30 s after the last start a run is allowed again")
+	th.end(t0 + 40_000) // a slow run: 40 s
+	if th.may(r, t0+50_000) {
+		t.Error("10 s after the run ended no run is allowed")
+	}
+	if th.may(r, t0+99_999) {
+		t.Error("59.999 s after the run ended no run is allowed")
+	}
+	if !th.may(r, t0+100_000) {
+		t.Error("60 s after the run ended a run is allowed again")
 	}
 	src := readFile(t, "main.js")
-	for _, need := range []string{"function mayCollect", "collector.min_interval_ms", "collecting"} {
+	for _, need := range []string{"function mayCollect", "collector.min_interval_ms", "collecting", "lastEndMs"} {
 		if !strings.Contains(src, need) {
 			t.Errorf("main.js lacks %q", need)
 		}
+	}
+	start := strings.Index(src, "function mayCollect")
+	body := src[start : start+strings.Index(src[start:], "\n}\n")]
+	if strings.Contains(body, "lastStartMs") {
+		t.Error("mayCollect still times the interval from the start of the last run")
 	}
 }
 
@@ -313,7 +319,7 @@ func TestStaleNeverCurrent(t *testing.T) {
 		source string
 		age    float64
 		want   string
-	}{{"file", 10, "file, 10 s"}, {"file", 16, "stale, 16 s"}, {"collector", 20, "collector, 20 s"}, {"collector", 31, "stale, 31 s"}, {"file", 4, "file, 4 s"}} {
+	}{{"file", 10, "file, 10 s"}, {"file", 16, "stale, 16 s"}, {"collector", 50, "collector, 50 s"}, {"collector", 61, "stale, 1 min"}, {"file", 4, "file, 4 s"}} {
 		if got := header(r, c.source, 5, c.age); got != c.want {
 			t.Errorf("%s at %.0f s: %q, want %q", c.source, c.age, got, c.want)
 		}
@@ -459,7 +465,7 @@ func TestNoPriceReadsNoPrice(t *testing.T) {
 		}
 	}
 	src := readFile(t, "main.js")
-	for _, need := range []string{"noPrice: !!s.no_price", "fmtCost(r, u.cost && u.cost.eur, u.no_price)", "fmtCost(r, s.eur, s.noPrice)", "words.no_price", "units.some((u) => u.no_price)"} {
+	for _, need := range []string{"noPrice: !!s.no_price", "fmtCost(r, u.cost && u.cost.eur, u.no_price)", "fmtCost(r, s.eur, s.noPrice)", "words.no_price"} {
 		if !strings.Contains(src, need) {
 			t.Errorf("main.js lacks %q", need)
 		}

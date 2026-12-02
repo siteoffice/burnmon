@@ -3,7 +3,9 @@ package livecmd
 import (
 	"bytes"
 	"encoding/json"
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -14,6 +16,8 @@ import (
 
 var now = livecmdtest.FixedNow
 
+var noConfigDir = filepath.Join(os.TempDir(), "burnmon-no-config-dir")
+
 // fixtureStore makes a temp store with three recent sessions in three folders.
 // Tests never read the real store or the real session trails: Collect is a
 // no-op fake and the store path is a temp file.
@@ -23,6 +27,8 @@ func testEnv(storePath string) Env {
 	return Env{
 		Now:       func() time.Time { return now },
 		StorePath: storePath,
+		// No burnmon.json is found, so a test never reads this laptop's own config.
+		ExeDir: noConfigDir, DataDir: noConfigDir,
 		Collect:   func(*store.Store, *pricing.Config) error { return nil },
 	}
 }
@@ -165,5 +171,79 @@ func TestLiveWithoutJSONWarns(t *testing.T) {
 	}
 	if errb.Len() == 0 || out.Len() == 0 {
 		t.Fatalf("want a note on stderr and the document on stdout; stderr %q", errb.String())
+	}
+}
+
+// live_privacy_and_total: znd live --json writes only the last folder name in
+// sessions[].project and in chart_projects (Q23), and burn_units_total equals
+// the sum of burn_units (Q9).
+func TestLiveWritesLastFolderNamesAndTheTotal(t *testing.T) {
+	doc, _ := runJSON(t, fixtureStore(t), "--json")
+	var sessions []struct {
+		Project string `json:"project"`
+	}
+	if err := json.Unmarshal(doc["sessions"], &sessions); err != nil || len(sessions) == 0 {
+		t.Fatalf("sessions: %s (%v)", doc["sessions"], err)
+	}
+	for _, s := range sessions {
+		if s.Project == "" || strings.ContainsAny(s.Project, `\/`) {
+			t.Fatalf("sessions[].project %q is not a last folder name", s.Project)
+		}
+	}
+	var charts map[string]string
+	if err := json.Unmarshal(doc["chart_projects"], &charts); err != nil || len(charts) == 0 {
+		t.Fatalf("chart_projects: %s (%v)", doc["chart_projects"], err)
+	}
+	for sid, p := range charts {
+		if p == "" || strings.ContainsAny(p, `\/`) {
+			t.Fatalf("chart_projects[%s] %q is not a last folder name", sid, p)
+		}
+	}
+	var units []struct {
+		Tokens int64 `json:"tokens"`
+	}
+	json.Unmarshal(doc["burn_units"], &units)
+	var sum int64
+	for _, u := range units {
+		sum += u.Tokens
+	}
+	var tot struct {
+		Tokens int64 `json:"tokens"`
+		Cost   struct {
+			Label string `json:"label"`
+		} `json:"cost"`
+	}
+	if err := json.Unmarshal(doc["burn_units_total"], &tot); err != nil || tot.Tokens != sum || tot.Cost.Label != "API price equivalent" {
+		t.Fatalf("burn_units_total %s, want tokens %d and the label (%v)", doc["burn_units_total"], sum, err)
+	}
+}
+
+// config_lookup (Q20): without --config, live finds burnmon.json next to the
+// exe, then in the data folder, and names the file on the caller's stderr.
+func TestLiveFindsConfigInDataFolderAndNamesIt(t *testing.T) {
+	data := t.TempDir()
+	cfg := filepath.Join(data, "burnmon.json")
+	if err := os.WriteFile(cfg, []byte(`{"fx_usd_eur": 0.5}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var out, errb bytes.Buffer
+	env := testEnv(fixtureStore(t))
+	env.ExeDir, env.DataDir, env.Warn = t.TempDir(), data, &errb
+	if code := Run(&out, []string{"--json"}, env); code != 0 {
+		t.Fatalf("exit %d, stderr %s", code, errb.String())
+	}
+	var doc struct {
+		Total struct {
+			Cost struct{ USD, EUR float64 } `json:"cost"`
+		} `json:"burn_units_total"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &doc); err != nil || doc.Total.Cost.USD == 0 {
+		t.Fatalf("no total cost: %v", err)
+	}
+	if got := doc.Total.Cost.EUR / doc.Total.Cost.USD; got < 0.49 || got > 0.51 {
+		t.Fatalf("eur/usd %.3f, the fx of the data folder config (0.5) was not used", got)
+	}
+	if !strings.Contains(errb.String(), "config: "+cfg) {
+		t.Fatalf("stderr %q does not name %s", errb.String(), cfg)
 	}
 }

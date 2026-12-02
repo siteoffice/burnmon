@@ -12,10 +12,13 @@ import (
 	"burnmon/internal/waits"
 )
 
+var noConfigDir = filepath.Join(os.TempDir(), "burnmon-no-config-dir")
+
 var fixedNow = time.Date(2026, 10, 23, 10, 0, 0, 0, time.UTC)
 
 func testEnv(warn *bytes.Buffer) Env {
-	return Env{Now: func() time.Time { return fixedNow }, Warn: warn}
+	// No burnmon.json is found, so a test never reads this laptop's own config.
+	return Env{Now: func() time.Time { return fixedNow }, Warn: warn, ExeDir: noConfigDir, DataDir: noConfigDir}
 }
 
 func foremanArgs(t *testing.T, extra ...string) []string {
@@ -187,5 +190,79 @@ func TestAge(t *testing.T) {
 		if got := Age(in); got != want {
 			t.Errorf("Age(%d) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+// configIn writes burnmon.json with the given foreman_root into dir.
+func configIn(t *testing.T, dir, foreman string) string {
+	t.Helper()
+	b, _ := json.Marshal(map[string]string{"foreman_root": foreman})
+	p := filepath.Join(dir, "burnmon.json")
+	if err := os.WriteFile(p, b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// config_lookup (Q20): without -config, waits finds burnmon.json next to the
+// exe, then in the data folder, and says which file it used on the caller's
+// stderr, after any error line.
+func TestWaitsFindsConfigInDataFolderAndNamesIt(t *testing.T) {
+	data := t.TempDir()
+	cfg := configIn(t, data, foremanRoot(t, filepath.Join("testdata", "flow.json")))
+	var buf, warn bytes.Buffer
+	env := testEnv(&warn)
+	env.ExeDir, env.DataDir = t.TempDir(), data
+	if code := Run(&buf, []string{"--json"}, env); code != 0 {
+		t.Fatalf("exit %d, stderr %s", code, warn.String())
+	}
+	var out jsonOut
+	if err := json.Unmarshal(buf.Bytes(), &out); err != nil || len(out.WaitItems)+len(out.OutcomeItems) == 0 {
+		t.Fatalf("foreman_root of the data folder config not used: %s (%v)", buf.String(), err)
+	}
+	if !strings.Contains(warn.String(), "config: "+cfg) {
+		t.Fatalf("stderr %q does not name %s", warn.String(), cfg)
+	}
+}
+
+func TestWaitsConfigNextToExeBeatsDataFolder(t *testing.T) {
+	exe, data := t.TempDir(), t.TempDir()
+	good := configIn(t, exe, foremanRoot(t, filepath.Join("testdata", "flow.json")))
+	configIn(t, data, filepath.Join(data, "no-such-foreman"))
+	var buf, warn bytes.Buffer
+	env := testEnv(&warn)
+	env.ExeDir, env.DataDir = exe, data
+	if code := Run(&buf, []string{"--json"}, env); code != 0 {
+		t.Fatalf("exit %d, stderr %s", code, warn.String())
+	}
+	if !strings.Contains(warn.String(), "config: "+good) {
+		t.Fatalf("stderr %q does not name the file next to the exe %s", warn.String(), good)
+	}
+}
+
+// bad_flag (Q20): a bad flag exits 2 and its message goes to the caller's
+// stderr, not to os.Stderr.
+func TestWaitsBadFlagExitsTwo(t *testing.T) {
+	var buf, warn bytes.Buffer
+	if code := Run(&buf, []string{"--nope"}, testEnv(&warn)); code != 2 {
+		t.Fatalf("exit %d, want 2", code)
+	}
+	if !strings.Contains(warn.String(), "nope") {
+		t.Fatalf("the flag error did not reach the caller's stderr: %q", warn.String())
+	}
+}
+
+// errors_to_caller (Q20): a config error goes to the caller's stderr, first,
+// and the config note comes after it.
+func TestWaitsConfigErrorGoesToCallerStderr(t *testing.T) {
+	bad := filepath.Join(t.TempDir(), "bad.json")
+	os.WriteFile(bad, []byte("{not json"), 0o644)
+	var buf, warn bytes.Buffer
+	if code := Run(&buf, []string{"--json", "-config", bad}, testEnv(&warn)); code != 1 {
+		t.Fatalf("exit %d, want 1", code)
+	}
+	got := warn.String()
+	if !strings.HasPrefix(got, "config error:") || !strings.Contains(got, "config: "+bad) {
+		t.Fatalf("stderr %q: want the error first and the config note after it", got)
 	}
 }
