@@ -85,7 +85,10 @@ export default class ZndSettings extends View {
     this.strip = { phase: "empty", text: "", title: "", ok: true };
     this.stripSeq = 0;
     this.fhs = {};
+    this.fhSeen = {};
+    this.fhPool = [];
     this.focus = cx.focus_handle();
+    for (let i = 0; i < 48; i++) this.fhPool.push(cx.focus_handle());
     cx.spawn(async (cx2) => {
       await this.loadStatic();
       await this.refresh();
@@ -224,7 +227,7 @@ export default class ZndSettings extends View {
 
   exitText(r) {
     const tpl = this.rules.exit_text[String(r.code)] || this.rules.exit_text.other;
-    return fill(tpl, { stderr: firstLine(r.stderr).replace(/^refused:\s*/i, ""), code: r.code });
+    return fill(tpl, { stderr: firstLine(r.stderr).replace(/^refused:\s*/i, ""), code: r.code }).replace(/:\s*$/, "");
   }
 
   // renderNoTokens: without the token file every tok() is the theme foreground,
@@ -256,10 +259,24 @@ export default class ZndSettings extends View {
     return String(text || "").split("\n").map((l) => l.trim()).filter((l) => prefixes.some((p) => l.startsWith(p)));
   }
 
-  // fh is one focus handle per button id, made on first use from the render context.
+  // fh gives one focus handle per button id. Handles are made in init only, as herdr's
+  // gpui-kit.d.ts asks (never in render). A button that stops rendering gives its handle back
+  // at the next render. With the pool empty a button shares the mod's own handle.
   fh(id) {
-    if (!this.fhs[id]) this.fhs[id] = this.rcx.focus_handle();
+    this.fhSeen[id] = true;
+    if (!this.fhs[id]) this.fhs[id] = this.fhPool.pop() || this.focus;
     return this.fhs[id];
+  }
+
+  // fhRelease returns the handles of buttons the last render did not draw.
+  fhRelease() {
+    const seen = this.fhSeen;
+    this.fhSeen = {};
+    for (const id of Object.keys(this.fhs)) {
+      if (seen[id]) continue;
+      if (this.fhs[id] !== this.focus) this.fhPool.push(this.fhs[id]);
+      delete this.fhs[id];
+    }
   }
 
   // button has the five looks of UI rule 19: default, hover, pressed (active), a 2 px
@@ -310,6 +327,7 @@ export default class ZndSettings extends View {
 
   render(cx) {
     this.rcx = cx;
+    this.fhRelease();
     if (!this.rules) {
       return v_flex().size_full().bg(this.tok("surface")).p(8).child(div().text_size(13).text_color(this.tok("text_dim")).child("Loading"));
     }

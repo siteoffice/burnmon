@@ -17,6 +17,10 @@ export default class ZndViewer extends View {
     this.tokensRead = false;
     this.lines = [];
     this.fhs = {};
+    this.fhSeen = {};
+    this.fhPool = [];
+    this.focus = cx.focus_handle();
+    for (let i = 0; i < 48; i++) this.fhPool.push(cx.focus_handle());
     this.note = this.file ? "Loading" : "No file given";
     cx.spawn(async (cx2) => {
       try {
@@ -58,10 +62,24 @@ export default class ZndViewer extends View {
     run("pane.close", {});
   }
 
-  // fh is one focus handle per button id, made on first use from the render context.
+  // fh gives one focus handle per button id. Handles are made in init only, as herdr's
+  // gpui-kit.d.ts asks (never in render). A button that stops rendering gives its handle back
+  // at the next render. With the pool empty a button shares the mod's own handle.
   fh(id) {
-    if (!this.fhs[id]) this.fhs[id] = this.rcx.focus_handle();
+    this.fhSeen[id] = true;
+    if (!this.fhs[id]) this.fhs[id] = this.fhPool.pop() || this.focus;
     return this.fhs[id];
+  }
+
+  // fhRelease returns the handles of buttons the last render did not draw.
+  fhRelease() {
+    const seen = this.fhSeen;
+    this.fhSeen = {};
+    for (const id of Object.keys(this.fhs)) {
+      if (seen[id]) continue;
+      if (this.fhs[id] !== this.focus) this.fhPool.push(this.fhs[id]);
+      delete this.fhs[id];
+    }
   }
 
   // closeButton is the Close button with the five looks of UI rule 19: default,
@@ -99,6 +117,7 @@ export default class ZndViewer extends View {
 
   render(cx) {
     this.rcx = cx;
+    this.fhRelease();
     if (!this.tokensOk) {
       if (this.tokensRead) return this.renderNoTokens();
       return v_flex().size_full().bg(theme().surface);

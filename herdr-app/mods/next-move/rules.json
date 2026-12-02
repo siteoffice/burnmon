@@ -13,11 +13,11 @@
   "exit_text": {
     "0": "Recorded",
     "1": "znd failed: {stderr}",
-    "2": "znd refused the call (usage or znd.json)",
-    "3": "The gate changed; nothing recorded",
-    "4": "Verdict not valid; nothing recorded",
+    "2": "znd refused the call (usage or znd.json): {stderr}",
+    "3": "The gate changed; nothing recorded: {stderr}",
+    "4": "Verdict not valid; nothing recorded: {stderr}",
     "5": "Refused: {stderr}",
-    "other": "znd failed with exit {code}"
+    "other": "znd failed with exit {code}: {stderr}"
   },
   "age_units": [
     { "min": 86400, "div": 86400, "unit": "d" },

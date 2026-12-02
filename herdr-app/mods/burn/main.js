@@ -114,9 +114,10 @@ function mayCollect(rules, st, nowMs) {
 }
 
 // windowSec is how long a result counts as current: a file for stale_factor ticks,
-// a collector result until the next collector run is allowed.
+// a collector result until the next run, allowed min_interval_ms after this one ended,
+// can have finished (F6: the interval alone made every result read stale).
 function windowSec(rules, data, source) {
-  if (source === "collector") return rules.collector.min_interval_ms / 1000;
+  if (source === "collector") return (rules.collector.min_interval_ms + rules.collector.timeout_ms) / 1000;
   return rules.stale_factor * (Number(data.tick) || 0);
 }
 
@@ -214,7 +215,10 @@ export default class Burn extends View {
     this.selected = "";
     this.detail = "";
     this.fhs = {};
+    this.fhSeen = {};
+    this.fhPool = [];
     this.focus = cx.focus_handle();
+    for (let i = 0; i < 48; i++) this.fhPool.push(cx.focus_handle());
     cx.spawn(async (cx2) => {
       await this.loadStatic();
       await this.refresh(cx2);
@@ -352,14 +356,29 @@ export default class Burn extends View {
     return m[state] || m.other;
   }
 
-  // fh is one focus handle per button id, made on first use from the render context.
+  // fh gives one focus handle per button id. Handles are made in init only, as herdr's
+  // gpui-kit.d.ts asks (never in render). A button that stops rendering gives its handle back
+  // at the next render. With the pool empty a button shares the mod's own handle.
   fh(id) {
-    if (!this.fhs[id]) this.fhs[id] = this.rcx.focus_handle();
+    this.fhSeen[id] = true;
+    if (!this.fhs[id]) this.fhs[id] = this.fhPool.pop() || this.focus;
     return this.fhs[id];
+  }
+
+  // fhRelease returns the handles of buttons the last render did not draw.
+  fhRelease() {
+    const seen = this.fhSeen;
+    this.fhSeen = {};
+    for (const id of Object.keys(this.fhs)) {
+      if (seen[id]) continue;
+      if (this.fhs[id] !== this.focus) this.fhPool.push(this.fhs[id]);
+      delete this.fhs[id];
+    }
   }
 
   render(cx) {
     this.rcx = cx;
+    this.fhRelease();
     if (!this.tokensOk) return this.renderNoTokens();
     if (!this.rules) {
       return v_flex().size_full().bg(this.tok("surface")).p(8).child(div().text_size(13).text_color(this.tok("text_dim")).child("Loading"));

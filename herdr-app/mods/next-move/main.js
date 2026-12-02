@@ -102,7 +102,10 @@ export default class NextMove extends View {
     this.busy = false;
     this.seenCmd = 0;
     this.fhs = {};
+    this.fhSeen = {};
+    this.fhPool = [];
     this.focus = cx.focus_handle();
+    for (let i = 0; i < 48; i++) this.fhPool.push(cx.focus_handle());
     cx.spawn(async (cx2) => {
       await this.loadStatic();
       if (this.kind === "banner" || this.kind === "waits") await this.refresh();
@@ -216,18 +219,19 @@ export default class NextMove extends View {
       this.busy = false;
     }
   }
-
   // waitsRead runs `znd waits` once per tick for all copies of this mod. The banner and the
   // Waits view are separate copies. The first to tick starts the run and keeps its raw result
   // in shared(); the other copy uses that result (Q20, F9). A run still under way gives no
-  // second process: the caller gets undefined and keeps its last state for this tick.
+  // second process: the caller gets the last finished result, or undefined before the first.
   async waitsRead(nowMs) {
     const slot = shared(WAITS_SLOT);
     if (slot) {
       if (slot.r && nowMs - slot.startMs < this.rules.poll_ms) return slot.r;
-      if (!slot.r && nowMs - slot.startMs < WAITS_PENDING_MS) return undefined;
+      // A pending run: this copy takes the last finished result, so it still updates (F4).
+      if (!slot.r && nowMs - slot.startMs < WAITS_PENDING_MS) return slot.last;
     }
-    setShared(WAITS_SLOT, { startMs: nowMs });
+    const last = slot ? slot.r || slot.last : undefined;
+    setShared(WAITS_SLOT, { startMs: nowMs, last: last });
     const r = await zndRun(this.rules, this.rules.waits_argv);
     if (r !== null) setShared(WAITS_SLOT, { startMs: nowMs, r: r });
     return r;
@@ -320,7 +324,8 @@ export default class NextMove extends View {
 
   exitText(r) {
     const tpl = this.rules.exit_text[String(r.code)] || this.rules.exit_text.other;
-    return fill(tpl, { stderr: firstLine(r.stderr), code: r.code });
+    // An empty stderr leaves no dangling colon.
+    return fill(tpl, { stderr: firstLine(r.stderr), code: r.code }).replace(/:\s*$/, "");
   }
 
   // A command from another copy (the banner button): select the row and start the dry run.
@@ -333,14 +338,29 @@ export default class NextMove extends View {
     if (item && this.isSpecGate(item)) this.pressVerdict(item, "approve", cx);
   }
 
-  // fh is one focus handle per button id, made on first use from the render context.
+  // fh gives one focus handle per button id. Handles are made in init only, as herdr's
+  // gpui-kit.d.ts asks (never in render). A button that stops rendering gives its handle back
+  // at the next render. With the pool empty a button shares the mod's own handle.
   fh(id) {
-    if (!this.fhs[id]) this.fhs[id] = this.rcx.focus_handle();
+    this.fhSeen[id] = true;
+    if (!this.fhs[id]) this.fhs[id] = this.fhPool.pop() || this.focus;
     return this.fhs[id];
+  }
+
+  // fhRelease returns the handles of buttons the last render did not draw.
+  fhRelease() {
+    const seen = this.fhSeen;
+    this.fhSeen = {};
+    for (const id of Object.keys(this.fhs)) {
+      if (seen[id]) continue;
+      if (this.fhs[id] !== this.focus) this.fhPool.push(this.fhs[id]);
+      delete this.fhs[id];
+    }
   }
 
   render(cx) {
     this.rcx = cx;
+    this.fhRelease();
     if (!this.tokensOk) return this.renderNoTokens();
     if (!this.rules) {
       return v_flex().size_full().bg(this.tok("surface")).p(8).child(div().text_size(13).text_color(this.tok("text_dim")).child("Loading"));

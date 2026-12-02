@@ -55,7 +55,7 @@ func TestSessionStateWordsHaveOneMeaning(t *testing.T) {
 	}
 	js := pageHTML[i:i+strings.Index(pageHTML[i:], "};")+2] + "\n" + pageHTML[j:j+strings.Index(pageHTML[j:], "};")+2] + `
 // the list state that each Plain state means, where they mean the same
-var same = {dormant: 'ended'};
+var same = {dormant: 'ended', waiting: 'idle'};
 var bad = [];
 Object.keys(SES_STATE_WORD).forEach(function(ls) {
   var w = SES_STATE_WORD[ls];
@@ -63,6 +63,8 @@ Object.keys(SES_STATE_WORD).forEach(function(ls) {
     if (SEC_STATE_PLAIN[ps] === w && same[ps] !== ls) bad.push(w + ' is list ' + ls + ' and plain ' + ps);
   });
 });
+// both mean the same state, so both read the same word (RP.5 F12)
+Object.keys(same).forEach(function(ps) { if (SEC_STATE_PLAIN[ps] !== SES_STATE_WORD[same[ps]]) bad.push('plain ' + ps + ' reads ' + SEC_STATE_PLAIN[ps] + ' but list ' + same[ps] + ' reads ' + SES_STATE_WORD[same[ps]]); });
 if (SES_STATE_WORD.idle !== 'your turn') bad.push('idle reads ' + SES_STATE_WORD.idle);
 if (SEC_STATE_PLAIN.dormant !== 'ended') bad.push('plain dormant reads ' + SEC_STATE_PLAIN.dormant);
 Object.keys(SES_STATE_WORD).forEach(function(k) { if (SES_STATE_WORD[k] === 'idle') bad.push('idle word in list'); });

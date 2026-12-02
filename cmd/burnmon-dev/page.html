@@ -3967,7 +3967,7 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
   var SEC_STATE_PLAIN = {
     arriving:'starting up', reading:'reading files', fetching:'looking things up', planning:'planning',
     coding:'writing code', running:'running a command', thinking:'thinking', delegating:'handing work to a helper',
-    waiting:'waiting for you', dormant:'ended', compacting:'tidying its memory'
+    waiting:'your turn', dormant:'ended', compacting:'tidying its memory'
   };
   // The word of each state of the sessions list. A session that waits on the person reads "your turn", as in Waits on
   // you; the old word "idle" meant two things (rule 15, RP.3 Q16).
@@ -4952,6 +4952,8 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
   // The Go side swallowed a window close because a change is held: show the check; Save or Discard then closes.
   window.bdevAskClose = function(){
     if(!gearFirstDirty()){ if(window.bdevCloseNow) window.bdevCloseNow(); return; }
+    // The answer to the guard: the check is on screen, so it keeps swallowing the close (RP.5 F8).
+    if(window.bdevSetHeld) window.bdevSetHeld(true);
     gearWindowClose = true;
     secSettingsOpen(true);
     gearRequestClose();

@@ -53,3 +53,16 @@ func TestMainInstallsTheCloseGuard(t *testing.T) {
 		}
 	}
 }
+
+// RP.5 F8: bdevAskClose answers the guard by reporting the held state again, so the guard
+// knows the check is on screen (a page that never answers lets the next close pass).
+func TestRP6BdevAskCloseAnswersTheGuard(t *testing.T) {
+	i := strings.Index(pageHTML, "window.bdevAskClose = function(){")
+	if i < 0 {
+		t.Fatal("page.html lacks bdevAskClose")
+	}
+	body := pageHTML[i : i+400]
+	if !strings.Contains(body, "window.bdevSetHeld(true)") {
+		t.Error("bdevAskClose does not answer the guard with bdevSetHeld(true)")
+	}
+}

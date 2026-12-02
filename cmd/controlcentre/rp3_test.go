@@ -17,7 +17,7 @@ func TestWireOpenIsASingleClick(t *testing.T) {
 	if strings.Contains(w, "dblclick") {
 		t.Error("wireOpen still listens for a double click")
 	}
-	mustContain(t, "wireOpen", "addEventListener('click'", "if (openOnly) openSel();")
+	mustContain(t, "wireOpen", "addEventListener('click'", "if (openOnly && !selectOnly) openSel();")
 	mustContain(t, "detail", "openOnly = ")
 	// Only the panel edge keeps a double click, and it opens nothing.
 	for _, loc := range regexp.MustCompile(`'dblclick'`).FindAllStringIndex(pageHTML, -1) {

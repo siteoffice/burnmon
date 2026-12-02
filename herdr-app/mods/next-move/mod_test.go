@@ -117,11 +117,11 @@ func TestExitText(t *testing.T) {
 	want := map[int]string{
 		0: "Recorded",
 		1: "znd failed: why",
-		2: "znd refused the call (usage or znd.json)",
-		3: "The gate changed; nothing recorded",
-		4: "Verdict not valid; nothing recorded",
+		2: "znd refused the call (usage or znd.json): why",
+		3: "The gate changed; nothing recorded: why",
+		4: "Verdict not valid; nothing recorded: why",
 		5: "Refused: why",
-		9: "znd failed with exit 9",
+		9: "znd failed with exit 9: why",
 	}
 	for code, w := range want {
 		if got := text(code); got != w {

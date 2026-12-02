@@ -122,10 +122,10 @@ func TestExitText(t *testing.T) {
 	}
 	want := map[int]string{
 		0: "Saved",
-		2: "znd refused the call (usage)",
-		4: "Value not allowed; nothing saved",
+		2: "znd refused the call (usage): why",
+		4: "Value not allowed; nothing saved: why",
 		5: "Refused: why",
-		9: "znd failed with exit 9",
+		9: "znd failed with exit 9: why",
 	}
 	for code, w := range want {
 		if got := text(code); got != w {

@@ -271,3 +271,17 @@ func TestSnapshotSessionsProjectIsLastFolder(t *testing.T) {
 		t.Fatalf("parent project %q, want burnmon", s.Sessions[0].Project)
 	}
 }
+
+// waits_project_last_folder: waits_on_you[].project is the last folder name too (RP.5 F3,
+// privacy). A waiting session in a client folder must not write the full path.
+func TestSnapshotWaitsOnYouProjectIsLastFolder(t *testing.T) {
+	lv := liveFixture()
+	lv.Sessions[0].Subagents[0].Project = `C:\Clients\Acme\site`
+	s := Build(Input{Now: t0, TickSeconds: 5, FXUSDEUR: 0.5, Live: lv})
+	if len(s.WaitsOnYou) != 1 {
+		t.Fatalf("want one wait, got %+v", s.WaitsOnYou)
+	}
+	if got := s.WaitsOnYou[0].Project; got != "site" {
+		t.Fatalf("waits_on_you project %q, want the last folder name site", got)
+	}
+}

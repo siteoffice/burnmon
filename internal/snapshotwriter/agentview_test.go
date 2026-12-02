@@ -103,10 +103,15 @@ func TestAgentViewHangDoesNotBlockTick(t *testing.T) {
 	st := snapshotTestStore(t)
 	gr, _ := fakeReaders(t, `{"pid":4100,"sessionId":"s2","procStart":"777"}`)
 	starts := make(chan struct{}, 10)
+	// The runner ignores its context and never returns until the test ends, so a tick that
+	// waits on it blocks for good. A bound that waited for the 10 s run timeout would pass
+	// about half the time (RP.5 F10).
+	release := make(chan struct{})
+	t.Cleanup(func() { close(release) })
 	gr.AgentView = func(ctx context.Context) ([]byte, error) {
 		starts <- struct{}{}
-		<-ctx.Done()
-		return nil, ctx.Err()
+		<-release
+		return nil, nil
 	}
 	w := newWriter(st, filepath.Join(t.TempDir(), "snapshot.json"), noProcesses, gr)
 	for i := 0; i < 2; i++ {

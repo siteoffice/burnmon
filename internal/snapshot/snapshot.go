@@ -274,7 +274,7 @@ func Build(in Input) Snapshot {
 		if ls.Stage == "waiting" {
 			since, _ := time.Parse(time.RFC3339, ls.StageSince)
 			s.WaitsOnYou = append(s.WaitsOnYou, Wait{
-				Vendor: ls.Vendor, SessionID: ls.SessionID, Project: ls.Project,
+				Vendor: ls.Vendor, SessionID: ls.SessionID, Project: lastFolder(ls.Project),
 				Since: ls.StageSince, WaitingSeconds: ageSeconds(in.Now, since),
 				Source: sourceStore, AgeSeconds: age,
 			})

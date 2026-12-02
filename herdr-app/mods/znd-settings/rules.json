@@ -7,10 +7,10 @@
   "stdout_limit": 65536,
   "exit_text": {
     "0": "Saved",
-    "2": "znd refused the call (usage)",
-    "4": "Value not allowed; nothing saved",
+    "2": "znd refused the call (usage): {stderr}",
+    "4": "Value not allowed; nothing saved: {stderr}",
     "5": "Refused: {stderr}",
-    "other": "znd failed with exit {code}"
+    "other": "znd failed with exit {code}: {stderr}"
   },
   "strip_title": "Change {title} to {label}?",
   "empty_strip": "Pick a value to change a setting",

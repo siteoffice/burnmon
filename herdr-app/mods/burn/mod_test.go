@@ -280,7 +280,7 @@ func TestCollectorThrottle(t *testing.T) {
 func header(r rules, source string, tick int, ageSec float64) string {
 	limit := float64(r.StaleFactor * tick)
 	if source == "collector" {
-		limit = float64(r.Collector.MinIntervalMS) / 1000
+		limit = float64(r.Collector.MinIntervalMS+r.Collector.TimeoutMS) / 1000
 	}
 	if ageSec > limit {
 		return "stale, " + ageText(r, int64(ageSec))
@@ -319,7 +319,7 @@ func TestStaleNeverCurrent(t *testing.T) {
 		source string
 		age    float64
 		want   string
-	}{{"file", 10, "file, 10 s"}, {"file", 16, "stale, 16 s"}, {"collector", 50, "collector, 50 s"}, {"collector", 61, "stale, 1 min"}, {"file", 4, "file, 4 s"}} {
+	}{{"file", 10, "file, 10 s"}, {"file", 16, "stale, 16 s"}, {"collector", 50, "collector, 50 s"}, {"collector", 65, "collector, 1 min"}, {"collector", 100, "collector, 1 min"}, {"collector", 101, "stale, 1 min"}, {"file", 4, "file, 4 s"}} {
 		if got := header(r, c.source, 5, c.age); got != c.want {
 			t.Errorf("%s at %.0f s: %q, want %q", c.source, c.age, got, c.want)
 		}
