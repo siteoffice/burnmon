@@ -83,15 +83,22 @@ func TestViewerTokenFileMissingShows(t *testing.T) {
 	}
 }
 
-// zndRun tries znd by name, then each fallback path of rules.json, and moves on
-// only when the program was not found.
-func TestZndFallbackPath(t *testing.T) {
-	fb, _ := rawRules(t)["znd_fallbacks"].([]any)
-	want := "{home}/AppData/Local/Programs/znd/znd.exe"
-	if len(fb) != 1 || fb[0] != want {
-		t.Fatalf("znd_fallbacks = %v, want [%s]", fb, want)
-	}
+// zndRun runs znd by its bare name only. No fallback path stays in rules.json
+// or main.js (Wilco, 2026-12-02, B4.8), and "not found" shows the Next move
+// spec words.
+func TestZndBareNameOnly(t *testing.T) {
+	rules := readFile(t, "rules.json")
 	src := readFile(t, "main.js")
+	for name, text := range map[string]string{"rules.json": rules, "main.js": src} {
+		for _, bad := range []string{"znd_fallbacks", "Programs/znd", "AppData", "znd.exe", "{home}"} {
+			if strings.Contains(text, bad) {
+				t.Errorf("%s still holds %q", name, bad)
+			}
+		}
+	}
+	if got, _ := rawRules(t)["no_znd_text"].(string); got != "znd not found; install it from the catalog" {
+		t.Errorf("no_znd_text = %q, want the Next move spec words", got)
+	}
 	start := strings.Index(src, "function zndRun")
 	if start < 0 {
 		t.Fatal("no function zndRun")
@@ -101,9 +108,7 @@ func TestZndFallbackPath(t *testing.T) {
 		t.Fatal("zndRun has no end")
 	}
 	fn := src[start : start+end]
-	for _, need := range []string{"znd_fallbacks", `"{home}"`, "home()", `"not found"`, "break"} {
-		if !strings.Contains(fn, need) {
-			t.Errorf("zndRun lacks %q", need)
-		}
+	if !strings.Contains(fn, `exec("znd"`) || strings.Contains(fn, "for (const program") {
+		t.Error("zndRun does not run znd by its bare name once")
 	}
 }

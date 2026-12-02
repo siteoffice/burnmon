@@ -128,23 +128,16 @@ function headerWord(rules, st, nowMs) {
 
 // collectorRun is the only place a program starts: the fixed collector of
 // rules.json. While herdr-app check loads the mod, init runs for real, so
-// nothing starts then. Herdr's exec searches only the PATH Herdr started with,
-// so a znd put on the PATH later is "program not found": then each fallback
-// path of rules.json is tried in turn. Any other failure (a timeout, a crash)
-// is not run again with another path.
+// nothing starts then. The program runs by its bare name, so Herdr must have
+// started with znd on its PATH; otherwise the run is "program not found" and
+// the panel says so (words.no_znd).
 async function collectorRun(rules) {
   if (checking()) return null;
-  const programs = [rules.collector.program].concat((rules.collector.fallbacks || []).map((p) => p.split("{home}").join(home())));
-  let last = null;
-  for (const program of programs) {
-    try {
-      return await exec(program, rules.collector.argv, { timeout: rules.collector.timeout_ms });
-    } catch (e) {
-      last = { code: -1, stdout: "", stderr: String(e), rejected: true };
-      if (last.stderr.indexOf("not found") < 0) break;
-    }
+  try {
+    return await exec(rules.collector.program, rules.collector.argv, { timeout: rules.collector.timeout_ms });
+  } catch (e) {
+    return { code: -1, stdout: "", stderr: String(e), rejected: true };
   }
-  return last;
 }
 
 async function readJson(path) {
@@ -290,7 +283,7 @@ export default class Burn extends View {
     if (r === null) {
       next.err = "not run while herdr-app check loads the mod";
     } else if (r.rejected) {
-      next.err = firstLine(r.stderr) || this.rules.words.collector_failed;
+      next.err = r.stderr.indexOf("not found") >= 0 ? this.rules.words.no_znd : firstLine(r.stderr) || this.rules.words.collector_failed;
     } else if (r.code !== 0) {
       next.err = "exit " + r.code + ": " + firstLine(r.stderr);
     } else {

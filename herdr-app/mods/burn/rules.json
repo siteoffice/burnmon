@@ -6,7 +6,6 @@
   "collector": {
     "program": "znd",
     "argv": ["live", "--json"],
-    "fallbacks": ["{home}/AppData/Local/Programs/znd/znd.exe"],
     "timeout_ms": 40000,
     "min_interval_ms": 30000
   },
@@ -42,6 +41,7 @@
     "detail_empty": "Double click a unit to see its sessions",
     "back": "Back",
     "no_price": "no price",
+    "no_znd": "znd not found; install it from the catalog",
     "collector_failed": "The collector did not finish; showing the last result",
     "colour_map_missing": "The ZND token file is missing; reading it again:"
   },

@@ -78,23 +78,19 @@ func TestStaleCollectingMarkExpires(t *testing.T) {
 	}
 }
 
-// The collector tries znd by name, then each fallback path of rules.json, and
-// moves on only when the program was not found (a slow or failing run is not
-// repeated with another path).
-func TestCollectorFallbackPath(t *testing.T) {
-	var raw struct {
-		Collector struct {
-			Fallbacks []string `json:"fallbacks"`
-		} `json:"collector"`
-	}
-	if err := json.Unmarshal([]byte(readFile(t, "rules.json")), &raw); err != nil {
-		t.Fatal(err)
-	}
-	want := "{home}/AppData/Local/Programs/znd/znd.exe"
-	if len(raw.Collector.Fallbacks) != 1 || raw.Collector.Fallbacks[0] != want {
-		t.Fatalf("collector.fallbacks = %v, want [%s]", raw.Collector.Fallbacks, want)
-	}
+// The collector runs znd by its bare name only. No fallback path stays in
+// rules.json or main.js (Wilco, 2026-12-02, B4.8), and "not found" shows the
+// words of the Next move spec.
+func TestCollectorBareNameOnly(t *testing.T) {
+	rules := readFile(t, "rules.json")
 	src := readFile(t, "main.js")
+	for name, text := range map[string]string{"rules.json": rules, "main.js": src} {
+		for _, bad := range []string{"fallbacks", "Programs/znd", "AppData", "znd.exe", "{home}"} {
+			if strings.Contains(text, bad) {
+				t.Errorf("%s still holds %q", name, bad)
+			}
+		}
+	}
 	start := strings.Index(src, "function collectorRun")
 	if start < 0 {
 		t.Fatal("no function collectorRun")
@@ -104,9 +100,19 @@ func TestCollectorFallbackPath(t *testing.T) {
 		t.Fatal("collectorRun has no end")
 	}
 	fn := src[start : start+end]
-	for _, need := range []string{"collector.fallbacks", `"{home}"`, "home()", `"not found"`, "break"} {
-		if !strings.Contains(fn, need) {
-			t.Errorf("collectorRun lacks %q", need)
-		}
+	if !strings.Contains(fn, "rules.collector.program") || strings.Contains(fn, "for (const program") {
+		t.Error("collectorRun does not run rules.collector.program once")
+	}
+	var raw struct {
+		Words map[string]string `json:"words"`
+	}
+	if err := json.Unmarshal([]byte(rules), &raw); err != nil {
+		t.Fatal(err)
+	}
+	if got := raw.Words["no_znd"]; got != "znd not found; install it from the catalog" {
+		t.Errorf("words.no_znd = %q, want the Next move spec words", got)
+	}
+	if !strings.Contains(src, "words.no_znd") {
+		t.Error("main.js does not show words.no_znd when the program is not found")
 	}
 }

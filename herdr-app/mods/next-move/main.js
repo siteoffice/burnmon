@@ -43,23 +43,16 @@ function pickSource(rules, snap, nowMs) {
 }
 
 // zndRun is the only place a program starts. While herdr-app check loads the
-// mod, init runs for real, so nothing starts then. Herdr's exec searches only
-// the PATH Herdr started with, so a znd put on the PATH later is "program not
-// found": then each fallback path of rules.json is tried in turn. Any other
-// failure is not run again with another path.
+// mod, init runs for real, so nothing starts then. znd runs by its bare name,
+// so Herdr must have started with znd on its PATH; otherwise the run is
+// rejected and the mod shows no_znd_text.
 async function zndRun(rules, args) {
   if (checking()) return null;
-  const programs = ["znd"].concat((rules.znd_fallbacks || []).map((p) => p.split("{home}").join(home())));
-  let last = null;
-  for (const program of programs) {
-    try {
-      return await exec(program, args, { timeout: 20000 });
-    } catch (e) {
-      last = { code: -1, stdout: "", stderr: String(e), rejected: true };
-      if (last.stderr.indexOf("not found") < 0) break;
-    }
+  try {
+    return await exec("znd", args, { timeout: 20000 });
+  } catch (e) {
+    return { code: -1, stdout: "", stderr: String(e), rejected: true };
   }
-  return last;
 }
 
 async function readJson(path) {
