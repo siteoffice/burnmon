@@ -342,8 +342,10 @@ func DefaultPath() (string, error) {
 
 // Write replaces path with s: a temp file in the same folder, then a rename,
 // so a reader sees the old file or the new one, never half of one. On Windows
-// a rename over a file a reader has open can fail for a moment, so it retries
-// briefly.
+// a rename over a file a reader has open fails with "Access is denied" until
+// the reader closes it (os.Open does not share delete access), so it retries
+// for about a second: a slow reader, a virus scan or the indexer can hold the
+// file for a few hundred milliseconds.
 func Write(path string, s Snapshot) error {
 	b, err := json.MarshalIndent(s, "", "  ")
 	if err != nil {
@@ -368,11 +370,11 @@ func Write(path string, s Snapshot) error {
 		return err
 	}
 	var rerr error
-	for i := 0; i < 5; i++ {
+	for i := 0; i < 20; i++ {
 		if rerr = os.Rename(tmpName, path); rerr == nil {
 			return nil
 		}
-		time.Sleep(20 * time.Millisecond)
+		time.Sleep(50 * time.Millisecond)
 	}
 	os.Remove(tmpName)
 	return rerr
