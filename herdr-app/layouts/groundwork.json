@@ -17,36 +17,60 @@
       "children": [
         {
           "id": "units",
-          "type": "block",
+          "type": "column",
           "size": { "px": 232 },
           "background": "chrome",
           "resizable": false,
-          "content": { "mod": "spaces" }
-        },
-        {
-          "id": "centre",
-          "type": "stack",
-          "active": "terminals",
+          "divider": { "width": 1, "color": "border" },
           "children": [
             {
-              "id": "terminals",
+              "id": "spaces",
               "type": "block",
-              "content": { "tab": "active" }
+              "content": { "mod": "spaces" }
             },
             {
-              "id": "waits",
+              "id": "agents",
               "type": "block",
-              "content": { "mod": "next-move", "props": { "view": "waits" } }
+              "content": { "mod": "agents" }
+            }
+          ]
+        },
+        {
+          "id": "work",
+          "type": "column",
+          "children": [
+            {
+              "id": "tabs",
+              "type": "block",
+              "size": { "px": 30 },
+              "content": { "mod": "tabs" }
             },
             {
-              "id": "settings",
-              "type": "block",
-              "content": { "mod": "znd-settings" }
-            },
-            {
-              "id": "burn",
-              "type": "block",
-              "content": { "mod": "burn", "props": { "view": "burn" } }
+              "id": "centre",
+              "type": "stack",
+              "active": "terminals",
+              "children": [
+                {
+                  "id": "terminals",
+                  "type": "block",
+                  "content": { "tab": "active" }
+                },
+                {
+                  "id": "waits",
+                  "type": "block",
+                  "content": { "mod": "next-move", "props": { "view": "waits" } }
+                },
+                {
+                  "id": "settings",
+                  "type": "block",
+                  "content": { "mod": "znd-settings" }
+                },
+                {
+                  "id": "burn",
+                  "type": "block",
+                  "content": { "mod": "burn", "props": { "view": "burn" } }
+                }
+              ]
             }
           ]
         },

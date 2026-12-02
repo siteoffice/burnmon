@@ -543,6 +543,38 @@ func TestLayout(t *testing.T) {
 	}
 }
 
+// The left column holds the spaces list with the agents list under it, and a
+// tabs strip sits above the centre stack, as in Herdr's own main layout (K4).
+func TestLayoutAgentsAndTabs(t *testing.T) {
+	var n node
+	if err := json.Unmarshal([]byte(readFile(t, root+"/herdr-app/layouts/groundwork.json")), &n); err != nil {
+		t.Fatal(err)
+	}
+	byID := map[string]node{}
+	parent := map[string]string{}
+	walk(n, func(x node) {
+		byID[x.ID] = x
+		for _, c := range x.Children {
+			parent[c.ID] = x.ID
+		}
+	})
+	units := byID["units"]
+	if units.Type != "column" || len(units.Children) != 2 {
+		t.Fatalf("units = %+v, want a column of spaces and agents", units)
+	}
+	if units.Children[0].Content["mod"] != "spaces" || units.Children[1].Content["mod"] != "agents" {
+		t.Errorf("units children mods = %v, %v; want spaces, then agents", units.Children[0].Content["mod"], units.Children[1].Content["mod"])
+	}
+	tabs := byID["tabs"]
+	if tabs.Content["mod"] != "tabs" || tabs.Size["px"] == 0 {
+		t.Fatalf("tabs = %+v, want a block of the tabs mod with a fixed height", tabs)
+	}
+	work := byID[parent["tabs"]]
+	if work.Type != "column" || len(work.Children) != 2 || work.Children[0].ID != "tabs" || work.Children[1].ID != "centre" {
+		t.Errorf("tabs parent = %+v, want a column with tabs above centre", work)
+	}
+}
+
 // The catalog rows exist, the catalog check passes, and next-move needs the
 // layout, znd and the viewer.
 func TestCatalogRows(t *testing.T) {
