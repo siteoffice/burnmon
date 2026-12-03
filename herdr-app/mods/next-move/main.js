@@ -226,14 +226,16 @@ export default class NextMove extends View {
   async waitsRead(nowMs) {
     const slot = shared(WAITS_SLOT);
     if (slot) {
-      if (slot.r && nowMs - slot.startMs < this.rules.poll_ms) return slot.r;
+      // A finished run serves every tick for waits_min_interval_ms after it ended (RS.2: each
+      // run costs 0.5 to 0.9 CPU s, and under load it outlasts the 3 s tick).
+      if (slot.r && Date.now() - slot.endMs < this.rules.waits_min_interval_ms) return slot.r;
       // A pending run: this copy takes the last finished result, so it still updates (F4).
       if (!slot.r && nowMs - slot.startMs < WAITS_PENDING_MS) return slot.last;
     }
     const last = slot ? slot.r || slot.last : undefined;
     setShared(WAITS_SLOT, { startMs: nowMs, last: last });
     const r = await zndRun(this.rules, this.rules.waits_argv);
-    if (r !== null) setShared(WAITS_SLOT, { startMs: nowMs, r: r });
+    if (r !== null) setShared(WAITS_SLOT, { startMs: nowMs, endMs: Date.now(), r: r });
     return r;
   }
 

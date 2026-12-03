@@ -2,6 +2,7 @@
   "schema": 1,
   "stale_factor": 3,
   "poll_ms": 3000,
+  "waits_min_interval_ms": 15000,
   "gate_id_pattern": "^gate:[^:]+:spec$",
   "verdicts": [
     { "id": "approve", "label": "Approve", "title": "Record approve on {title}? This is a spec gate verdict." },
