@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"burnmon/internal/adapter/codex"
+	"burnmon/internal/fatalbox"
 	"burnmon/internal/forecast"
 	"burnmon/internal/history"
 	"burnmon/internal/historyadmin"
@@ -149,11 +150,13 @@ func main() {
 	storePath, err := store.DefaultPath()
 	if err != nil {
 		log.Println("could not resolve the store path:", err)
+		fatalbox.Show(windowTitle, fatalbox.StorePathMessage(windowTitle, err))
 		return
 	}
 	st, err := store.Open(storePath)
 	if err != nil {
 		log.Println("could not open the local store at", storePath, ":", err)
+		fatalbox.Show(windowTitle, fatalbox.StoreOpenMessage(windowTitle, storePath, err))
 		return
 	}
 	defer st.Close()
@@ -245,6 +248,8 @@ func main() {
 		}, func(msg string) {
 			if !hadDashboard {
 				w.Dispatch(func() { w.SetHtml(warmingFailPageHTML(msg)) })
+			} else {
+				w.Dispatch(func() { w.Eval(staleDashboardFailureJS(msg)) })
 			}
 		}, firstCollectionRetry, time.Sleep)
 		// The backfill above has now resolved the WSL roots (if any); add
@@ -322,7 +327,7 @@ func bindApp(w winbind.Window, a *app, st *store.Store, resetWSLTicker func()) {
 		go func() {
 			if _, err := a.rebuild(true, progressReporter(w)); err != nil {
 				log.Println("refresh failed:", err)
-				w.Dispatch(func() { w.Eval("window.ccRefreshFailed && window.ccRefreshFailed()") })
+				w.Dispatch(func() { w.Eval("window.ccRefreshFailed && window.ccRefreshFailed(" + whyJS(err) + ")") })
 				return
 			}
 			resetWSLTicker()

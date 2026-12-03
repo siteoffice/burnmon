@@ -107,7 +107,7 @@ func previewDecision(e bindEnv, req DecisionRequest) (controls.PreviewResult, er
 	}
 	rd := snapshot.Load(e.snapPath, e.clock())
 	if rd.Status != snapshot.StatusOK || rd.Snapshot == nil {
-		return controls.PreviewResult{}, errors.New("BurnMon Dev is not running, so the gate cannot be checked")
+		return controls.PreviewResult{}, errors.New("there is no current BurnMon Dev snapshot, so the gate cannot be checked. Start BurnMon Dev, then try again")
 	}
 	target, err := gateTarget(rd.Snapshot.WaitItems, req.Project, req.Slug)
 	if err != nil {

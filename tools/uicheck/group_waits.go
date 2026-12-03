@@ -633,7 +633,13 @@ const d39ReadJS = `(function(){
     if(!hid && /foreman_root/.test(e.textContent)) errs.push(e.textContent);
   });
   var wp = document.querySelector('[data-sec=waits]');
-  if(wp && /foreman_root/.test(wp.textContent)) errs.push('waits panel: ' + wp.textContent.slice(0, 80));
+  // Rule 20 (run B20): the one plain note "Foreman gates are not read: set foreman_root ..."
+  // (class secforeman) is the required words, not an error; any other mention still fails.
+  if(wp){
+    var wc = wp.cloneNode(true);
+    Array.prototype.forEach.call(wc.querySelectorAll('.secforeman'), function(n){ n.remove(); });
+    if(/foreman_root/.test(wc.textContent)) errs.push('waits panel: ' + wc.textContent.slice(0, 80));
+  }
   var head = document.querySelector('[data-sec=waits] .panelhead');
   return { tiers: tiers, chips: chips, head: head ? head.textContent : '',
     gearHidden: needsAll.length ? needsAll.every(function(e){ return getComputedStyle(e).display === 'none'; }) : null,

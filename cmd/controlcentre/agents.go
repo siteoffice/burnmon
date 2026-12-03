@@ -38,9 +38,13 @@ type AgentsView struct {
 func agentsView(e bindEnv, rows int) AgentsView {
 	rd := snapshot.Load(e.snapPath, e.clock())
 	if rd.Status != snapshot.StatusOK || rd.Snapshot == nil {
+		line := "There is no BurnMon Dev snapshot, so there is no agent list. Start BurnMon Dev; it writes the snapshot."
+		if rd.Status == snapshot.StatusStale {
+			line = "The BurnMon Dev snapshot is out of date, so there is no agent list. Start BurnMon Dev, or wait for its next write."
+		}
 		return AgentsView{
 			Available: false,
-			Line:      "BurnMon Dev is not running, so there is no agent list",
+			Line:      line,
 			Agents:    []AgentRow{},
 			Pages:     []centre.Span{},
 		}

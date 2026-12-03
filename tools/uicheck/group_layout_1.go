@@ -658,7 +658,8 @@ func caseD29(hwnd uintptr, args []string) error {
 			return err
 		}
 		want := lines[status]
-		if p.Header != want || !strings.Contains(p.Notice, want) {
+		// Rule 20: the header ends with its source, " (snapshot.json)".
+		if p.Header != want+" (snapshot.json)" || !strings.Contains(p.Notice, want) {
 			return d29Fail("%s: header %q notice %q do not carry the line %q", status, p.Header, p.Notice, want)
 		}
 		if strings.Contains(p.Header, "not running") || strings.Contains(p.Notice, "not running") {

@@ -28,6 +28,7 @@ import (
 	"burnmon/internal/adapter/codex"
 	"burnmon/internal/controls"
 	"burnmon/internal/devexport"
+	"burnmon/internal/fatalbox"
 	"burnmon/internal/history"
 	"burnmon/internal/historyadmin"
 	"burnmon/internal/live"
@@ -115,11 +116,13 @@ func main() {
 	sysPath, err := sysmon.DefaultPath()
 	if err != nil {
 		log.Println("could not resolve the sysmon store path:", err)
+		fatalbox.Show(windowTitle, fatalbox.StorePathMessage(windowTitle, err))
 		return
 	}
 	sys, err := sysmon.Open(sysPath)
 	if err != nil {
 		log.Println("could not open the sysmon store at", sysPath, ":", err)
+		fatalbox.Show(windowTitle, fatalbox.StoreOpenMessage(windowTitle, sysPath, err))
 		return
 	}
 	defer sys.Close()
@@ -132,11 +135,13 @@ func main() {
 	storePath, err := store.DefaultPath()
 	if err != nil {
 		log.Println("could not resolve the burnmon store path:", err)
+		fatalbox.Show(windowTitle, fatalbox.StorePathMessage(windowTitle, err))
 		return
 	}
 	st, err := store.Open(storePath)
 	if err != nil {
 		log.Println("could not open the burnmon store at", storePath, ":", err)
+		fatalbox.Show(windowTitle, fatalbox.StoreOpenMessage(windowTitle, storePath, err))
 		return
 	}
 	defer st.Close()
@@ -533,6 +538,9 @@ func bindDev(e devBindEnv) {
 		ActivityHeatmap      heatmapPayload              `json:"activity_heatmap"`
 		Todo                 todoStatusPayload           `json:"todo"`
 		TodoTasks            todoTasksPayload            `json:"todo_tasks"`
+		// Faults: panel name to the words of its failed build (rule 20);
+		// page only, not part of snapshot.json.
+		Faults map[string]string `json:"faults,omitempty"`
 		// HeadlineToday (2026-09-26 phase 5 fix) is vendorStrip.Total.Today
 		// plus tokens ingested since that cache's own GeneratedAt, from the
 		// events this same tick already fetched below for Burn - see
@@ -616,7 +624,8 @@ func bindDev(e devBindEnv) {
 			ActivityHeatmap:      heatmapPayload{Rows: heatmapRows},
 			Todo:                 todoStatus,
 			TodoTasks:            todoTasks,
-			HeadlineToday:        a.headlineTodayMonotonic(vendorStrip.Total, vendorStrip.GeneratedAt, events, now),
+			Faults:               a.slowFaults(),
+			HeadlineToday:       a.headlineTodayMonotonic(vendorStrip.Total, vendorStrip.GeneratedAt, events, now),
 		}
 		if a.perf.record(time.Since(now), tBurn.Sub(tEvents), tTotals.Sub(tBurn), tDone.Sub(tTotals), len(sysHistory), len(groupsHistory)) {
 			a.perf.setSize(payload)

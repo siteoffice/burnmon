@@ -82,12 +82,39 @@ type Input struct {
 	Settings    Settings
 	BurnSamples []float64 // burn rates of the lamp's earlier fresh reads in the last 30 minutes
 	Demo        bool
+	// Status is what snapshot.Load found (a snapshot.Status* value). With no
+	// current snapshot it picks the words of the off lamp; empty keeps the
+	// plain "BurnMon is not running".
+	Status string
+}
+
+// offWords is the headline and the action line of the off lamp for what
+// snapshot.Load found (rule 20: name the source, tell the faults apart, give
+// the action). ok is false for a status it has no words for.
+func offWords(status string) (headline, action string, ok bool) {
+	switch status {
+	case snapshot.StatusMissing:
+		return "No snapshot.json found", "Start BurnMon Dev. It writes snapshot.json every 5 seconds.", true
+	case snapshot.StatusStale:
+		return "snapshot.json is out of date", "Nothing has written it lately. Start or restart BurnMon Dev.", true
+	case snapshot.StatusUnreadable:
+		return "snapshot.json cannot be read", "Restart BurnMon Dev. If this stays, check that no program locks the file.", true
+	case snapshot.StatusUnsupported:
+		return "snapshot.json is from another version", "Update BurnMon Dev and the lamp to the same version.", true
+	}
+	return "", "", false
 }
 
 // Load reads the snapshot file. A missing, unreadable, unsupported or stale
 // file is no data (nil), never an error.
 func Load(path string, now time.Time) *snapshot.Snapshot {
 	return snapshot.Load(path, now).Snapshot
+}
+
+// LoadStatus is Load that also returns the snapshot.Status, for Input.Status.
+func LoadStatus(path string, now time.Time) (*snapshot.Snapshot, string) {
+	r := snapshot.Load(path, now)
+	return r.Snapshot, r.Status
 }
 
 // Compute turns a snapshot into a lamp state. It takes group and counts from
@@ -99,6 +126,9 @@ func Compute(in Input) State {
 		st.Mood = MoodOff
 		st.Headline = "BurnMon is not running"
 		st.Line = Line(st, in.Settings, in.Now)
+		if h, a, ok := offWords(in.Status); ok {
+			st.Headline, st.Line = h, a
+		}
 		return st
 	}
 	st.BurnRate = snap.Burn.TokensPerMinute

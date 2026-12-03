@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"html"
 	"strings"
@@ -41,12 +42,27 @@ func firstCollection(rebuild func() error, show func(msg string), every time.Dur
 func sourceFoldersLine(goos string) string {
 	switch goos {
 	case "windows":
-		return `BurnMon looks in: %USERPROFILE%\.claude\projects (Claude Code), %APPDATA%\Claude (Claude Desktop and Cowork), %USERPROFILE%\.codex\sessions (Codex).`
+		return `BurnMon looks in: %USERPROFILE%\.claude\projects (Claude Code), %APPDATA%\Claude (Claude Desktop and Cowork), %USERPROFILE%\.codex\sessions (Codex), then %USERPROFILE%\.copilot (Copilot CLI), the Copilot in VS Code log file named in your VS Code settings, and %LOCALAPPDATA%\hermes (Hermes).`
 	case "darwin":
-		return "BurnMon looks in: ~/.claude/projects (Claude Code), ~/Library/Application Support/Claude (Claude Desktop and Cowork), ~/.codex/sessions (Codex)."
+		return "BurnMon looks in: ~/.claude/projects (Claude Code), ~/Library/Application Support/Claude (Claude Desktop and Cowork), ~/.codex/sessions (Codex), then ~/.copilot (Copilot CLI), the Copilot in VS Code log file named in your VS Code settings, and ~/.hermes (Hermes)."
 	default:
-		return "BurnMon looks in: ~/.claude/projects (Claude Code), ~/.config/Claude (Claude Desktop and Cowork), ~/.codex/sessions (Codex)."
+		return "BurnMon looks in: ~/.claude/projects (Claude Code), ~/.config/Claude (Claude Desktop and Cowork), ~/.codex/sessions (Codex), then ~/.copilot (Copilot CLI), the Copilot in VS Code log file named in your VS Code settings, and ~/.hermes (Hermes)."
 	}
+}
+
+// staleDashboardFailureJS is the script that shows a failed first read on an
+// old dashboard that is already on screen: the Refresh button carries the
+// cause (rule 20, finding F7 of run B20).
+func staleDashboardFailureJS(msg string) string {
+	b, _ := json.Marshal(msg)
+	return "window.ccRefreshFailed && window.ccRefreshFailed(" + string(b) + ")"
+}
+
+// whyJS is err's text as a JavaScript string literal, for the page's
+// ccRefreshFailed(why).
+func whyJS(err error) string {
+	b, _ := json.Marshal(err.Error())
+	return string(b)
 }
 
 const warmingStartingDiv = `<div id="cc_warm_text" style="white-space:pre-line;margin-top:8px;font-size:13px;color:#9fb4bd">Starting&hellip;</div>`

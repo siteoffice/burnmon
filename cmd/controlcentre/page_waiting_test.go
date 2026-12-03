@@ -73,7 +73,7 @@ func TestPageDecideAuditLineGuarded(t *testing.T) {
 func TestPageWaitingBothKinds(t *testing.T) {
 	pw := pageFunc(t, "pageWaiting")
 	for _, want := range []string{"state.sprints", "'flow:'", "'sprint:'", "'Kind'", "'Name'", "sprintWaitDetail(",
-		"'Nothing waits on you.'", "' sprint'"} {
+		"'Nothing waits on you. Source: the Foreman boards of each unit.'","' sprint'"} {
 		if !strings.Contains(pw, want) {
 			t.Errorf("pageWaiting does not contain %s", want)
 		}

@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"strings"
@@ -50,6 +51,21 @@ func withSessionsList(snap []byte, n int) ([]byte, error) {
 	return json.Marshal(m)
 }
 
+// errOnelistScreenTooSmall is returned when the screen cannot hold the window
+// the case needs. A case that gets it prints SKIPPED and is not a pass or a
+// fail, as d48 and d51 do (B20.6).
+var errOnelistScreenTooSmall = errors.New("this screen is too small for the window")
+
+// onelistSkipped reports whether err is the too-small-screen error, and prints
+// the SKIPPED line for the case if so.
+func onelistSkipped(name string, err error) bool {
+	if !errors.Is(err, errOnelistScreenTooSmall) {
+		return false
+	}
+	fmt.Printf("uicheck: %s: SKIPPED, this screen is too small (%v)\n", name, err)
+	return true
+}
+
 // onelistPage freezes the page at 1600x900 with the install layout and the
 // install part list (Standard), n list rows.
 func onelistPage(hwnd uintptr, n int, w, h int32) error {
@@ -57,7 +73,7 @@ func onelistPage(hwnd uintptr, n int, w, h int32) error {
 		return err
 	}
 	if windowCapped {
-		return fmt.Errorf("this screen is too small for %dx%d", w, h)
+		return fmt.Errorf("%w: %dx%d", errOnelistScreenTooSmall, w, h)
 	}
 	time.Sleep(500 * time.Millisecond)
 	snap, err := d34Snapshot(false)
@@ -164,6 +180,9 @@ func onelistRowHeights(hs []float64) []string {
 
 func caseOneList(hwnd uintptr, args []string) error {
 	r, err := onelistRows(hwnd, 6, 1600, 900)
+	if onelistSkipped("panes/one-list", err) {
+		return nil
+	}
 	if err != nil {
 		return fmt.Errorf("panes/one-list: %w", err)
 	}
@@ -176,6 +195,9 @@ func caseOneList(hwnd uintptr, args []string) error {
 
 func caseRowHeight(hwnd uintptr, args []string) error {
 	r, err := onelistRows(hwnd, 6, 1600, 900)
+	if onelistSkipped("panes/rowh", err) {
+		return nil
+	}
 	if err != nil {
 		return fmt.Errorf("panes/rowh: %w", err)
 	}
@@ -201,6 +223,9 @@ func caseRowHeight(hwnd uintptr, args []string) error {
 // which this case does not feed (named in the turn log).
 func caseThreeRows(hwnd uintptr, args []string) error {
 	r, err := onelistRows(hwnd, 8, 1600, 900)
+	if onelistSkipped("panes/three-rows", err) {
+		return nil
+	}
 	if err != nil {
 		return fmt.Errorf("panes/three-rows: %w", err)
 	}
@@ -224,6 +249,9 @@ func caseThreeRows(hwnd uintptr, args []string) error {
 // more rows of room.
 func caseFixed(hwnd uintptr, args []string) error {
 	many, err := onelistRows(hwnd, 8, 1600, 900)
+	if onelistSkipped("panes/fixed", err) {
+		return nil
+	}
 	if err != nil {
 		return fmt.Errorf("panes/fixed: %w", err)
 	}

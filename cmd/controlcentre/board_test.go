@@ -86,7 +86,7 @@ func TestPageBoardSandbox(t *testing.T) {
 // TestRowWithoutBoard: Open board only when the row has a board page, else the
 // row says so and offers nothing.
 func TestRowWithoutBoard(t *testing.T) {
-	mustContain(t, "rowDetail", "r.board", "'Open board \\u203A'", "go('board'", "'This row has no board page.'")
+	mustContain(t, "rowDetail", "r.board", "'Open board \\u203A'", "go('board'", "'This row has no board page: its entry in '")
 }
 
 // TestCrumbsBoard: the breadcrumb runs root, unit, row slug; the unit part

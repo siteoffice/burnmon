@@ -51,8 +51,14 @@ func TestSecNoticeFollowsReading(t *testing.T) {
 	}
 	page := idlePage()
 	// Two in secRender (the panels and the Processes host) and one in renderSessionsList.
-	if n := strings.Count(page, "secStub(secState.plain ? 'No current numbers yet.' : 'No current snapshot.')"); n != 3 {
+	if n := strings.Count(page, "secStub(secNoSnap())"); n != 3 {
 		t.Errorf("page.html has %d Plain/Standard stubs with the new words, want 3", n)
+	}
+	// secNoSnap holds the words, with the source (rule 20).
+	for _, w := range []string{"No current numbers yet. They come from snapshot.json", "No current snapshot. Source: snapshot.json"} {
+		if !strings.Contains(page, w) {
+			t.Errorf("secNoSnap lacks %q", w)
+		}
 	}
 	if strings.Contains(page, "Start BurnMon to see them") {
 		t.Error("page.html still tells the reader to start BurnMon")

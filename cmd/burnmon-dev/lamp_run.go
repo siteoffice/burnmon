@@ -391,6 +391,7 @@ type lampEngine struct {
 
 	mu       sync.Mutex
 	snap     *snapshot.Snapshot
+	snapStat string // snapshot.Status of the last read, for the off lamp's words
 	lastRead time.Time
 	lastSeen string // written_at of the last fresh snapshot that gave a sample
 	tick     time.Duration
@@ -453,7 +454,7 @@ func (e *lampEngine) payload(now time.Time) lampPayload {
 	}
 	if e.lastRead.IsZero() || now.Sub(e.lastRead) >= e.tick || now.Before(e.lastRead) {
 		e.lastRead = now
-		e.snap = lamp.Load(e.snapPath, now)
+		e.snap, e.snapStat = lamp.LoadStatus(e.snapPath, now)
 	}
 	var rates []float64
 	for _, s := range e.samples {
@@ -462,7 +463,7 @@ func (e *lampEngine) payload(now time.Time) lampPayload {
 		}
 	}
 	e.ledger.Observe(now, e.snap, set)
-	st := lamp.Compute(lamp.Input{Snap: e.snap, Now: now, Settings: set, BurnSamples: rates})
+	st := lamp.Compute(lamp.Input{Snap: e.snap, Now: now, Settings: set, BurnSamples: rates, Status: e.snapStat})
 	if e.snap != nil && !e.snap.IsStale(now) && e.snap.WrittenAt != e.lastSeen {
 		e.lastSeen = e.snap.WrittenAt
 		e.samples = append(e.samples, lampBurnSample{at: now, rate: e.snap.Burn.TokensPerMinute})

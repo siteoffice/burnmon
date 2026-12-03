@@ -68,7 +68,7 @@ func TestSettingsSetKeepsRoot(t *testing.T) {
 func TestAgentsWithoutSnapshotPath(t *testing.T) {
 	e := bindEnv{}
 	v := agentsView(e, 12)
-	if v.Available || v.Line != "BurnMon Dev is not running, so there is no agent list" || v.Agents == nil || v.Pages == nil || len(v.Agents) != 0 || len(v.Pages) != 0 {
+	if v.Available || v.Line != noAgentList || v.Agents == nil || v.Pages == nil || len(v.Agents) != 0 || len(v.Pages) != 0 {
 		t.Errorf("agentsView = %+v", v)
 	}
 }

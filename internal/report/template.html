@@ -258,6 +258,7 @@ code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px
   <div id="turn_drawer">
     <button id="turn_drawer_close" type="button" title="Close" aria-label="Close">&times;</button>
     <div id="turn_drawer_body"></div>
+    <div class="small" id="turn_drawer_src" style="padding:4px 10px">Source: the store.</div>
   </div>
 </div>
 
@@ -472,7 +473,7 @@ code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px
 
   <h2>What this shows, and what it cannot</h2>
   <div class="card plain">
-    <p style="margin-top:0"><b>Where the numbers come from.</b> Claude Cowork and Claude Code write a transcript of every session onto your own machine, and each assistant reply carries the exact token counts Anthropic returned. This page reads those transcripts, throws away the duplicate entries that streaming produces, and prices what is left. The token counts are exact, not estimated.</p>
+    <p style="margin-top:0"><b>Where the numbers come from.</b> Claude Cowork and Claude Code write a transcript of every session onto your own machine, and each assistant reply carries the exact token counts Anthropic returned. This page reads those transcripts, throws away the duplicate entries that streaming produces, and prices what is left. The token counts are exact, not estimated. BurnMon also reads Codex, Copilot CLI, Copilot in VS Code and Hermes sessions on this computer when they exist.</p>
     <p><b>What is missing.</b> claude.ai in the browser and on mobile keeps no local transcript, so none of that usage appears here. There is deliberately no way to pull it in: doing so would mean handing round an organisation-wide export of everyone's activity, and this dashboard is meant to stay yours. If you work mostly in the browser, this page will show less than your real usage, and that is the trade.</p>
     <p style="margin-bottom:0"><b>Nothing here is money you owe.</b> Your seat is a flat fee. These figures show what your work costs the organisation, and what it would cost if it were metered. Both are for deciding things, not for settling up.</p>
   </div>
@@ -502,7 +503,7 @@ code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px
 
   <h2>List prices used</h2>
   <div id="t_prices"></div>
-  <div class="small" style="margin-top:8px">USD per million tokens. Cache write is 1.25× input, cache read is 0.1× input. Update the price table in the extract script when Anthropic's list changes.</div>
+  <div class="small" style="margin-top:8px">USD per million tokens. Cache write is 1.25× input, cache read is 0.1× input. The rates come from BurnMon's built-in price book.</div>
 
   <h2>How accurate is this?</h2>
   <div class="card plain">
@@ -537,7 +538,7 @@ code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px
 var D;
 try { D = JSON.parse(document.getElementById('usage-data').textContent); }
 catch(e){ document.querySelector('.wrap').innerHTML =
-  '<div class="note warn" style="margin-top:20px"><b>No usage data embedded.</b> Run the extract script and republish.</div>'; return; }
+  '<div class="note warn" style="margin-top:20px"><b>No usage data was loaded.</b> Close BurnMon and start it again; if this stays, read the log in %LOCALAPPDATA%\\burnmon.</div>'; return; }
 
 var LS = 'claude-cost-user-v1';
 var UI = {cur:'eur', fx:0.92, basis:'sub', sort:'start', dir:-1, theme:'dark',
@@ -644,14 +645,15 @@ en:{
   week_label:function(v){ return 'Week '+v.n+', '+v.y; },
   chart_cost_per_week:function(v){ return 'Cost per week ('+v.sym+')'; },
   chart_cost_label:'Cost',
-  tools_no_data_html:'No tool data yet. Tools are counted for Claude Code and Cowork sessions only. Sessions read before tool counting show nothing until the cache is rebuilt.',
+  tools_no_data_html:'No tool data yet. Tools are counted for Claude Code and Cowork sessions only. Sessions read before tool counting show nothing until the cache is rebuilt. Source: the tool counts in the store.',
   chart_tools_title:'Top connectors, plugins and skills by call count',
   chart_calls_label:'Calls',
   no_sessions_match:'No sessions match these filters.',
+  no_sessions_at_all:'No sessions are recorded yet. Source: the session folders of each vendor.',
   long_pill:'long',
   sessions_shown:function(v){ return v.shown+' of '+v.total+' sessions shown'; },
   sessions_count:function(v){ return v.n+(v.n===1?' session':' sessions'); },
-  basis_detail_none_html:'<i>No subscription figures configured, so only API list price is available.</i>',
+  basis_detail_none_html:'<i>No subscription figures configured, so only API list price is available. Add them in burnmon.json.</i>',
   basis_detail_html:function(v){
     return '<b>How it is set up.</b> The organisation pays one monthly invoice for everyone\'s '
     + 'seats. Anthropic separately meters how much each person consumed, and across the whole '
@@ -1084,7 +1086,7 @@ function renderSessions(){
     dr.innerHTML = '<td colspan="11" class="small">Loading findings&hellip;</td>';
     tb.appendChild(dr);
   });
-  if(!ss.length) tb.innerHTML = '<tr><td colspan="11" class="small">'+t('no_sessions_match')+'</td></tr>';
+  if(!ss.length) tb.innerHTML = '<tr><td colspan="11" class="small">'+((D.sessions||[]).length ? t('no_sessions_match') : t('no_sessions_at_all'))+'</td></tr>';
   document.querySelector('#t_sessions tfoot').innerHTML = ss.length
     ? '<tr><td>'+t('sessions_count',{n:ss.length})+'</td><td></td><td></td><td></td><td>'+n(tcalls)+'</td><td>'+tok(tt)+'</td><td>'+(tcalls?money(tc/tcalls,3):'n/a')+'</td><td>'+money(tc)+'</td><td class="col-owner hidden"></td><td class="col-client hidden"></td><td></td></tr>' : '';
   document.getElementById('s_count').textContent = t('sessions_shown', {shown: ss.length, total: (D.sessions||[]).length});
@@ -1525,7 +1527,7 @@ function renderNowForecast(p){
   drawForecastChart(p);
   if(!p || p.locked){
     note.classList.remove('hidden');
-    note.textContent = (p && p.message) || 'forecast unlocks after the first scored week (week 46)';
+    note.textContent = (p && p.message) || 'forecast unlocks after the first scored week (week 46). Source: the scored weeks in the store.';
     el.innerHTML = '';
     return;
   }
@@ -1907,7 +1909,7 @@ function renderNow(snap){
     // chart, not a panel above it.
     if(noSessions){
       noSessions.classList.remove('hidden');
-      noSessions.textContent = 'No running sessions. Start Claude Code or Codex and this page fills within two seconds.';
+      noSessions.textContent = 'No running sessions. Start Claude Code or Codex and this page fills within two seconds. Source: the live session trails on this computer.';
     }
     cards.innerHTML = '';
   } else {
@@ -1930,7 +1932,7 @@ function renderNowTicker(turns){
   var el = document.getElementById('now_ticker');
   if(!el) return;
   if(!turns || !turns.length){
-    el.innerHTML = '<p class="small" style="margin:8px 10px">No turns in the last 30 minutes.</p>';
+    el.innerHTML = '<p class="small" style="margin:8px 10px">No turns in the last 30 minutes. Source: the live session trails.</p>';
     return;
   }
   el.innerHTML = turns.map(function(te){
@@ -2123,12 +2125,16 @@ function renderVendorStrip(payload){
   var creditsEl = document.getElementById('vs_credits_left');
   if(!empty || !tb) return;
   var rows = (payload && payload.rows) || [];
+  // Vendors with no row and no session folder on this laptop (rule 20, row BM3).
+  var gone = (payload && payload.not_found) || [];
+  var goneLine = gone.length ? 'Not found on this laptop: ' + gone.join(', ') + '. Source: their session folders.' : '';
   if(!rows.length){
     empty.classList.remove('hidden');
-    empty.textContent = 'No vendor activity recorded yet.';
+    empty.textContent = 'No vendor activity recorded yet. Source: the store; a vendor shows after its folder has sessions.' + (goneLine ? ' ' + goneLine : '');
     tb.innerHTML = '';
   } else {
-    empty.classList.add('hidden');
+    empty.classList.toggle('hidden', !goneLine);
+    empty.textContent = goneLine;
     var cloudTip = payload.cloud_tip || '';
     var body = rows.map(function(r){
       return '<tr><td>'+esc(r.agent_label||r.agent||'')+'</td>'
@@ -2414,7 +2420,11 @@ function renderHistUnattended(payload){
   var tb = document.querySelector('#t_history_unattended tbody');
   if(!tb) return;
   var rows = payload.unattended_runs || [];
-  if(!rows.length){ tb.innerHTML = '<tr><td colspan="6" class="small">'+t('nothing_in_period')+'</td></tr>'; return; }
+  if(!rows.length){
+    var vsel = document.getElementById('h_vendor');
+    tb.innerHTML = '<tr><td colspan="6" class="small">'+(vsel && vsel.value && vsel.value !== 'claude-code' ? 'Unattended runs are Claude Code runs. The Vendor filter leaves none.' : t('nothing_in_period'))+'</td></tr>';
+    return;
+  }
   tb.innerHTML = rows.map(function(r){
     var exact = new Date(r.ended).toLocaleString('en-GB');
     var price = r.no_price ? '<span class="small" title="This model has no rate in the price book">no price</span>' : money(r.cost_usd||0);

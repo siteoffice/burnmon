@@ -390,11 +390,37 @@ func (a *app) cloudPullBlockHTML() string {
 	for _, l := range cloudpull.SwitchLines {
 		lines.WriteString(`<p style="margin:4px 0 0 26px;color:#9fb4bd;font-size:12px">` + escapeAttr(l) + `</p>`)
 	}
+	state := `<p style="margin:4px 0 0 26px;color:#9fb4bd;font-size:12px">` + escapeAttr(cloudPullStateWords(a.cfg.CloudPull, cloudpull.ReadStatus(cloudpull.StatePath()))) + `</p>`
 	return `
   <div style="margin-top:16px;border-top:1px solid var(--pine-40);padding-top:12px">
    <label style="flex-direction:row;align-items:center;gap:8px;font-size:13px;color:#fff"><input id="cc_s_cloudPull" type="checkbox"` + checked + `> ` + cloudpull.SwitchLabel + `</label>
-   ` + lines.String() + `
+   ` + lines.String() + state + `
   </div>`
+}
+
+// cloudPullStateWords is the one-line state of the cloud pull for the
+// settings dialog (rule 20, row BM11): off, on with its last copy, partly
+// read, or failed with what to check.
+func cloudPullStateWords(on bool, s cloudpull.Status) string {
+	switch {
+	case !on:
+		return "Status: off. Nothing is pulled from Anthropic's cloud."
+	case !s.OK:
+		reason := s.Reason
+		if reason == "" {
+			reason = "no reason was recorded"
+		}
+		return "Status: failed. " + reason + ". Check that Claude Code is installed and signed in on this laptop."
+	case s.Unread > 0:
+		noun := "sessions are"
+		if s.Unread == 1 {
+			noun = "session is"
+		}
+		return fmt.Sprintf("Status: on, but %d %s not read: %s.", s.Unread, noun, s.UnreadReason)
+	case s.LastPulledAt.IsZero():
+		return "Status: on, no copy made yet. The first pull runs soon."
+	}
+	return "Status: on. Last copy: " + s.LastPulledAt.In(time.Local).Format("2006-01-02 15:04") + "."
 }
 
 // escapeAttr is a minimal HTML attribute escape for the couple of text
@@ -549,9 +575,10 @@ const appChromeScript = `
     }
   }catch(e){}
 
-  window.ccRefreshFailed = function(){
+  window.ccRefreshFailed = function(why){
     btn.disabled = false;
-    btn.textContent = 'Refresh failed – try again';
+    btn.title = why || '';
+    btn.textContent = 'Refresh failed' + (why ? ' (' + String(why).slice(0, 60) + ')' : '') + ' – try again';
     btn.style.borderColor = 'var(--warn)';
     btn.style.color = 'var(--warn)';
   };
@@ -727,10 +754,10 @@ func startupFailureMessage(err error) string {
 	case errors.Is(err, dataset.ErrNoSources):
 		return "No session folders were found on this machine: BurnMon has nothing to read yet. Cowork sessions that run in Anthropic's cloud leave no local transcript. BurnMon keeps looking and shows your sessions once a folder appears." + "\n" + sourceFoldersLine(runtime.GOOS)
 	case errors.Is(err, dataset.ErrNoFiles):
-		return "Claude's folders exist but contain no transcript files. Cloud Cowork sessions and claude.ai browser chats leave no local transcript."
+		return "Claude's folders exist but contain no transcript files. Cloud Cowork sessions and claude.ai browser chats leave no local transcript. Start a session in Claude Code or Codex on this computer; BurnMon shows it once it has written a turn."
 	case errors.Is(err, dataset.ErrNoSessions):
-		return "Transcripts were found, but none with usage inside the reporting window."
+		return "Transcripts were found, but none with usage inside the reporting window. Start a session in Claude Code or Codex on this computer; BurnMon shows it after its first turn."
 	default:
-		return "Could not read usage data: " + err.Error()
+		return "Could not read usage data: " + err.Error() + ". Close BurnMon and start it again; if this stays, report it with this message."
 	}
 }
