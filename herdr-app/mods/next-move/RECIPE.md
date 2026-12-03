@@ -62,6 +62,9 @@ Stale state: the snapshot is stale and `waits` read no Foreman folder. The count
 - **Redraw**: on a change in the folder `%USERPROFILE%\.burnmon\`, through a folder watch, if row A11 passes.
   Else on a data timer of 3 s. Herdr's rule: timers are for data only (DOCUMENTED).
   Nothing else redraws. With `waits` as the source, the timer runs too: a Foreman change writes no snapshot.
+  Then `znd waits` runs at most once per `waits_min_interval_ms` (15 s), counted from the end of the last run,
+  so the list can be up to 15 s old (RS.2 measured 0.5 to 0.9 CPU s a run).
+  A Confirm is the exception: it reads the list at once, outside that spacing, so the answered item leaves the list now.
 - **Banner button**: on a spec gate, "Answer". It shows Waits on you, selects that row and puts the Approve dry run in the strip.
   On any other item, "Open", which opens the file like the Open button of a row, and is off when the item has no file.
 

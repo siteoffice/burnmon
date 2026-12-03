@@ -25,7 +25,7 @@
   --amber:#F5B950; --amber-fill:rgba(245,185,80,.12); --desk:#060D18; --red:#FF8A7A; color-scheme:dark }
 
 /* Rule 19: the shared button block (internal/uistyle) reads these four names, so every look uses the Control Centre's own palette. */
-:root{--bm-edge:var(--accent); --bm-hover-bg:var(--surface2); --bm-press-bg:var(--line-soft); --bm-press-edge:var(--amber)}
+:root{--bm-edge:var(--accent); --bm-hover-bg:var(--surface2); --bm-press-bg:var(--line-soft); --bm-press-edge:var(--amber); --bm-seg-hover-bg:color-mix(in srgb,var(--accent) 8%,var(--surface2))}
 
 [hidden]{display:none!important}
 html,body{height:100%;margin:0;overflow:hidden}
@@ -36,7 +36,7 @@ p{margin:0}
 .muted{color:var(--muted)}
 button{font-family:var(--font);font-size:12.5px;cursor:pointer;border-radius:6px;border:1px solid var(--line);background:var(--surface2);color:var(--text);padding:4px 10px}
 button:disabled{cursor:default;opacity:.5}
-button.primary{background:var(--accent);border-color:var(--accent);color:var(--surface);font-weight:600}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--surface);font-weight:600;--bm-fill-hover:color-mix(in srgb,var(--accent) 88%,var(--text));--bm-fill-press:color-mix(in srgb,var(--accent) 76%,var(--text))}
 button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 
 /* the app in the window */
