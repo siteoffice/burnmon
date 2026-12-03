@@ -38,26 +38,14 @@ func TestW1DefaultBudgetIs3000ms(t *testing.T) {
 	}
 }
 
-// The first launch of a freshly built exe can take over 3 s before any window
-// exists (B20f.2 run 1). The wait for the window is longer than the paint
-// budget, which counts from the moment the window first shows; 6 s of blank
-// still fails.
-func TestW1WindowWaitIsLongerThanPaintBudget(t *testing.T) {
-	if w1FindBudget != 8000*time.Millisecond {
-		t.Errorf("w1 find budget = %v, want 8000ms", w1FindBudget)
-	}
-	if w1FindBudget <= w1DefaultBudget {
-		t.Error("the window wait must be longer than the paint budget")
-	}
-}
-
-func TestW1PaintDeadlineCountsFromTheWindow(t *testing.T) {
+// The budget is one total counted from launch: the window must appear and
+// paint inside it (Wilco, 2026-12-04). There is no longer wait for the window.
+func TestW1DeadlineCountsFromLaunch(t *testing.T) {
 	start := time.Unix(100, 0)
-	seen := start.Add(5 * time.Second)
-	if got := w1PaintDeadline(start, seen, false, 3*time.Second); !got.Equal(start.Add(8 * time.Second)) {
-		t.Errorf("no window yet: deadline %v, want start + find budget", got.Sub(start))
+	if got := w1Deadline(start, 3*time.Second); !got.Equal(start.Add(3 * time.Second)) {
+		t.Errorf("deadline %v, want start + budget", got.Sub(start))
 	}
-	if got := w1PaintDeadline(start, seen, true, 3*time.Second); !got.Equal(seen.Add(3 * time.Second)) {
-		t.Errorf("window seen: deadline %v, want seen + paint budget", got.Sub(start))
+	if got := w1Deadline(start, 5*time.Second); !got.Equal(start.Add(5 * time.Second)) {
+		t.Errorf("override: deadline %v, want start + 5s", got.Sub(start))
 	}
 }

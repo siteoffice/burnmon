@@ -26,31 +26,24 @@ import (
 // after the fix the window is bounded by WebView2's own fixed engine
 // warm-up instead.
 //
-// The check polls until the window is found and painted, and prints the paint
-// time. It fails only when no painted window shows within the budget (3000 ms
-// by default) or the title reads "Not Responding". A single shot at 1500 ms
-// passed 5 of 10 runs on main (B20f.1, 7 of 16 with extra runs), because the
-// first paint lands between 1.0 s and 2.5 s on this laptop and the cause is
-// WebView2 window creation, not app code. 3000 ms still catches the original
-// bug, which stayed blank for 6 s and more.
+// The check polls until the window is found and painted, and prints the time
+// the window was found and the paint time, both counted from launch. It fails
+// when no painted window shows within the total budget (3000 ms by default,
+// counted from launch; Wilco, 2026-12-04) or the title reads "Not Responding".
+// A single shot at 1500 ms passed 5 of 10 runs on main (B20f.1, 7 of 16 with
+// extra runs), because the first paint lands between 1.0 s and 2.5 s on this
+// laptop and the cause is WebView2 window creation, not app code. 3000 ms still
+// catches the original bug, which stayed blank for 6 s and more. A cold launch
+// right after a build can miss it; that failure is reported, not hidden.
 //
 // Args: "before" only captures and reports, for the pre-fix repro
 // screenshot; anything else (the default, "after") also asserts. A second
 // arg overrides the budget in milliseconds.
 const w1DefaultBudget = 3000 * time.Millisecond
 
-// w1FindBudget is how long the check waits for the window to exist at all. The
-// first launch of a freshly built exe took over 3 s before any window showed
-// (B20f.2, run 1 of 10); the paint budget counts from the window's first sight.
-const w1FindBudget = 8000 * time.Millisecond
-
-// w1PaintDeadline is the end of the poll: the window wait while no window is
-// seen, the paint budget after its first sight.
-func w1PaintDeadline(start, seen time.Time, found bool, budget time.Duration) time.Time {
-	if found {
-		return seen.Add(budget)
-	}
-	return start.Add(w1FindBudget)
+// w1Deadline is the end of the poll: one total budget counted from launch.
+func w1Deadline(start time.Time, budget time.Duration) time.Time {
+	return start.Add(budget)
 }
 
 // w1Judge turns what the poll saw into the verdict of w1.
@@ -108,11 +101,11 @@ func init() {
 		var found, painted bool
 		var paint time.Duration
 		var title string
-		var seen time.Time
+		var foundAt time.Duration
 		for {
 			if h := findBurnmonWindowFast(); h != 0 {
 				if !found {
-					found, seen = true, time.Now()
+					found, foundAt = true, time.Since(start)
 				}
 				title = windowTitleText(h)
 				img, err := screenshot(h, name)
@@ -121,23 +114,20 @@ func init() {
 				}
 				if !looksBlankWhite(img) {
 					painted = true
-					paint = time.Since(seen)
+					paint = time.Since(start)
 					break
 				}
 			}
-			if !time.Now().Before(w1PaintDeadline(start, seen, found, budget)) {
+			if !time.Now().Before(w1Deadline(start, budget)) {
 				break
 			}
 			time.Sleep(50 * time.Millisecond)
 		}
-		fmt.Printf("uicheck: found=%v painted=%v paint=%d ms after the window, budget=%d ms, window wait %d ms, title=%q\n",
-			found, painted, paint.Milliseconds(), budget.Milliseconds(), w1FindBudget.Milliseconds(), title)
+		fmt.Printf("uicheck: found=%v painted=%v window found %d ms, paint %d ms after launch, budget=%d ms, title=%q\n",
+			found, painted, foundAt.Milliseconds(), paint.Milliseconds(), budget.Milliseconds(), title)
 
 		if phase == "before" {
 			return nil
-		}
-		if !found {
-			budget = w1FindBudget
 		}
 		return w1Judge(found, painted, paint, title, budget)
 	}
