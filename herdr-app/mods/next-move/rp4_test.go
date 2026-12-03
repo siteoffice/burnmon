@@ -21,7 +21,7 @@ func TestRP4WaitsReadIsShared(t *testing.T) {
 		}
 	}
 	// refresh reads znd waits only through waitsRead, never with its own zndRun.
-	start := strings.Index(src, "async refresh()")
+	start := strings.Index(src, "async refresh(")
 	end := strings.Index(src, "async waitsRead(")
 	if start < 0 || end < start {
 		t.Fatal("cannot find refresh in main.js")

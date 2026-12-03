@@ -175,8 +175,14 @@ export default class NextMove extends View {
     });
   }
 
-  async refresh() {
-    if (!this.rules || this.busy) return;
+  // force: a Confirm needs the list as it is after the answer, so it skips the waits spacing.
+  // A force asked while a read is busy is kept and runs once that read ends.
+  async refresh(force) {
+    if (!this.rules) return;
+    if (this.busy) {
+      if (force) this.again = true;
+      return;
+    }
     this.busy = true;
     try {
       const snap = await readJson(home() + "/.burnmon/snapshot.json");
@@ -189,7 +195,7 @@ export default class NextMove extends View {
         st.nextMove = snap.next_move == null ? null : snap.next_move;
       } else {
         st.source = "waits";
-        const r = await this.waitsRead(now);
+        const r = await this.waitsRead(now, force);
         // Another copy has a run under way: keep the last state this tick.
         if (r === undefined) return;
         if (r === null) {
@@ -218,19 +224,23 @@ export default class NextMove extends View {
     } finally {
       this.busy = false;
     }
+    if (this.again) {
+      this.again = false;
+      await this.refresh(true);
+    }
   }
   // waitsRead runs `znd waits` once per tick for all copies of this mod. The banner and the
   // Waits view are separate copies. The first to tick starts the run and keeps its raw result
   // in shared(); the other copy uses that result (Q20, F9). A run still under way gives no
   // second process: the caller gets the last finished result, or undefined before the first.
-  async waitsRead(nowMs) {
+  async waitsRead(nowMs, force) {
     const slot = shared(WAITS_SLOT);
     if (slot) {
       // A finished run serves every tick for waits_min_interval_ms after it ended (RS.2: each
       // run costs 0.5 to 0.9 CPU s, and under load it outlasts the 3 s tick).
-      if (slot.r && Date.now() - slot.endMs < this.rules.waits_min_interval_ms) return slot.r;
+      if (!force && slot.r && Date.now() - slot.endMs < this.rules.waits_min_interval_ms) return slot.r;
       // A pending run: this copy takes the last finished result, so it still updates (F4).
-      if (!slot.r && nowMs - slot.startMs < WAITS_PENDING_MS) return slot.last;
+      if (!force && !slot.r && nowMs - slot.startMs < WAITS_PENDING_MS) return slot.last;
     }
     const last = slot ? slot.r || slot.last : undefined;
     setShared(WAITS_SLOT, { startMs: nowMs, last: last });
@@ -313,7 +323,7 @@ export default class NextMove extends View {
       else if (r.rejected) text = rejectText(this.rules, r);
       else text = this.exitText(r);
       this.strip = { phase: "result", text: text, title: s.title, id: s.id, verdict: s.verdict, ok: r !== null && !r.rejected && r.code === 0 };
-      await this.refresh();
+      await this.refresh(true);
       cx2.notify();
     });
   }
