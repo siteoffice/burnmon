@@ -451,6 +451,20 @@ var api = {
     return root.replace(/[\\/]+$/, '') + sep + String(rel).split('/').join(sep);
   }
 
+  // rootGoneNote: the saved root folder no longer exists (rule 20). Says so and what to do; true when shown.
+  function rootGoneNote() {
+    var gone = false;
+    state.problems.forEach(function(p) { if (p.message === 'root folder not found') gone = true; });
+    if (!gone) return false;
+    pane.appendChild(h('p', 'muted', 'The saved folder was not found: ' + state.root + '. Open Settings and choose the folder again.'));
+    var a = h('div', 'acts');
+    a.appendChild(btn('primary', 'Open Settings', function() { go('settings'); }));
+    pane.appendChild(a);
+    lead.textContent = 'The saved folder was not found.';
+    rootDetail('');
+    return true;
+  }
+
   function capList(list, n, what) {
     if (list.length <= n) return list;
     return list.slice(0, n).concat(['and ' + (list.length - n) + ' more ' + what]);
@@ -641,6 +655,7 @@ var api = {
       label: o.label != null ? o.label : o.t || ''};
     tgt.textContent = o.t || target.label;
     openc.disabled = !target.kind;
+    openc.title = target.kind ? '' : 'Select a part or a file to comment on.';
     res.textContent = '';
     openNow = o.open || null;
     openOnly = isOpenOnly(o);
@@ -979,6 +994,7 @@ var api = {
   }
 
   function pageOverview() {
+    if (rootGoneNote()) return;
     var v = ovView || state.overview.default;
     if (v === 'plan' && !state.plan) v = 'units';
     var sw = h('div', 'seg');
@@ -1021,6 +1037,11 @@ var api = {
       rootDetail(note);
       return;
     }
+    if (v !== 'plan' && !state.counts.units) {
+      pane.appendChild(h('p', 'muted', 'No units were found under the root folder ' + state.root + '. Source: each unit's siteoffice.json. Choose another folder in Settings.'));
+      rootDetail(note);
+      return;
+    }
     var text = v === 'plan'
       ? (state.plan.goals || []).length + ' goals, ' + (state.plan.lines || []).length + ' plan lines, ' +
         (state.plan.items || []).length + ' products and projects. Select a box to see what it connects to.'
@@ -1043,7 +1064,7 @@ var api = {
     var act = open ? [['Open board \u203A', openSel, 'primary']] : [];
     detail({k: (fl ? 'Flow / ' : 'Sprint / ') + r.project, t: r.slug, chips: chips,
       d: 'Status ' + (r.status || 'not set') + '. Updated ' + (r.updated_at || 'at an unknown time') + '.',
-      act: act, open: open, out: r.board ? null : h('p', 'muted', 'This row has no board page.'),
+      act: act, open: open, out: r.board ? null : h('p', 'muted', 'This row has no board page: its entry in ' + srcPath(r.index) + ' has no board link.'),
       src: srcPath(r.index), kind: fl ? 'flow' : 'sprint', unit_id: r.unit, path: r.index});
   }
 
@@ -1164,7 +1185,7 @@ var api = {
     });
     pane.appendChild(hd);
     if (!keys.length) {
-      pane.appendChild(h('p', 'muted', fl ? 'No flows in this unit.' : 'No sprints in this unit.'));
+      pane.appendChild(h('p', 'muted', fl ? 'No flows in this unit. Source: _board\flows\index.json, written by Foreman. Nothing to do if the unit has no flows.' : 'No sprints in this unit. Source: _board\sprints\index.json, written by Foreman. Nothing to do if the unit has no sprints.'));
       return;
     }
     var byKey = {};
@@ -1240,6 +1261,7 @@ var api = {
   // pageWaiting: one dense row per waiting flow or sprint row, in the state's order (the Go side sorts).
   // Keys carry the kind: 'flow:' + flow key, then 'sprint:' + sprint key.
   function pageWaiting() {
+    if (rootGoneNote()) return;
     var d = state.counts.longest_wait_days, keys = state.waiting.keys, pages = state.waiting.pages;
     var g = 0, s = 0;
     keys.forEach(function(k) {
@@ -1265,7 +1287,9 @@ var api = {
       if (k.indexOf('sprint:') === 0) return sprints[k.slice(7)];
       return null;
     }
-    if (!keys.length) pane.appendChild(h('p', 'muted', 'Nothing waits on you.'));
+    if (!keys.length) pane.appendChild(h('p', 'muted', !state.flows.length && !state.sprints.length
+      ? 'No Foreman boards were found under ' + state.root + ', so nothing can wait here. Source: _board\flows and _board\sprints in each unit.'
+      : 'Nothing waits on you. Source: the Foreman boards of each unit.'));
     else {
       var cur = Math.min(sub.page, pages.length - 1), span = pages[cur];
       keys.slice(span.from, span.to).forEach(function(k) {
@@ -1306,7 +1330,7 @@ var api = {
     var open = r.board ? function() { go('board', {row: r, fl: false}); } : null;
     detail({k: 'Sprint / ' + r.project, t: r.slug, chips: chips, d: 'Decide in the sprint session.',
       act: open ? [['Open board \u203A', openSel, 'primary']] : [], open: open,
-      out: r.board ? null : h('p', 'muted', 'This row has no board page.'),
+      out: r.board ? null : h('p', 'muted', 'This row has no board page: its entry in ' + srcPath(r.index) + ' has no board link.'),
       src: srcPath(r.index), kind: 'sprint', unit_id: r.unit, path: r.index});
   }
 
@@ -1323,7 +1347,7 @@ var api = {
       ['Send back', function() { decide('send_back', r); }]] : [];
     if (open) act.push(['Open board \u203A', openSel]);
     detail({k: 'Flow / ' + r.project, t: r.slug, chips: chips,
-      d: r.waiting ? 'Approve or Send back shows the command first; Confirm runs it.' : 'This flow does not wait on you now.',
+      d: r.waiting ? 'Approve or Send back shows the command first; Confirm runs it. It needs BurnMon Dev running and python on PATH.' : 'This flow does not wait on you now.',
       act: act, open: open, out: box, src: srcPath(r.index), kind: 'flow', unit_id: r.unit, path: r.index});
   }
 
@@ -1380,7 +1404,7 @@ var api = {
   // pagePlanning: the grid from state.planning (2 or 4 weeks from this Monday, the Go side lays it out).
   function pagePlanning() {
     if (!state.plan) {
-      var line = 'No plan file at ' + srcPath(state.plan_path) + '.';
+      var line = 'No plan file at ' + srcPath(state.plan_path) + '. Create it, or pick a root folder that has one in Settings.';
       state.problems.forEach(function(p) {
         if (p.path === state.plan_path) line = 'The plan file ' + srcPath(state.plan_path) + ' was not read: ' + p.message;
       });
@@ -1744,7 +1768,8 @@ var api = {
     var seq = drawSeq, NAMES = {attach: 'Attach to a session', approve: 'Approve a gate', send_back: 'Send a gate back', close_sprint: 'Close sprint'};
     var r = h('div', 'setrow'), lb = h('span', 'lb', 'Controls');
     lb.appendChild(h('span', 'hp', 'Off until you tick them. Attach needs claude_path and agent_view in burnmon.json; Approve, ' +
-      'Send back and Close sprint need python on PATH and foreman_root. Each press shows the exact command first; Confirm runs it.'));
+      'Send back and Close sprint need python on PATH and foreman_root. Each press shows the exact command first; Confirm runs it. ' +
+      'The ticks are stored in burnmon-dev-view.json; Attach and the others read burnmon.json.'));
     r.appendChild(lb);
     var box = h('div', 'ctlsw'), line = h('div', 'rootline');
     r.appendChild(box);
@@ -2284,7 +2309,7 @@ var api = {
         detail({k: w.main ? 'Main worktree' : 'Linked worktree', t: w.name,
           chips: w.missing ? [['folder gone', 'warn']] : w.dirty ? [[w.dirty + ' dirty', 'warn']] : [],
           list: ['Branch ' + (w.detached ? headWord(w, true) : w.branch)].concat(
-            w.sessions.length ? ['Sessions here (by folder name): ' + w.sessions.join(', ')] : ['No agent session works here now.'],
+            w.sessions.length ? ['Sessions here (by folder name): ' + w.sessions.join(', ')] : ['No agent session works here now. Sessions come from BurnMon Dev's snapshot; start BurnMon Dev if it is off.'],
             w.status_error ? ['Dirty unknown: ' + w.status_error] : []),
           src: w.path});
       };

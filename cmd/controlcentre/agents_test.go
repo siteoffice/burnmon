@@ -16,7 +16,8 @@ import (
 	"burnmon/internal/controls"
 )
 
-const noAgentList = "BurnMon Dev is not running, so there is no agent list"
+const noAgentList = "There is no BurnMon Dev snapshot, so there is no agent list. Start BurnMon Dev; it writes the snapshot."
+const staleAgentList = "The BurnMon Dev snapshot is out of date, so there is no agent list. Start BurnMon Dev, or wait for its next write."
 
 func agentsEnv(snap string, at time.Time) bindEnv {
 	return bindEnv{snapPath: snap, now: func() time.Time { return at }}
@@ -124,10 +125,10 @@ func TestPageAgentsKindAndStopRule(t *testing.T) {
 	}
 }
 
-func checkNoAgentList(t *testing.T, v AgentsView) {
+func checkNoAgentList(t *testing.T, v AgentsView, line string) {
 	t.Helper()
-	if v.Available || v.Line != noAgentList {
-		t.Errorf("view = %+v, want unavailable with %q", v, noAgentList)
+	if v.Available || v.Line != line {
+		t.Errorf("view = %+v, want unavailable with %q", v, line)
 	}
 	if v.Agents == nil || len(v.Agents) != 0 || v.Pages == nil || len(v.Pages) != 0 {
 		t.Errorf("agents %v pages %v, want both empty and not nil", v.Agents, v.Pages)
@@ -135,11 +136,11 @@ func checkNoAgentList(t *testing.T, v AgentsView) {
 }
 
 func TestAgentsMissingSnapshot(t *testing.T) {
-	checkNoAgentList(t, agentsView(agentsEnv(filepath.Join(t.TempDir(), "snapshot.json"), rigT0), 10))
+	checkNoAgentList(t, agentsView(agentsEnv(filepath.Join(t.TempDir(), "snapshot.json"), rigT0), 10), noAgentList)
 }
 
 func TestAgentsStaleSnapshot(t *testing.T) {
-	checkNoAgentList(t, agentsView(agentsEnv(exampleSnap, time.Date(2026, 10, 23, 11, 0, 0, 0, time.UTC)), 10))
+	checkNoAgentList(t, agentsView(agentsEnv(exampleSnap, time.Date(2026, 10, 23, 11, 0, 0, 0, time.UTC)), 10), staleAgentList)
 }
 
 func TestStopThroughFakeRunner(t *testing.T) {

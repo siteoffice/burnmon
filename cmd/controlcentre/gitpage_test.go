@@ -121,7 +121,7 @@ func TestRootBrowse(t *testing.T) {
 		t.Errorf("cancelled: %+v", r)
 	}
 	e.pickFolder = func(string) (string, bool, error) { return "", false, errors.New("boom") }
-	if r := rootBrowse(e, b); !strings.Contains(r.Line, "boom") {
+	if r := rootBrowse(e, b); !strings.Contains(r.Line, "Type the folder path") {
 		t.Errorf("error: %+v", r)
 	}
 	if e.rootNow() != a {

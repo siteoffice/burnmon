@@ -1786,6 +1786,7 @@
         '<div class="bms-title">' + TH.hud[0] + ' <span>' + total + ' agent' + (total === 1 ? '' : 's') + ' ' + TH.hud[1] + '</span></div>' +
         (mode === 'full' ? '<div class="bms-legend">' + rows + '</div>' :
           '<div class="bms-strip">' + STAGE_ORDER.filter(function(k){ return counts[k]; }).map(function(k){ return '<span><i style="background:' + STAGES[k].color + '"></i>' + STAGES[k].label + ' ' + counts[k] + '</span>'; }).join('') + '</div>') +
+        (total ? '' : '<div class="bms-hint">No running sessions. Source: the live session trails.</div>') +
         '<div class="bms-hint">' + (mode === 'full' ? 'P or Esc to leave' : 'O to leave') + ' \u00b7 drag to pan \u00b7 wheel to zoom \u00b7 double-click to reset</div>';
     }
 

@@ -150,7 +150,7 @@ func TestPreviewGateWithoutSnapshotItem(t *testing.T) {
 	be := r.be
 	be.snapPath = filepath.Join(t.TempDir(), "snapshot.json")
 	_, err := previewDecision(be, DecisionRequest{Control: controls.Approve, Project: "example", Slug: "flow-review"})
-	if err == nil || err.Error() != "BurnMon Dev is not running, so the gate cannot be checked" {
+	if err == nil || err.Error() != "there is no current BurnMon Dev snapshot, so the gate cannot be checked. Start BurnMon Dev, then try again" {
 		t.Errorf("missing snapshot err = %v", err)
 	}
 	_, err = previewDecision(r.be, DecisionRequest{Control: controls.SendBack, Project: "example", Slug: "no-such-flow"})
@@ -262,7 +262,7 @@ func TestPreviewStaleSnapshotRefused(t *testing.T) {
 	r := newDecisionRig(t)
 	r.clock.add(time.Duration(snapshot.StaleAfterTicks*5+5) * time.Second)
 	_, err := previewDecision(r.be, DecisionRequest{Control: controls.Approve, Project: "example", Slug: "flow-review"})
-	if err == nil || err.Error() != "BurnMon Dev is not running, so the gate cannot be checked" {
+	if err == nil || err.Error() != "there is no current BurnMon Dev snapshot, so the gate cannot be checked. Start BurnMon Dev, then try again" {
 		t.Errorf("stale snapshot err = %v", err)
 	}
 	if _, err := os.Stat(r.audit); !errors.Is(err, os.ErrNotExist) {

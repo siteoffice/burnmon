@@ -28,6 +28,7 @@ import (
 	"burnmon/internal/adapter/codex"
 	"burnmon/internal/controls"
 	"burnmon/internal/devexport"
+	"burnmon/internal/fatalbox"
 	"burnmon/internal/history"
 	"burnmon/internal/historyadmin"
 	"burnmon/internal/live"
@@ -137,6 +138,7 @@ func main() {
 	st, err := store.Open(storePath)
 	if err != nil {
 		log.Println("could not open the burnmon store at", storePath, ":", err)
+		fatalbox.Show(windowTitle, fatalbox.StoreOpenMessage(windowTitle, storePath, err))
 		return
 	}
 	defer st.Close()

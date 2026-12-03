@@ -112,7 +112,7 @@ func rootBrowse(e bindEnv, start string) BrowseResult {
 	}
 	p, ok, err := e.pickFolder(start)
 	if err != nil {
-		return BrowseResult{Line: "The folder picker did not open: " + err.Error()}
+		return BrowseResult{Line: "The folder picker did not open. Type the folder path in the box instead."}
 	}
 	return BrowseResult{Path: p, Picked: ok}
 }

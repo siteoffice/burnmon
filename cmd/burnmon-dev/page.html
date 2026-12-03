@@ -788,6 +788,7 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
   </div>
   <div class="gearpanel on" role="tabpanel" id="gpanel_layout" data-gear-panel="layout">
   <div id="secSizes">
+    <div class="sechint">Saved in burnmon-dev-view.json, next to burnmon.json.</div>
     <div class="sechint">Tick what each mode shows. A section is a percent of the window height, a pane a percent of its section. An empty box shares what is left. Nothing is saved until you press Save layout.</div>
     <table id="secSizeGrid"></table>
     <div id="secSizeTotals"></div>
@@ -800,6 +801,7 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
     <h4>Controls</h4>
     <div class="sechint ctlwhy">Off until you tick it. Stop a session needs claude_path and agent_view in burnmon.json. Each press first shows the exact command; a second press on Confirm runs it within 5 seconds. Attach, Approve, Send back and Close sprint live in the Control Centre.</div>
     <div class="ctlsw"><label><input type="checkbox" data-ctl-sw="stop"> Stop a session</label><div class="dim ctlwhy" data-ctl-why="stop"></div></div>
+    <div class="dim ctlwhy" id="ctlForemanNote"></div>
   </div>
   <label class="setrow"><input type="checkbox" id="secScrollbar"> Overall scrollbar</label>
   <label class="setrow"><input type="checkbox" id="secToast"> Show a notification when something waits on you</label>
@@ -817,6 +819,7 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
   <div class="gearpanel" role="tabpanel" id="gpanel_lamp" data-gear-panel="lamp">
   <div id="secLamp">
     <h4>Lamp</h4>
+    <div class="sechint">The lamp settings are saved in burnmon-dev-view.json.</div>
     <label class="setrow"><input type="checkbox" id="secLampEnabled"> Show the lamp</label>
     <div class="setrow">Position
       <select id="secLampPosition" class="setin"><option value="top-center">top centre</option><option value="top-left">top left</option><option value="top-right">top right</option></select>
@@ -906,6 +909,7 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
   <div id="turnPopup">
     <button id="turnPopupClose" type="button" title="Close" aria-label="Close">&times;</button>
     <div id="turnPopupBody"></div>
+    <div class="dim" id="turnPopupSrc" style="padding:4px 10px">Source: the store.</div>
   </div>
 </div>
 <div id="stationOverlay"></div>
@@ -1570,6 +1574,7 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
       return '<span class="legenditem" data-session="' + esc(sid) + '"><span class="dot" style="background:' + sessionColor(sid, agentBySession[sid]) + '"></span>' +
         label + '<b>' + fmtTokens(totals[sid]) + '</b></span>';
     });
+    if(!items.length){ el.innerHTML = '<span class="dim">No tokens burned in the last 30 minutes. Source: the live session trails.</span>'; return; }
     cropToFit(el, items);
   }
 
@@ -1709,6 +1714,7 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
       // delivery shows on its own too (decision 3 of the cloud mod route).
       var mod = (payload && payload.cloud_mod) || '';
       var text = showNote ? cloudTip : '';
+      if(!text && !(tot.today || tot.week || tot.month)) text = 'No vendor activity recorded yet. Source: the store; a vendor shows after its folder has sessions.';
       if(mod && (showNote || (payload && payload.cloud_mod_delivered))){ text = text ? text + ' | ' + mod : mod; }
       note.textContent = text;
       note.title = text;
@@ -1821,7 +1827,7 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
       }
       cols.push(col);
     }
-    if(activeEl) activeEl.textContent = activeDays + ' active days';
+    if(activeEl) activeEl.textContent = activeDays ? activeDays + ' active days' : '0 active days: no usage in the store yet';
 
     // The Activity panel sizes to its content (CSS .splitrow), so its own
     // clientWidth is no longer the budget: take the row's width, minus the
@@ -1924,7 +1930,7 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
     turns = (turns || []).slice(0, 50);
     if(!turns.length){
       tickerRowEls = {};
-      el.innerHTML = '<div class="placeholder" style="padding:10px">No turns in the last 30 minutes</div>';
+      el.innerHTML = '<div class="placeholder" style="padding:10px">No turns in the last 30 minutes. Source: the live session trails.</div>';
       return;
     }
     // Skip the repaint while the user has scrolled away from the top
@@ -2425,7 +2431,7 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
           '<div class="corebar"><i style="width:' + Math.min(100, v).toFixed(0) + '%;background:' + color + '"></i></div>' +
           '<span class="corelabel-r">' + Math.round(v) + '%</span></div>';
       });
-      grid.innerHTML = html;
+      grid.innerHTML = html || '<span class="dim">No per-core figures yet. Source: the process monitor of this window.</span>';
     }
   }
 
@@ -2883,7 +2889,7 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
     if(turns) lastHarnessHeatmapTurns = turns;
     var el = document.getElementById('harnessHeatmap');
     if(!el) return;
-    if(!rows || !rows.length){ el.innerHTML = ''; return; }
+    if(!rows || !rows.length){ el.innerHTML = '<div class="placeholder">No process samples yet. Source: the process monitor of this window; it fills while agent programs run.</div>'; return; }
 
     // byHarness sums every sample's CPUPct per minute (the design doc's own
     // CPU-weighted intensity, unchanged); countByHarness counts how many
@@ -3037,7 +3043,7 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
     var body = document.getElementById('todoBody');
     if(!body) return;
     var errorHtml = errorMsg ? '<div class="placeholder" style="padding:4px 0">' + esc(errorMsg) + '</div>' : '';
-    body.innerHTML = errorHtml + '<button class="textbtn" id="todoSignInBtn" style="align-self:flex-start">Sign in</button>';
+    body.innerHTML = errorHtml + '<div class="dim" style="padding:2px 0">Sign in to read your Microsoft To Do tasks.</div><button class="textbtn" id="todoSignInBtn" style="align-self:flex-start">Sign in</button>';
     document.getElementById('todoSignInBtn').addEventListener('click', function(){
       this.disabled = true;
       if(!window.bdevTodoLogin) return;
@@ -3079,7 +3085,9 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
     var panel = document.getElementById('todoPanel');
     if(!panel) return;
     if(!status || !status.enabled){
-      panel.style.display = 'none';
+      panel.style.display = 'flex';
+      var offBody = document.getElementById('todoBody');
+      if(offBody) offBody.innerHTML = '<div class="placeholder" style="padding:10px">Microsoft To Do is off. Turn it on with microsoft_todo_enabled in burnmon.json.</div>';
       todoState = 'unknown';
       return;
     }
@@ -3347,6 +3355,7 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
       if(mySeq === tickSeq) tickInFlight = false;
       if(mySeq === abandonedSeq) abandonedSeq = 0;
       console.error('bdevSnapshotNow failed', err);
+      paneFault('The last refresh failed: ' + (err && err.message ? err.message : err) + '. The panes show the last good data.');
     });
   }
 
@@ -3992,6 +4001,23 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
   var secDoneOpen = false;
 
   function secTitle(id){ return SEC_TITLE[id][secState.plain ? 1 : 0]; }
+  // Rule 20: each section names its data source on its header line.
+  var SEC_SOURCE = {waits:'from the snapshot: agent view and Foreman', outcomes:'from the snapshot, last 24 hours', burn:'from the snapshot burn figures',
+    git:'from the snapshot git lanes', agents_map:'from the snapshot agent sessions'};
+  function secNoSnap(){
+    return secState.plain ? 'No current numbers yet. They come from snapshot.json, which this window writes every 5 seconds.' :
+      'No current snapshot. Source: snapshot.json, written by this window every 5 seconds.';
+  }
+  // secSourceFaults: a snapshot source other than sysmon that failed to read, in words.
+  function secSourceFaults(snap){
+    var bad = (snap.sources || []).filter(function(s){ return !s.ok && s.name !== 'sysmon'; });
+    return bad.length ? '<div class="secnotice warn">' + esc(bad[0].name + ' could not be read: ' + (bad[0].error || 'not ok') + '. Check its path in burnmon.json.') + '</div>' : '';
+  }
+  // paneFault: a failed refresh, on screen in the notice box (rule 20), not only in the console.
+  function paneFault(text){
+    var n = document.getElementById('secNotice');
+    if(n) n.innerHTML = '<div class="secnotice warn">' + esc(text) + '</div>';
+  }
   function secBase(path){
     var p = String(path || '').split(/[\\/]/).filter(Boolean);
     return p.length ? p[p.length - 1] : '-';
@@ -4047,7 +4073,8 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
   function secPanel(id, body, wide){
     var aged = (id === 'waits' || id === 'outcomes') && secReading.status === 'ok' && secAged(secReading.snapshot);
     return '<section class="panel secpanel' + (wide ? ' secwide' : '') + (aged ? ' sec-aged' : '') + '" data-sec="' + id + '" data-part="' + id + '">' +
-      '<div class="panelhead">' + esc(secTitle(id) + secPanelCount(id)) + secPanelExtra(id) + '</div><div class="secbody">' + body + '</div></section>';
+      '<div class="panelhead">' + esc(secTitle(id) + secPanelCount(id)) + secPanelExtra(id) +
+      ' <span class="phead-sub" title="' + esc(SEC_SOURCE[id] || '') + '">' + esc(SEC_SOURCE[id] || '') + '</span></div><div class="secbody">' + body + '</div></section>';
   }
 
   // secHeadline is the one sentence about the snapshot, for the header, the
@@ -4240,6 +4267,8 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
     Array.prototype.forEach.call(box.querySelectorAll('input[data-ctl-sw]'), function(i){
       gearSync(i, ctlState.on[i.getAttribute('data-ctl-sw')] ? '1' : '0');
     });
+    var fn = document.getElementById('ctlForemanNote');
+    if(fn) fn.textContent = ctlState.foreman ? '' : 'Close chips are hidden: set "foreman_root" in burnmon.json to the Foreman folder.';
     Array.prototype.forEach.call(box.querySelectorAll('[data-ctl-why]'), function(s){
       var c = s.getAttribute('data-ctl-why');
       s.textContent = ctlState.ready[c] ? '' : (ctlState.why[c] || '');
@@ -4318,6 +4347,8 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
     var w = snap.wait_items || [], html = secAged(snap) ? secAgedLine() : '';
     // Go's sentence, so it reads the same in Standard and Plain.
     if(secAgentViewLine) html = '<div class="dim secagentview">' + esc(secAgentViewLine) + '</div>' + html;
+    html = secSourceFaults(snap) + html;
+    if(!ctlState.foreman) html = '<div class="dim secforeman">' + esc('Foreman gates are not read: set "foreman_root" in burnmon.json to your Foreman folder.') + '</div>' + html;
     if(!w.length) html += '<div>' + esc(secState.plain ? 'Nothing is waiting for you.' : 'Nothing waits on you.') + '</div>';
     var rows = '';
     SEC_TIERS.forEach(function(t){
@@ -4355,6 +4386,7 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
     var html = '<div class="secbig">' + esc(fmtTokensFull(b.tokens_per_minute || 0)) + ' <small>' +
       esc(secState.plain ? 'tokens a minute' : 'tokens/min') + '</small></div>' +
       '<div class="dim">' + esc(fmtTokensFull(b.tokens_last_5min || 0)) + ' tokens in the last 5 minutes</div>' +
+      ((b.tokens_per_minute || 0) || (b.tokens_last_5min || 0) ? '' : '<div class="dim">No session burned tokens in the last 5 minutes.</div>') +
       '<div class="dim">Plan limits: not in the snapshot yet</div>' +
       '<div>' + esc(fmtCost(b.cost && b.cost.usd)) + ' <span class="dim">' + esc(secLabel(b.cost)) + ', last 5 minutes</span></div>';
     if(secState.plain) html += '<div class="sechint">' + esc('This is what the tokens would cost at list price. It is not a bill.') + '</div>';
@@ -4407,7 +4439,7 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
   // sideways. A model with no rate reads "no price", never 0.00. A parent row
   // includes its subagents; the hover on the project says how many.
   function sesListHTML(rows, plain){
-    if(!rows || !rows.length) return '<div>' + esc('No sessions in the last 30 minutes.') + '</div>';
+    if(!rows || !rows.length) return '<div>' + esc('No sessions in the last 30 minutes. Source: the live trails of Claude Code, Codex, Copilot and Hermes on this computer.') + '</div>';
     function cell(txt, cls, tip){ return '<td' + (cls ? ' class="' + cls + '"' : '') + ' title="' + esc(tip || txt) + '">' + esc(txt) + '</td>'; }
     var ctls = rows.map(function(x){
       var ag = x.state === 'ended' ? null : ctlAgentFor('session:' + x.vendor + ':' + x.session_id);
@@ -4434,7 +4466,7 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
     var el = document.getElementById('sessionsList');
     if(!el) return;
     var snap = secReading.status === 'ok' ? secReading.snapshot : null;
-    el.innerHTML = snap ? sesListHTML(snap.sessions_list, secState.plain) : secStub(secState.plain ? 'No current numbers yet.' : 'No current snapshot.');
+    el.innerHTML = snap ? sesListHTML(snap.sessions_list, secState.plain) : secStub(secNoSnap());
   }
   function secBodyProcesses(snap){
     var p = snap.processes || [], bad = (snap.sources || []).filter(function(s){ return s.name === 'sysmon' && !s.ok; });
@@ -4555,7 +4587,7 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
     if(!host) return;
     var r = secReading, head = secHeadline(r), snap = r.status === 'ok' ? r.snapshot : null;
     var age = document.getElementById('hdrSnapAge');
-    if(age){ age.textContent = head.text; age.style.color = head.down ? 'var(--amber)' : ''; }
+    if(age){ age.textContent = head.text + ' (snapshot.json)'; age.style.color = head.down ? 'var(--amber)' : ''; }
     ctlPrune();
     secRenderToggle();
     secRenderSettings();
@@ -4569,14 +4601,14 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
     SEC_ORDER.forEach(function(id, n){
       if(!secPartOn(id)) return;
       var body;
-      if(SEC_NEEDS_SNAPSHOT[id] && !snap) body = secStub(secState.plain ? 'No current numbers yet.' : 'No current snapshot.');
+      if(SEC_NEEDS_SNAPSHOT[id] && !snap) body = secStub(secNoSnap());
       else body = SEC_BODY[id](snap);
       var p = secPanel(id, body, false);
       if(n < 5) row1 += p; else rest += p;
     });
     var ph = document.getElementById('processesHost');
     if(ph){
-      var pbody = !secPartOn('processes') ? '' : (!snap ? secStub(secState.plain ? 'No current numbers yet.' : 'No current snapshot.') : SEC_BODY.processes(snap));
+      var pbody = !secPartOn('processes') ? '' : (!snap ? secStub(secNoSnap()) : SEC_BODY.processes(snap));
       ph.innerHTML = secPartOn('processes') ? secPanel('processes', pbody, true) : '';
     }
     // The render replaces the Done header, so the keyboard goes back to the new one.
@@ -5241,7 +5273,7 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
         l.appendChild(c); l.appendChild(document.createTextNode(' ' + o));
         box.appendChild(l);
       });
-    }).catch(function(e){ console.log('bdevHistoryInfo:', e); });
+    }).catch(function(e){ console.log('bdevHistoryInfo:', e); histEl('hist_keep').textContent = 'Keep history is not known: the history could not be read. Reopen this tab.'; });
   }
   // Esc closes the list first, before the Station or fullscreen handlers see it.
   document.addEventListener('keydown', function(e){
@@ -5313,6 +5345,7 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
     else if(p) src = 'From the store, last ' + p.hours + ' h';
     if(p && p.note) note = p.note;
     if(mapErr) note = mapErr;
+    if(!ctlState.foreman) note = (note ? note + ' ' : '') + 'Foreman gates are not read: set "foreman_root" in burnmon.json.';
     if(L && L.counts){
       var c = L.counts;
       count = c.sessions + (c.sessions === 1 ? ' session, ' : ' sessions, ') + c.subagents + (plain ? (c.subagents === 1 ? ' helper' : ' helpers') : (c.subagents === 1 ? ' subagent' : ' subagents'));

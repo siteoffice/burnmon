@@ -549,9 +549,10 @@ const appChromeScript = `
     }
   }catch(e){}
 
-  window.ccRefreshFailed = function(){
+  window.ccRefreshFailed = function(why){
     btn.disabled = false;
-    btn.textContent = 'Refresh failed – try again';
+    btn.title = why || '';
+    btn.textContent = 'Refresh failed' + (why ? ' (' + String(why).slice(0, 60) + ')' : '') + ' – try again';
     btn.style.borderColor = 'var(--warn)';
     btn.style.color = 'var(--warn)';
   };
@@ -727,9 +728,9 @@ func startupFailureMessage(err error) string {
 	case errors.Is(err, dataset.ErrNoSources):
 		return "No session folders were found on this machine: BurnMon has nothing to read yet. Cowork sessions that run in Anthropic's cloud leave no local transcript. BurnMon keeps looking and shows your sessions once a folder appears." + "\n" + sourceFoldersLine(runtime.GOOS)
 	case errors.Is(err, dataset.ErrNoFiles):
-		return "Claude's folders exist but contain no transcript files. Cloud Cowork sessions and claude.ai browser chats leave no local transcript."
+		return "Claude's folders exist but contain no transcript files. Cloud Cowork sessions and claude.ai browser chats leave no local transcript. Start a session in Claude Code or Codex on this computer; BurnMon shows it once it has written a turn."
 	case errors.Is(err, dataset.ErrNoSessions):
-		return "Transcripts were found, but none with usage inside the reporting window."
+		return "Transcripts were found, but none with usage inside the reporting window. Start a session in Claude Code or Codex on this computer; BurnMon shows it after its first turn."
 	default:
 		return "Could not read usage data: " + err.Error()
 	}
