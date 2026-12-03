@@ -367,17 +367,30 @@ const gearFailedWriteBody = `
   ck($('[data-gear-tab="controls"]').classList.contains('changed'), 'the tab lost its changed mark after a failed write');
 `
 
+// gearPanes are the Standard panes every gear case starts from: the frozen
+// payload's 16 percent list is 79 px in a stacked window (1550 CSS px), under
+// the 88 px the gear needs, so every case that changes a number was refused
+// (gear/g2 and g3, B20.6). Same sum as the frozen numbers, 100; the list takes
+// the heatmap's room.
+var gearPanes = map[string]int{
+	"status_row1": 100, "burn_30min": 28, "sessions_list": 30, "vendor_strip": 14, "activity_heatmap": 12, "turn_ticker": 16,
+	"system": 50, "process_groups": 30, "processes": 20,
+}
+
 func gearCases() []devCase {
 	var out []devCase
 	for _, n := range []string{"g1", "g2", "g3", "g4", "g5", "g6", "g7", "g8", "g9", "g10", "g11", "g12", "g13", "g14"} {
 		// The frozen layout numbers add up to 160, which only the Overall scrollbar allows; g4 needs the rule to bite.
-		scrollbar, extra := true, map[string]any(nil)
+		scrollbar := true
+		extra := map[string]any{"panes_pct": map[string]any{"standard": gearPanes, "plain": frozenPanesPct["plain"]}}
 		switch n {
 		case "g13":
-			extra = gearDefaultsExtra()
+			for k, v := range gearDefaultsExtra() {
+				extra[k] = v
+			}
 		case "g4":
 			scrollbar = false
-			extra = map[string]any{"sections_pct": map[string]any{"standard": map[string]int{"status": 20, "sessions_30min": 40, "processes_30min": 30, "todo": 10}, "plain": map[string]int{}}}
+			extra["sections_pct"] = map[string]any{"standard": map[string]int{"status": 20, "sessions_30min": 40, "processes_30min": 30, "todo": 10}, "plain": map[string]int{}}
 		}
 		out = append(out, devCase{n, gearCase(n, gearBodies[n], scrollbar, extra)})
 	}
