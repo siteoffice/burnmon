@@ -245,6 +245,10 @@ export default class NextMove extends View {
     const last = slot ? slot.r || slot.last : undefined;
     setShared(WAITS_SLOT, { startMs: nowMs, last: last });
     const r = await zndRun(this.rules, this.rules.waits_argv);
+    // A read that started before another one (a forced read after a Confirm) never overwrites
+    // it: the slot keeps the newer result, and this caller gets that result once it is in.
+    const cur = shared(WAITS_SLOT);
+    if (cur && cur.startMs > nowMs) return cur.r !== undefined ? cur.r : r;
     if (r !== null) setShared(WAITS_SLOT, { startMs: nowMs, endMs: Date.now(), r: r });
     return r;
   }

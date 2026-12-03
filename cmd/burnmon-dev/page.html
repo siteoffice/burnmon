@@ -10,6 +10,7 @@
   --txt:#cfd8e3; --dim:#66788c;
   --grn:#00d26a; --red:#ff4b4b; --blu:#4da6ff; --cyn:#38d3e3; --mag:#d68cf0; --mag-dim:#a76dbb; --yel:#ffd75f;
   --hdr:#000; --strong:#fff; --track:#1a2330; --panel3:#0d1219;
+  --dim-btn:color-mix(in srgb,var(--dim) 75%,var(--txt)); --bm-hover-bg:var(--panel2);
   --sb:#8a7245; --sb-hover:#a68753; --scrim:rgba(0,0,0,.6);
   --mono:Consolas,"Cascadia Mono","IBM Plex Mono",monospace;
 }
@@ -27,7 +28,7 @@
   --amber:#9a5200; --amber2:#b86a00;
   --txt:#1f2a37; --dim:#586a7e;
   --grn:#00873f; --red:#d62c2c; --blu:#0b6fd1; --cyn:#00899b; --mag:#b03fd0; --mag-dim:#8a4aa0; --yel:#9a7400;
-  --hdr:#ffffff; --strong:#0b1220; --track:#dfe5ec; --panel3:#f6f8fb;
+  --hdr:#ffffff; --strong:#0b1220; --track:#dfe5ec; --panel3:#f6f8fb; --bm-hover-bg:var(--panel3);
   --sb:#b79a63; --sb-hover:#9c8049; --scrim:rgba(15,23,32,.45);
 }
 *{box-sizing:border-box}
@@ -467,7 +468,7 @@ body.plain #mapOverlay{font-size:13.5px}
 .mapsrc{flex:1 1 auto; text-align:right; min-width:0}
 .mapnote{flex:1 1 auto; min-width:0; font-size:11px}
 .maptabs{display:flex; gap:4px; flex:0 0 auto}
-.maptabs button, .mapclose{border:1px solid var(--bd); background:var(--panel2); color:var(--dim); font:inherit; padding:3px 10px; cursor:pointer}
+.maptabs button, .mapclose{border:1px solid var(--bd); background:var(--panel2); color:var(--dim-btn); font:inherit; padding:3px 10px; cursor:pointer}
 .maptabs button[aria-pressed="true"]{color:var(--strong); border-color:var(--amber)}
 .maptabs button:hover, .mapclose:hover{border-color:var(--amber); color:var(--strong)}
 .mapmain{flex:1 1 auto; min-height:0; display:flex}
@@ -534,12 +535,14 @@ body.plain #mapOverlay{font-size:13.5px}
 .sesub td:first-child{padding-left:20px}
 /* The Export line: the Plain toggle at the left, the gear and EXPORT at the right. */
 .hdrline{flex:1 1 360px; display:flex; align-items:center; gap:14px; min-width:0}
-.plaintoggle{border:1px solid var(--bd); background:var(--panel2); color:var(--dim); font:700 11.5px/1 var(--mono);
+.plaintoggle{border:1px solid var(--bd); background:var(--panel2); color:var(--dim-btn); font:700 11.5px/1 var(--mono);
   letter-spacing:.04em; padding:4px 11px; border-radius:12px; cursor:pointer; white-space:nowrap}
 .plaintoggle:hover{border-color:var(--amber); color:var(--strong)}
 .plaintoggle.on{background:var(--amber); border-color:var(--amber); color:var(--bg); --bm-fill-hover:color-mix(in srgb,var(--amber) 88%,var(--strong)); --bm-fill-press:color-mix(in srgb,var(--amber) 76%,var(--strong))}
 .gearbtn{background:none; border:none; color:var(--blu); font:15px/1 var(--mono); cursor:pointer; padding:2px 4px}
 .gearbtn:hover, .gearbtn.on{color:var(--amber)}
+/* RU.1: the shared pressed fill is a mid grey, too light for the accent text colours of these buttons in the light theme (3.3 to 4.0 to 1); a pressed button shows the strong text colour. */
+.textbtn:active:not(:disabled):not([aria-disabled="true"]), .ctl:active:not(:disabled):not([aria-disabled="true"]), .gearbtn:active:not(:disabled):not([aria-disabled="true"]), .setbtn:active:not(:disabled):not([aria-disabled="true"]), .histbtn:active:not(:disabled):not([aria-disabled="true"]){color:var(--strong)}
 /* The gear pane floats over the page: a stronger edge and a deep shadow make it read as a layer above the panels. */
 #secSettings{position:fixed; right:14px; top:60px; z-index:1700; background:var(--panel); border:1px solid var(--bd2);
   border-top:3px solid var(--amber); border-radius:4px; padding:10px 14px; display:none; flex-direction:column; gap:8px; font-size:12px;
@@ -613,7 +616,7 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
 #secSettings .gearhead{display:flex; align-items:center; gap:8px; padding:8px 14px 6px}
 #secSettings .gearhead b{flex:1; font:700 11px/1 var(--mono); letter-spacing:.08em; color:var(--amber); text-transform:uppercase}
 .geartabs{display:flex; border-bottom:1px solid var(--bd); padding:0 8px}
-.geartabs button{font:inherit; padding:5px 14px; background:none; border:0; border-bottom:2px solid transparent; color:var(--dim); min-height:28px}
+.geartabs button{font:inherit; padding:5px 14px; background:none; border:0; border-bottom:2px solid transparent; color:var(--dim-btn); min-height:28px}
 .geartabs button:hover:not(:disabled):not([aria-disabled="true"]){background-color:var(--panel2); color:var(--strong)}
 .geartabs button[aria-selected="true"]{color:var(--amber); border-bottom-color:var(--amber)}
 .geartabs .gdot{display:none; width:7px; height:7px; border-radius:50%; background:var(--amber); margin-left:6px; vertical-align:middle}
