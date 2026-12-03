@@ -150,6 +150,7 @@ func main() {
 	storePath, err := store.DefaultPath()
 	if err != nil {
 		log.Println("could not resolve the store path:", err)
+		fatalbox.Show(windowTitle, fatalbox.StorePathMessage(windowTitle, err))
 		return
 	}
 	st, err := store.Open(storePath)
@@ -247,6 +248,8 @@ func main() {
 		}, func(msg string) {
 			if !hadDashboard {
 				w.Dispatch(func() { w.SetHtml(warmingFailPageHTML(msg)) })
+			} else {
+				w.Dispatch(func() { w.Eval(staleDashboardFailureJS(msg)) })
 			}
 		}, firstCollectionRetry, time.Sleep)
 		// The backfill above has now resolved the WSL roots (if any); add

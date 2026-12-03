@@ -50,6 +50,14 @@ func sourceFoldersLine(goos string) string {
 	}
 }
 
+// staleDashboardFailureJS is the script that shows a failed first read on an
+// old dashboard that is already on screen: the Refresh button carries the
+// cause (rule 20, finding F7 of run B20).
+func staleDashboardFailureJS(msg string) string {
+	b, _ := json.Marshal(msg)
+	return "window.ccRefreshFailed && window.ccRefreshFailed(" + string(b) + ")"
+}
+
 // whyJS is err's text as a JavaScript string literal, for the page's
 // ccRefreshFailed(why).
 func whyJS(err error) string {

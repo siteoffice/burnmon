@@ -12,3 +12,11 @@ func StoreOpenMessage(app, path string, err error) string {
 		"The store is the database file that holds your history. Close any other BurnMon window, "+
 		"check that the folder exists and can be written to, then start %s again. Nothing was changed.", app, path, err, app)
 }
+
+// StorePathMessage is the text for a store path that cannot be worked out
+// (no user folder): what failed and what to do.
+func StorePathMessage(app string, err error) string {
+	return fmt.Sprintf("%s could not find where to keep its local store: %v.\n\n"+
+		"The store is the database file that holds your history. Sign in to a normal Windows or macOS user account "+
+		"that has a user folder, then start %s again. Nothing was changed.", app, err, app)
+}

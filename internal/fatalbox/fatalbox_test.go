@@ -20,3 +20,14 @@ func TestStoreOpenMessageNamesPathAndAction(t *testing.T) {
 		t.Error("the app name is not used")
 	}
 }
+
+// T-X1, unresolved path (run B20, finding F8): when the store path cannot be
+// worked out, the person still gets words and an action.
+func TestStorePathMessageNamesCauseAndAction(t *testing.T) {
+	msg := StorePathMessage("BurnMon", errors.New("no home folder"))
+	for _, want := range []string{"BurnMon could not find where to keep its local store", "no home folder", "then start BurnMon again"} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("message lacks %q:\n%s", want, msg)
+		}
+	}
+}

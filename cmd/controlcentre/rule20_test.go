@@ -21,7 +21,7 @@ func TestRule20PageWords(t *testing.T) {
 		{"T-CC2", "function rootGoneNote("},
 		{"T-CC2", "The saved folder was not found"},
 		{"T-CC3", "No units were found under the root folder"},
-		{"T-CC3", "Source: each unit's siteoffice.json"},
+		{"T-CC3", "Source: the siteoffice.json of each unit"},
 		{"T-CC4", "_board\\flows\\index.json"},
 		{"T-CC4", "_board\\sprints\\index.json"},
 		{"T-CC5", "'Could not read ' + p"},
@@ -29,7 +29,7 @@ func TestRule20PageWords(t *testing.T) {
 		{"T-CC7", "No Foreman boards were found"},
 		{"T-CC8", "It needs BurnMon Dev running and python on PATH."},
 		{"T-CC9", "Create it, or pick a root folder that has one in Settings."},
-		{"T-CC12", "Sessions come from BurnMon Dev's snapshot"},
+		{"T-CC12", "Sessions come from the snapshot of BurnMon Dev"},
 		{"T-CC13", "stored in burnmon-dev-view.json"},
 		{"T-CC15", "Select a part or a file to comment on."},
 	}

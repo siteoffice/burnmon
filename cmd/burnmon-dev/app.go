@@ -171,6 +171,12 @@ type app struct {
 	slowMu           sync.Mutex
 	vendorStripCache vendorstrip.Payload
 	heatmapRowsCache []history.Row
+	// vendorStripFault and heatmapFault hold the words of the last failed
+	// build, "" after a good one, so the page shows the failure (rule 20).
+	vendorStripFault string
+	heatmapFault     string
+	cloudPullFault   string
+	cloudPullFaultAt time.Time
 	todoStatusCache  todoStatusPayload
 	todoTasksCache   todoTasksPayload
 
@@ -669,10 +675,64 @@ func (a *app) refreshVendorStrip(st *store.Store) {
 	payload, err := vendorstrip.Build(st, &cfg, time.Now())
 	if err != nil {
 		log.Println("vendor strip:", err)
+		a.slowMu.Lock()
+		a.vendorStripFault = "The vendor strip could not be built: " + err.Error() + ". Source: the store. BurnMon Dev tries again every minute."
+		a.slowMu.Unlock()
 		return
 	}
 	a.slowMu.Lock()
 	a.vendorStripCache = payload
+	a.vendorStripFault = ""
+	a.slowMu.Unlock()
+}
+
+// refreshHeatmap rebuilds the activity heatmap cache now.
+func (a *app) refreshHeatmap(st *store.Store) {
+	a.mu.Lock()
+	cfg := a.cfg
+	a.mu.Unlock()
+	rows, err := a.activityHeatmapRows(st, &cfg)
+	if err != nil {
+		log.Println("slow refresh: activity heatmap:", err)
+		a.slowMu.Lock()
+		a.heatmapFault = "The activity grid could not be built: " + err.Error() + ". Source: the store. BurnMon Dev tries again every minute."
+		a.slowMu.Unlock()
+		return
+	}
+	a.slowMu.Lock()
+	a.heatmapRowsCache = rows
+	a.heatmapFault = ""
+	a.slowMu.Unlock()
+}
+
+// slowFaults is the failed slow builds by panel, for the page's snapshot
+// payload; a panel with no fault has no key.
+func (a *app) slowFaults() map[string]string {
+	a.slowMu.Lock()
+	defer a.slowMu.Unlock()
+	out := map[string]string{}
+	if a.vendorStripFault != "" {
+		out["vendor_strip"] = a.vendorStripFault
+	}
+	if a.heatmapFault != "" {
+		out["activity"] = a.heatmapFault
+	}
+	if a.cloudPullFault != "" && time.Since(a.cloudPullFaultAt) < cloudPullFaultShown {
+		out["cloud_pull"] = a.cloudPullFault
+	}
+	return out
+}
+
+// cloudPullFaultShown is how long a cloud pull supervisor error stays on
+// screen: the supervisor ticks every 30 s and reports an error each tick, so
+// three ticks with no new error mean it has stopped.
+const cloudPullFaultShown = 90 * time.Second
+
+// noteCloudPullErr keeps a cloud pull supervisor error for the page (BD18).
+func (a *app) noteCloudPullErr(err error, at time.Time) {
+	a.slowMu.Lock()
+	a.cloudPullFault = "Cowork (Cloud) pull problem: " + err.Error() + ". Check that Claude Code is installed and signed in on this laptop; BurnMon Dev tries again every 30 seconds."
+	a.cloudPullFaultAt = at
 	a.slowMu.Unlock()
 }
 
@@ -690,19 +750,7 @@ func (a *app) startSlowRefreshers(st *store.Store, devCfg devConfig) {
 
 	loop(60*time.Second, func() { a.refreshVendorStrip(st) })
 
-	loop(60*time.Second, func() {
-		a.mu.Lock()
-		cfg := a.cfg
-		a.mu.Unlock()
-		rows, err := a.activityHeatmapRows(st, &cfg)
-		if err != nil {
-			log.Println("slow refresh: activity heatmap:", err)
-			return
-		}
-		a.slowMu.Lock()
-		a.heatmapRowsCache = rows
-		a.slowMu.Unlock()
-	})
+	loop(60*time.Second, func() { a.refreshHeatmap(st) })
 
 	if !devCfg.MicrosoftTodoEnabled {
 		return

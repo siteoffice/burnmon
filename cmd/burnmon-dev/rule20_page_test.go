@@ -29,6 +29,10 @@ func TestRule20PageWords(t *testing.T) {
 		{"T-BD10", "Source: the live trails of Claude Code, Codex, Copilot and Hermes on this computer."},
 		{"T-BD11", "No vendor activity recorded yet. Source: the store"},
 		{"T-BD12", "no usage in the store yet"},
+		{"T-BD11", "renderSlowFaults(snap.faults || {})"},
+		{"T-BD11", "faults.vendor_strip"},
+		{"T-BD12", "faults.activity"},
+		{"T-BD18", "faults.cloud_pull"},
 		{"T-BD13", "No process samples yet."},
 		{"T-BD14", "No turns in the last 30 minutes. Source: the live session trails."},
 		{"T-BD15", "No per-core figures yet. Source: the process monitor of this window."},
@@ -69,5 +73,22 @@ func TestRule20StationWords(t *testing.T) {
 	}
 	if !strings.Contains(string(b), "No running sessions. Source: the live session trails.") {
 		t.Error("T-BD23: station.js draws no words for an empty Station")
+	}
+}
+
+// T-X1, finding F8 (run B20): a store or sample store path that cannot be
+// resolved or opened shows a message, never a silent exit.
+func TestRule20StartupExitsShowMessage(t *testing.T) {
+	b, err := os.ReadFile("main.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"fatalbox.StorePathMessage(windowTitle, err)",
+		"fatalbox.StoreOpenMessage(windowTitle, sysPath, err)",
+	} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("main.go lacks %q", want)
+		}
 	}
 }

@@ -1,10 +1,13 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"strings"
 	"testing"
+	"time"
 
+	"burnmon/internal/cloudpull"
 	"burnmon/internal/dataset"
 )
 
@@ -54,5 +57,56 @@ func TestRule20SourceWords(t *testing.T) {
 	}
 	if !strings.Contains(mainGo, "fatalbox.Show(windowTitle, fatalbox.StoreOpenMessage(windowTitle, storePath, err))") {
 		t.Error("T-X1: main.go shows no message when the store does not open")
+	}
+}
+
+// T-BM11 (run B20): the cloud pull block of the settings dialog shows the
+// state of the pull in words, with what to do when it failed.
+func TestCloudPullStateWords(t *testing.T) {
+	at := time.Date(2026, 12, 3, 9, 30, 0, 0, time.Local)
+	cases := []struct {
+		name string
+		on   bool
+		s    cloudpull.Status
+		want []string
+	}{
+		{"off", false, cloudpull.Status{}, []string{"off"}},
+		{"ok", true, cloudpull.Status{OK: true, LastPulledAt: at}, []string{"on", "2026-12-03 09:30"}},
+		{"ok no copy", true, cloudpull.Status{OK: true}, []string{"on", "no copy made yet"}},
+		{"partial", true, cloudpull.Status{OK: true, Unread: 3, UnreadReason: "sign in again"}, []string{"3 sessions", "sign in again"}},
+		{"failed", true, cloudpull.Status{Reason: "claude: not found"}, []string{"failed", "claude: not found", "Claude Code"}},
+	}
+	for _, c := range cases {
+		got := cloudPullStateWords(c.on, c.s)
+		for _, w := range c.want {
+			if !strings.Contains(got, w) {
+				t.Errorf("%s: %q lacks %q", c.name, got, w)
+			}
+		}
+	}
+}
+
+// T-X1, finding F8 (run B20): a store path that cannot be resolved shows a message.
+func TestStorePathFailureShowsMessage(t *testing.T) {
+	b, err := os.ReadFile("main.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), "fatalbox.StorePathMessage(windowTitle, err)") {
+		t.Error("main.go shows no message when the store path cannot be resolved")
+	}
+}
+
+// BM1, finding F7 (run B20): an unknown failure of the first read says what to
+// do, and with an old dashboard on screen the failure still reaches the person
+// as a script for the page, with the text escaped.
+func TestStartupFailureDefaultAndStaleDashboard(t *testing.T) {
+	msg := startupFailureMessage(errors.New("disk full"))
+	if !strings.Contains(msg, "disk full") || !strings.Contains(msg, "Close BurnMon and start it again") {
+		t.Errorf("default failure text %q lacks the cause or the action", msg)
+	}
+	js := staleDashboardFailureJS(`it said "no" and\ left`)
+	if !strings.HasPrefix(js, "window.ccRefreshFailed && window.ccRefreshFailed(") || !strings.Contains(js, `\"no\"`) {
+		t.Errorf("script %q does not carry the escaped text to ccRefreshFailed", js)
 	}
 }

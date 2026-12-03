@@ -1,6 +1,7 @@
 package report
 
 import (
+	"os/exec"
 	"strings"
 	"testing"
 )
@@ -32,5 +33,35 @@ func TestRule20TemplateWords(t *testing.T) {
 		if strings.Contains(tpl, gone) {
 			t.Errorf("T-BM10/13: template.html still has the stale advice %q", gone)
 		}
+	}
+}
+
+// T-BM3: with no vendor rows and a vendor folder missing, the strip says which
+// vendor was not found on this laptop (run the function in node, fake DOM).
+func TestRule20VendorStripNotFound(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node is not installed")
+	}
+	i := strings.Index(tpl, "function renderVendorStrip(")
+	if i < 0 {
+		t.Fatal("renderVendorStrip not found")
+	}
+	body := tpl[i:]
+	if j := strings.Index(body[1:], "\nfunction "); j > 0 {
+		body = body[:j+1]
+	}
+	js := `var els = {vs_empty:{classList:{remove:function(){this.hid=false},add:function(){this.hid=true},toggle:function(c,on){this.hid=on}},textContent:''}, vs_credits_left:{classList:{add:function(){},remove:function(){}},textContent:''}};
+var tbody = {innerHTML:''};
+var document = {getElementById:function(i){return els[i]||null}, querySelector:function(){return tbody}};
+` + body + `
+renderVendorStrip({rows:[], not_found:['Codex','Hermes']});
+console.log(els.vs_empty.textContent);`
+	out, err := exec.Command(node, "-e", js).CombinedOutput()
+	if err != nil {
+		t.Fatalf("node: %v\n%s", err, out)
+	}
+	if !strings.Contains(string(out), "Not found on this laptop: Codex, Hermes.") {
+		t.Errorf("strip text %q does not name the vendors not found", out)
 	}
 }

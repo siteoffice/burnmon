@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"log"
+	"time"
 
 	"burnmon/internal/cloudpull"
 	"burnmon/internal/pricing"
@@ -23,5 +24,8 @@ func (a *app) startCloudPull() {
 		a.mu.Unlock()
 		return on
 	}, snapshotwriter.NewLock(cloudpull.LockPath()))
-	go s.Run(context.Background(), func(err error) { log.Println("cloud pull:", err) })
+	go s.Run(context.Background(), func(err error) {
+		log.Println("cloud pull:", err)
+		a.noteCloudPullErr(err, time.Now())
+	})
 }

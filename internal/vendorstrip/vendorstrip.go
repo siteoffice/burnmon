@@ -7,10 +7,14 @@ package vendorstrip
 
 import (
 	"fmt"
+	"os"
 	"sort"
 	"strings"
 	"time"
 
+	"burnmon/internal/adapter/codex"
+	"burnmon/internal/adapter/copilotcli"
+	"burnmon/internal/adapter/hermes"
 	"burnmon/internal/cloudpull"
 	"burnmon/internal/pricing"
 	"burnmon/internal/scan"
@@ -106,6 +110,8 @@ type Payload struct {
 	CloudMeasuredUntil string `json:"cloud_measured_until,omitempty"`
 	// CloudPull is CloudPullOff, CloudPullOK or CloudPullFailed; CloudReason
 	// says why when it failed. The page builds the marker's tooltip from them.
+	// NotFound names vendors with no row whose folder is not on this laptop.
+	NotFound    []string `json:"not_found,omitempty"`
 	CloudPull   string `json:"cloud_pull"`
 	CloudReason string `json:"cloud_reason,omitempty"`
 	// CloudTip is the tooltip of a marked Cowork (Cloud) cell, built here so
@@ -233,6 +239,7 @@ func Build(st *store.Store, cfg *pricing.Config, now time.Time) (Payload, error)
 		Rows:        rows,
 		Total:       total,
 		CloudPull:   pull,
+		NotFound:    payloadNotFound(rows),
 		CloudReason: reason,
 	}
 	if haveLast {
@@ -308,3 +315,43 @@ func creditsLeftForMonth(st *store.Store, cfg *pricing.Config, now time.Time) (C
 	}
 	return CreditsLeft{Plan: cfg.CopilotPlan, MonthlyCredits: plan.MonthlyCredits, Left: left}, true
 }
+
+// Vendors whose session folder BurnMon can test for: agent id, in the order
+// the page lists them when they are missing.
+var folderVendors = []string{"claude-code", "codex", "copilot-cli", "hermes"}
+
+// folderPresent says whether this laptop has the session folder or file of a
+// vendor. A variable so tests can fake a laptop.
+var folderPresent = func(agent string) bool {
+	switch agent {
+	case "claude-code":
+		return len(scan.DefaultSourcesWithOptions(false)) > 0
+	case "codex":
+		return len(codex.NativeSources()) > 0
+	case "copilot-cli":
+		_, err := os.Stat(copilotcli.DefaultDBPath())
+		return err == nil
+	case "hermes":
+		_, err := os.Stat(hermes.DefaultDBPath())
+		return err == nil
+	}
+	return true
+}
+
+// notFound names the vendors with no row whose folder is not on this laptop
+// (rule 20: a silent gap gets words).
+func notFound(rows []Row, present func(agent string) bool) []string {
+	has := map[string]bool{}
+	for _, r := range rows {
+		has[r.Agent] = true
+	}
+	var out []string
+	for _, a := range folderVendors {
+		if !has[a] && !present(a) {
+			out = append(out, AgentLabel[a])
+		}
+	}
+	return out
+}
+
+func payloadNotFound(rows []Row) []string { return notFound(rows, folderPresent) }

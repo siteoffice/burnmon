@@ -1038,7 +1038,7 @@ var api = {
       return;
     }
     if (v !== 'plan' && !state.counts.units) {
-      pane.appendChild(h('p', 'muted', 'No units were found under the root folder ' + state.root + '. Source: each unit's siteoffice.json. Choose another folder in Settings.'));
+      pane.appendChild(h('p', 'muted', 'No units were found under the root folder ' + state.root + '. Source: the siteoffice.json of each unit. Choose another folder in Settings.'));
       rootDetail(note);
       return;
     }
@@ -2309,7 +2309,7 @@ var api = {
         detail({k: w.main ? 'Main worktree' : 'Linked worktree', t: w.name,
           chips: w.missing ? [['folder gone', 'warn']] : w.dirty ? [[w.dirty + ' dirty', 'warn']] : [],
           list: ['Branch ' + (w.detached ? headWord(w, true) : w.branch)].concat(
-            w.sessions.length ? ['Sessions here (by folder name): ' + w.sessions.join(', ')] : ['No agent session works here now. Sessions come from BurnMon Dev's snapshot; start BurnMon Dev if it is off.'],
+            w.sessions.length ? ['Sessions here (by folder name): ' + w.sessions.join(', ')] : ['No agent session works here now. Sessions come from the snapshot of BurnMon Dev; start BurnMon Dev if it is off.'],
             w.status_error ? ['Dirty unknown: ' + w.status_error] : []),
           src: w.path});
       };

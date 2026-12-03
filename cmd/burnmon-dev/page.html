@@ -1784,6 +1784,15 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
   // is analytical rather than measure-then-trim: a few px of slop either
   // way just means one fewer/extra column or a little unused margin,
   // never a scrollbar (heatmapwrap is overflow:hidden regardless).
+  // renderSlowFaults: a vendor strip or activity build that failed shows its
+  // words on the panel (rule 20, rows BD11 and BD12), after the panel drew.
+  function renderSlowFaults(faults){
+    var note = document.getElementById('vendorStripNote');
+    var words = [faults.vendor_strip, faults.cloud_pull].filter(Boolean).join(' | ');
+    if(note && words){ note.textContent = words; note.title = words; note.hidden = false; }
+    var act = document.getElementById('heatmapActiveDays');
+    if(act && faults.activity){ act.textContent = faults.activity; act.title = faults.activity; }
+  }
   function renderHeatmap(payload){
     lastHeatmapPayload = payload;
     var grid = document.getElementById('heatmapGrid');
@@ -3244,6 +3253,7 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
     renderVendorPanels(snap.vendor_strip); paintMark('vendorStrip');
     renderHeadline(snap.headline_today); paintMark('headline');
     renderHeatmap(snap.activity_heatmap); paintMark('activityHeatmap');
+    renderSlowFaults(snap.faults || {});
     lastProcessGroupsNow = snap.process_groups_now || [];
     lastProcessGroupsHistory = groupsRing;
     trackChange('processGroups', lastProcessGroupsNow);

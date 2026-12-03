@@ -2125,12 +2125,16 @@ function renderVendorStrip(payload){
   var creditsEl = document.getElementById('vs_credits_left');
   if(!empty || !tb) return;
   var rows = (payload && payload.rows) || [];
+  // Vendors with no row and no session folder on this laptop (rule 20, row BM3).
+  var gone = (payload && payload.not_found) || [];
+  var goneLine = gone.length ? 'Not found on this laptop: ' + gone.join(', ') + '. Source: their session folders.' : '';
   if(!rows.length){
     empty.classList.remove('hidden');
-    empty.textContent = 'No vendor activity recorded yet. Source: the store; a vendor shows after its folder has sessions.';
+    empty.textContent = 'No vendor activity recorded yet. Source: the store; a vendor shows after its folder has sessions.' + (goneLine ? ' ' + goneLine : '');
     tb.innerHTML = '';
   } else {
-    empty.classList.add('hidden');
+    empty.classList.toggle('hidden', !goneLine);
+    empty.textContent = goneLine;
     var cloudTip = payload.cloud_tip || '';
     var body = rows.map(function(r){
       return '<tr><td>'+esc(r.agent_label||r.agent||'')+'</td>'
