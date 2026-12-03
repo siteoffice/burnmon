@@ -86,7 +86,7 @@ var DefaultSectionsPct = map[string]map[string]int{
 var DefaultPanesPct = map[string]map[string]int{
 	ModeStandard: {
 		"status_row1": 100,
-		"burn_30min": 30, "sessions_list": 30, "vendor_strip": 15, "activity_heatmap": 10, "turn_ticker": 15,
+		"burn_30min": 25, "sessions_list": 37, "vendor_strip": 15, "activity_heatmap": 10, "turn_ticker": 13,
 		"system": 50, "process_groups": 50, "processes": 20,
 	},
 	ModePlain: {
