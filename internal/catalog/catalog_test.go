@@ -159,7 +159,8 @@ func TestFilesAreAscii(t *testing.T) {
 		err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 			// herdr-app check writes these two into a mod folder; they are the
 			// app's files, not ours, and are not committed.
-			if err == nil && !d.IsDir() && d.Name() != "gpui-kit.d.ts" && d.Name() != "jsconfig.json" {
+			// A sprite is a PNG: binary by nature, so it is not a text file to scan.
+			if err == nil && !d.IsDir() && d.Name() != "gpui-kit.d.ts" && d.Name() != "jsconfig.json" && !strings.HasSuffix(d.Name(), ".png") {
 				files = append(files, p)
 			}
 			return err

@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "note": "reduced_motion stays false: Herdr exposes no such value (night A2, turn N2.1, fact 6). Every .loop in main.js sits behind it.",
+  "reduced_motion": false,
+  "grid": [
+    { "max_rooms": 4, "columns": 2 },
+    { "max_rooms": 9, "columns": 3 },
+    { "max_rooms": 999, "columns": 4 }
+  ],
+  "desk": { "cell_w": 88, "cell_h": 104, "gap": 8 },
+  "room": { "bar_px": 24, "gap": 8 },
+  "sprites": {
+    "desk": "mods/station/sprites/desk.png",
+    "agent_working_1": "mods/station/sprites/agent_working_1.png",
+    "agent_working_2": "mods/station/sprites/agent_working_2.png",
+    "agent_idle": "mods/station/sprites/agent_idle.png",
+    "bubble": "mods/station/sprites/bubble.png",
+    "monitor_glow": "mods/station/sprites/monitor_glow.png",
+    "floor": "mods/station/sprites/floor.png",
+    "plant": "mods/station/sprites/plant.png"
+  },
+  "states": {
+    "working": { "word": "working", "colour": "state_working", "sprite": "agent_working_1", "motion": "working" },
+    "blocked": { "word": "needs you", "colour": "warn", "sprite": "agent_working_1", "motion": "blocked" },
+    "done": { "word": "done", "colour": "group_done", "sprite": "agent_working_1", "motion": "none" },
+    "idle": { "word": "idle", "colour": "state_idle", "sprite": "agent_idle", "motion": "none" }
+  },
+  "motion": { "working_ms": 800, "blocked_ms": 1600 },
+  "age_units": [
+    { "min": 172800, "div": 86400, "unit": "d" },
+    { "min": 3600, "div": 3600, "unit": "h" },
+    { "min": 60, "div": 60, "unit": "min" },
+    { "min": 0, "div": 1, "unit": "s" }
+  ],
+  "words": {
+    "empty": "No agents. Start a terminal in Herdr to see a desk.",
+    "no_colour_file": "The ZND token file is missing; reading it again:",
+    "loading": "Loading",
+    "desk_hover": "desk",
+    "no_name": "agent"
+  }
+}
