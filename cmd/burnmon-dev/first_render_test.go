@@ -67,3 +67,14 @@ func TestCloudPullReadyFallbackWhenNoRender(t *testing.T) {
 		t.Fatal("the fallback did not release the cloud pull")
 	}
 }
+
+// F4 of the N1 blind check: the 60 s after the first render and the 5 minute
+// fallback are the numbers the night file names; the tests above use short ones.
+func TestCloudPullReadyConstants(t *testing.T) {
+	if cloudPullReadyAfter != 60*time.Second {
+		t.Errorf("cloudPullReadyAfter = %v, want 60s", cloudPullReadyAfter)
+	}
+	if cloudPullReadyFallback != 5*time.Minute {
+		t.Errorf("cloudPullReadyFallback = %v, want 5m", cloudPullReadyFallback)
+	}
+}

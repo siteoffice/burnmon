@@ -33,7 +33,7 @@ type Supervisor struct {
 	Ready <-chan struct{}
 	// After is time.After unless a test swaps it.
 	After func(time.Duration) <-chan time.Time
-	// Log, when set, gets the waiting and off states, and is handed to the runner.
+	// Log, when set, gets the waiting, on and off states, and is handed to the runner.
 	Log *PullLog
 
 	r      *Runner
@@ -84,6 +84,7 @@ func (s *Supervisor) Tick(ctx context.Context) error {
 		}
 		return ClearDisabled(s.StatePath)
 	}
+	s.Log.Note("on", "", time.Now())
 	held, err := s.Lock.TryAcquire(s.Exe)
 	if err != nil || !held {
 		return err

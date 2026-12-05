@@ -512,6 +512,7 @@ func (r *Runner) PullOne(ctx context.Context, cloudID string) error {
 	res, perr := ParseResult(out)
 	if errors.Is(perr, ErrCost) {
 		r.Log.Note("failed", "a pull cost tokens, pulling is off", now)
+		r.closeTeleportBreaker(st, now)
 		st.Disabled = fmt.Sprintf("%s at %s: %v", cloudID, now.Format(time.RFC3339), perr)
 		st.LastError = st.Disabled
 		if err := st.Save(r.StatePath); err != nil {
@@ -578,6 +579,7 @@ func (r *Runner) PullOne(ctx context.Context, cloudID string) error {
 	last, lerr := LastUsage(newPath)
 	if lerr != nil {
 		e.LastError, e.FailedAt, e.Failures = lerr.Error(), now, e.Failures+1
+		r.closeTeleportBreaker(st, now)
 		return errors.Join(sessionError{lerr}, st.Save(r.StatePath))
 	}
 	old := *e

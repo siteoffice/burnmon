@@ -37,7 +37,7 @@ func TestPullOnePassesNoMCPFlags(t *testing.T) {
 	}
 }
 
-func TestAuthStatusGetsNoMCPFlags(t *testing.T) {
+func TestAuthStatusRunsWithoutFlags(t *testing.T) {
 	r, _ := newTestRunner(t)
 	r.MCPConfig = filepath.Join(t.TempDir(), "mcp.json")
 	r.Roots = func() []string { return nil }
@@ -245,6 +245,59 @@ func TestSupervisorLogsWaitingAndOff(t *testing.T) {
 	waitFor(t, func() bool { b, _ := os.ReadFile(logPath); return strings.Contains(string(b), " off") })
 	cancel()
 	<-done
+}
+
+// F2 of the N1 blind check: the switch going on has a word, and off, on, off
+// writes three lines, not one.
+func TestSupervisorLogsSwitchFlips(t *testing.T) {
+	logPath := filepath.Join(t.TempDir(), "cloud-pull.log")
+	var on atomic.Bool
+	s := &Supervisor{
+		On: on.Load, Lock: &fakeLock{}, StatePath: filepath.Join(t.TempDir(), "s.json"),
+		Log: &PullLog{Path: logPath},
+	}
+	for _, v := range []bool{false, true, true, false} {
+		on.Store(v)
+		s.Tick(context.Background())
+	}
+	b, _ := os.ReadFile(logPath)
+	lines := strings.Split(strings.TrimSpace(string(b)), "\n")
+	if len(lines) != 3 || !strings.HasSuffix(lines[0], " off") || !strings.HasSuffix(lines[1], " on") || !strings.HasSuffix(lines[2], " off") {
+		t.Fatalf("log lines = %q, want off, on, off", lines)
+	}
+}
+
+// openBreaker puts the teleport fault in the state file, as a not-found pull would.
+func openBreaker(t *testing.T, r *Runner) {
+	t.Helper()
+	st, err := LoadState(r.StatePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.TeleportFaultAt = t0
+	if err := st.Save(r.StatePath); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// F5 of the N1 blind check: the cost-guard stop and a pull whose transcript is
+// missing are not the teleport fault, so they close the breaker too.
+func TestTeleportBreakerClosesOnCostAndMissingTranscript(t *testing.T) {
+	cases := map[string]string{
+		"cost":               `{"is_error":false,"num_turns":1,"total_cost_usd":0.01,"session_id":"x"}`,
+		"transcript missing": `{"is_error":false,"num_turns":0,"total_cost_usd":0,"session_id":"ghost"}`,
+	}
+	for name, out := range cases {
+		t.Run(name, func(t *testing.T) {
+			r, _ := newTestRunner(t)
+			openBreaker(t, r)
+			r.Run = func(context.Context, string, string, ...string) ([]byte, error) { return []byte(out), nil }
+			r.PullOne(context.Background(), "session_A")
+			if st, _ := LoadState(r.StatePath); !st.TeleportFaultAt.IsZero() {
+				t.Fatalf("breaker still open after %s", name)
+			}
+		})
+	}
 }
 
 type fakeLock struct{}
