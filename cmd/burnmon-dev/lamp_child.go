@@ -45,6 +45,9 @@ type lampChild struct {
 	savedOff  func() bool // true only when the file was read and says lamp_enabled false; an unreadable file is not off. Tick uses it when set
 	enabled   func() bool // lamp_enabled as the file says now; nil means on. A lamp closed from its menu saved false before it ended
 
+	syncMu  sync.Mutex     // one file read plus Sync at a time, so the later read of the file wins
+	pending sync.WaitGroup // follow-ups started by startLampAsync still running (tests wait on it)
+
 	mu       sync.Mutex
 	want     bool
 	gaveUp   bool // the restart limit was hit; only off and on again clears it
@@ -300,14 +303,38 @@ func previewLampKeys(setDir string, keys map[string]any) error {
 	return fsutil.WriteFileAtomic(filepath.Join(setDir, lampPreviewFile), b, 0o644)
 }
 
-// syncLampFromFile starts or stops the child from the saved lamp_enabled.
+// syncLampFromFile starts or stops the child from the saved lamp_enabled. The
+// read and the Sync run under syncMu, so two follow-ups never apply an older
+// read of the file after a newer one.
 func syncLampFromFile(setDir string, c *lampChild) {
+	if c == nil {
+		return
+	}
+	c.syncMu.Lock()
+	defer c.syncMu.Unlock()
 	c.Sync(readLampSettings(setDir).Enabled)
 }
 
+// startLampAsync runs syncLampFromFile on its own goroutine and returns at
+// once. The start of the child can take many seconds (CreateProcess of an
+// unsigned exe under Defender, measured 2.4 to 22.8 s on 2026-12-05), and on
+// the window thread it left the window white and unanswering.
+func startLampAsync(setDir string, c *lampChild) {
+	if c == nil {
+		return
+	}
+	c.pending.Add(1)
+	go func() {
+		defer c.pending.Done()
+		syncLampFromFile(setDir, c)
+	}()
+}
+
 // setLampKey is bdevSetLamp: one of the thirteen gear keys with a value of the
-// right kind is saved into burnmon-dev.json, then the child follows the file.
-// Anything else is refused before a byte is written.
+// right kind is saved into burnmon-dev.json, then the child follows the file in
+// the background (startLampAsync): the binding runs on the window thread, and
+// the lamp start can take many seconds. Anything else is refused before a byte
+// is written.
 func setLampKey(setDir, key string, value any, c *lampChild) error {
 	if err := checkLampKey(key, value); err != nil {
 		return err
@@ -315,7 +342,7 @@ func setLampKey(setDir, key string, value any, c *lampChild) error {
 	if err := saveDevConfigKey(setDir, key, value); err != nil {
 		return err
 	}
-	syncLampFromFile(setDir, c)
+	startLampAsync(setDir, c)
 	return nil
 }
 
