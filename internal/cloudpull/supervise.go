@@ -27,8 +27,33 @@ type Supervisor struct {
 	Exe       string // this app, for the lock's owner text
 	StatePath string
 	NewRunner func() (*Runner, error)
+	// Ready, when set, holds the first tick back until it is closed, so the CLI
+	// does not start before the app has painted. Nil means no wait.
+	Ready <-chan struct{}
+	// After is time.After unless a test swaps it.
+	After func(time.Duration) <-chan time.Time
 
 	r *Runner
+}
+
+// backoffMax is the longest wait after repeated failures.
+const backoffMax = 30 * time.Minute
+
+// backoffDelay is the wait before the next tick after fails failures in a
+// row: 30 s when none or the first failed, then 1, 2, 4 minutes and so on up
+// to 30 minutes. A good tick sets fails back to 0.
+func backoffDelay(fails int) time.Duration {
+	if fails <= 1 {
+		return tickEvery
+	}
+	d := tickEvery
+	for i := 1; i < fails; i++ {
+		d *= 2
+		if d >= backoffMax {
+			return backoffMax
+		}
+	}
+	return d
 }
 
 // NewSupervisor builds the supervisor for one app on this computer.
@@ -67,20 +92,37 @@ func (s *Supervisor) Tick(ctx context.Context) error {
 	return s.r.Step(ctx)
 }
 
-// Run ticks every 30 seconds until ctx ends. Errors are in the state file,
-// where the screen reads them; onErr may log them.
+// Run ticks every 30 seconds until ctx ends, after Ready when it is set. A
+// failing tick makes the wait grow (backoffDelay) so a broken CLI is not
+// started every 30 seconds; a good tick brings it back. Errors are in the
+// state file, where the screen reads them; onErr may log them.
 func (s *Supervisor) Run(ctx context.Context, onErr func(error)) {
-	t := time.NewTicker(tickEvery)
-	defer t.Stop()
+	if s.Ready != nil {
+		select {
+		case <-ctx.Done():
+			return
+		case <-s.Ready:
+		}
+	}
+	after := s.After
+	if after == nil {
+		after = time.After
+	}
+	fails := 0
 	for {
-		if err := s.Tick(ctx); err != nil && onErr != nil {
-			onErr(err)
+		if err := s.Tick(ctx); err != nil {
+			fails++
+			if onErr != nil {
+				onErr(err)
+			}
+		} else {
+			fails = 0
 		}
 		select {
 		case <-ctx.Done():
 			s.Lock.Release()
 			return
-		case <-t.C:
+		case <-after(backoffDelay(fails)):
 		}
 	}
 }

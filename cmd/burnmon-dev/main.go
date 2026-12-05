@@ -219,7 +219,8 @@ func main() {
 	lampKid := newLampChildForApp()
 	defer lampKid.Stop()
 	if !uicheckActive() {
-		syncLampFromFile(setDir, lampKid)
+		// The child itself starts after SetHtml (startLampAsync below), never on
+		// the window thread.
 		// A lamp that still runs while the saved lamp_enabled is false is
 		// stopped within one tick (a lamp that did not end from its menu).
 		go func() {
@@ -246,6 +247,9 @@ func main() {
 
 	w.SetHtml(assemblePage(devCfg.StationTheme, loadUITheme(setDir)))
 	go startBackgroundIngest(a, st, w)
+	if !uicheckActive() {
+		startLampAsync(setDir, lampKid)
+	}
 	w.Run()
 }
 
@@ -305,6 +309,7 @@ func bindDev(e devBindEnv) {
 	}
 	if err := w.Bind("bdevMarkFirstRender", func() {
 		startupMark("first full render")
+		e.a.markFirstRender()
 	}); err != nil {
 		log.Println("could not bind bdevMarkFirstRender:", err)
 	}
@@ -321,7 +326,11 @@ func bindDev(e devBindEnv) {
 	// on the "becoming visible again" edge - the page's own listener fires
 	// one immediate tick then resumes its normal cadence, both client-side.
 	if err := w.Bind("bdevSetHidden", func(hidden bool) {
-		a.hidden.Store(hidden)
+		// One log line per change, so a long hidden=true can be matched to the
+		// window state afterwards (B20p.2, R3).
+		if a.hidden.Swap(hidden) != hidden {
+			log.Printf("page hidden=%v, %.1f s after start", hidden, time.Since(a.started).Seconds())
+		}
 	}); err != nil {
 		log.Println("could not bind bdevSetHidden:", err)
 	}

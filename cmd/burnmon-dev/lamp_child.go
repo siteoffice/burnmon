@@ -305,6 +305,14 @@ func syncLampFromFile(setDir string, c *lampChild) {
 	c.Sync(readLampSettings(setDir).Enabled)
 }
 
+// startLampAsync runs syncLampFromFile on its own goroutine and returns at
+// once. The start of the child can take many seconds (CreateProcess of an
+// unsigned exe under Defender, measured 2.4 to 22.8 s on 2026-12-05), and on
+// the window thread it left the window white and unanswering.
+func startLampAsync(setDir string, c *lampChild) {
+	go syncLampFromFile(setDir, c)
+}
+
 // setLampKey is bdevSetLamp: one of the thirteen gear keys with a value of the
 // right kind is saved into burnmon-dev.json, then the child follows the file.
 // Anything else is refused before a byte is written.
