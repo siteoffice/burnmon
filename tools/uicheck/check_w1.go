@@ -18,7 +18,7 @@ import (
 // warm-cache launch reaches w.Run() at ~650ms (WebView2 environment
 // creation, independent of app code), and WebView2's own first paint after
 // that lands between 1000ms and 2500ms (Chromium engine warm-up, also
-// independent of app code). 3000ms is the default budget here for that
+// independent of app code). 5000ms is the default budget here for that
 // reason. What the original bug (moving nativeClaudeRoots
 // scanning etc. off the pre-w.Run() path fixes) actually changes is that
 // the blank window used to last as long as the first collection took
@@ -28,18 +28,19 @@ import (
 //
 // The check polls until the window is found and painted, and prints the time
 // the window was found and the paint time, both counted from launch. It fails
-// when no painted window shows within the total budget (3000 ms by default,
-// counted from launch; Wilco, 2026-12-04) or the title reads "Not Responding".
-// A single shot at 1500 ms passed 5 of 10 runs on main (B20f.1, 7 of 16 with
-// extra runs), because the first paint lands between 1.0 s and 2.5 s on this
-// laptop and the cause is WebView2 window creation, not app code. 3000 ms still
-// catches the original bug, which stayed blank for 6 s and more. A cold launch
-// right after a build can miss it; that failure is reported, not hidden.
+// when no painted window shows within the total budget (5000 ms by default,
+// counted from launch; Wilco, 2026-12-05, raised from 3000 ms of 2026-12-04) or
+// the title reads "Not Responding". A single shot at 1500 ms passed 5 of 10
+// runs on main (B20f.1, 7 of 16 with extra runs), because the first paint lands
+// between 1.0 s and 2.5 s on this laptop, later under load or on a cold launch
+// after a build, and the cause is WebView2 window creation, not app code. A
+// warm-up launch before w1 did not help and was removed. 5000 ms still catches
+// the original bug, which stayed blank for 6 s and more.
 //
 // Args: "before" only captures and reports, for the pre-fix repro
 // screenshot; anything else (the default, "after") also asserts. A second
 // arg overrides the budget in milliseconds.
-const w1DefaultBudget = 3000 * time.Millisecond
+const w1DefaultBudget = 5000 * time.Millisecond
 
 // w1Deadline is the end of the poll: one total budget counted from launch.
 func w1Deadline(start time.Time, budget time.Duration) time.Time {

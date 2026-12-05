@@ -100,49 +100,8 @@ if (-not (Test-Path $exe)) {
 # Start-Process/wait-for-port flow.
 $selfManagedChecks = @("w1")
 
-# A cold launch right after a build can take over 3 s before any window
-# exists, which w1's 3000 ms budget counts as a failure. So burnmon.exe is
-# started once here, unchecked, until its window exists or 15 s pass, then
-# stopped, and only then does w1 run (Wilco, 2026-12-04). It prints its own
-# window time so the cold-start number stays visible, and it never fails the
-# run: whatever goes wrong here, w1 still runs and judges the start itself.
-function Invoke-BurnmonWarmup([string]$exePath) {
-    $window = $null
-    $settleMs = 3000
-    try {
-        $start = Get-Date
-        $wp = Start-Process -FilePath $exePath -PassThru
-        $deadline = $start.AddSeconds(15)
-        while ((Get-Date) -lt $deadline) {
-            $wp.Refresh()
-            if ($wp.HasExited) { break }
-            if ($wp.MainWindowHandle -ne 0) {
-                $window = [int]((Get-Date) - $start).TotalMilliseconds
-                # The window exists well before WebView2 paints it (about
-                # 1.6 s against 2 s to 4 s measured), so stopping here would
-                # not warm the engine: keep it open a while longer.
-                Start-Sleep -Milliseconds $settleMs
-                break
-            }
-            Start-Sleep -Milliseconds 50
-        }
-        if (-not $wp.HasExited) { Stop-Process -Id $wp.Id -Force -ErrorAction SilentlyContinue }
-        # Let the single-instance mutex and the window go before w1 launches.
-        [void]$wp.WaitForExit(5000)
-        Start-Sleep -Milliseconds 500
-    } catch {
-        Write-Host "uicheck: warm-up error (ignored): $($_.Exception.Message)"
-    }
-    if ($null -ne $window) {
-        Write-Host "uicheck: warm-up: window after $window ms (cold start, not judged)"
-    } else {
-        Write-Host "uicheck: warm-up: no window within 15 s (not judged, w1 runs anyway)"
-    }
-}
-$warmedUp = $false
 foreach ($sm in $selfManagedChecks) {
     if ($targetChecks -contains $sm) {
-        if (-not $warmedUp) { Invoke-BurnmonWarmup $exe; $warmedUp = $true }
         Push-Location tools\uicheck
         try {
             Write-Host "--- uicheck $sm (self-managed) ---"
