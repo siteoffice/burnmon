@@ -213,3 +213,46 @@ func caseNames(g devGroup) []string {
 	}
 	return n
 }
+
+// A cold launch right after a build is slower than 3 s before any window
+// exists (B20f.2 run 1, B20f.4 run 1), so scripts\uicheck.ps1 launches
+// burnmon.exe once, unchecked, before w1 (Wilco, 2026-12-04, B20f.6). The
+// script has no runner of its own, so this reads its text: the warm-up
+// function exists, w1 runs only after it, it waits for a window for at most
+// 15 s, stops the exe, prints its own window time, and cannot fail the run.
+func TestUicheckScriptWarmsUpBeforeW1(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", "scripts", "uicheck.ps1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(b)
+	def := regexp.MustCompile(`(?s)function Invoke-BurnmonWarmup\b.*?\r?\n}\r?\n`).FindString(src)
+	if def == "" {
+		t.Fatal("uicheck.ps1 has no function Invoke-BurnmonWarmup")
+	}
+	for _, want := range []string{"Start-Process", "AddSeconds(15)", "Stop-Process", "warm-up: window after"} {
+		if !strings.Contains(def, want) {
+			t.Errorf("Invoke-BurnmonWarmup does not hold %q", want)
+		}
+	}
+	if regexp.MustCompile(`\bexit\b|\bthrow\b`).MatchString(def) {
+		t.Error("Invoke-BurnmonWarmup may exit or throw: the warm-up must never fail the run")
+	}
+	// Measured on 2026-12-05 (B20f.6, 20 runs): the window exists at about
+	// 1.6 s but paints after 3 s, so a warm-up that stops at the window never
+	// warms the WebView2 engine. It stays open a settle time after the window.
+	if !strings.Contains(def, "$settleMs") || !strings.Contains(def, "Start-Sleep -Milliseconds $settleMs") {
+		t.Error("Invoke-BurnmonWarmup does not hold the exe open for $settleMs after its window exists")
+	}
+	if strings.Contains(def, "BURNMON_UICHECK") {
+		t.Error("the warm-up is unchecked: it must not touch BURNMON_UICHECK")
+	}
+	call := strings.Index(src[strings.Index(src, def)+len(def):], "Invoke-BurnmonWarmup")
+	w1Run := strings.Index(src, "go run . $sm")
+	if call < 0 || w1Run < 0 {
+		t.Fatalf("call of the warm-up or the w1 run not found (call %d, w1 %d)", call, w1Run)
+	}
+	if callAt := strings.Index(src, def) + len(def) + call; callAt > w1Run {
+		t.Error("the warm-up is called after the w1 run, it must come before")
+	}
+}
