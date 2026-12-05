@@ -44,10 +44,11 @@ func (a *app) cloudPullReady(wait time.Duration) <-chan struct{} {
 }
 
 // startCloudPull runs the Cowork (Cloud) pull supervisor for the app's life.
-// It re-reads cloud_pull from burnmon.json every 30 seconds, so a switch
-// flipped in burnmon.exe counts here too, and keeps a.cfg.CloudPull in step
-// for the vendor strip. Off (the default) starts no CLI. The first run waits
-// for the first render; a failing run backs off (see cloudpull.Supervisor).
+// It re-reads cloud_pull from burnmon.json every 30 seconds, also while a
+// failing run is backing off, so a switch flipped in burnmon.exe counts here
+// too, and keeps a.cfg.CloudPull in step for the vendor strip. Off (the
+// default) starts no CLI. The first run waits for the first render; a failing
+// run backs off (see cloudpull.Supervisor).
 func (a *app) startCloudPull() {
 	s := cloudpull.NewSupervisor(func() bool {
 		on := pricing.ReadCloudPull(a.cloudCfgPath)
