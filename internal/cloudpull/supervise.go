@@ -33,6 +33,8 @@ type Supervisor struct {
 	Ready <-chan struct{}
 	// After is time.After unless a test swaps it.
 	After func(time.Duration) <-chan time.Time
+	// Log, when set, gets the waiting and off states, and is handed to the runner.
+	Log *PullLog
 
 	r      *Runner
 	seenOn bool // the switch as the last tick read it
@@ -67,6 +69,7 @@ func NewSupervisor(on func() bool, lock Locker) *Supervisor {
 		Exe:       filepath.Base(exe),
 		StatePath: StatePath(),
 		NewRunner: NewRunner,
+		Log:       &PullLog{Path: LogPath()},
 	}
 }
 
@@ -75,6 +78,7 @@ func (s *Supervisor) Tick(ctx context.Context) error {
 	s.seenOn = s.On()
 	if !s.seenOn {
 		s.r = nil
+		s.Log.Note("off", "", time.Now())
 		if err := s.Lock.Release(); err != nil {
 			return err
 		}
@@ -89,6 +93,9 @@ func (s *Supervisor) Tick(ctx context.Context) error {
 		if err != nil {
 			recordError(s.StatePath, err)
 			return err
+		}
+		if r.Log == nil {
+			r.Log = s.Log
 		}
 		s.r = r
 	}
@@ -112,6 +119,7 @@ func countsAsFailure(err error) bool {
 // reads them; onErr may log them.
 func (s *Supervisor) Run(ctx context.Context, onErr func(error)) {
 	if s.Ready != nil {
+		s.Log.Note("waiting", "for the first render plus 60 s", time.Now())
 		select {
 		case <-ctx.Done():
 			return

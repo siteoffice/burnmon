@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 )
@@ -70,10 +71,14 @@ type State struct {
 	// PausedUntil and PauseReason are the circuit breaker: breakerSessions
 	// different sessions in a row failed with the same error, so nothing is
 	// pulled until PausedUntil. Streak is the run being counted.
-	PausedUntil time.Time         `json:"paused_until,omitempty"`
-	PauseReason string            `json:"pause_reason,omitempty"`
-	Streak      *Streak           `json:"streak,omitempty"`
-	Sessions    map[string]*Entry `json:"sessions"`
+	PausedUntil time.Time `json:"paused_until,omitempty"`
+	PauseReason string    `json:"pause_reason,omitempty"`
+	Streak      *Streak   `json:"streak,omitempty"`
+	// TeleportFaultAt is when the last pull failed with the known teleport fault
+	// (notFoundMsg). While it is set, no pull starts until an hour after it; then
+	// one pull is tried. A good pull or any other outcome clears it.
+	TeleportFaultAt time.Time         `json:"teleport_fault_at,omitempty"`
+	Sessions        map[string]*Entry `json:"sessions"`
 }
 
 // Streak is a run of failures with one error text (session id removed) from
@@ -87,7 +92,16 @@ const (
 	breakerSessions = 5
 	breakerPause    = 6 * time.Hour
 	checkoutRetry   = 24 * time.Hour
+	// teleportRetry is the wait between pulls while the teleport fault is open.
+	teleportRetry = time.Hour
 )
+
+// mcpEmptyConfig is the --mcp-config file content: no MCP server at all.
+const mcpEmptyConfig = `{"mcpServers":{}}` + "\n"
+
+// cliMu lets one claude process run at a time in this process, whatever runner
+// or call starts it (a pull or the auth status read).
+var cliMu sync.Mutex
 
 // statusNow is the clock ReadStatus uses; a var so tests can fix it.
 var statusNow = time.Now
@@ -397,6 +411,11 @@ type Runner struct {
 	Run        RunFunc
 	Now        func() time.Time
 	Roots      func() []string // desktop data folders; DesktopDataRoots by default
+	// MCPConfig, when set, is the --mcp-config file of an empty server set. A pull
+	// then runs the CLI with --strict-mcp-config, so it starts no MCP servers.
+	MCPConfig string
+	// Log, when set, gets one line per state change of the pull.
+	Log *PullLog
 
 	org   string // signed-in org, refreshed every orgEvery
 	orgAt time.Time
@@ -420,7 +439,27 @@ func NewRunner() (*Runner, error) {
 		Run:        execRun,
 		Now:        time.Now,
 		Roots:      DesktopDataRoots,
+		MCPConfig:  McpConfigPath(),
+		Log:        &PullLog{Path: LogPath()},
 	}, nil
+}
+
+// runCLI starts the CLI once, and never while another start of it is running.
+func (r *Runner) runCLI(ctx context.Context, dir string, args ...string) ([]byte, error) {
+	cliMu.Lock()
+	defer cliMu.Unlock()
+	return r.Run(ctx, r.Exe, dir, args...)
+}
+
+// ensureMCPConfig writes the empty server set file when it is missing or differs.
+func ensureMCPConfig(path string) error {
+	if cur, err := os.ReadFile(path); err == nil && string(cur) == mcpEmptyConfig {
+		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(path, []byte(mcpEmptyConfig), 0o644)
 }
 
 // execRun starts the CLI with a hidden window and a timeout. Never WMI, CIM
@@ -461,10 +500,18 @@ func (r *Runner) PullOne(ctx context.Context, cloudID string) error {
 		return err
 	}
 	now := r.Now().UTC()
-	out, runErr := r.Run(ctx, r.Exe, r.PullDir,
-		"--teleport", cloudID, "-p", renameMarker, "--model", "haiku", "--output-format", "json")
+	args := []string{"--teleport", cloudID, "-p", renameMarker, "--model", "haiku", "--output-format", "json"}
+	if r.MCPConfig != "" {
+		if err := ensureMCPConfig(r.MCPConfig); err != nil {
+			return err // without the empty set the CLI would start every MCP server
+		}
+		args = append(args, "--strict-mcp-config", "--mcp-config", r.MCPConfig)
+	}
+	r.Log.Note("pulling", "", now)
+	out, runErr := r.runCLI(ctx, r.PullDir, args...)
 	res, perr := ParseResult(out)
 	if errors.Is(perr, ErrCost) {
+		r.Log.Note("failed", "a pull cost tokens, pulling is off", now)
 		st.Disabled = fmt.Sprintf("%s at %s: %v", cloudID, now.Format(time.RFC3339), perr)
 		st.LastError = st.Disabled
 		if err := st.Save(r.StatePath); err != nil {
@@ -496,23 +543,33 @@ func (r *Runner) PullOne(ctx context.Context, cloudID string) error {
 	}
 	if perr != nil && sessionGone(out, runErr) {
 		e.Gone, e.LastError, e.FailedAt = true, "session not found", now
+		r.Log.Note("failed", "session not found, never pulled again", now)
+		r.closeTeleportBreaker(st, now)
 		return st.Save(r.StatePath)
 	}
 	// A failing session is that session's state, not the runner's: st.LastError
 	// stays for errors that stop every pull (not signed in, no CLI).
 	if perr != nil {
 		e.LastError, e.FailedAt, e.Failures = perr.Error(), now, e.Failures+1
+		r.Log.Note("failed", strings.ReplaceAll(perr.Error(), cloudID, "a session"), now)
 		if repo, ok := checkoutRepo(perr.Error()); ok {
 			// The session's own state: its own words, a daily retry, no breaker.
 			e.LastError, e.NeedsCheckout, e.Unloadable = "cloudpull: needs a checkout of "+repo, true, false
+			r.closeTeleportBreaker(st, now)
 		} else if strings.Contains(perr.Error(), notFoundMsg) {
 			// The API says not found for this session under this login (the browser may
 			// still open it). That is the session's own state, not a runner fault: a
-			// daily retry, and no breaker, which would starve the sessions that load.
+			// daily retry, and no per-session breaker, which would starve the sessions
+			// that load. The known teleport fault does pause all pulls for an hour.
 			e.NeedsCheckout, e.Unloadable = false, true
+			if st.TeleportFaultAt.IsZero() {
+				r.Log.Note("breaker open", "the known teleport fault, one pull an hour", now)
+			}
+			st.TeleportFaultAt = now
 		} else {
 			e.NeedsCheckout, e.Unloadable = false, false
 			st.noteFailure(cloudID, perr.Error(), now)
+			r.closeTeleportBreaker(st, now)
 		}
 		return errors.Join(sessionError{perr}, st.Save(r.StatePath))
 	}
@@ -524,6 +581,8 @@ func (r *Runner) PullOne(ctx context.Context, cloudID string) error {
 		return errors.Join(sessionError{lerr}, st.Save(r.StatePath))
 	}
 	old := *e
+	r.Log.Note("pulled", "", now)
+	r.closeTeleportBreaker(st, now)
 	*e = Entry{SessionID: res.SessionID, Path: newPath, PulledAt: now, LastUsage: last}
 	st.LastError = ""
 	if err := st.Save(r.StatePath); err != nil {
@@ -541,6 +600,16 @@ func (r *Runner) PullOne(ctx context.Context, cloudID string) error {
 		r.removeOld(old.SessionID)
 	}
 	return nil
+}
+
+// closeTeleportBreaker clears the teleport fault after any outcome that is not
+// that fault, and logs it when it was open.
+func (r *Runner) closeTeleportBreaker(st *State, now time.Time) {
+	if st.TeleportFaultAt.IsZero() {
+		return
+	}
+	st.TeleportFaultAt = time.Time{}
+	r.Log.Note("breaker closed", "", now)
 }
 
 // removeOld deletes an earlier pull's transcript and folder, only when both
@@ -572,6 +641,13 @@ func (r *Runner) Tick(ctx context.Context, list []string) (string, error) {
 	now := r.Now().UTC()
 	if now.Before(st.PausedUntil) {
 		return "", nil // the breaker is open; the screen says why
+	}
+	if !st.TeleportFaultAt.IsZero() {
+		if now.Before(st.TeleportFaultAt.Add(teleportRetry)) {
+			r.Log.Note("breaker open", "the known teleport fault, one pull an hour", now)
+			return "", nil
+		}
+		r.Log.Note("breaker retry", "one pull after an hour", now)
 	}
 	due := Due(now, list, st)
 	if len(due) == 0 {
@@ -613,7 +689,7 @@ func (r *Runner) Step(ctx context.Context) error {
 	}
 	now := r.Now()
 	if r.org == "" || now.Sub(r.orgAt) >= orgEvery {
-		out, _ := r.Run(ctx, r.Exe, r.PullDir, "auth", "status")
+		out, _ := r.runCLI(ctx, r.PullDir, "auth", "status")
 		o, err := ParseAuthOrg(out)
 		if err != nil {
 			recordError(r.StatePath, err)
