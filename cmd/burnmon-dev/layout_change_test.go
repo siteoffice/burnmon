@@ -15,7 +15,7 @@ func TestApplyLayoutChange(t *testing.T) {
 	dir := t.TempDir()
 	cur := loadSections(dir)
 	panes := cur.PanesPctOf(sections.ModeStandard)
-	panes["burn_30min"] = 25
+	panes["burn_30min"] = 20
 	panes["vendor_strip"] = 20
 	err := applySectionsChange(dir, sectionsChange{Layout: &sections.Layout{
 		Parts: map[string]map[string]bool{sections.ModeStandard: {sections.Todo: false}},
@@ -25,7 +25,7 @@ func TestApplyLayoutChange(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := loadSections(dir)
-	if got.OnIn(sections.ModeStandard, sections.Todo) || got.PanesPctOf(sections.ModeStandard)["burn_30min"] != 25 {
+	if got.OnIn(sections.ModeStandard, sections.Todo) || got.PanesPctOf(sections.ModeStandard)["burn_30min"] != 20 {
 		t.Errorf("the layout was not saved: todo %v panes %v", got.OnIn(sections.ModeStandard, sections.Todo), got.PanesPctOf(sections.ModeStandard))
 	}
 }

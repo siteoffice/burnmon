@@ -99,6 +99,7 @@ if (-not (Test-Path $exe)) {
 # run before anything else here starts one, outside this script's own
 # Start-Process/wait-for-port flow.
 $selfManagedChecks = @("w1")
+
 foreach ($sm in $selfManagedChecks) {
     if ($targetChecks -contains $sm) {
         Push-Location tools\uicheck

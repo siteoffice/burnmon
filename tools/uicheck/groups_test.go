@@ -213,3 +213,31 @@ func caseNames(g devGroup) []string {
 	}
 	return n
 }
+
+// The warm-up launch of B20f.6 did not help (w1 passed 2, 2 and 1 of 10 under
+// daytime load), so w1 runs with no warm-up (Wilco, 2026-12-05, B20f.8). The
+// script has no runner of its own, so this reads its text: no warm-up function
+// and nothing that starts burnmon.exe before the w1 run.
+func TestUicheckScriptRunsNoWarmUpBeforeW1(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", "scripts", "uicheck.ps1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(b)
+	if regexp.MustCompile(`(?i)warm-?up`).MatchString(src) {
+		t.Error("uicheck.ps1 still mentions a warm-up")
+	}
+	w1Run := strings.Index(src, "go run . $sm")
+	if w1Run < 0 {
+		t.Fatal("the w1 run (go run . $sm) not found in uicheck.ps1")
+	}
+	var code []string
+	for _, l := range strings.Split(src[:w1Run], "\n") {
+		if !strings.HasPrefix(strings.TrimSpace(l), "#") {
+			code = append(code, l)
+		}
+	}
+	if strings.Contains(strings.Join(code, "\n"), "Start-Process") {
+		t.Error("uicheck.ps1 starts a process before the w1 run: nothing may launch burnmon.exe first")
+	}
+}
