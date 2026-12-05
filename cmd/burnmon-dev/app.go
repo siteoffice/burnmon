@@ -159,6 +159,12 @@ type app struct {
 	// store, and then never rebuilt until the next UTC midnight).
 	initialCollectDone chan struct{}
 
+	// firstRenderC is closed by markFirstRender when the page reports its first
+	// full render. The cloud pull waits for it, so no claude process starts
+	// before the first paint (B20p.2).
+	firstRenderInit, firstRenderOnce sync.Once
+	firstRenderC                     chan struct{}
+
 	// slowMu guards every "slow data" cache the shared render tick
 	// (no-scroll patch section 5, bdevSnapshotNow in main.go) reads but
 	// never itself recomputes: vendor strip and the activity heatmap

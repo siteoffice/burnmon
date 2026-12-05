@@ -294,12 +294,14 @@ func TestSetLampKey(t *testing.T) {
 	if g.TickerRows != 3 || g.Size != 190 || g.Monitor != "" || g.Theme != "dark" || g.Motion != "calm" || g.Quiet != "stay" || g.Backdrop != "card" || g.BurnFloor != 350000 {
 		t.Fatalf("lampGear does not carry the six new settings: %+v", g)
 	}
+	r.child.pending.Wait()
 	if len(r.procs) != 1 {
 		t.Fatalf("lamp_enabled true started %d children, want 1", len(r.procs))
 	}
 	if err := setLampKey(dir, "lamp_enabled", false, r.child); err != nil {
 		t.Fatal(err)
 	}
+	r.child.pending.Wait()
 	if !r.procs[0].stopped {
 		t.Fatal("lamp_enabled false did not stop the child")
 	}
