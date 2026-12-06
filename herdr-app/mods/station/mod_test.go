@@ -212,8 +212,9 @@ func TestStatesFromWordFile(t *testing.T) {
 	if len(r.States) != len(want) {
 		t.Errorf("rules.json has %d states, want %d", len(r.States), len(want))
 	}
-	if got := r.Words["empty"]; got != "No agents. Start a terminal in Herdr to see a desk." {
-		t.Errorf("words.empty = %q", got)
+	// R1 (run RA): the line "No agents. Start a terminal..." is gone, rooms always show.
+	if got, ok := r.Words["empty"]; ok {
+		t.Errorf("words.empty = %q, want it removed (R1)", got)
 	}
 	// Every state differs by shape, word and colour: no two states share a word or a token.
 	words, toks := map[string]bool{}, map[string]bool{}
