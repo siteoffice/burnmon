@@ -1,0 +1,372 @@
+{
+ "tile": 16,
+ "source": "build_place_site.py (own drawings, no pack)",
+ "mocks": [
+  {
+   "W": 1920,
+   "H": 1080,
+   "scale": 2,
+   "worker_px": 44,
+   "zone_w": 1920,
+   "zone_h": 1080,
+   "file": "C:/ZND/10_holding/04_assets/2026-12-06_site_place_mock_1920.png",
+   "cabins": [
+    {
+     "name": "burnmon",
+     "size": "C4",
+     "board": "burnmon, 4 desks, 1 needs you",
+     "desks": [
+      {
+       "plate": "Claude Code",
+       "state": "working",
+       "agent": true,
+       "mark": ""
+      },
+      {
+       "plate": "Codex",
+       "state": "working",
+       "agent": true,
+       "mark": ""
+      },
+      {
+       "plate": "Copilot CLI",
+       "state": "needs you",
+       "agent": true,
+       "mark": "bubble"
+      },
+      {
+       "plate": "Claude Code 2",
+       "state": "done",
+       "agent": true,
+       "mark": "tick"
+      }
+     ],
+     "wall_things": [
+      "window",
+      "site board",
+      "drawings",
+      "clock",
+      "first aid box",
+      "hooks",
+      "shelf",
+      "window"
+     ]
+    },
+    {
+     "name": "groundwork",
+     "size": "C2",
+     "board": "groundwork, 2 desks",
+     "desks": [
+      {
+       "plate": "Claude Code",
+       "state": "idle",
+       "agent": true,
+       "mark": "mug2"
+      },
+      {
+       "plate": "Hermes",
+       "state": "idle",
+       "agent": true,
+       "mark": "zzz"
+      }
+     ],
+     "wall_things": [
+      "window",
+      "site board",
+      "clock",
+      "hooks"
+     ]
+    },
+    {
+     "name": "website",
+     "size": "C2",
+     "board": "website, 2 desks, 1 needs you",
+     "desks": [
+      {
+       "plate": "pwsh",
+       "state": "",
+       "agent": false,
+       "mark": ""
+      },
+      {
+       "plate": "Claude Code",
+       "state": "needs you",
+       "agent": true,
+       "mark": "bubble"
+      }
+     ],
+     "wall_things": [
+      "window",
+      "site board",
+      "clock",
+      "hooks"
+     ]
+    }
+   ],
+   "landmarks": [
+    {
+     "name": "gate",
+     "placed": true,
+     "why": ""
+    },
+    {
+     "name": "crane",
+     "placed": true,
+     "why": ""
+    },
+    {
+     "name": "generator",
+     "placed": true,
+     "why": ""
+    },
+    {
+     "name": "container",
+     "placed": true,
+     "why": ""
+    },
+    {
+     "name": "mixer",
+     "placed": true,
+     "why": ""
+    },
+    {
+     "name": "toilet",
+     "placed": true,
+     "why": ""
+    },
+    {
+     "name": "skip",
+     "placed": true,
+     "why": ""
+    },
+    {
+     "name": "hole",
+     "placed": true,
+     "why": ""
+    },
+    {
+     "name": "picnic",
+     "placed": true,
+     "why": ""
+    },
+    {
+     "name": "excavator",
+     "placed": true,
+     "why": ""
+    },
+    {
+     "name": "pallets",
+     "placed": true,
+     "why": ""
+    },
+    {
+     "name": "floodlights",
+     "placed": true,
+     "why": ""
+    },
+    {
+     "name": "puddle",
+     "placed": true,
+     "why": ""
+    },
+    {
+     "name": "pigeon",
+     "placed": true,
+     "why": ""
+    },
+    {
+     "name": "crate",
+     "placed": true,
+     "why": ""
+    }
+   ],
+   "images": 118,
+   "nofar": true,
+   "wall_tiles": 2,
+   "plant_tiles": 2
+  },
+  {
+   "W": 3440,
+   "H": 1392,
+   "scale": 3,
+   "worker_px": 66,
+   "zone_w": 2900,
+   "zone_h": 1220,
+   "file": "C:/ZND/10_holding/04_assets/2026-12-06_site_place_mock_3440.png",
+   "cabins": [
+    {
+     "name": "burnmon",
+     "size": "C4",
+     "board": "burnmon, 4 desks, 1 needs you",
+     "desks": [
+      {
+       "plate": "Claude Code",
+       "state": "working",
+       "agent": true,
+       "mark": ""
+      },
+      {
+       "plate": "Codex",
+       "state": "working",
+       "agent": true,
+       "mark": ""
+      },
+      {
+       "plate": "Copilot CLI",
+       "state": "needs you",
+       "agent": true,
+       "mark": "bubble"
+      },
+      {
+       "plate": "Claude Code 2",
+       "state": "done",
+       "agent": true,
+       "mark": "tick"
+      }
+     ],
+     "wall_things": [
+      "window",
+      "site board",
+      "drawings",
+      "clock",
+      "first aid box",
+      "hooks",
+      "shelf",
+      "window"
+     ]
+    },
+    {
+     "name": "groundwork",
+     "size": "C2",
+     "board": "groundwork, 2 desks",
+     "desks": [
+      {
+       "plate": "Claude Code",
+       "state": "idle",
+       "agent": true,
+       "mark": "mug2"
+      },
+      {
+       "plate": "Hermes",
+       "state": "idle",
+       "agent": true,
+       "mark": "zzz"
+      }
+     ],
+     "wall_things": [
+      "window",
+      "site board",
+      "clock",
+      "hooks"
+     ]
+    },
+    {
+     "name": "website",
+     "size": "C2",
+     "board": "website, 2 desks, 1 needs you",
+     "desks": [
+      {
+       "plate": "pwsh",
+       "state": "",
+       "agent": false,
+       "mark": ""
+      },
+      {
+       "plate": "Claude Code",
+       "state": "needs you",
+       "agent": true,
+       "mark": "bubble"
+      }
+     ],
+     "wall_things": [
+      "window",
+      "site board",
+      "clock",
+      "hooks"
+     ]
+    }
+   ],
+   "landmarks": [
+    {
+     "name": "gate",
+     "placed": true,
+     "why": ""
+    },
+    {
+     "name": "crane",
+     "placed": true,
+     "why": ""
+    },
+    {
+     "name": "generator",
+     "placed": true,
+     "why": ""
+    },
+    {
+     "name": "container",
+     "placed": true,
+     "why": ""
+    },
+    {
+     "name": "mixer",
+     "placed": true,
+     "why": ""
+    },
+    {
+     "name": "toilet",
+     "placed": true,
+     "why": ""
+    },
+    {
+     "name": "skip",
+     "placed": true,
+     "why": ""
+    },
+    {
+     "name": "hole",
+     "placed": true,
+     "why": ""
+    },
+    {
+     "name": "picnic",
+     "placed": true,
+     "why": ""
+    },
+    {
+     "name": "excavator",
+     "placed": true,
+     "why": ""
+    },
+    {
+     "name": "pallets",
+     "placed": true,
+     "why": ""
+    },
+    {
+     "name": "floodlights",
+     "placed": true,
+     "why": ""
+    },
+    {
+     "name": "puddle",
+     "placed": true,
+     "why": ""
+    },
+    {
+     "name": "pigeon",
+     "placed": true,
+     "why": ""
+    },
+    {
+     "name": "crate",
+     "placed": true,
+     "why": ""
+    }
+   ],
+   "images": 121,
+   "nofar": true,
+   "wall_tiles": 2,
+   "plant_tiles": 2
+  }
+ ]
+}
