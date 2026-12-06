@@ -2,7 +2,7 @@
  "schema": 0,
  "name": "site-place",
  "kind": "place",
- "title": "Site, one place",
+ "title": "Site",
  "preview": "preview.png",
  "place": "place.json",
  "credits": [

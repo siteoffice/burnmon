@@ -41,7 +41,7 @@ func TestR8CountAndSourceAreTwoRows(t *testing.T) {
 		t.Error("sourceLine does not read source_words")
 	}
 	insp := fnBody(t, src, "renderInspector(_cx) {")
-	for _, need := range []string{"this.sourceLine()", "inspector_count_row_px", ".tooltip(line)", ".tooltip(source)"} {
+	for _, need := range []string{"this.sourceLine()", "inspector_count_row_px", ".tooltip(text)", "const source = "} {
 		if !strings.Contains(insp, need) {
 			t.Errorf("renderInspector lacks %q", need)
 		}

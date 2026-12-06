@@ -157,7 +157,7 @@ def main():
     images.extend(retired)
     place = {
         'schema': 0, 'name': 'site-place', 'kind': 'place', 'tile': T, 'scales': SCALES,
-        'title': 'Site, one place', 'author': 'ZeroNonsense.dev', 'licence': 'CC0',
+        'title': 'Site', 'author': 'ZeroNonsense.dev', 'licence': 'CC0',
         'credits': [{'source': 'drawn for ZND by tools/station_atlas/place_kit.py (every part)', 'licence': 'CC0'}],
         'preview': 'preview.png', 'worker_px_1x': 22,
         'layouts': {k: list(v) for k, v in B.LAYOUTS.items()},

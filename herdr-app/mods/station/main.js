@@ -226,6 +226,8 @@ function emptyStrip() {
 // back to "station" and the count line says so. The loader never throws.
 const SCENE_SLOT = "znd.scene";
 const SCENE_FALLBACK = "station";
+// An empty scene slot reads the default of the settings key scene (NR.03, F9).
+const SCENE_DEFAULT = "site-place";
 const SCENE_NAME = /^[a-z0-9-]{1,40}$/;
 const ZONES = ["wall", "corner_tl", "corner_tr", "corner_bl", "corner_br", "edge_left", "edge_right", "front"];
 // The sprite names of rules.json and the keys of a scene's desk.sprites.
@@ -492,11 +494,11 @@ function placeRowWidth(cabs, idx) {
 // that fits the zone wins (fewer rows win a tie). Cabins stand 2 tiles apart. A one row plan is 15
 // tiles high (yard above, paths and gate below), a plan of R rows 10 R + 2. It reads cabin widths
 // only, never a state, so the place does not jump when a state changes (rule 6).
-function placePickLayout(cabs, zoneW, zoneH) {
+function placePickLayout(cabs, zoneW, zoneH, cap) {
   const n = cabs.length;
   if (n === 0) return { scale: 1, rows: [[]], pw: 2, ph: 15 };
   let last = null;
-  for (let s = 6; s >= 1; s--) {
+  for (let s = Math.min(6, cap || 6); s >= 1; s--) {
     for (let r = 1; r <= n; r++) {
       const rows = placeRows(cabs, r);
       let maxW = 0;
@@ -587,9 +589,21 @@ function placeTextPx(txt, w, h, s) {
 // (a part of place.json), a text, a rect or a hit (the click area of a desk, a name board, the
 // "plus n more" slot or the gate board). cabs is one entry per cabin from placeCabins. ctx holds
 // keys (the gag keys), hhmm, demo, the word file blocks and the image budget.
+// The scale pick reads the cabin widths only, so the crane and the yard it leaves never depend on a
+// state (rule 6). From the largest scale that fits, the build goes one scale smaller until the crane
+// has its place and the yard (tiles of the zone free of fence, cabins and paths) is a third of the zone.
 function placeBuild(P, pr, cabs, zoneW, zoneH, ctx) {
+  let cap = 6;
+  for (;;) {
+    const r = placeBuildAt(P, pr, cabs, zoneW, zoneH, ctx, cap);
+    if ((r.crane && r.yard >= 1 / 3) || r.scale <= 1) return r;
+    cap = r.scale - 1;
+  }
+}
+
+function placeBuildAt(P, pr, cabs, zoneW, zoneH, ctx, cap) {
   const T = PLACE_T;
-  const lay = placePickLayout(cabs.map((c) => ({ w: P.cabins[c.size].w })), zoneW, zoneH);
+  const lay = placePickLayout(cabs.map((c) => ({ w: P.cabins[c.size].w })), zoneW, zoneH, cap);
   const s = lay.scale;
   const wt = Math.max(lay.pw, Math.floor(zoneW / (T * s)));
   const ht = Math.max(lay.ph, Math.floor(zoneH / (T * s)));
@@ -679,6 +693,10 @@ function placeBuild(P, pr, cabs, zoneW, zoneH, ctx) {
   run("fence_v8", "fence_v", 0, 1, ht - 2, false);
   run("fence_v8", "fence_v", wt - 1, 1, ht - 2, false);
   img(shut ? "gate_shut" : "gate_open", (gx - 1) * T, (ht - 2) * T, "core");
+  // the yard: the share of the zone still free of fence, cabins and paths (read by placeBuild)
+  const yard = 1 - Object.keys(occ).length / (wt * ht);
+  // nothing is placed on or past the fence ring: the fence is the edge of the yard
+  const inYard = (x, y) => x >= 1 && x <= wt - 2 && y >= 1 && y <= ht - 2;
   // landmarks, placed by rule in the first free rectangle near their anchor
   const anchors = nrows === 1
     ? { crane: [1, 1], container: [wt - 8, 1], pallets: [wt - 7, 4], skip: [1, 6], excavator: [wt - 9, ht - 4], hole: [Math.floor(wt / 2) + 8, 3],
@@ -742,7 +760,7 @@ function placeBuild(P, pr, cabs, zoneW, zoneH, ctx) {
       const cands = [];
       for (let j = pl.y - 3; j < pl.y + pl.h + 3; j++) {
         for (let i = pl.x - 3; i < pl.x + pl.w + 3; i++) {
-          if (!free(i, j, 1, 1)) continue;
+          if (!inYard(i, j) || !free(i, j, 1, 1)) continue;
           cands.push([Math.max(Math.abs(i - (pl.x + pl.w / 2)), Math.abs(j - (pl.y + pl.h / 2))), j, i]);
         }
       }
@@ -856,7 +874,7 @@ function placeBuild(P, pr, cabs, zoneW, zoneH, ctx) {
       items.splice(i, 1);
     }
   }
-  return { scale: s, wt: wt, ht: ht, rows: nrows, items: items, images: count, dropped: dropped };
+  return { scale: s, wt: wt, ht: ht, rows: nrows, items: items, images: count, dropped: dropped, crane: !!placed.crane, yard: yard };
 }
 
 export default class Station extends View {
@@ -896,6 +914,7 @@ export default class Station extends View {
     this.nofarLane = { x0: 0, x1: 0 };
     this.tick = 0;
     this.demoSeen = false;
+    this.flipLite = false;
     this.lastSnap = 0;
     this.lastBurn = 0;
     this.lastAgentMs = 0;
@@ -935,7 +954,7 @@ export default class Station extends View {
       // until it loads. Once loaded, the tick does nothing, except that a new pick of the
       // scene (the shared value) loads that scene.
       cx2.timer.every(this.rules ? this.rules.poll_ms : 3000, (cx3) => {
-        if (this.rules && this.tokensOk && (shared(SCENE_SLOT) || SCENE_FALLBACK) === this.wanted) return;
+        if (this.rules && this.tokensOk && (shared(SCENE_SLOT) || SCENE_DEFAULT) === this.wanted) return;
         cx3.spawn(async (cx4) => {
           if (!this.rules || !this.tokensOk) await this.loadStatic();
           await this.syncScene();
@@ -958,7 +977,7 @@ export default class Station extends View {
   // syncScene loads the picked scene. A name outside [a-z0-9-]{1,40}, a missing file or a
   // broken file falls back to "station" and leaves a note for the count line (rule 20).
   async syncScene() {
-    const want = String(shared(SCENE_SLOT) || SCENE_FALLBACK);
+    const want = String(shared(SCENE_SLOT) || SCENE_DEFAULT);
     this.wanted = want;
     if (!this.rules) return;
     const read = async (name) => {
@@ -1007,7 +1026,10 @@ export default class Station extends View {
     const dem = this.demoOn();
     const flipped = dem !== this.demoSeen;
     this.demoSeen = dem;
-    if (flipped) return true;
+    // A flip loads a few hundred new pictures; Herdr cut that render short ("could not be re-rendered").
+    // So a flip draws once with half the image budget, and the next poll draws the full set (NR.03, F7).
+    if (flipped) { this.flipLite = true; return true; }
+    if (this.flipLite) { this.flipLite = false; return true; }
     if (!fresh && !dem) return false;
     this.tick++;
     const nf = this.scene.nofar;
@@ -1538,7 +1560,7 @@ export default class Station extends View {
       const t = new Date(this.lastAgentMs > 0 ? this.lastAgentMs : Date.now());
       const hhmm = String(t.getHours()).padStart(2, "0") + ":" + String(t.getMinutes()).padStart(2, "0");
       const built = placeBuild(this.scene.data, pr, this.placeCabins(), this.zoneW, bodyH, { keys: this.stateKeys, demo: demo, hhmm: hhmm,
-        backLabel: pr.words.back_to_agents, words: Object.assign({ no_terminal: r.words.no_terminal, nofar_hover: r.words.nofar_hover }, pr.words), gags: r.gags, drop: pr.drop_order, budget: pr.image_budget,
+        backLabel: pr.words.back_to_agents, words: Object.assign({ no_terminal: r.words.no_terminal, nofar_hover: r.words.nofar_hover }, pr.words), gags: r.gags, drop: pr.drop_order, budget: this.flipLite ? Math.floor(pr.image_budget / 2) : pr.image_budget,
         tick: this.tick, nofar: r.nofar });
       for (const it of built.items) {
         const el = this.placeItem(it, built.scale);
@@ -2000,7 +2022,7 @@ export default class Station extends View {
     const w = r.words;
     const back = h_flex().h(r.inspector_row_px + 4).flex_none().px(8).items_center()
       .child(this.button("back", w.back, () => this.goBackThemes()));
-    const current = String(shared(SCENE_SLOT) || SCENE_FALLBACK);
+    const current = String(shared(SCENE_SLOT) || SCENE_DEFAULT);
     const cards = pickerCards(this.themes.map((t) => t.name), current).map((c) => {
       const t = this.themes.find((x) => x.name === c.name);
       const id = "scene-" + c.name;
@@ -2052,12 +2074,13 @@ export default class Station extends View {
       const demoList = [];
       for (const c of this.rules.place.demo) for (const d of c.desks) if (d.agent) demoList.push({ status: d.status });
       // The demo line leads: a cut at the edge takes the counts, never the warning.
-      return [this.rules.place.words.demo_line, demoList.length + " " + (demoList.length === 1 ? w.agent : w.agents), demoList.filter((x) => x.status === "working").length + " " + w.working,
-        demoList.filter((x) => x.status === "blocked").length + " " + w.need_you].join("  |  ");
+      // Two rows, each short enough for the pane: the warning, then the counts (NR.03, F8).
+      return [this.rules.place.words.demo_line, [demoList.length + " " + (demoList.length === 1 ? w.agent : w.agents), demoList.filter((x) => x.status === "working").length + " " + w.working,
+        demoList.filter((x) => x.status === "blocked").length + " " + w.need_you].join("  |  ")];
     }
     const working = list.filter((x) => x.status === "working").length;
     const need = list.filter((x) => x.status === "blocked").length;
-    return [list.length + " " + (list.length === 1 ? w.agent : w.agents), working + " " + w.working, need + " " + w.need_you].join("  |  ");
+    return [[list.length + " " + (list.length === 1 ? w.agent : w.agents), working + " " + w.working, need + " " + w.need_you].join("  |  ")];
   }
 
   // sourceLine: where the question text comes from, the second line of the count block (rule 20).
@@ -2086,15 +2109,15 @@ export default class Station extends View {
     }
     // Two rows, each with its hover: the counts, then the source (R8).
     const countRow = r.inspector_count_row_px;
-    const line = this.countLine(list);
+    const lines = this.countLine(list);
     // "scene <name> could not be read" joins the source row while a pick fell back to the
     // Station scene, so the count block says why the room looks as it does (rule 20).
     const source = this.sourceLine() + (this.sceneNote ? "  |  " + this.sceneNote : "");
-    const counts = v_flex().h(countRow * 2).flex_none()
-      .child(div().h(countRow).flex_none().flex().items_center().truncate().text_size(11)
-        .text_color(this.tok("text_dim")).tooltip(line).child(line))
-      .child(div().h(countRow).flex_none().flex().items_center().truncate().text_size(11)
-        .text_color(this.tok("text_dim")).tooltip(source).child(source));
+    // The demo cast shows two rows (the warning, the counts) and no source row: the demo reads no
+    // sessions. Otherwise the counts and the source. The block stays two rows high either way.
+    const rows = lines.length > 1 ? lines : lines.concat([source]);
+    const counts = rows.reduce((box2, text) => box2.child(div().h(countRow).flex_none().flex().items_center().truncate().text_size(11)
+      .text_color(this.tok("text_dim")).tooltip(text).child(text)), v_flex().h(countRow * 2).flex_none());
     const box = v_flex().id("inspector-root").size_full().bg(this.tok("surface_raised")).px(10).py(4)
       .track_focus(this.focus)
       .on_key_down((e, cx) => {

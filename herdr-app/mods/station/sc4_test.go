@@ -656,10 +656,26 @@ func TestPickerListsSceneFolders(t *testing.T) {
 		}
 	}
 	sort.Strings(folders)
-	got := append([]string{}, idx.Scenes...)
-	sort.Strings(got)
-	if strings.Join(got, ",") != strings.Join(folders, ",") {
-		t.Errorf("index.json lists %v, the scene folders are %v", idx.Scenes, folders)
+	// NR.03 (F9): a folder may stay in the repo unlisted (the rooms scene "site"); a listed name
+	// must be a folder.
+	unlisted := map[string]bool{"site": true}
+	have := map[string]bool{}
+	for _, f := range folders {
+		have[f] = true
+	}
+	for _, n := range idx.Scenes {
+		if !have[n] {
+			t.Errorf("index.json lists %q, which is not a scene folder (%v)", n, folders)
+		}
+	}
+	listed := map[string]bool{}
+	for _, n := range idx.Scenes {
+		listed[n] = true
+	}
+	for _, f := range folders {
+		if !listed[f] && !unlisted[f] {
+			t.Errorf("scene folder %q is not in index.json %v", f, idx.Scenes)
+		}
 	}
 	for _, n := range idx.Scenes {
 		pv, err := os.Open(filepath.Join(scenesRoot, n, "preview.png"))
@@ -673,7 +689,7 @@ func TestPickerListsSceneFolders(t *testing.T) {
 			t.Errorf("%s preview.png must be a 16:9 PNG (%v)", n, err)
 		}
 	}
-	cards := pickerCards(idx.Scenes, "site")
+	cards := pickerCards(idx.Scenes, "site-place")
 	marked := 0
 	for _, c := range cards {
 		if strings.HasSuffix(c, "*") {

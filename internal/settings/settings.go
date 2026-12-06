@@ -65,7 +65,7 @@ var table = []Setting{
 	{Key: idCentre, Title: "Control Centre follows the theme", Group: "Theme",
 		Values: themeValues, Default: "follow", Help: "The Control Centre takes the current ZND theme, or keeps its own.", Needs: "skin-packs"},
 	{Key: idScene, Title: "Station scene", Group: "Theme",
-		Values: []Value{}, Pattern: sceneName, Default: "station", Help: "The room the Station draws: the name of a scene folder."},
+		Values: []Value{}, Pattern: sceneName, Default: "site-place", Help: "The room the Station draws: the name of a scene folder."},
 	{Key: idSkin, Title: "Skin", Group: "Theme",
 		Values: []Value{}, Pattern: sceneName, Default: "znd-dark", Help: "The colours of Herdr and the apps: the name of a Herdr theme file."},
 }
