@@ -52,6 +52,7 @@
   "no_znd_text": "znd not found; install it from the catalog",
   "timeout_text": "znd did not answer in 20 s",
   "znd_failed_text": "znd could not run",
+  "slow_text": "znd is slow, {age}",
   "no_file_text": "no file for this item",
   "colour_map_missing": "The ZND token file is missing; reading it again:",
   "empty_strip": "Pick Approve or Send back on a spec gate row",

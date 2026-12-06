@@ -378,6 +378,13 @@ var (
 // per-distro probing logic. Returns nil if WSL is not installed or nothing
 // was found before deadline.
 func WSLHomeSources(deadline time.Duration, relPath, envVar string) []string {
+	return wslMemo.get("home:"+relPath+":"+envVar, func() []string {
+		return wslHomeSourcesProbe(deadline, relPath, envVar)
+	})
+}
+
+// wslHomeSourcesProbe is the unmemoised WSLHomeSources.
+func wslHomeSourcesProbe(deadline time.Duration, relPath, envVar string) []string {
 	distros, err := readDistros()
 	if err != nil || len(distros) == 0 {
 		return nil
@@ -438,7 +445,15 @@ func WSLDistroNames() []string {
 // for a stopped WSL 2 distro, cold-start a Linux VM, so all of it runs
 // inside the deadline. On timeout, whatever distros had already finished are
 // returned and the ones that had not are logged by name.
+//
+// The result is kept for wslMemoTTL, so a read command that runs every few
+// seconds pays a slow probe once, not on every run.
 func wslSources(deadline time.Duration) []string {
+	return wslMemo.get("claude", func() []string { return wslSourcesProbe(deadline) })
+}
+
+// wslSourcesProbe is the unmemoised wslSources.
+func wslSourcesProbe(deadline time.Duration) []string {
 	distros, err := readDistros()
 	if err != nil || len(distros) == 0 {
 		wslNamesMu.Lock()

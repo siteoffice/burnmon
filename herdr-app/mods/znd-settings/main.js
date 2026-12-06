@@ -9,7 +9,7 @@
 // it opens and after each Confirm, with no timer and no folder watch (call C9).
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { appHome, home, exec, readTextFile, checking, theme, run, shared } from "herdr";
+import { appHome, home, exec, readTextFile, checking, theme, run, shared, setShared } from "herdr";
 
 // The dock button of next-move puts a stamp here, so a reopened page reads again.
 const OPEN_SLOT = "znd.settings.open";
@@ -168,6 +168,7 @@ export default class ZndSettings extends View {
   }
 
   showCentre(child) {
+    setShared("znd.view", child);
     run("layout.select", { stack: "centre", child: child });
   }
 

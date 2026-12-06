@@ -101,6 +101,8 @@
     "not_run": "not run while herdr-app check loads the mod",
     "no_znd": "znd not found; install it from the catalog",
     "timeout": "znd did not answer in 20 s",
-    "znd_failed": "znd could not run"
+    "znd_failed": "znd could not run",
+    "slow_text": "znd is slow, {age}",
+    "scene_unreadable": "scene {name} could not be read"
   }
 }

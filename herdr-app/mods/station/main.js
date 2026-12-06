@@ -14,6 +14,9 @@ import { v_flex, h_flex } from "gpui-base";
 import { appHome, home, exec, readTextFile, watchFolder, checking, theme, run, props, shared, setShared, agents, spaces, terminals, panes, focused } from "herdr";
 
 const SEL_SLOT = "znd.station.selected";
+// The child the centre stack shows, written by every mod that switches it (C2). The
+// inspector counts the desk selection only while this reads "station".
+const VIEW_SLOT = "znd.view";
 const DESK_W = 80;
 const DESK_H = 55;
 const ROW_H = 16;
@@ -203,6 +206,65 @@ function emptyStrip() {
   return { phase: "empty", text: "", title: "", id: "", addr: "", verdict: "", ok: true };
 }
 
+// ---- scenes (scene format, version 0: scenes/<name>/scene.json plus PNG sprites) ----
+// The picked scene name is a shared value (the picker of a later turn sets it); the default
+// is "station". A name that is not [a-z0-9-]{1,40}, a missing file or a broken file falls
+// back to "station" and the count line says so. The loader never throws.
+const SCENE_SLOT = "znd.scene";
+const SCENE_FALLBACK = "station";
+const SCENE_NAME = /^[a-z0-9-]{1,40}$/;
+const ZONES = ["wall", "corner_tl", "corner_tr", "corner_bl", "corner_br", "edge_left", "edge_right", "front"];
+// The sprite names of rules.json and the keys of a scene's desk.sprites.
+const SCENE_KEYS = { desk: "desk", agent_idle: "idle", agent_working_1: "working", agent_working_2: "working_2",
+  bubble: "bubble_needs_you", monitor_glow: "glow" };
+const FIGURE_KEYS = { idle: true, working: true, working_2: true };
+
+// normScene reads a parsed scene.json. Unknown fields are ignored; null when the scene
+// cannot be drawn (no schema 0, no desk sprites).
+function normScene(raw) {
+  if (!raw || typeof raw !== "object" || raw.schema !== 0) return null;
+  const desk = raw.desk || {};
+  if (!desk.sprites || typeof desk.sprites.desk !== "string") return null;
+  const room = raw.room || {};
+  const props = (Array.isArray(raw.props) ? raw.props : [])
+    .filter((p) => p && typeof p.sprite === "string" && ZONES.indexOf(p.zone) >= 0 && p.w > 0 && p.h > 0)
+    .map((p) => ({ sprite: p.sprite, w: p.w, h: p.h, zone: p.zone, dx: Number(p.dx) || 0, dy: Number(p.dy) || 0,
+      priority: Number(p.priority) || 99, hover: String(p.hover || "") }));
+  return {
+    name: String(raw.name || ""),
+    title: String(raw.title || raw.name || ""),
+    wall: typeof room.wall === "string" ? room.wall : "",
+    wall_h: Number(room.wall_h) > 0 ? Number(room.wall_h) : 0,
+    wall_tile_w: Number(room.wall_tile_w) > 0 ? Number(room.wall_tile_w) : 32,
+    min: room.min || { w: 0, h: 0 },
+    props: props,
+    sprites: desk.sprites,
+    figures: Array.isArray(raw.figures) ? raw.figures.filter((f) => f && typeof f === "object") : [],
+  };
+}
+
+// fitProps: the wall props that fit a room roomW px wide, kept in priority order (1 stays
+// longest). A prop stays when it lies inside the wall and clear of one already kept. Props
+// of the other zones follow the room rule of renderRoom (showPlant), so none sits in the desk area.
+function fitProps(props, roomW) {
+  const wall = props.filter((p) => p.zone === "wall").slice().sort((a, b) => a.priority - b.priority);
+  const kept = [];
+  for (const p of wall) {
+    if (p.dx < 0 || p.dx + p.w > roomW) continue;
+    if (kept.some((k) => p.dx < k.dx + k.w && k.dx < p.dx + p.w)) continue;
+    kept.push(p);
+  }
+  return kept;
+}
+
+// figureIndex: a stable pick of a figure set from the terminal address, so an agent keeps its face.
+function figureIndex(address, n) {
+  let h = 0;
+  const s = String(address || "");
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  return n > 0 ? h % n : 0;
+}
+
 export default class Station extends View {
   init(initProps, cx) {
     // The layout props come from props() (herdr.d.ts); the first argument of init did not
@@ -220,6 +282,13 @@ export default class Station extends View {
     this.busy = false;
     this.again = false;
     this.waitsMs = 0;
+    this.failStreak = 0;
+    this.goodMs = 0;
+    this.scene = null;
+    this.sceneName = "";
+    this.wanted = "";
+    this.sceneNote = "";
+    this.zoneW = 0;
     this.focus = cx.focus_handle();
     this.fhs = {};
     this.fhSeen = {};
@@ -227,16 +296,19 @@ export default class Station extends View {
     for (let i = 0; i < 48; i++) this.fhPool.push(cx.focus_handle());
     cx.spawn(async (cx2) => {
       await this.loadStatic();
+      await this.syncScene();
       if (this.kind === "inspector") await this.refresh(false);
       cx2.notify();
       if (checking()) return;
       if (this.kind === "inspector") this.startWatching(cx2);
       // A copy that started before the token file was in the app home reads it again
-      // until it loads. Once loaded, the tick does nothing.
+      // until it loads. Once loaded, the tick does nothing, except that a new pick of the
+      // scene (the shared value) loads that scene.
       cx2.timer.every(this.rules ? this.rules.poll_ms : 3000, (cx3) => {
-        if (this.rules && this.tokensOk) return;
+        if (this.rules && this.tokensOk && (shared(SCENE_SLOT) || SCENE_FALLBACK) === this.wanted) return;
         cx3.spawn(async (cx4) => {
-          await this.loadStatic();
+          if (!this.rules || !this.tokensOk) await this.loadStatic();
+          await this.syncScene();
           cx4.notify();
         });
       });
@@ -251,6 +323,27 @@ export default class Station extends View {
     this.tokensRead = true;
     // The one flag of reduced motion (spec scope 8). Herdr exposes no value for it today.
     this.motion = !!this.rules && !this.rules.reduced_motion;
+  }
+
+  // syncScene loads the picked scene. A name outside [a-z0-9-]{1,40}, a missing file or a
+  // broken file falls back to "station" and leaves a note for the count line (rule 20).
+  async syncScene() {
+    const want = String(shared(SCENE_SLOT) || SCENE_FALLBACK);
+    this.wanted = want;
+    if (!this.rules) return;
+    const read = async (name) => (SCENE_NAME.test(name) ? normScene(await readJson(appHome() + "/scenes/" + name + "/scene.json")) : null);
+    let used = want;
+    let scene = await read(want);
+    this.sceneNote = "";
+    if (!scene) {
+      this.sceneNote = fill(this.rules.words.scene_unreadable, { name: want.slice(0, 40) });
+      if (want !== SCENE_FALLBACK) {
+        used = SCENE_FALLBACK;
+        scene = await read(SCENE_FALLBACK);
+      }
+    }
+    this.scene = scene;
+    this.sceneName = scene ? used : "";
   }
 
   startWatching(cx) {
@@ -290,10 +383,13 @@ export default class Station extends View {
       const now = Date.now();
       if (pickSource(this.rules, snap, now) === "snapshot") {
         this.state = { items: snap.wait_items, source: "snapshot", loaded: true };
+        this.failStreak = 0;
+        this.goodMs = now;
       } else if (force || now - this.waitsMs >= this.rules.waits_min_interval_ms || !this.state.loaded) {
         this.waitsMs = now;
-        const st = { items: [], source: "none", loaded: true, reject: "" };
+        const st = { items: [], source: "none", loaded: true, reject: "", slow: "" };
         const r = await zndRun(this.rules.waits_argv);
+        let failed = !!r && (r.rejected || r.code !== 0);
         if (r && r.rejected) st.reject = this.rejectWords(r);
         if (r && !r.rejected && r.code === 0) {
           try {
@@ -303,10 +399,20 @@ export default class Station extends View {
               st.source = "foreman";
             }
           } catch (e) {
+            failed = true;
             st.source = "none";
           }
         }
-        this.state = st;
+        // C1: the first failed run keeps the last good list and adds "znd is slow, <age>";
+        // the red words show after two failed runs in a row.
+        this.failStreak = failed ? this.failStreak + 1 : 0;
+        if (failed && this.failStreak < 2 && this.goodMs && this.state.source !== "none") {
+          const age = fmtAge(this.rules, this.goodMs, now);
+          this.state = Object.assign({}, this.state, { slow: fill(this.rules.words.slow_text, { age: age }) });
+        } else {
+          this.state = st;
+          if (st.source !== "none") this.goodMs = now;
+        }
       }
     } finally {
       this.busy = false;
@@ -330,8 +436,24 @@ export default class Station extends View {
     return t[themeName];
   }
 
-  sprite(name) {
+  // sprite: a picture of the scene when it names one, else the file of rules.json. The
+  // figures come from the figure set an address hashes to. Drawn at the size of the file
+  // (row S2 of SC.1: a stretched picture is smoothed).
+  sprite(name, address) {
+    const sc = this.scene;
+    const key = SCENE_KEYS[name];
+    if (sc && key) {
+      const figs = sc.figures;
+      const file = FIGURE_KEYS[key] && figs.length && figs[figureIndex(address, figs.length)][key]
+        ? figs[figureIndex(address, figs.length)][key]
+        : sc.sprites[key];
+      if (file) return image("scenes/" + this.sceneName + "/" + file);
+    }
     return image(this.rules.sprites[name]);
+  }
+
+  scenePic(file, w, h) {
+    return image("scenes/" + this.sceneName + "/" + file).w(w).h(h);
   }
 
   isSpecGate(item) {
@@ -384,11 +506,13 @@ export default class Station extends View {
   // goBack shows Terminals and puts the keyboard in a terminal. It never touches the
   // selection, so Back keeps the desk.
   goBack() {
+    setShared(VIEW_SLOT, "terminals");
     run("layout.select", { stack: "centre", child: "terminals" });
     focusTerminal();
   }
 
   selectDesk(d) {
+    setShared(VIEW_SLOT, "station");
     setShared(SEL_SLOT, d.address);
     this.focus.focus();
   }
@@ -399,6 +523,7 @@ export default class Station extends View {
   openTerminal(a) {
     run("space.select", { id: a.space });
     run("tab.select", { id: a.tab });
+    setShared(VIEW_SLOT, "terminals");
     run("layout.select", { stack: "centre", child: "terminals" });
     run("pane.focus", { terminal: a.address });
   }
@@ -538,6 +663,13 @@ export default class Station extends View {
     }
     const body = v_flex().flex_1().min_h(0).overflow_hidden().p(gap / 2).items_start().children(rows);
     return v_flex().id("station-root").size_full().bg(this.tok("surface")).track_focus(this.focus)
+      // The zone's width tells a room how many wall props fit (fitProps).
+      .on_size_change((size, cx) => {
+        if (Math.abs(size.width - this.zoneW) >= 1) {
+          this.zoneW = size.width;
+          cx.notify();
+        }
+      })
       .on_key_down((e) => { if (e.keystroke === "escape") this.goBack(); })
       .on_mouse_down("back", () => this.goBack())
       // Rule 14: the mouse back button acts anywhere in the window while this view shows.
@@ -559,6 +691,11 @@ export default class Station extends View {
     }
     // The plant column is kept only in a wide room with few desks (F3).
     const showPlant = cols <= r.room.plant_max_columns && room.desks.length <= r.room.plant_max_desks;
+    const sc = this.scene;
+    const wallH = sc ? sc.wall_h : 0;
+    const cornerProps = sc ? sc.props.filter((p) => p.zone !== "wall") : [];
+    // The room's width in px, from the size of the floor zone (0 until the first size report).
+    const roomW = this.zoneW > 0 ? Math.floor(this.zoneW / cols - r.room.gap) : 0;
     // The bar counts every desk, shown or not (blind check F1).
     // The empty desk of a room with no terminal is not a desk (R5).
     const realDesks = room.desks.filter((d) => !d.placeholder).length;
@@ -572,8 +709,39 @@ export default class Station extends View {
         .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(this.tok("text")).tooltip(room.name).child(room.name))
         .child(div().flex_none().pl(8).text_size(11).text_color(need ? this.tok("state_needs_you") : this.tok("text_dim")).tooltip(count).child(count)))
       .child(div().relative().flex_1().min_h(0).overflow_hidden()
-        .when(showPlant, (el) => el.child(this.sprite("plant").absolute().right(4).bottom(4).w(r.room.plant_w).h(r.room.plant_h)))
-        .child(h_flex().flex_wrap().gap(r.desk.gap).p(8).pr(showPlant ? r.room.plant_w + 12 : 8).children(desks)));
+        // The wall strip of the scene sits at the top; the desk area starts below it.
+        .when(wallH > 0, (el) => el.child(this.renderWall(roomW)))
+        // Corner and edge props of the scene follow the plant rule above: only in a wide room
+        // with few desks. A room with no scene draws the plant of rules.json.
+        .when(showPlant, (el) => (cornerProps.length
+          ? cornerProps.reduce((e, p) => e.child(this.placeProp(p)), el)
+          : el.child(this.sprite("plant").absolute().right(4).bottom(4).w(r.room.plant_w).h(r.room.plant_h))))
+        .child(h_flex().flex_wrap().gap(r.desk.gap).p(8).pt(8 + wallH).pr(showPlant ? r.room.plant_w + 12 : 8).children(desks)));
+  }
+
+  // renderWall: the wall strip of a room, a row of wall tiles and the wall props that fit
+  // the room's width, in priority order (fitProps). A room with no known width draws no prop.
+  renderWall(roomW) {
+    const sc = this.scene;
+    const n = Math.ceil((roomW || 800) / sc.wall_tile_w) + 1;
+    const tiles = [];
+    for (let i = 0; i < n; i++) tiles.push(this.scenePic(sc.wall, sc.wall_tile_w, sc.wall_h).flex_none());
+    const strip = div().absolute().left(0).top(0).w_full().h(sc.wall_h).overflow_hidden()
+      .child(h_flex().h(sc.wall_h).flex_none().children(tiles));
+    for (const p of fitProps(sc.props, roomW)) strip.child(this.placeProp(p));
+    return strip;
+  }
+
+  // placeProp: one prop at its zone, offset by dx and dy, with its hover text. A picture is
+  // drawn at the size of its file.
+  placeProp(p) {
+    const el = div().absolute().w(p.w).h(p.h).tooltip(p.hover).child(this.scenePic(p.sprite, p.w, p.h));
+    switch (p.zone) {
+      case "corner_tr": case "edge_right": return el.right(p.dx).top(p.dy);
+      case "corner_bl": case "front": return el.left(p.dx).bottom(p.dy);
+      case "corner_br": return el.right(p.dx).bottom(p.dy);
+      default: return el.left(p.dx).top(p.dy);
+    }
   }
 
   // renderDesk: the desk sprite with its agent, the state mark and the name under it.
@@ -592,9 +760,9 @@ export default class Station extends View {
     const selected = shared(SEL_SLOT) === d.address;
     const cell = div().relative().w(r.desk.cell_w).h(r.desk.cell_h).flex_none();
     cell.child(this.sprite("desk").absolute().left(4).top(38).w(DESK_W).h(DESK_H).opacity(st ? 1 : 0.4));
-    if (st) cell.child(this.sprite(st.sprite).absolute().left(16).top(6).w(34).h(53));
+    if (st) cell.child(this.sprite(st.sprite, d.address).absolute().left(16).top(6).w(34).h(53));
     if (st && st.motion === "working") {
-      cell.child(this.sprite("agent_working_2").absolute().left(16).top(6).w(34).h(53).opacity(0)
+      cell.child(this.sprite("agent_working_2", d.address).absolute().left(16).top(6).w(34).h(53).opacity(0)
         .when(this.motion, (el) => el.loop("opacity", { from: 0, to: 1, period: r.motion.working_ms, easing: "linear" })));
       cell.child(this.sprite("monitor_glow").absolute().left(50).top(44).w(20).h(20).opacity(0.3)
         .when(this.motion, (el) => el.loop("opacity", { from: 0.2, to: 0.9, period: r.motion.working_ms, easing: "ease-in-out" })));
@@ -608,7 +776,9 @@ export default class Station extends View {
         .text_size(11).text_color(this.tok("accent_text")).child(String.fromCharCode(10003)));
     }
     const id = "desk-" + d.address;
-    return v_flex().id(id).w(r.desk.cell_w + 4).flex_none().rounded(4).border_2()
+    // One fixed height for every desk (rule 6): the sprite cell, three text rows, the border.
+    // A desk with no title of its own has no empty row (C3); its state word moves up.
+    return v_flex().id(id).w(r.desk.cell_w + 4).h(r.desk.cell_h + 3 * ROW_H + 4).flex_none().rounded(4).border_2()
       .border_color(selected ? this.tok("accent") : this.tok("surface_raised"))
       .bg(selected ? this.tok("surface_selected") : this.tok("surface_raised"))
       .track_focus(this.fh(id)).tab_index(0)
@@ -624,7 +794,7 @@ export default class Station extends View {
       })
       .child(cell)
       .child(div().w(r.desk.cell_w).h(ROW_H).truncate().text_size(12).text_color(this.tok(st ? "text" : "text_dim")).child(name))
-      .child(div().w(r.desk.cell_w).h(ROW_H).truncate().text_size(11).text_color(this.tok("text_muted")).tooltip(title).child(title))
+      .when(!!title, (el) => el.child(div().w(r.desk.cell_w).h(ROW_H).truncate().text_size(11).text_color(this.tok("text_muted")).tooltip(title).child(title)))
       .child(div().w(r.desk.cell_w).h(ROW_H).truncate().text_size(11).text_color(colour).child(word));
   }
 
@@ -639,17 +809,21 @@ export default class Station extends View {
   // sourceLine: where the question text comes from, the second line of the count block (rule 20).
   sourceLine() {
     if (!this.state.loaded) return this.rules.source_words.reading;
-    if (this.state.source === "snapshot") return this.rules.source_words.snapshot;
-    if (this.state.source === "foreman") return this.rules.source_words.foreman;
+    const slow = this.state.slow ? "  |  " + this.state.slow : "";
+    if (this.state.source === "snapshot") return this.rules.source_words.snapshot + slow;
+    if (this.state.source === "foreman") return this.rules.source_words.foreman + slow;
     if (this.state.reject) return this.state.reject;
     return this.rules.source_words.none;
   }
+
 
   renderInspector(_cx) {
     const r = this.rules;
     const row = r.inspector_row_px;
     const list = agents() || [];
-    const sel = shared(SEL_SLOT);
+    // C2: the desk selection counts only while the Station shows. Elsewhere the block shows
+    // the agent that has needed you longest, else the counts.
+    const sel = shared(VIEW_SLOT) === "station" ? shared(SEL_SLOT) : null;
     const a = sel ? list.find((x) => x.address === sel) : null;
     // A strip of another desk, or of a desk that is gone, goes away with the selection.
     if (this.strip.phase !== "empty" && (!a || this.strip.addr !== a.address)) {
@@ -659,7 +833,9 @@ export default class Station extends View {
     // Two rows, each with its hover: the counts, then the source (R8).
     const countRow = r.inspector_count_row_px;
     const line = this.countLine(list);
-    const source = this.sourceLine();
+    // "scene <name> could not be read" joins the source row while a pick fell back to the
+    // Station scene, so the count block says why the room looks as it does (rule 20).
+    const source = this.sourceLine() + (this.sceneNote ? "  |  " + this.sceneNote : "");
     const counts = v_flex().h(countRow * 2).flex_none()
       .child(div().h(countRow).flex_none().flex().items_center().truncate().text_size(11)
         .text_color(this.tok("text_dim")).tooltip(line).child(line))
