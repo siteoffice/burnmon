@@ -350,6 +350,7 @@ export default class Burn extends View {
   }
 
   showTerminals() {
+    setShared("znd.view", "terminals");
     run("layout.select", { stack: "centre", child: "terminals" });
     focusTerminal();
   }
@@ -477,7 +478,10 @@ export default class Burn extends View {
     const points = list.filter((v) => Number(v) > 0).length;
     const hover = r.words.strip_hover + ", " + points + " " + r.words.points;
     const on = chart !== null;
-    const open = () => run("layout.select", { stack: "centre", child: "burn" });
+    const open = () => {
+      setShared("znd.view", "burn");
+      run("layout.select", { stack: "centre", child: "burn" });
+    };
     const box = h_flex().w(s.bars * (s.bar_px + s.gap_px)).h(s.max_px).items_end().gap(s.gap_px);
     let inner;
     if (chart === null) {

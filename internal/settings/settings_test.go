@@ -27,6 +27,7 @@ func TestTableRows(t *testing.T) {
 		"theme_follow_herdr":          {"Theme", "follow", "skin-packs"},
 		"theme_follow_burnmon_dev":    {"Theme", "follow", "skin-packs"},
 		"theme_follow_control_centre": {"Theme", "follow", "skin-packs"},
+		"scene":                       {"Theme", "station", ""},
 	}
 	rows := Table()
 	if len(rows) != len(want) {
@@ -38,7 +39,7 @@ func TestTableRows(t *testing.T) {
 			t.Errorf("unexpected key %q", s.Key)
 			continue
 		}
-		if s.Group != w.group || s.Default != w.def || s.Needs != w.needs || s.Title == "" || s.Help == "" || len(s.Values) != 2 {
+		if s.Group != w.group || s.Default != w.def || s.Needs != w.needs || s.Title == "" || s.Help == "" || (s.Key != "scene" && len(s.Values) != 2) {
 			t.Errorf("%s = %+v", s.Key, s)
 		}
 		if !s.Allowed(s.Default) {

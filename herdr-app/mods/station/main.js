@@ -14,9 +14,18 @@ import { v_flex, h_flex } from "gpui-base";
 import { appHome, home, exec, readTextFile, watchFolder, checking, theme, run, props, shared, setShared, agents, spaces, terminals, panes, focused } from "herdr";
 
 const SEL_SLOT = "znd.station.selected";
+// The child the centre stack shows, written by every mod that switches it (C2). The
+// inspector counts the desk selection only while this reads "station".
+const VIEW_SLOT = "znd.view";
 const DESK_W = 80;
 const DESK_H = 55;
 const ROW_H = 16;
+// The height kept above No.Far for its line, so the line never reaches a desk name.
+const NOFAR_LINE_H = 20;
+// One card of the theme picker: a 16:9 preview, the title row and the credit row, in a fixed box.
+const PICK_W = 272;
+const PICK_IMG_H = 144;
+const PICK_H = PICK_IMG_H + 2 * ROW_H + 2 + 4 * 2 + 12 + 4;
 
 function fill(text, values) {
   let out = String(text);
@@ -203,6 +212,212 @@ function emptyStrip() {
   return { phase: "empty", text: "", title: "", id: "", addr: "", verdict: "", ok: true };
 }
 
+// ---- scenes (scene format, version 0: scenes/<name>/scene.json plus PNG sprites) ----
+// The picked scene name is a shared value (the picker of a later turn sets it); the default
+// is "station". A name that is not [a-z0-9-]{1,40}, a missing file or a broken file falls
+// back to "station" and the count line says so. The loader never throws.
+const SCENE_SLOT = "znd.scene";
+const SCENE_FALLBACK = "station";
+const SCENE_NAME = /^[a-z0-9-]{1,40}$/;
+const ZONES = ["wall", "corner_tl", "corner_tr", "corner_bl", "corner_br", "edge_left", "edge_right", "front"];
+// The sprite names of rules.json and the keys of a scene's desk.sprites.
+const SCENE_KEYS = { desk: "desk", desk_empty: "empty", agent_idle: "idle", agent_working_1: "working", agent_working_2: "working_2",
+  agent_needs_you: "needs_you", agent_done: "done", bubble: "bubble_needs_you", monitor_glow: "glow" };
+const FIGURE_KEYS = { idle: true, working: true, working_2: true, needs_you: true, done: true };
+
+// normNoFar reads the nofar block of a scene file; null when the scene has no robot.
+function normNoFar(n) {
+  if (!n || !Array.isArray(n.frames) || n.frames.length < 2 || !(n.w > 0) || !(n.h > 0)) return null;
+  return { frames: [String(n.frames[0]), String(n.frames[1])], w: Number(n.w), h: Number(n.h),
+    say_every: Number(n.say_every) || 6, lines: (Array.isArray(n.lines) ? n.lines : []).map(String).filter((l) => l) };
+}
+
+// normScene reads a parsed scene.json. Unknown fields are ignored; null when the scene
+// cannot be drawn (no schema 0, no desk sprites).
+function normScene(raw) {
+  if (!raw || typeof raw !== "object" || raw.schema !== 0) return null;
+  const desk = raw.desk || {};
+  if (!desk.sprites || typeof desk.sprites.desk !== "string") return null;
+  const room = raw.room || {};
+  const props = (Array.isArray(raw.props) ? raw.props : [])
+    .filter((p) => p && typeof p.sprite === "string" && ZONES.indexOf(p.zone) >= 0 && p.w > 0 && p.h > 0)
+    .map((p) => ({ sprite: p.sprite, w: p.w, h: p.h, zone: p.zone, dx: Number(p.dx) || 0, dy: Number(p.dy) || 0,
+      fx: p.fx >= 0 && p.fx <= 1 ? Number(p.fx) : -1,
+      priority: Number(p.priority) || 99, hover: String(p.hover || "") }));
+  return {
+    name: String(raw.name || ""),
+    title: String(raw.title || raw.name || ""),
+    wall: typeof room.wall === "string" ? room.wall : "",
+    wall_h: Number(room.wall_h) > 0 ? Number(room.wall_h) : 0,
+    wall_tile_w: Number(room.wall_tile_w) > 0 ? Number(room.wall_tile_w) : 32,
+    min: room.min || { w: 0, h: 0 },
+    floor_seam: Number(room.floor_seam) > 0 ? Number(room.floor_seam) : 0,
+    props: props,
+    gags: normGags(raw.gags),
+    nofar: normNoFar(raw.nofar),
+    sprites: desk.sprites,
+    figures: Array.isArray(raw.figures) ? raw.figures.filter((f) => f && typeof f === "object") : [],
+  };
+}
+
+// spreadDx: the left edge of a wall prop. A prop with fx (0 to 1) stands at that share of the free
+// width, so the wall props use the whole wall; a prop without fx keeps its fixed dx.
+function spreadDx(p, roomW) {
+  return p.fx >= 0 ? Math.round(p.fx * Math.max(0, roomW - p.w)) : p.dx;
+}
+
+// fitProps: the wall props that fit a room roomW px wide, kept in priority order (1 stays
+// longest). A prop stays when it lies inside the wall and clear of one already kept. Props
+// of the other zones follow the room rule of renderRoom (showPlant), so none sits in the desk area.
+function fitProps(props, roomW) {
+  const wall = props.filter((p) => p.zone === "wall").map((p) => Object.assign({}, p, { dx: spreadDx(p, roomW) }))
+    .sort((a, b) => a.priority - b.priority);
+  const kept = [];
+  for (const p of wall) {
+    if (p.dx < 0 || p.dx + p.w > roomW) continue;
+    if (kept.some((k) => p.dx < k.dx + k.w && k.dx < p.dx + p.w)) continue;
+    kept.push(p);
+  }
+  return kept;
+}
+
+// deskBottom: the lowest px of the desk rows of a room roomW px wide with that many desks,
+// counted from the room's top (the wall strip, the padding, the rows of desks and their text).
+// The corner props and No.Far both stay below it, so none covers a desk or a name.
+function deskBottom(roomW, wallH, desks, r) {
+  const cellW = r.desk.cell_w + 4, gap = r.desk.gap, pad = r.room.plant_w + 12;
+  const perRow = Math.max(1, Math.floor((roomW - 8 - pad + gap) / (cellW + gap)));
+  const rows = Math.max(1, Math.ceil(desks / perRow));
+  return wallH + 8 + rows * (r.desk.cell_h + 3 * ROW_H + 4) + (rows - 1) * gap + 8;
+}
+
+// fitCorners: the corner and edge props that fit a room roomW by roomH px (the part below
+// the bar), in priority order. A prop stays when it lies inside the room below the wall, clear
+// of the desk area and clear of a prop already kept, so none covers a desk. The desk area is
+// the width left of the right column of the plant rule, down to the bottom of the desk rows.
+function fitCorners(props, roomW, roomH, wallH, desks, r) {
+  const pad = r.room.plant_w + 12;
+  const area = { x0: 0, y0: wallH, x1: roomW - pad, y1: deskBottom(roomW, wallH, desks, r) };
+  const hit = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+  const kept = [];
+  const rects = [];
+  for (const p of props.filter((q) => q.zone !== "wall").slice().sort((a, b) => a.priority - b.priority)) {
+    let rc;
+    switch (p.zone) {
+      case "corner_tr": case "edge_right": rc = { x0: roomW - p.dx - p.w, y0: p.dy, x1: roomW - p.dx, y1: p.dy + p.h }; break;
+      case "corner_bl": case "front": rc = { x0: p.dx, y0: roomH - p.dy - p.h, x1: p.dx + p.w, y1: roomH - p.dy }; break;
+      case "corner_br": rc = { x0: roomW - p.dx - p.w, y0: roomH - p.dy - p.h, x1: roomW - p.dx, y1: roomH - p.dy }; break;
+      default: rc = { x0: p.dx, y0: p.dy, x1: p.dx + p.w, y1: p.dy + p.h };
+    }
+    if (rc.x0 < 0 || rc.x1 > roomW || rc.y0 < wallH || rc.y1 > roomH || hit(rc, area)) continue;
+    if (rects.some((k) => hit(rc, k))) continue;
+    kept.push(p);
+    rects.push(rc);
+  }
+  return kept;
+}
+
+// figureIndex: a stable pick of a figure set from the terminal address, so an agent keeps its face.
+function figureIndex(address, n) {
+  let h = 0;
+  const s = String(address || "");
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  return n > 0 ? h % n : 0;
+}
+
+// ---- No.Far and the gags ----
+// No.Far walks along the front of one room and enters the next when it reaches the edge. One
+// data tick moves it step px. An unknown room width keeps it where it is.
+// roomW is the end of the lane and x0 its start (nofarLane), 0 when the whole front is free.
+function nofarAdvance(pos, rooms, roomW, w, step, x0) {
+  const start = x0 > 0 ? x0 : 0;
+  if (rooms < 1) return { room: 0, x: start };
+  if (!(roomW > 0)) return pos;
+  const x = Math.max(start, pos.x) + step;
+  if (x + w > roomW) return { room: (pos.room + 1) % rooms, x: start };
+  return { room: pos.room, x: x };
+}
+
+// nofarLane: the part of the front strip of a room that no bottom prop covers, [x0, x1]. The kept
+// props of the bottom left stand at x0 and the corner at the bottom right ends x1, with 6 px of air.
+function nofarLane(kept, roomW) {
+  let x0 = 0, x1 = roomW;
+  for (const p of kept) {
+    if (p.zone === "corner_bl" || p.zone === "front") x0 = Math.max(x0, p.dx + p.w + 6);
+    else if (p.zone === "corner_br") x1 = Math.min(x1, roomW - p.dx - p.w - 6);
+  }
+  return { x0: x0, x1: x1 };
+}
+
+// nofarSay: a line shows for `ticks` data ticks in every `every`, and the next window shows the
+// next line of the pool.
+function nofarSay(tick, every, ticks, pool) {
+  if (!(every >= 1) || pool.length === 0 || tick % every >= ticks) return "";
+  return pool[Math.floor(tick / every) % pool.length];
+}
+
+// deskGagKeys: the gag keys of one desk. A desk idle for an hour has both mugs, so a later
+// key includes the earlier one. g is the gags block of rules.json, ageS the age in seconds.
+function deskGagKeys(g, status, ageS) {
+  const out = [];
+  if (status === "idle") {
+    if (ageS >= g.idle_10min) out.push("idle_10min");
+    if (ageS >= g.idle_60min) out.push("idle_60min");
+  } else if (status === "blocked") {
+    if (ageS >= g.needs_you_5min) out.push("needs_you_5min");
+    if (ageS >= g.needs_you_20min) out.push("needs_you_20min");
+  }
+  return out;
+}
+
+// stateGagKeys: the gag keys of the whole Station. list is [{status, ageS}], tpm the burn
+// rate (tokens a minute), weekday 0 to 6 (5 is Friday) and hour 0 to 23 in local time.
+function stateGagKeys(g, list, tpm, weekday, hour) {
+  const out = [];
+  if (list.length === 0) {
+    out.push("no_agents");
+  } else {
+    if (list.every((a) => a.status === "idle")) out.push("all_idle");
+    if (list.every((a) => a.status === "working")) out.push("all_working");
+    if (list.some((a) => a.status === "done" && a.ageS <= g.done_just_now)) out.push("done_just_now");
+  }
+  if (tpm >= g.burn_high_tpm) out.push("burn_high");
+  if (weekday === 5 && hour >= g.friday_from) out.push("friday_late");
+  if (hour >= g.night_from || hour < g.night_to) out.push("night");
+  return out;
+}
+
+// gagPos: where a gag picture of height h sits when it is attached to a prop. dx moves right
+// and dy moves down from the prop's top left corner; the answer uses the same edges as the
+// prop (placeProp), so the gag follows its prop in every zone.
+function gagPos(p, dx, dy, h) {
+  const right = p.zone === "corner_tr" || p.zone === "edge_right" || p.zone === "corner_br";
+  const bottom = p.zone === "corner_bl" || p.zone === "front" || p.zone === "corner_br";
+  return {
+    x: right ? "right" : "left", xv: right ? p.dx - dx : p.dx + dx,
+    y: bottom ? "bottom" : "top", yv: bottom ? p.dy + p.h - dy - h : p.dy + dy,
+  };
+}
+
+const GAG_KEYS = ["idle_10min", "idle_60min", "needs_you_5min", "needs_you_20min", "all_idle", "all_working",
+  "done_just_now", "burn_high", "no_agents", "friday_late", "night"];
+
+// normGags reads the gags[] of a scene file. A gag with an unknown key or nothing to show is
+// dropped; a gag shows one of a picture, a line of No.Far or a motion of a prop.
+function normGags(raw) {
+  return (Array.isArray(raw) ? raw : [])
+    .filter((g) => g && GAG_KEYS.indexOf(g.when) >= 0 && g.show && typeof g.show === "object")
+    .map((g) => ({ when: g.when, hover: String(g.hover || ""), sprite: String(g.show.sprite || ""), line: String(g.show.line || ""),
+      motion: String(g.show.motion || ""), text: String(g.show.text || ""), swap: String(g.show.swap || ""), at: String(g.show.at || ""),
+      w: Number(g.show.w) || 0, h: Number(g.show.h) || 0, dx: Number(g.show.dx) || 0, dy: Number(g.show.dy) || 0 }))
+    .filter((g) => g.sprite || g.line || g.motion);
+}
+
+// pickerCards: one card per scene folder of scenes/index.json, the current one marked.
+function pickerCards(names, current) {
+  return names.map((n) => ({ name: n, current: n === current }));
+}
+
 export default class Station extends View {
   init(initProps, cx) {
     // The layout props come from props() (herdr.d.ts); the first argument of init did not
@@ -220,6 +435,28 @@ export default class Station extends View {
     this.busy = false;
     this.again = false;
     this.waitsMs = 0;
+    this.failStreak = 0;
+    this.goodMs = 0;
+    this.scene = null;
+    this.sceneName = "";
+    this.wanted = "";
+    this.sceneNote = "";
+    this.zoneW = 0;
+    this.zoneH = 0;
+    this.rowCount = 1;
+    // No.Far: its room and px, the data ticks seen, the newest snapshot and burn state seen, and
+    // the last time an agent existed (the door sign reads it). Nothing here is written to a file.
+    this.nofar = { room: 0, x: 0 };
+    this.nofarRooms = 0;
+    this.nofarRoomW = 0;
+    this.nofarLane = { x0: 0, x1: 0 };
+    this.tick = 0;
+    this.lastSnap = 0;
+    this.lastBurn = 0;
+    this.lastAgentMs = 0;
+    this.stateKeys = [];
+    this.themes = [];
+    this.themeNote = "";
     this.focus = cx.focus_handle();
     this.fhs = {};
     this.fhSeen = {};
@@ -227,16 +464,28 @@ export default class Station extends View {
     for (let i = 0; i < 48; i++) this.fhPool.push(cx.focus_handle());
     cx.spawn(async (cx2) => {
       await this.loadStatic();
+      await this.syncScene();
       if (this.kind === "inspector") await this.refresh(false);
+      if (this.kind === "themes") await this.loadThemes();
       cx2.notify();
       if (checking()) return;
       if (this.kind === "inspector") this.startWatching(cx2);
+      // The data tick of the floor: a new snapshot or burn state moves No.Far one step.
+      if (this.kind === "floor") {
+        cx2.timer.every(this.rules ? this.rules.poll_ms : 3000, (cx3) => {
+          cx3.spawn(async (cx4) => {
+            if (await this.tickData()) cx4.notify();
+          });
+        });
+      }
       // A copy that started before the token file was in the app home reads it again
-      // until it loads. Once loaded, the tick does nothing.
+      // until it loads. Once loaded, the tick does nothing, except that a new pick of the
+      // scene (the shared value) loads that scene.
       cx2.timer.every(this.rules ? this.rules.poll_ms : 3000, (cx3) => {
-        if (this.rules && this.tokensOk) return;
+        if (this.rules && this.tokensOk && (shared(SCENE_SLOT) || SCENE_FALLBACK) === this.wanted) return;
         cx3.spawn(async (cx4) => {
-          await this.loadStatic();
+          if (!this.rules || !this.tokensOk) await this.loadStatic();
+          await this.syncScene();
           cx4.notify();
         });
       });
@@ -251,6 +500,74 @@ export default class Station extends View {
     this.tokensRead = true;
     // The one flag of reduced motion (spec scope 8). Herdr exposes no value for it today.
     this.motion = !!this.rules && !this.rules.reduced_motion;
+  }
+
+  // syncScene loads the picked scene. A name outside [a-z0-9-]{1,40}, a missing file or a
+  // broken file falls back to "station" and leaves a note for the count line (rule 20).
+  async syncScene() {
+    const want = String(shared(SCENE_SLOT) || SCENE_FALLBACK);
+    this.wanted = want;
+    if (!this.rules) return;
+    const read = async (name) => (SCENE_NAME.test(name) ? normScene(await readJson(appHome() + "/scenes/" + name + "/scene.json")) : null);
+    let used = want;
+    let scene = await read(want);
+    this.sceneNote = "";
+    if (!scene) {
+      this.sceneNote = fill(this.rules.words.scene_unreadable, { name: want.slice(0, 40) });
+      if (want !== SCENE_FALLBACK) {
+        used = SCENE_FALLBACK;
+        scene = await read(SCENE_FALLBACK);
+      }
+    }
+    this.scene = scene;
+    this.sceneName = scene ? used : "";
+  }
+
+  // tickData: true when a newer BurnMon snapshot or collector burn state has arrived. That is
+  // the data tick: No.Far steps once and the floor redraws (its gags see the new time). With
+  // BurnMon Dev and the collector both off nothing is newer, so No.Far stands still.
+  async tickData() {
+    if (!this.rules || !this.scene) return false;
+    const snap = await readJson(home() + "/.burnmon/snapshot.json");
+    const written = snap ? Date.parse(snap.written_at) : NaN;
+    const burn = shared("znd.burn.state");
+    const at = burn && burn.data ? Number(burn.data.atMs) : 0;
+    let fresh = false;
+    if (isFinite(written) && written > this.lastSnap) {
+      this.lastSnap = written;
+      fresh = true;
+    }
+    if (isFinite(at) && at > this.lastBurn) {
+      this.lastBurn = at;
+      fresh = true;
+    }
+    if (!fresh) return false;
+    this.tick++;
+    const nf = this.scene.nofar;
+    if (nf) {
+      const l = this.nofarLane;
+      this.nofar = nofarAdvance(this.nofar, this.nofarRooms, l.x1 > 0 ? l.x1 : this.nofarRoomW, nf.w, this.rules.nofar.step_px, l.x0);
+    }
+    return true;
+  }
+
+  // loadThemes: the cards of the picker. The scene folders are listed in scenes/index.json (the
+  // host has no folder listing); each card reads its scene.json for the title and credit line.
+  async loadThemes() {
+    const idx = await readJson(appHome() + "/scenes/index.json");
+    const names = idx && Array.isArray(idx.scenes) ? idx.scenes.filter((n) => SCENE_NAME.test(String(n))) : [];
+    const out = [];
+    for (const name of names) {
+      const sc = await readJson(appHome() + "/scenes/" + name + "/scene.json");
+      if (!sc || sc.schema !== 0) continue;
+      const credit = [];
+      for (const c of Array.isArray(sc.credits) ? sc.credits : []) {
+        const who = String(c.source || "").split(" (")[0];
+        if (who && credit.indexOf(who) < 0) credit.push(who);
+      }
+      out.push({ name: name, title: String(sc.title || name), credit: credit.join("; ") });
+    }
+    this.themes = out;
   }
 
   startWatching(cx) {
@@ -290,10 +607,13 @@ export default class Station extends View {
       const now = Date.now();
       if (pickSource(this.rules, snap, now) === "snapshot") {
         this.state = { items: snap.wait_items, source: "snapshot", loaded: true };
+        this.failStreak = 0;
+        this.goodMs = now;
       } else if (force || now - this.waitsMs >= this.rules.waits_min_interval_ms || !this.state.loaded) {
         this.waitsMs = now;
-        const st = { items: [], source: "none", loaded: true, reject: "" };
+        const st = { items: [], source: "none", loaded: true, reject: "", slow: "" };
         const r = await zndRun(this.rules.waits_argv);
+        let failed = !!r && (r.rejected || r.code !== 0);
         if (r && r.rejected) st.reject = this.rejectWords(r);
         if (r && !r.rejected && r.code === 0) {
           try {
@@ -303,10 +623,20 @@ export default class Station extends View {
               st.source = "foreman";
             }
           } catch (e) {
+            failed = true;
             st.source = "none";
           }
         }
-        this.state = st;
+        // C1: the first failed run keeps the last good list and adds "znd is slow, <age>";
+        // the red words show after two failed runs in a row.
+        this.failStreak = failed ? this.failStreak + 1 : 0;
+        if (failed && this.failStreak < 2 && this.goodMs && this.state.source !== "none") {
+          const age = fmtAge(this.rules, this.goodMs, now);
+          this.state = Object.assign({}, this.state, { slow: fill(this.rules.words.slow_text, { age: age }) });
+        } else {
+          this.state = st;
+          if (st.source !== "none") this.goodMs = now;
+        }
       }
     } finally {
       this.busy = false;
@@ -330,8 +660,24 @@ export default class Station extends View {
     return t[themeName];
   }
 
-  sprite(name) {
+  // sprite: a picture of the scene when it names one, else the file of rules.json. The
+  // figures come from the figure set an address hashes to. Drawn at the size of the file
+  // (row S2 of SC.1: a stretched picture is smoothed).
+  sprite(name, address) {
+    const sc = this.scene;
+    const key = SCENE_KEYS[name];
+    if (sc && key) {
+      const figs = sc.figures;
+      const file = FIGURE_KEYS[key] && figs.length && figs[figureIndex(address, figs.length)][key]
+        ? figs[figureIndex(address, figs.length)][key]
+        : sc.sprites[key];
+      if (file) return image("scenes/" + this.sceneName + "/" + file);
+    }
     return image(this.rules.sprites[name]);
+  }
+
+  scenePic(file, w, h) {
+    return image("scenes/" + this.sceneName + "/" + file).w(w).h(h);
   }
 
   isSpecGate(item) {
@@ -384,11 +730,13 @@ export default class Station extends View {
   // goBack shows Terminals and puts the keyboard in a terminal. It never touches the
   // selection, so Back keeps the desk.
   goBack() {
+    setShared(VIEW_SLOT, "terminals");
     run("layout.select", { stack: "centre", child: "terminals" });
     focusTerminal();
   }
 
   selectDesk(d) {
+    setShared(VIEW_SLOT, "station");
     setShared(SEL_SLOT, d.address);
     this.focus.focus();
   }
@@ -399,6 +747,7 @@ export default class Station extends View {
   openTerminal(a) {
     run("space.select", { id: a.space });
     run("tab.select", { id: a.tab });
+    setShared(VIEW_SLOT, "terminals");
     run("layout.select", { stack: "centre", child: "terminals" });
     run("pane.focus", { terminal: a.address });
   }
@@ -511,8 +860,11 @@ export default class Station extends View {
       return h_flex().size_full().bg(t.surface).items_center().px(8)
         .child(div().flex_1().truncate().text_size(12).text_color(t.blocked).tooltip(word + " " + path).child(word + " " + path));
     }
-    if (this.kind === "inspector") return this.renderInspector(cx);
-    return this.renderFloor(cx);
+    switch (this.kind) {
+      case "inspector": return this.renderInspector(cx);
+      case "themes": return this.renderThemes(cx);
+      default: return this.renderFloor(cx);
+    }
   }
 
   // floorModel: the rooms and desks as the floor draws them (also used by the inspector).
@@ -528,16 +880,27 @@ export default class Station extends View {
     const rooms = this.floorModel();
     const cols = columnsFor(r, rooms.length);
     const rowCount = Math.max(1, Math.ceil(rooms.length / cols));
+    this.rowCount = rowCount;
+    this.nofarRooms = rooms.length;
+    this.stateKeys = this.readStateKeys();
     const gap = r.room.gap;
     // Every room is one cell of the same percent size, so all rooms are equally wide and
     // high and the grid fills the zone from its top left (R2). The gap is cell padding.
     const rows = [];
     for (let i = 0; i < rooms.length; i += cols) {
-      const cells = rooms.slice(i, i + cols).map((rm) => div().w(100 / cols + "%").h("100%").flex_none().p(gap / 2).child(this.renderRoom(rm, cols)));
+      const cells = rooms.slice(i, i + cols).map((rm, j) => div().w(100 / cols + "%").h("100%").flex_none().p(gap / 2).child(this.renderRoom(rm, cols, i + j)));
       rows.push(h_flex().w("100%").h(100 / rowCount + "%").flex_none().items_start().children(cells));
     }
     const body = v_flex().flex_1().min_h(0).overflow_hidden().p(gap / 2).items_start().children(rows);
     return v_flex().id("station-root").size_full().bg(this.tok("surface")).track_focus(this.focus)
+      // The zone's width tells a room how many wall props fit (fitProps).
+      .on_size_change((size, cx) => {
+        if (Math.abs(size.width - this.zoneW) >= 1 || Math.abs(size.height - this.zoneH) >= 1) {
+          this.zoneW = size.width;
+          this.zoneH = size.height;
+          cx.notify();
+        }
+      })
       .on_key_down((e) => { if (e.keystroke === "escape") this.goBack(); })
       .on_mouse_down("back", () => this.goBack())
       // Rule 14: the mouse back button acts anywhere in the window while this view shows.
@@ -546,7 +909,29 @@ export default class Station extends View {
       .child(body);
   }
 
-  renderRoom(room, cols) {
+  // readStateKeys: the gag keys of the whole Station now (all idle, night, burn high and so on).
+  // It also remembers the last time an agent existed, for the door sign.
+  readStateKeys() {
+    const now = Date.now();
+    const list = (agents() || []).map((a) => ({ status: a.status, ageS: a.since != null ? Math.max(0, (now - a.since) / 1000) : 0 }));
+    if (list.length) this.lastAgentMs = now;
+    const burn = shared("znd.burn.state");
+    const tpm = burn && burn.data && burn.data.burn ? Number(burn.data.burn.tokens_per_minute) || 0 : 0;
+    const d = new Date(now);
+    return stateGagKeys(this.rules.gags, list, tpm, d.getDay(), d.getHours());
+  }
+
+  // activeGags: the gags of the scene whose key is on, from the keys of the Station and of one desk.
+  activeGags(keys) {
+    return this.scene ? this.scene.gags.filter((g) => keys.indexOf(g.when) >= 0) : [];
+  }
+
+  // gagLinesFor: the lines No.Far says while a gag with a line is on. They come before its theme lines.
+  gagLinesFor(keys) {
+    return this.activeGags(keys).filter((g) => g.line).map((g) => g.line);
+  }
+
+  renderRoom(room, cols, roomIndex) {
     const r = this.rules;
     // Desks over the room's limit become one "+n more" cell with a hover (F2).
     const vis = pickVisible(room.desks, maxDesksFor(r, cols));
@@ -559,11 +944,35 @@ export default class Station extends View {
     }
     // The plant column is kept only in a wide room with few desks (F3).
     const showPlant = cols <= r.room.plant_max_columns && room.desks.length <= r.room.plant_max_desks;
+    const sc = this.scene;
+    const wallH = sc ? sc.wall_h : 0;
+    const cornerProps = sc ? sc.props.filter((p) => p.zone !== "wall") : [];
+    // The room's width in px, from the size of the floor zone (0 until the first size report).
+    const roomW = this.zoneW > 0 ? Math.floor(this.zoneW / cols - r.room.gap) : 0;
+    // Its height below the bar: the zone less the Back row, split over the rows (0 until the first report).
+    const roomH = this.zoneH > 0
+      ? Math.floor((this.zoneH - (r.inspector_row_px + 4) - r.room.gap) / (this.rowCount || 1)) - r.room.gap - 2 - r.room.bar_px : 0;
     // The bar counts every desk, shown or not (blind check F1).
     // The empty desk of a room with no terminal is not a desk (R5).
     const realDesks = room.desks.filter((d) => !d.placeholder).length;
     const need = room.desks.filter((d) => d.status === "blocked").length;
     const count = realDesks + " " + (realDesks === 1 ? r.words.room_desk : r.words.room_desks) + (need ? ", " + need + " " + r.words.room_need_you : "");
+    // The props that fit this room, the gags that are on, the night swap of a wall picture, the
+    // props that hum, and No.Far when its strip below the desk rows is free.
+    this.nofarRoomW = roomW;
+    const keptWall = sc && wallH > 0 ? fitProps(sc.props, roomW) : [];
+    const keptCorners = sc && showPlant && cornerProps.length ? fitCorners(cornerProps, roomW, roomH, wallH, room.desks.length, r) : [];
+    // No.Far walks only in the lane between the bottom props (F2).
+    const lane = nofarLane(keptCorners, roomW);
+    if (roomIndex === this.nofar.room) this.nofarLane = lane;
+    const gags = this.activeGags(this.stateKeys);
+    const gagSwaps = {};
+    for (const g of gags) if (g.swap) gagSwaps[g.swap] = g;
+    const hum = gags.filter((g) => g.motion === "hum").map((g) => g.at.replace("prop:", ""));
+    const propGags = this.renderPropGags(gags, keptWall.concat(keptCorners));
+    const zoneGags = this.renderZoneGags(gags);
+    const nofarEls = this.renderNoFar(roomIndex, roomW, roomH, wallH, room.desks.length, lane);
+    const seams = this.renderFloorSeams(roomW, roomH, wallH);
     // One even floor: the room background. The plant stands in the right corner, and the
     // desk area keeps that column free, so nothing covers a desk (R3).
     return v_flex().w_full().h_full().min_w(0).min_h(0).overflow_hidden().rounded(4)
@@ -572,8 +981,143 @@ export default class Station extends View {
         .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(this.tok("text")).tooltip(room.name).child(room.name))
         .child(div().flex_none().pl(8).text_size(11).text_color(need ? this.tok("state_needs_you") : this.tok("text_dim")).tooltip(count).child(count)))
       .child(div().relative().flex_1().min_h(0).overflow_hidden()
-        .when(showPlant, (el) => el.child(this.sprite("plant").absolute().right(4).bottom(4).w(r.room.plant_w).h(r.room.plant_h)))
-        .child(h_flex().flex_wrap().gap(r.desk.gap).p(8).pr(showPlant ? r.room.plant_w + 12 : 8).children(desks)));
+        // The wall strip of the scene sits at the top; the desk area starts below it.
+        .when(wallH > 0, (el) => el.child(this.renderWall(roomW, gagSwaps, hum)))
+        // Seams in the floor, a second tone drawn as thin lines (F1).
+        .when(seams.length > 0, (el) => seams.reduce((e, c) => e.child(c), el))
+        // Corner and edge props of the scene follow the plant rule above: only in a wide room
+        // with few desks. A room with no scene draws the plant of rules.json.
+        .when(showPlant, (el) => (cornerProps.length
+          ? keptCorners.reduce((e, p) => e.child(this.placeProp(p, gagSwaps, hum)), el)
+          : el.child(this.sprite("plant").absolute().right(4).bottom(4).w(r.room.plant_w).h(r.room.plant_h))))
+        .child(h_flex().flex_wrap().gap(r.desk.gap).p(8).pt(8 + wallH).pr(showPlant ? r.room.plant_w + 12 : 8).children(desks))
+        // Gag pictures sit above the props they belong to; No.Far walks along the front, last.
+        .when(propGags.length > 0, (el) => propGags.reduce((e, c) => e.child(c), el))
+        .when(zoneGags.length > 0, (el) => zoneGags.reduce((e, c) => e.child(c), el))
+        .when(!!nofarEls, (el) => (nofarEls || []).reduce((e, c) => e.child(c), el)));
+  }
+
+  // renderFloorSeams: one thin line every floor_seam px below the wall, in the line colour at low
+  // strength. A room with no scene seam or no known size draws none.
+  renderFloorSeams(roomW, roomH, wallH) {
+    const sc = this.scene;
+    const out = [];
+    if (!sc || !(sc.floor_seam > 0) || !(roomW > 0) || !(roomH > wallH)) return out;
+    for (let x = sc.floor_seam; x < roomW; x += sc.floor_seam) {
+      out.push(div().absolute().left(x).top(wallH).w(1).h(roomH - wallH).bg(this.tok("line")).opacity(0.45));
+    }
+    return out;
+  }
+
+  // renderPropGags: the pictures of the gags that are attached to a prop that this room kept
+  // (the smoke over the generator, the sign on the crates), placed with gagPos.
+  renderPropGags(gags, kept) {
+    const out = [];
+    for (const g of gags) {
+      if (!g.sprite || g.swap || g.at.indexOf("prop:") !== 0) continue;
+      const p = kept.find((k) => k.sprite === g.at.slice(5));
+      if (!p) continue;
+      const pos = gagPos(p, g.dx, g.dy, g.h);
+      let el = div().absolute().w(g.w).h(g.h).tooltip(g.hover).child(this.scenePic(g.sprite, g.w, g.h));
+      el = pos.x === "left" ? el.left(pos.xv) : el.right(pos.xv);
+      out.push(pos.y === "top" ? el.top(pos.yv) : el.bottom(pos.yv));
+    }
+    return out;
+  }
+
+  // renderZoneGags: the gags placed at a zone of the room, as props are (the door sign). A gag
+  // with a text adds it under the picture; "{time}" is the last time an agent was seen.
+  renderZoneGags(gags) {
+    const out = [];
+    for (const g of gags) {
+      if (!g.sprite || g.swap || ZONES.indexOf(g.at) < 0) continue;
+      out.push(this.placeProp({ sprite: g.sprite, w: g.w, h: g.h, zone: g.at, dx: g.dx, dy: g.dy, hover: g.hover }));
+      if (g.text) {
+        // The words are always there; the time of the last agent is added once one was seen (F3).
+        let label = g.text;
+        if (this.lastAgentMs > 0) {
+          const t = new Date(this.lastAgentMs);
+          const hhmm = String(t.getHours()).padStart(2, "0") + ":" + String(t.getMinutes()).padStart(2, "0");
+          label += ", " + fill(this.rules.words.door_since, { time: hhmm });
+        }
+        out.push(div().absolute().right(g.dx).top(g.dy + g.h + 1).px(3).rounded(2).bg(this.tok("surface")).text_size(10)
+          .text_color(this.tok("text_muted")).tooltip(g.hover + " (" + label + ")").child(label));
+      }
+    }
+    return out;
+  }
+
+  // renderNoFar: the robot and its line, drawn in the room it walks in now, along the front below
+  // the desk rows. When the strip below the rows (and the line above the robot) does not fit, it is
+  // not drawn in that room. It has no id, click or focus: it is never selected and never counted.
+  renderNoFar(roomIndex, roomW, roomH, wallH, deskCount, lane) {
+    const r = this.rules;
+    const nf = this.scene ? this.scene.nofar : null;
+    if (!nf || roomIndex !== this.nofar.room || !(roomW > 0) || !(roomH > 0)) return null;
+    if (deskBottom(roomW, wallH, deskCount, r) + nf.h + 4 + NOFAR_LINE_H > roomH) return null;
+    const l = lane || { x0: 0, x1: roomW };
+    // Two robot widths is the least lane that counts; with less, the props fill the front.
+    if (l.x1 - l.x0 < 2 * nf.w) return null;
+    const x = Math.max(l.x0, Math.min(this.nofar.x, l.x1 - nf.w));
+    const glide = (el) => el.when(this.motion, (e) => e.transition("left", { duration: r.nofar.glide_ms, easing: "linear" }));
+    const out = [glide(div().absolute().left(x).bottom(4).w(nf.w).h(nf.h).tooltip(r.words.nofar_hover)
+      .child(this.scenePic(nf.frames[this.tick % 2], nf.w, nf.h)))];
+    const gagLines = this.gagLinesFor(this.stateKeys);
+    const pool = gagLines.length ? gagLines : r.nofar.fixed_lines.concat(nf.lines);
+    const say = nofarSay(this.tick, nf.say_every, r.nofar.say_ticks, pool);
+    if (say) {
+      const w = Math.min(roomW, say.length * 6 + 12);
+      const bx = Math.max(0, Math.min(x, roomW - w));
+      out.push(glide(div().absolute().left(bx).bottom(nf.h + 6).w(w).h(NOFAR_LINE_H - 4).px(5).flex().items_center().rounded(4)
+        .bg(this.tok("surface")).border_1().border_color(this.tok("line")).truncate().text_size(10).text_color(this.tok("text"))
+        .tooltip(say).child(say)));
+    }
+    return out;
+  }
+
+  // renderWall: the wall strip of a room, a row of wall tiles and the wall props that fit
+  // the room's width, in priority order (fitProps). A room with no known width draws no prop.
+  renderWall(roomW, gagSwaps, hum) {
+    const sc = this.scene;
+    const n = Math.ceil((roomW || 800) / sc.wall_tile_w) + 1;
+    const tiles = [];
+    for (let i = 0; i < n; i++) tiles.push(this.scenePic(sc.wall, sc.wall_tile_w, sc.wall_h).flex_none());
+    const strip = div().absolute().left(0).top(0).w_full().h(sc.wall_h).overflow_hidden()
+      .child(h_flex().h(sc.wall_h).flex_none().children(tiles));
+    for (const p of fitProps(sc.props, roomW)) strip.child(this.placeProp(p, gagSwaps, hum));
+    return strip;
+  }
+
+  // placeProp: one prop at its zone, offset by dx and dy, with its hover text. A picture is
+  // drawn at the size of its file. swaps names a picture a gag puts in its place (the night
+  // window); hum lists the pictures that shake a pixel while every desk works (the generator).
+  placeProp(p, swaps, hum) {
+    const swap = swaps && swaps[p.sprite] ? swaps[p.sprite] : null;
+    const pic = swap ? swap.sprite : p.sprite;
+    const shake = !!hum && hum.indexOf(p.sprite) >= 0 && (p.zone === "corner_bl" || p.zone === "front" || p.zone === "wall");
+    const el = div().absolute().w(p.w).h(p.h).tooltip(swap && swap.hover ? swap.hover : p.hover).child(this.scenePic(pic, p.w, p.h))
+      .when(this.motion && shake, (e) => e.loop("left", { from: p.dx, to: p.dx + 1, period: 160, easing: "ease-in-out" }));
+    switch (p.zone) {
+      case "corner_tr": case "edge_right": return el.right(p.dx).top(p.dy);
+      case "corner_bl": case "front": return el.left(p.dx).bottom(p.dy);
+      case "corner_br": return el.right(p.dx).bottom(p.dy);
+      default: return el.left(p.dx).top(p.dy);
+    }
+  }
+
+  // renderGagsOnDesk: the gags of one desk (the mug, the sign, the cobweb, the lamp) as pictures on
+  // top of its cell. The keys come from the desk's state and age and from the whole Station.
+  renderGagsOnDesk(cell, d) {
+    if (!this.scene) return;
+    const ageS = d.since != null ? Math.max(0, (Date.now() - d.since) / 1000) : 0;
+    const keys = deskGagKeys(this.rules.gags, d.status, ageS).concat(this.stateKeys);
+    for (const g of this.activeGags(keys)) {
+      if (!g.sprite || (g.at !== "desk" && g.at !== "bubble")) continue;
+      if (g.at === "bubble" && d.status !== "blocked") continue;
+      const left = g.dx + (g.at === "bubble" ? 50 : 0);
+      const top = g.dy + (g.at === "bubble" ? 2 : 0);
+      cell.child(div().absolute().left(left).top(top).w(g.w).h(g.h).tooltip(g.hover).child(this.scenePic(g.sprite, g.w, g.h)));
+    }
   }
 
   // renderDesk: the desk sprite with its agent, the state mark and the name under it.
@@ -591,10 +1135,10 @@ export default class Station extends View {
     const word = st ? st.word + (age ? " " + age : "") : "";
     const selected = shared(SEL_SLOT) === d.address;
     const cell = div().relative().w(r.desk.cell_w).h(r.desk.cell_h).flex_none();
-    cell.child(this.sprite("desk").absolute().left(4).top(38).w(DESK_W).h(DESK_H).opacity(st ? 1 : 0.4));
-    if (st) cell.child(this.sprite(st.sprite).absolute().left(16).top(6).w(34).h(53));
+    cell.child(this.sprite(st ? "desk" : "desk_empty").absolute().left(4).top(38).w(DESK_W).h(DESK_H).opacity(st ? 1 : 0.4));
+    if (st) cell.child(this.sprite(st.sprite, d.address).absolute().left(16).top(6).w(34).h(53));
     if (st && st.motion === "working") {
-      cell.child(this.sprite("agent_working_2").absolute().left(16).top(6).w(34).h(53).opacity(0)
+      cell.child(this.sprite("agent_working_2", d.address).absolute().left(16).top(6).w(34).h(53).opacity(0)
         .when(this.motion, (el) => el.loop("opacity", { from: 0, to: 1, period: r.motion.working_ms, easing: "linear" })));
       cell.child(this.sprite("monitor_glow").absolute().left(50).top(44).w(20).h(20).opacity(0.3)
         .when(this.motion, (el) => el.loop("opacity", { from: 0.2, to: 0.9, period: r.motion.working_ms, easing: "ease-in-out" })));
@@ -607,8 +1151,11 @@ export default class Station extends View {
       cell.child(div().absolute().left(52).top(6).w(16).h(16).rounded_full().bg(colour).flex().items_center().justify_center()
         .text_size(11).text_color(this.tok("accent_text")).child(String.fromCharCode(10003)));
     }
+    if (st) this.renderGagsOnDesk(cell, d);
     const id = "desk-" + d.address;
-    return v_flex().id(id).w(r.desk.cell_w + 4).flex_none().rounded(4).border_2()
+    // One fixed height for every desk (rule 6): the sprite cell, three text rows, the border.
+    // A desk with no title of its own has no empty row (C3); its state word moves up.
+    return v_flex().id(id).w(r.desk.cell_w + 4).h(r.desk.cell_h + 3 * ROW_H + 4).flex_none().rounded(4).border_2()
       .border_color(selected ? this.tok("accent") : this.tok("surface_raised"))
       .bg(selected ? this.tok("surface_selected") : this.tok("surface_raised"))
       .track_focus(this.fh(id)).tab_index(0)
@@ -624,8 +1171,77 @@ export default class Station extends View {
       })
       .child(cell)
       .child(div().w(r.desk.cell_w).h(ROW_H).truncate().text_size(12).text_color(this.tok(st ? "text" : "text_dim")).child(name))
-      .child(div().w(r.desk.cell_w).h(ROW_H).truncate().text_size(11).text_color(this.tok("text_muted")).tooltip(title).child(title))
+      .when(!!title, (el) => el.child(div().w(r.desk.cell_w).h(ROW_H).truncate().text_size(11).text_color(this.tok("text_muted")).tooltip(title).child(title)))
       .child(div().w(r.desk.cell_w).h(ROW_H).truncate().text_size(11).text_color(colour).child(word));
+  }
+
+  // goBackThemes: back to the view that was showing before the Theme button, else Terminals.
+  goBackThemes() {
+    let child = String(shared("znd.view.before") || "terminals");
+    if (child === "themes") child = "terminals";
+    setShared(VIEW_SLOT, child);
+    run("layout.select", { stack: "centre", child: child });
+    if (child === "terminals") focusTerminal();
+  }
+
+  // pickScene: one click applies the scene at once (the shared value every Station copy reads)
+  // and saves it through znd. No confirm: a look is undone with one more click. When znd cannot
+  // save it, the scene still changes and the picker says so.
+  async pickScene(name, cx) {
+    setShared(SCENE_SLOT, name);
+    this.themeNote = "";
+    const r = await zndRun(this.rules.scene_set_argv.map((x) => fill(x, { name: name })));
+    if (r && (r.rejected || r.code !== 0)) this.themeNote = this.rules.words.scene_not_saved;
+    cx.notify();
+  }
+
+  // renderThemes: the view "themes", the picker. One card per scene (preview picture, title,
+  // credit line), the current one marked, then the section Skins with its one line. Every card
+  // has one fixed size (rule 6); a long credit line is cut with a hover (rule 12).
+  renderThemes(cx) {
+    const r = this.rules;
+    const w = r.words;
+    const back = h_flex().h(r.inspector_row_px + 4).flex_none().px(8).items_center()
+      .child(this.button("back", w.back, () => this.goBackThemes()));
+    const current = String(shared(SCENE_SLOT) || SCENE_FALLBACK);
+    const cards = pickerCards(this.themes.map((t) => t.name), current).map((c) => {
+      const t = this.themes.find((x) => x.name === c.name);
+      const id = "scene-" + c.name;
+      return v_flex().id(id).w(PICK_W).h(PICK_H).flex_none().rounded(4).border_2().p(6).gap(4)
+        .border_color(c.current ? this.tok("accent") : this.tok("surface_raised"))
+        .bg(c.current ? this.tok("surface_selected") : this.tok("surface_raised"))
+        .track_focus(this.fh(id)).tab_index(0)
+        .focus((s) => s.border_color(this.tok("text")))
+        .hover((s) => s.bg(this.tok("surface_hover")))
+        .active((s) => s.bg(this.tok("surface_selected")))
+        .tooltip(t.title)
+        .on_click((e, cx2) => this.pickScene(c.name, cx2))
+        .on_key_down((e, cx2) => {
+          if (e.keystroke === "enter") {
+            cx2.stop_propagation();
+            this.pickScene(c.name, cx2);
+          }
+        })
+        .child(image("scenes/" + c.name + "/preview.png").w(PICK_W - 16).h(PICK_IMG_H))
+        .child(h_flex().h(ROW_H + 2).flex_none().items_center().gap(8)
+          .child(div().flex_1().min_w(0).truncate().text_size(13).text_color(this.tok("text")).child(t.title))
+          .when(c.current, (el) => el.child(div().flex_none().text_size(11).text_color(this.tok("accent")).child(w.scene_current))))
+        .child(div().h(ROW_H).flex_none().truncate().text_size(11).text_color(this.tok("text_muted")).tooltip(t.credit).child(t.credit));
+    });
+    const heading = (text) => div().h(ROW_H + 8).flex_none().flex().items_center().text_size(12).text_color(this.tok("text_muted")).child(text);
+    return v_flex().id("themes-root").size_full().bg(this.tok("surface")).track_focus(this.focus)
+      .on_key_down((e) => { if (e.keystroke === "escape") this.goBackThemes(); })
+      .on_mouse_down("back", () => this.goBackThemes())
+      // Rule 14: the mouse back button acts anywhere in the window while this view shows.
+      .on_window_mouse_up("back", () => this.goBackThemes())
+      .child(back)
+      .child(v_flex().flex_1().min_h(0).overflow_hidden().px(8).gap(4)
+        .child(heading(w.themes_title))
+        .child(h_flex().flex_wrap().gap(12).children(cards))
+        .child(div().h(8).flex_none())
+        .child(heading(w.skins_title))
+        .child(div().h(ROW_H).flex_none().text_size(12).text_color(this.tok("text_dim")).child(w.skins_later))
+        .when(!!this.themeNote, (el) => el.child(div().h(ROW_H).flex_none().truncate().text_size(12).text_color(this.tok("warn")).tooltip(this.themeNote).child(this.themeNote))));
   }
 
   // countLine: the counts, the first line of the count block.
@@ -639,17 +1255,21 @@ export default class Station extends View {
   // sourceLine: where the question text comes from, the second line of the count block (rule 20).
   sourceLine() {
     if (!this.state.loaded) return this.rules.source_words.reading;
-    if (this.state.source === "snapshot") return this.rules.source_words.snapshot;
-    if (this.state.source === "foreman") return this.rules.source_words.foreman;
+    const slow = this.state.slow ? "  |  " + this.state.slow : "";
+    if (this.state.source === "snapshot") return this.rules.source_words.snapshot + slow;
+    if (this.state.source === "foreman") return this.rules.source_words.foreman + slow;
     if (this.state.reject) return this.state.reject;
     return this.rules.source_words.none;
   }
+
 
   renderInspector(_cx) {
     const r = this.rules;
     const row = r.inspector_row_px;
     const list = agents() || [];
-    const sel = shared(SEL_SLOT);
+    // C2: the desk selection counts only while the Station shows. Elsewhere the block shows
+    // the agent that has needed you longest, else the counts.
+    const sel = shared(VIEW_SLOT) === "station" ? shared(SEL_SLOT) : null;
     const a = sel ? list.find((x) => x.address === sel) : null;
     // A strip of another desk, or of a desk that is gone, goes away with the selection.
     if (this.strip.phase !== "empty" && (!a || this.strip.addr !== a.address)) {
@@ -659,7 +1279,9 @@ export default class Station extends View {
     // Two rows, each with its hover: the counts, then the source (R8).
     const countRow = r.inspector_count_row_px;
     const line = this.countLine(list);
-    const source = this.sourceLine();
+    // "scene <name> could not be read" joins the source row while a pick fell back to the
+    // Station scene, so the count block says why the room looks as it does (rule 20).
+    const source = this.sourceLine() + (this.sceneNote ? "  |  " + this.sceneNote : "");
     const counts = v_flex().h(countRow * 2).flex_none()
       .child(div().h(countRow).flex_none().flex().items_center().truncate().text_size(11)
         .text_color(this.tok("text_dim")).tooltip(line).child(line))

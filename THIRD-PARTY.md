@@ -21,6 +21,8 @@ or in the Herdr app install folder on this laptop. No web page was read.
 | Go toolchain | Builds the programs | build only | go.dev download | BSD-3-Clause | 2026-12-01, LICENSE file of the Go install folder |
 | Herdr app | Hosts the layout and the mods | herdr-app folder | Its own release page | Apache-2.0 | 2026-12-01, LICENSE file in its install folder on this laptop |
 | Kenney Space Kit 2.0 (sprites) | Desk, agent and floor pictures of the Station view, cut out of the atlas of BurnMon Dev by tools/station_atlas/cut_station_sprites.py | herdr-app/mods/station | kenney.nl asset download | CC0 | 2026-12-06, KENNEY_SPACE_KIT_LICENSE.txt in tools/station_atlas |
+| Kenney Factory Kit 3.0 (sprites) | Screen and crate pictures of the scene site, cut out of the atlas of BurnMon Dev by tools/station_atlas/draw_scene_site.py | herdr-app/scenes/site | kenney.nl asset download | CC0 | 2026-12-06, KENNEY_FACTORY_KIT_LICENSE.txt in tools/station_atlas |
+| Kenney Car Kit 3.1 (sprites) | Cone picture of the scene site, cut out of the atlas of BurnMon Dev by tools/station_atlas/draw_scene_site.py | herdr-app/scenes/site | kenney.nl asset download | CC0 | 2026-12-06, KENNEY_CAR_KIT_LICENSE.txt in tools/station_atlas |
 
 ## Skills from elsewhere
 

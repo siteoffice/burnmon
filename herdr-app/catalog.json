@@ -96,7 +96,7 @@
     "id": "station",
     "kind": "mod",
     "title": "Station",
-    "does": "A desk per agent, a room per project; opens a waiting agent's terminal or answers a spec gate.",
+    "does": "Desks and rooms in a scene you pick, with No.Far; opens a waiting terminal or answers a spec gate.",
     "needs": ["groundwork-layout"],
     "recommends": [
       { "id": "burnmon-dev", "reason": "Writes the snapshot that carries the question text" }

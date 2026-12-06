@@ -132,7 +132,10 @@ export default class NextMove extends View {
     this.catalogOk = false;
     this.missingTokens = {};
     this.views = [];
-    this.state = { items: [], counts: null, nextMove: null, source: "", staleNote: "", err: null, loaded: false };
+    this.state = { items: [], counts: null, nextMove: null, source: "", staleNote: "", slowNote: "", err: null, loaded: false };
+    this.failStreak = 0;
+    this.lastRunId = 0;
+    this.good = null;
     this.strip = { phase: "empty", text: "", title: "", id: "", verdict: "", ok: true };
     this.stripSeq = 0;
     this.busy = false;
@@ -223,7 +226,9 @@ export default class NextMove extends View {
     try {
       const snap = await readJson(home() + "/.burnmon/snapshot.json");
       const now = Date.now();
-      const st = { items: [], counts: null, nextMove: null, source: "", staleNote: "", err: null, loaded: true };
+      const st = { items: [], counts: null, nextMove: null, source: "", staleNote: "", slowNote: "", err: null, loaded: true };
+      let failed = false;
+      let runId = now;
       if (pickSource(this.rules, snap, now) === "snapshot") {
         st.source = "snapshot";
         st.items = snap.wait_items;
@@ -234,11 +239,15 @@ export default class NextMove extends View {
         const r = await this.waitsRead(now, force);
         // Another copy has a run under way: keep the last state this tick.
         if (r === undefined) return;
+        const slot = shared(WAITS_SLOT);
+        runId = slot && slot.endMs ? slot.endMs : now;
         if (r === null) {
           st.err = { text: "not run while herdr-app check loads the mod" };
         } else if (r.rejected) {
+          failed = true;
           st.err = { text: rejectWords(this.rules, r), detail: firstLine(r.stderr) };
         } else if (r.code !== 0) {
+          failed = true;
           st.err = { text: this.rules.no_list_banner, detail: "znd waits exit " + r.code + ": " + firstLine(r.stderr) };
         } else {
           try {
@@ -248,6 +257,7 @@ export default class NextMove extends View {
             st.counts = j.wait_counts || null;
             st.nextMove = j.next_move == null ? null : j.next_move;
           } catch (e) {
+            failed = true;
             st.err = { text: this.rules.no_list_banner, detail: "znd waits gave no JSON" };
           }
           if (String(r.stderr).indexOf("snapshot is stale") >= 0) {
@@ -256,7 +266,7 @@ export default class NextMove extends View {
           }
         }
       }
-      this.state = st;
+      this.state = this.keepOnFailure(st, failed, runId, now) || st;
     } finally {
       this.busy = false;
     }
@@ -265,6 +275,27 @@ export default class NextMove extends View {
       await this.refresh(true);
     }
   }
+
+  // keepOnFailure (C1): the first failed run of `znd waits` keeps the last good state and
+  // adds "znd is slow, <age>"; the red error shows after two failed runs in a row. The same
+  // finished run is read on several ticks (waits_min_interval_ms), so a failure counts once
+  // per run, by the end time of the run in the shared slot. Returns null when the new state
+  // stands.
+  keepOnFailure(st, failed, runId, now) {
+    if (!failed) {
+      this.failStreak = 0;
+      this.good = { st: st, at: now };
+      return null;
+    }
+    if (runId !== this.lastRunId) {
+      this.lastRunId = runId;
+      this.failStreak = (this.failStreak || 0) + 1;
+    }
+    if (this.failStreak >= 2 || !this.good) return null;
+    const age = fmtAge(this.rules, (now - this.good.at) / 1000);
+    return Object.assign({}, this.good.st, { slowNote: fill(this.rules.slow_text, { age: age }) });
+  }
+
   // waitsRead runs `znd waits` once per tick for all copies of this mod. The banner and the
   // Waits view are separate copies. The first to tick starts the run and keeps its raw result
   // in shared(); the other copy uses that result (Q20, F9). A run still under way gives no
@@ -323,6 +354,7 @@ export default class NextMove extends View {
   }
 
   showCentre(child) {
+    setShared("znd.view", child);
     run("layout.select", { stack: "centre", child: child });
     if (child === "terminals") focusTerminal();
   }
@@ -332,6 +364,7 @@ export default class NextMove extends View {
   openAgent(a) {
     run("space.select", { id: a.space });
     run("tab.select", { id: a.tab });
+    setShared("znd.view", "terminals");
     run("layout.select", { stack: "centre", child: "terminals" });
     run("pane.focus", { terminal: a.address });
   }
@@ -492,7 +525,8 @@ export default class NextMove extends View {
       return bar.child(div().flex_1().truncate().text_size(13).text_color(this.tok("warn")).tooltip(msg).child(msg));
     }
     if (!item) {
-      return bar.child(div().flex_1().text_size(13).text_color(this.tok("text_muted")).child(st.loaded ? this.rules.empty_banner : "Loading"));
+      return bar.child(div().flex_1().text_size(13).text_color(this.tok("text_muted")).child(st.loaded ? this.rules.empty_banner : "Loading"))
+        .when(!!st.slowNote, (el) => el.child(this.slowChild()));
     }
     const specGate = this.isSpecGate(item);
     return bar
@@ -501,6 +535,7 @@ export default class NextMove extends View {
       .child(div().flex_1().truncate().text_size(13).text_color(this.tok("text")).tooltip(item.title + " | " + (item.detail || "")).child(item.title))
       .child(div().text_size(12).text_color(this.tok("text_muted")).truncate().tooltip(item.project || "").child(item.project || ""))
       .child(div().text_size(12).text_color(this.tok("text_dim")).tooltip(item.since || "").child(fmtAge(this.rules, item.age_seconds)))
+      .when(!!st.slowNote, (el) => el.child(this.slowChild()))
       // Open is off, with its reason on hover, when the item has no file (Q4, rule 19 off look).
       .child(this.button("banner-act", specGate ? "Answer" : "Open", () => {
         if (specGate) {
@@ -511,6 +546,12 @@ export default class NextMove extends View {
           this.openItem(item);
         }
       }, specGate || !!this.itemFile(item), this.rules.no_file_text));
+  }
+
+  // slowChild: "znd is slow, <age>" in the muted colour (C1), next to the last good banner.
+  slowChild() {
+    const text = this.state.slowNote;
+    return div().flex_none().truncate().text_size(12).text_color(this.tok("text_muted")).tooltip(text).child(text);
   }
 
   // renderAgentsNeedYou: "<n> agent(s) need you: <name>, <age>" for the agent waiting
@@ -524,6 +565,7 @@ export default class NextMove extends View {
     return bar
       .child(div().w(8).h(8).rounded(2).bg(this.tok("state_needs_you")))
       .child(div().flex_1().truncate().text_size(13).text_color(this.tok("text")).tooltip(text).child(text))
+      .when(!!this.state.slowNote, (el) => el.child(this.slowChild()))
       .child(this.button("banner-open-agent", r.words.open_terminal, () => this.openAgent(a)));
   }
 
@@ -541,8 +583,14 @@ export default class NextMove extends View {
   }
 
   renderDock(cx) {
-    return h_flex().size_full().items_center().px(10).gap(8).bg(this.tok("surface_raised"))
+    return h_flex().size_full().items_center().px(8).gap(4).bg(this.tok("surface_raised"))
       .child(this.button("dock-station", "Station", () => this.showCentre("station")))
+      // Theme opens the scene picker; Back there returns to the view that showed before it.
+      .child(this.button("dock-theme", "Theme", () => {
+        const now = shared("znd.view");
+        setShared("znd.view.before", now && now !== "themes" ? now : "terminals");
+        this.showCentre("themes");
+      }))
       .child(this.button("dock-terminals", "Terminals", () => this.showCentre("terminals")))
       .child(div().flex_1())
       // The settings gear (spec of znd-settings, scope step 8). The stamp tells the page to read again.
@@ -566,6 +614,7 @@ export default class NextMove extends View {
     const cw = this.rules.count_words;
     const parts = c ? [cw.blocked + " " + c.blocked, cw.your_turn + " " + c.your_turn, cw.done + " " + c.done] : ["no counts"];
     if (this.state.staleNote) parts.push(this.state.staleNote);
+    if (this.state.slowNote) parts.push(this.state.slowNote);
     parts.push(src);
     return parts.join("  |  ");
   }

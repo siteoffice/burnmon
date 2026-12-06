@@ -1,0 +1,76 @@
+{
+  "schema": 0,
+  "name": "site",
+  "title": "Site",
+  "author": "ZeroNonsense.dev",
+  "licence": "CC0",
+  "credits": [
+    { "source": "Kenney Factory Kit 3.0, kenney.nl (screen, crates)", "licence": "CC0" },
+    { "source": "Kenney Car Kit 3.1, kenney.nl (cones)", "licence": "CC0" },
+    { "source": "rendered for ZND from its own models (desk, chair, generator, pallet)", "licence": "CC0" },
+    { "source": "drawn for ZND (wall, window, board, clock, shelf, key hook, bucket plant, workers, gag pictures, glow, bubble)", "licence": "CC0" },
+    { "source": "drawn for ZND (No.Far, the cleaning robot)", "licence": "CC0" }
+  ],
+  "nofar": {
+    "frames": ["nofar_1.png", "nofar_2.png"],
+    "w": 18,
+    "h": 24,
+    "say_every": 6,
+    "lines": ["mind the cones", "hard hats on", "found a bolt", "coffee is cold"]
+  },
+  "room": {
+    "floor": "surface_raised",
+    "wall": "wall_tile.png",
+    "wall_h": 40,
+    "wall_tile_w": 32,
+    "floor_seam": 48,
+    "min": { "w": 240, "h": 200 }
+  },
+  "props": [
+    { "sprite": "window.png", "w": 44, "h": 32, "zone": "wall", "dx": 12, "fx": 0.04, "dy": 4, "priority": 1, "hover": "Window onto the site" },
+    { "sprite": "board.png", "w": 40, "h": 30, "zone": "wall", "dx": 100, "fx": 0.27, "dy": 5, "priority": 2, "hover": "Days since the last force push: 0" },
+    { "sprite": "clock.png", "w": 16, "h": 16, "zone": "wall", "dx": 180, "fx": 0.5, "dy": 8, "priority": 3, "hover": "The clock is right twice a day" },
+    { "sprite": "shelf.png", "w": 36, "h": 22, "zone": "wall", "dx": 250, "fx": 0.72, "dy": 8, "priority": 4, "hover": "Rolled drawings and one hard hat" },
+    { "sprite": "key_hook.png", "w": 14, "h": 18, "zone": "wall", "dx": 330, "fx": 0.86, "dy": 10, "priority": 5, "hover": "Keys. One is missing" },
+    { "sprite": "bucket_plant.png", "w": 26, "h": 34, "zone": "corner_br", "dx": 8, "dy": 4, "priority": 6, "hover": "A plant in a paint bucket" },
+    { "sprite": "crates.png", "w": 44, "h": 41, "zone": "corner_bl", "dx": 6, "dy": 4, "priority": 7, "hover": "Crates. Nobody opened them" },
+    { "sprite": "cones.png", "w": 35, "h": 24, "zone": "corner_bl", "dx": 80, "dy": 4, "priority": 8, "hover": "Four cones, no road" },
+    { "sprite": "generator.png", "w": 38, "h": 50, "zone": "corner_bl", "dx": 150, "dy": 4, "priority": 9, "hover": "The generator" },
+    { "sprite": "pallet.png", "w": 44, "h": 27, "zone": "corner_bl", "dx": 230, "dy": 4, "priority": 10, "hover": "A pallet, waiting" }
+  ],
+  "desk": {
+    "w": 104,
+    "h": 104,
+    "sprites": {
+      "empty": "desk_empty.png",
+      "desk": "desk.png",
+      "idle": "worker_a_idle.png",
+      "working": "worker_a_working.png",
+      "working_2": "worker_a_working_2.png",
+      "needs_you": "worker_a_needs_you.png",
+      "done": "worker_a_done.png",
+      "bubble_needs_you": "bubble.png",
+      "glow": "glow.png"
+    },
+    "name_plate": { "x": 0, "y": 104 }
+  },
+  "figures": [
+    { "idle": "worker_a_idle.png", "working": "worker_a_working.png", "working_2": "worker_a_working_2.png", "needs_you": "worker_a_needs_you.png", "done": "worker_a_done.png" },
+    { "idle": "worker_b_idle.png", "working": "worker_b_working.png", "working_2": "worker_b_working_2.png", "needs_you": "worker_b_needs_you.png", "done": "worker_b_done.png" },
+    { "idle": "worker_c_idle.png", "working": "worker_c_working.png", "working_2": "worker_c_working_2.png", "needs_you": "worker_c_needs_you.png", "done": "worker_c_done.png" }
+  ],
+  "gags": [
+    { "when": "idle_10min", "show": { "sprite": "mug.png", "w": 8, "h": 7, "at": "desk", "dx": 58, "dy": 40 }, "once_per": 0, "hover": "A coffee, going cold" },
+    { "when": "idle_60min", "show": { "sprite": "mug_two.png", "w": 8, "h": 7, "at": "desk", "dx": 68, "dy": 42 }, "once_per": 0, "hover": "A second coffee" },
+    { "when": "needs_you_5min", "show": { "sprite": "sign_still_here.png", "w": 24, "h": 14, "at": "desk", "dx": 40, "dy": 70 }, "once_per": 0, "hover": "Still here" },
+    { "when": "needs_you_20min", "show": { "sprite": "cobweb.png", "w": 14, "h": 14, "at": "bubble", "dx": 0, "dy": 0 }, "once_per": 0, "hover": "A cobweb on the question" },
+    { "when": "burn_high", "show": { "sprite": "smoke.png", "w": 11, "h": 22, "at": "prop:generator.png", "dx": 14, "dy": -22 }, "once_per": 0, "hover": "The generator smokes" },
+    { "when": "friday_late", "show": { "sprite": "crate_sign.png", "w": 18, "h": 12, "at": "prop:crates.png", "dx": 12, "dy": 14 }, "once_per": 0, "hover": "Do not deploy" },
+    { "when": "night", "show": { "sprite": "window_night.png", "w": 44, "h": 32, "swap": "window.png" }, "once_per": 0, "hover": "Window onto the dark site" },
+    { "when": "night", "show": { "sprite": "lamp.png", "w": 9, "h": 12, "at": "desk", "dx": 8, "dy": 40 }, "once_per": 0, "hover": "The desk lamp is on" },
+    { "when": "no_agents", "show": { "sprite": "door_sign.png", "w": 26, "h": 14, "at": "corner_tr", "dx": 8, "dy": 6, "text": "back in 5 min" }, "once_per": 0, "hover": "Back in 5 min" },
+    { "when": "all_idle", "show": { "line": "sweep, sweep" }, "once_per": 0, "hover": "No.Far sweeps the floor" },
+    { "when": "all_working", "show": { "motion": "hum", "at": "prop:generator.png" }, "once_per": 0, "hover": "The generator hums" },
+    { "when": "done_just_now", "show": { "line": "well done" }, "once_per": 0, "hover": "No.Far approves" }
+  ]
+}

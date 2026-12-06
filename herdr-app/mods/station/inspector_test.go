@@ -318,8 +318,9 @@ func TestExecOnlyInZndRunAndNotWhileChecking(t *testing.T) {
 // rules.json lists only the reads, runs and commands the spec's permission delta names.
 func TestRulesListOnlyTheSpecPermissions(t *testing.T) {
 	r := loadInspector(t)
-	if strings.Join(r.Runs, ",") != "znd waits --json,znd answer" {
-		t.Errorf("runs = %v, want znd waits --json, znd answer", r.Runs)
+	// Chain A3, SC.4: the Theme picker adds the one acting call znd settings set scene.
+	if strings.Join(r.Runs, ",") != "znd waits --json,znd answer,znd settings set scene" {
+		t.Errorf("runs = %v, want znd waits --json, znd answer, znd settings set scene", r.Runs)
 	}
 	if strings.Join(r.Commands, ",") != "space.select,tab.select,pane.focus,pane.split,layout.select" {
 		t.Errorf("commands = %v, want the five of the spec's permissions", r.Commands)

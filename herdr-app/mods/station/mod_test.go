@@ -335,8 +335,9 @@ func TestRecipeHasFiveParts(t *testing.T) {
 		}
 		last = i
 	}
-	if !strings.Contains(rec, "\nruns: znd waits --json, znd answer\n") || !strings.Contains(rec, "\nacts: yes\n") {
-		t.Error("RECIPE.md lacks the fixed lines `runs: znd waits --json, znd answer` and `acts: yes`")
+	// Chain A3, SC.4: the Theme picker adds znd settings set scene to the runs line.
+	if !strings.Contains(rec, "\nruns: znd waits --json, znd answer, znd settings set scene\n") || !strings.Contains(rec, "\nacts: yes\n") {
+		t.Error("RECIPE.md lacks the fixed lines `runs: znd waits --json, znd answer, znd settings set scene` and `acts: yes`")
 	}
 	if !strings.Contains(rec, "herdr-app check") {
 		t.Error("RECIPE.md lacks the fixed Done when line for herdr-app check")

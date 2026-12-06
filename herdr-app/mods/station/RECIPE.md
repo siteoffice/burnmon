@@ -47,9 +47,17 @@ Error state: without the token file the view names the missing file and reads it
 - **Fixed lines** (recipe format part 2):
 
 ```text
-runs: znd waits --json, znd answer
+runs: znd waits --json, znd answer, znd settings set scene
 acts: yes
 ```
+
+### 2a. Scenes, No.Far and the Theme picker
+
+The room is drawn from a scene: a folder `scenes\<name>\` in the app home with one `scene.json` and PNG pictures (the format is version 0, not frozen). Two scenes ship: `station` and `site`. The picked scene name is the shared value `znd.scene`.
+
+- **Theme** (dock button, after Station) opens the picker in the centre stack: one card per scene folder listed in `scenes\index.json`, with its preview picture, title and credit line. The card in use is marked. One click on a card applies the scene at once and saves it with `znd settings set scene <name> --yes`; there is no confirm, one more click undoes it. If znd cannot save it, the scene still changes and the picker says so. **Back** (or Esc, or the mouse back button) returns to the view that showed before. The section Skins reads "comes with the skins run" until the skins run is built.
+- **No.Far**, the cleaning robot, walks along the front of one room and enters the next room at the edge. It moves one step on each data tick: a newer BurnMon snapshot or a newer collector reading. With BurnMon Dev and the collector both off it stands still, and that is the signal. It says one of four fixed lines ("help!", "can I help you?", "please clean!!", "?") or a line of the theme every few ticks. It is never selected and never counted as an agent. It is drawn only where the strip under the desk rows is free.
+- **Gags** are small pictures or lines in `scene.json`, each tied to a fixed key: a desk idle for 10 or 60 minutes, a desk that needs you for 5 or 20 minutes, every desk idle or working, a desk done just now, a high burn rate, no agents, Friday after 16:00, night. The word and the colour under every desk never depend on a gag.
 
 ### 3. Built from
 
@@ -66,7 +74,9 @@ Host calls:
 - the agent list and the space list
 - read a text file
 - run a program and read its stdout
-- the Herdr commands `space.select`, `tab.select`, `pane.focus`
+- the Herdr commands `space.select`, `tab.select`, `pane.focus`, `layout.select`
+- run `znd settings set scene <name> --yes` (the picker only)
+- read `scenes\index.json` and `scenes\<name>\scene.json` and the PNG pictures of a scene
 
 | Herdr fact | Status on 2026-12-06 | Settled by |
 |---|---|---|

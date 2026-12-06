@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -34,6 +35,9 @@ type Setting struct {
 	Default string  `json:"default"`
 	Help    string  `json:"help"`
 	Needs   string  `json:"-"`
+	// Pattern, when set, replaces the fixed list: a value is allowed when it matches.
+	// The scene key names a scene folder, so it has a pattern and an empty Values list.
+	Pattern *regexp.Regexp `json:"-"`
 }
 
 const (
@@ -41,7 +45,11 @@ const (
 	idHerdr      = "theme_follow_herdr"
 	idBurnmonDev = "theme_follow_burnmon_dev"
 	idCentre     = "theme_follow_control_centre"
+	idScene      = "scene"
 )
+
+// sceneName is the name of a scene folder: 1 to 40 of a-z, 0-9 and a hyphen.
+var sceneName = regexp.MustCompile(`^[a-z0-9-]{1,40}$`)
 
 var themeValues = []Value{{"follow", "Follow"}, {"opt_out", "Opt out"}}
 
@@ -55,6 +63,8 @@ var table = []Setting{
 		Values: themeValues, Default: "follow", Help: "BurnMon Dev takes the current ZND theme, or keeps its own.", Needs: "skin-packs"},
 	{Key: idCentre, Title: "Control Centre follows the theme", Group: "Theme",
 		Values: themeValues, Default: "follow", Help: "The Control Centre takes the current ZND theme, or keeps its own.", Needs: "skin-packs"},
+	{Key: idScene, Title: "Station scene", Group: "Theme",
+		Values: []Value{}, Pattern: sceneName, Default: "station", Help: "The room the Station draws: the name of a scene folder."},
 }
 
 // Table returns a copy of the table, in screen order.
@@ -72,6 +82,9 @@ func Find(key string) (Setting, bool) {
 
 // Allowed reports whether v is one of the setting's values.
 func (s Setting) Allowed(v string) bool {
+	if s.Pattern != nil {
+		return s.Pattern.MatchString(v)
+	}
 	for _, a := range s.Values {
 		if a.Value == v {
 			return true
@@ -82,6 +95,9 @@ func (s Setting) Allowed(v string) bool {
 
 // AllowedList is the values joined for an error text: "refuse or foreman_read".
 func (s Setting) AllowedList() string {
+	if s.Pattern != nil {
+		return "a name of 1 to 40 characters from a-z, 0-9 and -"
+	}
 	var out []string
 	for _, a := range s.Values {
 		out = append(out, a.Value)
