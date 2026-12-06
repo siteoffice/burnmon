@@ -29,6 +29,11 @@ type placeMock struct {
 	Clusters   map[string][]string `json:"clusters"`
 	TextSizes  []string `json:"text_classes"`
 	CabinTiles int `json:"cabin_tiles"`
+	Gate       struct {
+		Posts int    `json:"posts"`
+		Leaf  string `json:"leaf"`
+	} `json:"gate"`
+	Loose []string `json:"floor_loose"`
 }
 
 type placeCabin struct {
@@ -39,6 +44,10 @@ type placeCabin struct {
 	Wall  []string    `json:"wall_things"`
 	DemoLine bool `json:"demo_line"`
 	Door  bool `json:"door"`
+	DoorGap  bool   `json:"door_gap"`
+	DoorLeaf string `json:"door_leaf"`
+	Mat      bool   `json:"mat"`
+	Step     bool   `json:"step"`
 }
 
 type placeDesk struct {
@@ -47,6 +56,8 @@ type placeDesk struct {
 	Agent bool   `json:"agent"`
 	Mark  string `json:"mark"`
 	HatOnChair bool `json:"hat_on_chair"`
+	MonitorOff  bool `json:"monitor_off"`
+	ChairPushed bool `json:"chair_pushed"`
 }
 
 type placeLandmark struct {
@@ -55,7 +66,18 @@ type placeLandmark struct {
 	Why    string `json:"why"`
 }
 
+type placeNight struct {
+	File      string `json:"file"`
+	W         int    `json:"W"`
+	H         int    `json:"H"`
+	Pools     int    `json:"pools"`
+	DoorGlows int    `json:"door_glows"`
+	Ground    string `json:"ground"`
+	Poles     string `json:"poles"`
+}
+
 type placeManifest struct {
+	Night  placeNight  `json:"night"`
 	Tile   int         `json:"tile"`
 	Mocks  []placeMock `json:"mocks"`
 	Source string      `json:"source"`
@@ -193,7 +215,7 @@ func TestPlaceMockScale(t *testing.T) {
 }
 
 func TestPlaceScriptSource(t *testing.T) {
-	for _, f := range []string{"build_place_site.py", "place_art.py", "place_things.py"} {
+	for _, f := range []string{"build_place_site.py", "place_art.py", "place_things.py", "naming_test.py", "place_kit.py"} {
 		b, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)
@@ -249,5 +271,53 @@ func TestPlaceMockRepairs(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// Run NR, turn NR.02 (F1 to F5 of run SF): doors stand, the naming test, the empty desk, the gate, night.
+func TestPlaceNR02Repairs(t *testing.T) {
+	m := loadPlace(t)
+	for i, mk := range m.Mocks {
+		if mk.Gate.Posts != 2 || mk.Gate.Leaf != "open" {
+			t.Errorf("mock %d: gate %+v, want two posts and an open leaf (F4)", i, mk.Gate)
+		}
+		if len(mk.Loose) != 0 {
+			t.Errorf("mock %d: loose things on a cabin floor: %v (F2)", i, mk.Loose)
+		}
+		for _, c := range mk.Cabins {
+			if !c.DoorGap || c.DoorLeaf != "standing" || !c.Mat || !c.Step {
+				t.Errorf("mock %d cabin %s: gap %v leaf %q mat %v step %v (F1)", i, c.Name, c.DoorGap, c.DoorLeaf, c.Mat, c.Step)
+			}
+			hasRack := false
+			for _, w := range c.Wall {
+				if w == "coat rack" {
+					hasRack = true
+				}
+				if w == "hooks" {
+					t.Errorf("mock %d cabin %s: hooks was renamed coat rack (F2)", i, c.Name)
+				}
+			}
+			if !hasRack {
+				t.Errorf("mock %d cabin %s: no coat rack on the back wall (F2)", i, c.Name)
+			}
+			for _, d := range c.Desks {
+				if !d.Agent && (!d.MonitorOff || !d.ChairPushed || !d.HatOnChair) {
+					t.Errorf("mock %d cabin %s: empty desk monitor off %v chair pushed %v hat on chair %v (F3)", i, c.Name, d.MonitorOff, d.ChairPushed, d.HatOnChair)
+				}
+			}
+		}
+	}
+	n := m.Night
+	if n.W != 3440 || n.H != 1392 || !strings.Contains(n.File, "2026-12-06_site_place_mock_3440_night.png") {
+		t.Errorf("night mock %+v, want 3440 by 1392 in the file ..._3440_night.png (F5)", n)
+	}
+	if n.Pools < 4 || n.DoorGlows != 3 || n.Poles != "on" {
+		t.Errorf("night: pools %d door glows %d poles %q, want 4 or more, 3 and on (F5)", n.Pools, n.DoorGlows, n.Poles)
+	}
+	if n.Ground != "blue-brown" {
+		t.Errorf("night ground %q, want blue-brown, not flat grey (F5)", n.Ground)
+	}
+	if _, err := os.Stat(n.File); err != nil {
+		t.Errorf("night mock file: %v", err)
 	}
 }

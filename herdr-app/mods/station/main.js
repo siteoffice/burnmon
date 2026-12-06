@@ -678,6 +678,7 @@ function placeBuild(P, pr, cabs, zoneW, zoneH, ctx) {
   else { run("fence_h8", "fence_h", 0, ht - 1, gx - 1, true); run("fence_h8", "fence_h", gx + 3, ht - 1, wt - gx - 3, true); }
   run("fence_v8", "fence_v", 0, 1, ht - 2, false);
   run("fence_v8", "fence_v", wt - 1, 1, ht - 2, false);
+  img(shut ? "gate_shut" : "gate_open", (gx - 1) * T, (ht - 2) * T, "core");
   // landmarks, placed by rule in the first free rectangle near their anchor
   const anchors = nrows === 1
     ? { crane: [1, 1], container: [wt - 8, 1], pallets: [wt - 7, 4], skip: [1, 6], excavator: [wt - 9, ht - 4], hole: [Math.floor(wt / 2) + 8, 3],
@@ -762,7 +763,7 @@ function placeBuild(P, pr, cabs, zoneW, zoneH, ctx) {
   const cy0 = Math.min.apply(null, boxes.map((b) => b.y));
   const mainRow = cy0 + PLACE_CABIN_H;
   [[cx0 - 2, cy0 - 1], [cx1 + 1, cy0 - 1], [cx0 - 2, mainRow], [cx1 + 1, mainRow]].forEach((f, k) => {
-    if (free(f[0], f[1], 1, 2)) { block(f[0], f[1], 1, 2); img(night ? "pole_on" : "pole_off", f[0] * T, f[1] * T, "life", night ? { id: "place-pole-" + k, tip: P.gags.night } : null); }
+    if (free(f[0], f[1], 1, 2)) { block(f[0], f[1], 1, 2); if (night) img("pool", f[0] * T - 32, f[1] * T + 8, "life"); img(night ? "pole_on" : "pole_off", f[0] * T, f[1] * T, "life", night ? { id: "place-pole-" + k, tip: P.gags.night } : null); }
   });
   img("pigeon_" + (tick % 2), placePigeonPost(tick, wt) * T + 1, 0, "life", { id: "place-pigeon", tip: P.gags.pigeon });
   // cabins, desks, workers
@@ -773,12 +774,11 @@ function placeBuild(P, pr, cabs, zoneW, zoneH, ctx) {
     const ox = b.x * T;
     const oy = b.y * T;
     const fy = (b.h - 1) * T;
+    if (night) img("glow_door", ox + cd.door_x - 8, oy + b.h * T, "life");
     img("cabin_" + c.size + (night ? "_night" : ""), ox, oy, "core");
     img("plant", ox + 17, oy + fy - 30, "furniture");
     if (cd.pairs === 1) img("cabinet", ox + 128, oy + fy - 30, "furniture");
     else { img("plant", ox + 129, oy + fy - 30, "furniture"); img("cabinet", ox + 144, oy + fy - 30, "furniture"); }
-    img("printer", ox + cd.door_x - 22, oy + fy - 14, "furniture");
-    img("rack", ox + cd.door_x + 38, oy + fy - 14, "furniture");
     const bd = cd.board;
     text(ox + bd[0] + 3, oy + bd[1] + 3, bd[2] - 6, pr.text_px.board, c.boardText, pr.ink.board, "", true, "core");
     if (demo) text(ox + bd[0] + 3, oy + bd[1] + 3 + pr.text_px.board, bd[2] - 6, pr.text_px.small, ctx.words.demo_line, pr.ink.small, "", false, "core");
@@ -788,8 +788,9 @@ function placeBuild(P, pr, cabs, zoneW, zoneH, ctx) {
       const sx = ox + cd.slots[k][0];
       const sy = oy + cd.slots[k][1];
       const po = placeDeskPose(d.agent, d.status, d.ageS, ctx.gags);
-      img("chair", sx + 9, sy + 6, "core");
-      if (po.hat) img("hat_item", sx + 17, sy + 9, "core");
+      if (po.hat) img("chair_empty", sx + 9, sy, "core");
+      else img("chair", sx + 9, sy + 6, "core");
+      if (po.hat) { /* the hat hangs on the chair back */ }
       else if (po.pose === "sit") img("worker_L" + d.look + "_sit_" + (k % 2), sx + 12, sy + 2, "core");
       else if (po.pose === "mug") img("worker_L" + d.look + "_mug", sx + 12, sy + 1, "core");
       else img("worker_L" + d.look + "_" + po.pose + (po.pose === "wave" ? "_" + (k % 2) : ""), sx + 31, sy + 15, "core");

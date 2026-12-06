@@ -81,17 +81,9 @@ def ground(w, h, rnd):
     return im
 
 
-def plank(d, tx, ty, vertical):
-    x, y = tx * T, ty * T
-    d.rectangle([x, y, x + T - 1, y + T - 1], fill=A.hexc('a47c4c'))
-    for k in range(0, T, 4):
-        if vertical:
-            d.line([(x + k, y), (x + k, y + T - 1)], fill=A.hexc('6a4a28'))
-            d.point((x + k + 2, y + 3), fill=A.hexc('48301a'))
-        else:
-            d.line([(x, y + k), (x + T - 1, y + k)], fill=A.hexc('6a4a28'))
-            d.point((x + 3, y + k + 2), fill=A.hexc('48301a'))
-    d.line([(x, y), (x, y + T - 1)] if not vertical else [(x, y), (x + T - 1, y)], fill=A.hexc('c49c68'))
+def plank(im, tx, ty, vertical):
+    # one tile of the plank path (F2: boards across the way, a beam along each edge, nails and a knot)
+    im.paste(A.plank_img(vertical), (tx * T, ty * T))
 
 
 def fence(d, wt, ht, gate):
@@ -109,16 +101,30 @@ def fence(d, wt, ht, gate):
             d.rectangle([x + 6, y, x + 9, y + 15] if tx % 2 == 0 else [x + 14, y, x + 15, y + 15], fill=wood_l, outline=wood_d)
     for ty in range(1, ht - 1):
         for tx in (0, wt - 1):
-            x, y = tx * T, ty * T
-            d.rectangle([x, y, x + 2, y + T - 1], fill=A.hexc('4c7a40'))
-            d.rectangle([x + 3, y, x + 4, y + T - 1], fill=wood_d)
-            d.rectangle([x + 9, y, x + 10, y + T - 1], fill=wood_d)
-            for k in range(1, T, 4):
-                d.rectangle([x + 1, y + k, x + 13, y + k + 2], fill=wood, outline=wood_d)
-    for tx in (gate[0] - 1, gate[1]):
-        d.rectangle([tx * T + 2, (ht - 1) * T - 6, tx * T + 13, (ht - 1) * T + 15], fill=A.WOOD_D, outline=A.INK)
-    gx0 = gate[0] * T
-    d.line([(gx0 + 2, (ht - 1) * T + 4), (gx0 + 24, (ht - 1) * T - 8)], fill=A.hexc('f0d020'), width=3)
+            fence_side(d, tx * T, ty * T)
+
+
+def fence_side(d, x, y):
+    # one 16 px tile of the side fence seen from above and in front (F2): a top rail down the middle,
+    # a square post with a light cap in every tile, a long shadow and a tuft of grass, ground showing
+    # on both sides, so it cannot be taken for a boardwalk
+    d.rectangle([x + 2, y + 1, x + 3, y + 14], fill=A.hexc('4c7a40'))
+    d.rectangle([x + 10, y, x + 12, y + 15], fill=(0, 0, 0, 40))
+    d.rectangle([x + 6, y, x + 9, y + 15], fill=A.hexc('b88c58'), outline=A.WOOD_D)
+    d.line([(x + 7, y), (x + 7, y + 15)], fill=A.hexc('d4aa74'))
+    d.rectangle([x + 4, y + 4, x + 11, y + 11], fill=A.hexc('9c7244'), outline=A.WOOD_D)
+    d.rectangle([x + 5, y + 5, x + 10, y + 7], fill=A.hexc('d4aa74'))
+    d.rectangle([x + 12, y + 7, x + 14, y + 12], fill=(0, 0, 0, 56))
+
+
+def night_ground(g):
+    # the night yard is a dark blue brown, not a flat grey: the day ground, darker in red and green
+    px = g.convert('RGBA')
+    r, gg, b, a = px.split()
+    r = r.point(lambda v: int(v * 0.30) + 4)
+    gg = gg.point(lambda v: int(v * 0.30) + 6)
+    b = b.point(lambda v: int(v * 0.42) + 20)
+    return Image.merge('RGBA', (r, gg, b, a))
 
 
 def put_text(texts, im, s):
@@ -151,7 +157,7 @@ def place_cabins(layout, wt, ht, zx0, ztw):
     return boxes, cy + A.CABIN_T
 
 
-def compose(W, H, zone, name):
+def compose(W, H, zone, name, night=False):
     s, layout = pick_layout(*(zone or (W, H)))
     rnd = random.Random(12)
     wl, hl = math.ceil(W / s), math.ceil(H / s)
@@ -161,8 +167,11 @@ def compose(W, H, zone, name):
     ztw = int(zw / (T * s))
     cabins, main_row = place_cabins(layout, wt, ht, zx0, ztw)
     im = ground(wl, hl, rnd)
+    if night:
+        im = night_ground(im)
     d = ImageDraw.Draw(im)
     texts, occ, images, lm = [], set(), 0, {}
+    pools = door_glows = 0
     images += math.ceil(wl * s / 1024) * math.ceil(hl * s / 1024)
 
     def block(x, y, w, h):
@@ -213,7 +222,7 @@ def compose(W, H, zone, name):
         for tx in range(doors[1], doors[2] + 2):
             paths.append((tx, ht - 2, False))
     for (tx, ty, v) in paths:
-        plank(d, tx, ty, v)
+        plank(im, tx, ty, v)
         occ.add((tx, ty))
     images += math.ceil(len(set(paths)) / 8)
     # tyre tracks beside the way to the gate
@@ -224,6 +233,9 @@ def compose(W, H, zone, name):
     gate = (gx - 1, gx + 3)
     fence(d, wt, ht, gate)
     images += math.ceil((2 * wt + 2 * ht) / 8)
+    # the gate (F4): two posts, the leaf swung open, the plank path through it
+    im.alpha_composite(P.gate_open()[0], (gate[0] * T, (ht - 2) * T))
+    images += 1
 
     def paste(part, tx, ty, ox=0, oy=0):
         nonlocal images
@@ -299,7 +311,11 @@ def compose(W, H, zone, name):
                      (c_x0 - 2, main_row), (c_x1 + 1, main_row)):
         if free(fx, fy, 1, 2):
             block(fx, fy, 1, 2)
-            paste(P.pole(False), fx, fy)
+            if night:
+                im.alpha_composite(P.pool(), (fx * T + 8 - 40, fy * T + 32 - 24))
+                pools += 1
+                images += 1
+            paste(P.pole(night), fx, fy)
     # pigeon on a fence post
     paste(P.pigeon()[0], wt // 3, 0, 1, 0)
     for nm in ('gate', 'crane', 'generator', 'container', 'mixer', 'toilet', 'skip', 'hole', 'picnic',
@@ -313,10 +329,14 @@ def compose(W, H, zone, name):
     for (cname, size, desks, cx, cy, cw, ch, pairs) in cabins:
         items = [P.win, P.board, P.drawings, P.clock, P.aid, P.hooks, P.shelf, P.win] if pairs == 2 else \
                 [P.win, P.board, P.clock, P.hooks]
-        names = ['window', 'site board', 'drawings', 'clock', 'first aid box', 'hooks', 'shelf', 'window'] \
-            if pairs == 2 else ['window', 'site board', 'clock', 'hooks']
-        cab, floor, door, brd = A.cabin(cw, ch, items)
+        names = ['window', 'site board', 'drawings', 'clock', 'first aid box', 'coat rack', 'shelf', 'window'] \
+            if pairs == 2 else ['window', 'site board', 'clock', 'coat rack']
+        cab, floor, door, brd = A.cabin(cw, ch, items, night)
         ox, oy = cx * T, cy * T
+        if night:
+            im.alpha_composite(P.glow_door(), (ox + door - 8, oy + ch * T))
+            door_glows += 1
+            images += 1
         im.alpha_composite(cab, (ox, oy))
         images += 1
         dd = ImageDraw.Draw(im)
@@ -327,7 +347,7 @@ def compose(W, H, zone, name):
         fy = (ch - 1) * T
         sy0 = oy + (1 + A.WALL_T) * T
         slots = [(32 + p * 128 + k * 48, sy0 - oy) for p in range(pairs) for k in range(2)]
-        # plants, a cabinet, a printer and a rack on the floor edge
+        # plants and a cabinet on the floor edge (F2: no loose printer, the rack hangs on the back wall)
         if pairs == 1:
             im.alpha_composite(A.plant(30), (ox + 17, oy + fy - 30))
             im.alpha_composite(A.cabinet(), (ox + 128, oy + fy - 30))
@@ -335,14 +355,15 @@ def compose(W, H, zone, name):
             im.alpha_composite(A.plant(30), (ox + 17, oy + fy - 30))
             im.alpha_composite(A.plant(30), (ox + 129, oy + fy - 30))
             im.alpha_composite(A.cabinet(), (ox + 144, oy + fy - 30))
-        im.alpha_composite(A.printer(), (ox + door - 22, oy + fy - 14))
-        im.alpha_composite(A.rack(), (ox + door + 38, oy + fy - 14))
-        images += 5
+        images += 3
         cdesks = []
         for i, (plate, agent, state, mins, addr) in enumerate(desks):
             sx, sy = ox + slots[i][0], oy + slots[i][1]
             lk = A.look(addr)
-            im.alpha_composite(A.chair(22), (sx + 9, sy + 6))
+            if agent:
+                im.alpha_composite(A.chair(22), (sx + 9, sy + 6))
+            else:
+                im.alpha_composite(A.chair_empty(22), (sx + 9, sy))
             mk, hat_on_chair = '', False
             if agent:
                 if state == 'working':
@@ -353,7 +374,6 @@ def compose(W, H, zone, name):
                     im.alpha_composite(A.worker(lk, 'wave' if state == 'needs you' else 'done', i % 2), (sx + 31, sy + 15))
                 images += 1
             else:
-                im.alpha_composite(A.hat_item(), (sx + 17, sy + 9))
                 hat_on_chair = True
             lit = (i % 2) if state == 'working' else None
             im.alpha_composite(A.desk(), (sx + 2, sy + 18))
@@ -382,9 +402,11 @@ def compose(W, H, zone, name):
             col = rgb(STATE[state][1]) if agent else rgb(MUTED)
             texts.append((sx + 2, sy + 36, 44, SMALL_H, plate, rgb(MUTED), 'small'))
             texts.append((sx + 2, sy + 42, 44, SMALL_H, word, col, 'small'))
-            cdesks.append({'plate': plate, 'state': state, 'agent': agent, 'mark': mk, 'hat_on_chair': hat_on_chair})
+            cdesks.append({'plate': plate, 'state': state, 'agent': agent, 'mark': mk, 'hat_on_chair': hat_on_chair,
+                           'monitor_off': lit is None, 'chair_pushed': not agent})
         cab_out.append({'name': cname, 'size': size, 'board': board, 'desks': cdesks, 'wall_things': names,
-                        'demo_line': True, 'door': True})
+                        'demo_line': True, 'door': True, 'door_gap': True, 'door_leaf': 'standing',
+                        'mat': True, 'step': True})
     # No.Far rolls on the main path between the first two cabins and says a line
     nx = gx + 3 if layout == 'two' else cabins[0][3] + cabins[0][5]
     im.alpha_composite(P.nofar(0), (nx * T - 1, main_row * T - 8))
@@ -398,21 +420,26 @@ def compose(W, H, zone, name):
         im.alpha_composite(part, (mx, my))
     big = im.resize((wl * s, hl * s), Image.NEAREST).crop((0, 0, W, H))
     put_text(texts, big, s)
-    out = '%s/2026-12-06_site_place_mock_%d.png' % (OUT_DIR, W)
+    out = '%s/2026-12-06_site_place_mock_%d%s.png' % (OUT_DIR, W, '_night' if night else '')
     big.convert('RGB').save(out, optimize=True)
     return {'W': W, 'H': H, 'scale': s, 'layout': layout, 'worker_px': 22 * s, 'zone_w': zw, 'zone_h': zh,
             'file': out, 'cabins': cab_out, 'clusters': clusters,
             'landmarks': [{'name': n, 'placed': lm.get(n, 'x') == '', 'why': lm.get(n, 'not placed')}
                           for n in LANDMARKS], 'images': images, 'nofar': True, 'text_classes': ['board', 'small'],
-            'wall_tiles': A.WALL_T, 'cabin_tiles': A.CABIN_T, 'plant_tiles': 2}
+            'wall_tiles': A.WALL_T, 'cabin_tiles': A.CABIN_T, 'plant_tiles': 2,
+            'gate': {'posts': 2, 'leaf': 'open'}, 'floor_loose': [], 'night': night, 'pools': pools,
+            'door_glows': door_glows}
 
 
 def main():
     mocks = [compose(w, h, z, 'mock') for (w, h, z) in MOCKS]
-    man = {'tile': T, 'source': 'build_place_site.py (own drawings, no pack)', 'mocks': mocks}
+    nm = compose(3440, 1392, (2900, 1220), 'mock', True)
+    man = {'tile': T, 'source': 'build_place_site.py (own drawings, no pack)', 'mocks': mocks,
+           'night': {'file': nm['file'], 'W': nm['W'], 'H': nm['H'], 'pools': nm['pools'],
+                     'door_glows': nm['door_glows'], 'ground': 'blue-brown', 'poles': 'on'}}
     with open(os.path.join(HERE, 'place_mock_manifest.json'), 'w', encoding='ascii', newline='') as f:
         f.write(json.dumps(man, indent=1) + chr(10))
-    for m in mocks:
+    for m in mocks + [nm]:
         print(m['file'], 'scale', m['scale'], m['layout'], 'images', m['images'],
               'dropped', [l['name'] for l in m['landmarks'] if not l['placed']])
 

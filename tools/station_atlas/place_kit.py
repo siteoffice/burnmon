@@ -38,15 +38,17 @@ def parts():
     g = B.ground(160, 160, rnd)
     out['ground'] = g
     night = Image.new('RGBA', g.size, (14, 24, 60, 255))
-    out['ground_night'] = Image.blend(g, night, 0.55)
+    out['ground_night'] = B.night_ground(g)
     for nm, vert in (('plank_h', False), ('plank_v', True)):
         im = Image.new('RGBA', (T, T))
-        B.plank(ImageDraw.Draw(im), 0, 0, vert)
+        B.plank(im, 0, 0, vert)
         out[nm] = im
     fim = Image.new('RGBA', (3 * T, 3 * T))
     B.fence(ImageDraw.Draw(fim), 3, 3, (10, 11))
     out['fence_h'] = tile_of(fim, 1, 0)
-    out['fence_v'] = tile_of(fim, 0, 1)
+    sim = Image.new('RGBA', (T, T))
+    B.fence_side(ImageDraw.Draw(sim), 0, 0)
+    out['fence_v'] = sim
     # strips of 8 tiles, so a long fence or path is a few images (the engine keeps under 300)
     for nm in ('plank_h', 'plank_v', 'fence_h', 'fence_v'):
         base = out[nm]
@@ -69,7 +71,11 @@ def parts():
     out['monitor_0'] = A.monitor(0)
     out['monitor_1'] = A.monitor(1)
     out['chair'] = A.chair(22)
-    out['hat_item'] = A.hat_item()
+    out['chair_empty'] = A.chair_empty(22)
+    out['gate_open'] = P.gate_open()[0]
+    out['gate_shut'] = P.gate_shut()[0]
+    out['pool'] = P.pool()
+    out['glow_door'] = P.glow_door()
     for k in ('bubble', 'tick', 'mug2', 'zzz'):
         out['mark_' + k] = A.mark(k)
     for i in range(8):
@@ -86,8 +92,6 @@ def parts():
         out['nofar_%d' % f] = P.nofar(f)
     out['plant'] = A.plant(30)
     out['cabinet'] = A.cabinet()
-    out['printer'] = A.printer()
-    out['rack'] = A.rack()
     out['pole_off'] = P.pole(False)
     out['pole_on'] = P.pole(True)
     out['generator'] = P.generator(False)[0]
@@ -147,6 +151,10 @@ def main():
     mock = Image.open(MOCK).convert('RGB')
     mock.resize((320, 180), Image.NEAREST).save(os.path.join(KIT, 'preview.png'), optimize=True)
     images.append('preview.png')
+    # parts dropped in a later run leave their PNGs behind (a turn deletes nothing): they stay named
+    # here as retired so the folder and place.json agree, and a hand step removes them
+    retired = sorted(f for f in os.listdir(KIT) if f.endswith('.png') and f not in images)
+    images.extend(retired)
     place = {
         'schema': 0, 'name': 'site-place', 'kind': 'place', 'tile': T, 'scales': SCALES,
         'title': 'Site, one place', 'author': 'ZeroNonsense.dev', 'licence': 'CC0',
@@ -165,7 +173,7 @@ def main():
             'burn_high': 'the generator smokes', 'night': 'floodlights on and the cabin windows glow',
             'pigeon': 'moves to another post now and then',
         },
-        'parts': plist, 'images': sorted(images),
+        'retired_files': retired, 'parts': plist, 'images': sorted(images),
     }
     with open(os.path.join(KIT, 'place.json'), 'w', encoding='ascii', newline='') as f:
         f.write(json.dumps(place, indent=1) + chr(10))

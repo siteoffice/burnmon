@@ -22,28 +22,36 @@
        "state": "working",
        "agent": true,
        "mark": "",
-       "hat_on_chair": false
+       "hat_on_chair": false,
+       "monitor_off": false,
+       "chair_pushed": false
       },
       {
        "plate": "Codex",
        "state": "working",
        "agent": true,
        "mark": "",
-       "hat_on_chair": false
+       "hat_on_chair": false,
+       "monitor_off": false,
+       "chair_pushed": false
       },
       {
        "plate": "Copilot CLI",
        "state": "needs you",
        "agent": true,
        "mark": "bubble",
-       "hat_on_chair": false
+       "hat_on_chair": false,
+       "monitor_off": true,
+       "chair_pushed": false
       },
       {
        "plate": "Claude Code 2",
        "state": "done",
        "agent": true,
        "mark": "tick",
-       "hat_on_chair": false
+       "hat_on_chair": false,
+       "monitor_off": true,
+       "chair_pushed": false
       }
      ],
      "wall_things": [
@@ -52,12 +60,16 @@
       "drawings",
       "clock",
       "first aid box",
-      "hooks",
+      "coat rack",
       "shelf",
       "window"
      ],
      "demo_line": true,
-     "door": true
+     "door": true,
+     "door_gap": true,
+     "door_leaf": "standing",
+     "mat": true,
+     "step": true
     },
     {
      "name": "groundwork",
@@ -69,24 +81,32 @@
        "state": "idle",
        "agent": true,
        "mark": "mug2",
-       "hat_on_chair": false
+       "hat_on_chair": false,
+       "monitor_off": true,
+       "chair_pushed": false
       },
       {
        "plate": "Hermes",
        "state": "idle",
        "agent": true,
        "mark": "zzz",
-       "hat_on_chair": false
+       "hat_on_chair": false,
+       "monitor_off": true,
+       "chair_pushed": false
       }
      ],
      "wall_things": [
       "window",
       "site board",
       "clock",
-      "hooks"
+      "coat rack"
      ],
      "demo_line": true,
-     "door": true
+     "door": true,
+     "door_gap": true,
+     "door_leaf": "standing",
+     "mat": true,
+     "step": true
     },
     {
      "name": "website",
@@ -98,24 +118,32 @@
        "state": "",
        "agent": false,
        "mark": "",
-       "hat_on_chair": true
+       "hat_on_chair": true,
+       "monitor_off": true,
+       "chair_pushed": true
       },
       {
        "plate": "Claude Code",
        "state": "needs you",
        "agent": true,
        "mark": "bubble",
-       "hat_on_chair": false
+       "hat_on_chair": false,
+       "monitor_off": true,
+       "chair_pushed": false
       }
      ],
      "wall_things": [
       "window",
       "site board",
       "clock",
-      "hooks"
+      "coat rack"
      ],
      "demo_line": true,
-     "door": true
+     "door": true,
+     "door_gap": true,
+     "door_leaf": "standing",
+     "mat": true,
+     "step": true
     }
    ],
    "clusters": {
@@ -230,7 +258,7 @@
      "why": ""
     }
    ],
-   "images": 119,
+   "images": 114,
    "nofar": true,
    "text_classes": [
     "board",
@@ -238,7 +266,15 @@
    ],
    "wall_tiles": 3,
    "cabin_tiles": 9,
-   "plant_tiles": 2
+   "plant_tiles": 2,
+   "gate": {
+    "posts": 2,
+    "leaf": "open"
+   },
+   "floor_loose": [],
+   "night": false,
+   "pools": 0,
+   "door_glows": 0
   },
   {
    "W": 3440,
@@ -260,28 +296,36 @@
        "state": "working",
        "agent": true,
        "mark": "",
-       "hat_on_chair": false
+       "hat_on_chair": false,
+       "monitor_off": false,
+       "chair_pushed": false
       },
       {
        "plate": "Codex",
        "state": "working",
        "agent": true,
        "mark": "",
-       "hat_on_chair": false
+       "hat_on_chair": false,
+       "monitor_off": false,
+       "chair_pushed": false
       },
       {
        "plate": "Copilot CLI",
        "state": "needs you",
        "agent": true,
        "mark": "bubble",
-       "hat_on_chair": false
+       "hat_on_chair": false,
+       "monitor_off": true,
+       "chair_pushed": false
       },
       {
        "plate": "Claude Code 2",
        "state": "done",
        "agent": true,
        "mark": "tick",
-       "hat_on_chair": false
+       "hat_on_chair": false,
+       "monitor_off": true,
+       "chair_pushed": false
       }
      ],
      "wall_things": [
@@ -290,12 +334,16 @@
       "drawings",
       "clock",
       "first aid box",
-      "hooks",
+      "coat rack",
       "shelf",
       "window"
      ],
      "demo_line": true,
-     "door": true
+     "door": true,
+     "door_gap": true,
+     "door_leaf": "standing",
+     "mat": true,
+     "step": true
     },
     {
      "name": "groundwork",
@@ -307,24 +355,32 @@
        "state": "idle",
        "agent": true,
        "mark": "mug2",
-       "hat_on_chair": false
+       "hat_on_chair": false,
+       "monitor_off": true,
+       "chair_pushed": false
       },
       {
        "plate": "Hermes",
        "state": "idle",
        "agent": true,
        "mark": "zzz",
-       "hat_on_chair": false
+       "hat_on_chair": false,
+       "monitor_off": true,
+       "chair_pushed": false
       }
      ],
      "wall_things": [
       "window",
       "site board",
       "clock",
-      "hooks"
+      "coat rack"
      ],
      "demo_line": true,
-     "door": true
+     "door": true,
+     "door_gap": true,
+     "door_leaf": "standing",
+     "mat": true,
+     "step": true
     },
     {
      "name": "website",
@@ -336,24 +392,32 @@
        "state": "",
        "agent": false,
        "mark": "",
-       "hat_on_chair": true
+       "hat_on_chair": true,
+       "monitor_off": true,
+       "chair_pushed": true
       },
       {
        "plate": "Claude Code",
        "state": "needs you",
        "agent": true,
        "mark": "bubble",
-       "hat_on_chair": false
+       "hat_on_chair": false,
+       "monitor_off": true,
+       "chair_pushed": false
       }
      ],
      "wall_things": [
       "window",
       "site board",
       "clock",
-      "hooks"
+      "coat rack"
      ],
      "demo_line": true,
-     "door": true
+     "door": true,
+     "door_gap": true,
+     "door_leaf": "standing",
+     "mat": true,
+     "step": true
     }
    ],
    "clusters": {
@@ -468,7 +532,7 @@
      "why": ""
     }
    ],
-   "images": 133,
+   "images": 128,
    "nofar": true,
    "text_classes": [
     "board",
@@ -476,7 +540,24 @@
    ],
    "wall_tiles": 3,
    "cabin_tiles": 9,
-   "plant_tiles": 2
+   "plant_tiles": 2,
+   "gate": {
+    "posts": 2,
+    "leaf": "open"
+   },
+   "floor_loose": [],
+   "night": false,
+   "pools": 0,
+   "door_glows": 0
   }
- ]
+ ],
+ "night": {
+  "file": "C:/ZND/10_holding/04_assets/2026-12-06_site_place_mock_3440_night.png",
+  "W": 3440,
+  "H": 1392,
+  "pools": 4,
+  "door_glows": 3,
+  "ground": "blue-brown",
+  "poles": "on"
+ }
 }

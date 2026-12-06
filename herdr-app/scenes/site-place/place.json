@@ -307,6 +307,26 @@
   "night": "floodlights on and the cabin windows glow",
   "pigeon": "moves to another post now and then"
  },
+ "retired_files": [
+  "hat_item_s1.png",
+  "hat_item_s2.png",
+  "hat_item_s3.png",
+  "hat_item_s4.png",
+  "hat_item_s5.png",
+  "hat_item_s6.png",
+  "printer_s1.png",
+  "printer_s2.png",
+  "printer_s3.png",
+  "printer_s4.png",
+  "printer_s5.png",
+  "printer_s6.png",
+  "rack_s1.png",
+  "rack_s2.png",
+  "rack_s3.png",
+  "rack_s4.png",
+  "rack_s5.png",
+  "rack_s6.png"
+ ],
  "parts": {
   "cabin_C2": {
    "file": "cabin_C2_s{s}.png",
@@ -336,7 +356,12 @@
   "chair": {
    "file": "chair_s{s}.png",
    "w": 22,
-   "h": 14
+   "h": 20
+  },
+  "chair_empty": {
+   "file": "chair_empty_s{s}.png",
+   "w": 22,
+   "h": 20
   },
   "coffee": {
    "file": "coffee_s{s}.png",
@@ -394,9 +419,9 @@
    "h": 16,
    "texts": [
     [
-     4,
-     4,
-     24,
+     8,
+     6,
+     16,
      8,
      "do not deploy",
      "#b02818"
@@ -456,6 +481,16 @@
     ]
    ]
   },
+  "gate_open": {
+   "file": "gate_open_s{s}.png",
+   "w": 64,
+   "h": 32
+  },
+  "gate_shut": {
+   "file": "gate_shut_s{s}.png",
+   "w": 64,
+   "h": 32
+  },
   "generator": {
    "file": "generator_s{s}.png",
    "w": 32,
@@ -464,6 +499,11 @@
   "generator_smoke": {
    "file": "generator_smoke_s{s}.png",
    "w": 32,
+   "h": 40
+  },
+  "glow_door": {
+   "file": "glow_door_s{s}.png",
+   "w": 48,
    "h": 40
   },
   "ground": {
@@ -475,11 +515,6 @@
    "file": "ground_night_s{s}.png",
    "w": 160,
    "h": 160
-  },
-  "hat_item": {
-   "file": "hat_item_s{s}.png",
-   "w": 8,
-   "h": 5
   },
   "hole": {
    "file": "hole_s{s}.png",
@@ -563,13 +598,13 @@
   },
   "pigeon_0": {
    "file": "pigeon_0_s{s}.png",
-   "w": 14,
-   "h": 12
+   "w": 16,
+   "h": 14
   },
   "pigeon_1": {
    "file": "pigeon_1_s{s}.png",
-   "w": 14,
-   "h": 12
+   "w": 16,
+   "h": 14
   },
   "plank_h": {
    "file": "plank_h_s{s}.png",
@@ -606,10 +641,10 @@
    "w": 16,
    "h": 32
   },
-  "printer": {
-   "file": "printer_s{s}.png",
-   "w": 16,
-   "h": 14
+  "pool": {
+   "file": "pool_s{s}.png",
+   "w": 80,
+   "h": 48
   },
   "prop_barrel": {
    "file": "prop_barrel_s{s}.png",
@@ -645,11 +680,6 @@
    "file": "puddle_s{s}.png",
    "w": 32,
    "h": 16
-  },
-  "rack": {
-   "file": "rack_s{s}.png",
-   "w": 16,
-   "h": 14
   },
   "skip": {
    "file": "skip_s{s}.png",
@@ -953,6 +983,12 @@
   "cabinet_s4.png",
   "cabinet_s5.png",
   "cabinet_s6.png",
+  "chair_empty_s1.png",
+  "chair_empty_s2.png",
+  "chair_empty_s3.png",
+  "chair_empty_s4.png",
+  "chair_empty_s5.png",
+  "chair_empty_s6.png",
   "chair_s1.png",
   "chair_s2.png",
   "chair_s3.png",
@@ -1055,6 +1091,18 @@
   "gate_board_s4.png",
   "gate_board_s5.png",
   "gate_board_s6.png",
+  "gate_open_s1.png",
+  "gate_open_s2.png",
+  "gate_open_s3.png",
+  "gate_open_s4.png",
+  "gate_open_s5.png",
+  "gate_open_s6.png",
+  "gate_shut_s1.png",
+  "gate_shut_s2.png",
+  "gate_shut_s3.png",
+  "gate_shut_s4.png",
+  "gate_shut_s5.png",
+  "gate_shut_s6.png",
   "generator_s1.png",
   "generator_s2.png",
   "generator_s3.png",
@@ -1067,6 +1115,12 @@
   "generator_smoke_s4.png",
   "generator_smoke_s5.png",
   "generator_smoke_s6.png",
+  "glow_door_s1.png",
+  "glow_door_s2.png",
+  "glow_door_s3.png",
+  "glow_door_s4.png",
+  "glow_door_s5.png",
+  "glow_door_s6.png",
   "ground_night_s1.png",
   "ground_night_s2.png",
   "ground_night_s3.png",
@@ -1223,6 +1277,12 @@
   "pole_on_s4.png",
   "pole_on_s5.png",
   "pole_on_s6.png",
+  "pool_s1.png",
+  "pool_s2.png",
+  "pool_s3.png",
+  "pool_s4.png",
+  "pool_s5.png",
+  "pool_s6.png",
   "preview.png",
   "printer_s1.png",
   "printer_s2.png",

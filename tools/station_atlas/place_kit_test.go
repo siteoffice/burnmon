@@ -155,13 +155,19 @@ func TestKitParts(t *testing.T) {
 	k := loadKit(t)
 	need := []string{"ground", "ground_night", "plank_h", "plank_v", "fence_h", "fence_v",
 		"cabin_C2", "cabin_C4", "cabin_C2_night", "cabin_C4_night", "desk", "monitor_off", "monitor_0",
-		"monitor_1", "chair", "hat_item", "mark_bubble", "mark_tick", "mark_mug2", "mark_zzz",
+		"monitor_1", "chair", "chair_empty", "gate_open", "gate_shut", "pool", "glow_door", "mark_bubble", "mark_tick", "mark_mug2", "mark_zzz",
 		"nofar_0", "nofar_1", "worker_L0_sit_0", "worker_L7_mug", "worker_L3_wave_1", "worker_L5_done",
-		"plant", "cabinet", "printer", "rack", "pole_off", "pole_on", "generator_smoke", "crane_12_0",
+		"plant", "cabinet", "pole_off", "pole_on", "generator_smoke", "crane_12_0",
 		"crane_12_2", "crane_8_1", "mixer_0", "mixer_1", "prop_cones", "prop_barrel", "pigeon_0", "pigeon_1"}
 	for _, n := range need {
 		if _, ok := k.Parts[n]; !ok {
 			t.Errorf("part %q missing", n)
+		}
+	}
+	// NR.02 (F1, F2, F3): the loose rack, the loose printer and the hat on the monitor are gone
+	for _, n := range []string{"printer", "rack", "hat_item"} {
+		if _, ok := k.Parts[n]; ok {
+			t.Errorf("part %q must not be in the kit any more", n)
 		}
 	}
 	// the figure is 22 px at 1x, the plant is taller than the figure

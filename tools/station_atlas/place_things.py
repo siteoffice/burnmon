@@ -7,6 +7,7 @@ from place_art import (canvas, hexc, INK, WHITE, WOOD, WOOD_L, WOOD_D, GREEN, GR
                        RED, YEL, ORANGE, BLUE, HATS, HATS_D, PAPER)
 
 CONE = hexc('ff7a18')
+VEST_O, VEST_L = hexc('ff7a18'), hexc('b4e020')
 STEEL, STEEL_D = hexc('7a8494'), hexc('4a5262')
 
 
@@ -67,16 +68,39 @@ def aid():
     return im
 
 
+def hat_front(d, x, y, k):
+    # a hard hat hung by its brim, 10 by 7
+    c, cd = HATS[k % 4], HATS_D[k % 4]
+    d.rectangle([x + 3, y, x + 6, y + 1], fill=c, outline=INK)
+    d.rectangle([x + 1, y + 1, x + 8, y + 4], fill=c, outline=INK)
+    d.rectangle([x, y + 5, x + 9, y + 6], fill=cd, outline=INK)
+    d.line([(x + 3, y + 2), (x + 4, y + 2)], fill=WHITE)
+    d.line([(x + 5, y + 1), (x + 5, y + 4)], fill=cd)
+
+
+def vest_front(d, x, y, c):
+    # a hi-vis vest on a peg, 11 by 14: shoulder straps, a V neck, two light reflective bands
+    d.rectangle([x, y + 2, x + 10, y + 13], fill=c, outline=INK)
+    d.rectangle([x + 1, y, x + 3, y + 3], fill=c, outline=INK)
+    d.rectangle([x + 7, y, x + 9, y + 3], fill=c, outline=INK)
+    d.polygon([(x + 4, y + 2), (x + 6, y + 2), (x + 5, y + 6)], fill=hexc('c8b894'), outline=INK)
+    d.line([(x + 1, y + 9), (x + 9, y + 9)], fill=hexc('f4f4c0'))
+    d.line([(x + 1, y + 11), (x + 9, y + 11)], fill=hexc('f4f4c0'))
+
+
 def hooks():
-    im, d = canvas(30, 24)
-    d.rectangle([0, 0, 29, 2], fill=WOOD, outline=WOOD_D)
-    for k, (x, c) in enumerate(((3, hexc('f08a1c')), (12, hexc('3c78c8')))):
-        d.rectangle([x, 3, x + 8, 15], fill=c, outline=INK)
-        d.line([(x + 1, 9), (x + 7, 9)], fill=hexc('f4f4c0'))
-        d.point((x + 4, 1), fill=GREY_L)
-    d.rectangle([23, 3, 24, 4], fill=GREY_L)
-    d.rectangle([22, 5, 28, 8], fill=HATS[1])
-    d.rectangle([21, 9, 29, 10], fill=HATS_D[1])
+    # the coat rack on the back wall (F2): a wooden board with pegs, three hard hats above and two
+    # hi-vis vests below, at worker scale, 34 by 26
+    im, d = canvas(34, 26)
+    d.rectangle([0, 0, 33, 25], fill=WOOD_L, outline=WOOD_D)
+    d.line([(1, 10), (32, 10)], fill=WOOD_D)
+    for x in (6, 17, 28):
+        d.rectangle([x, 1, x + 1, 3], fill=GREY_D)
+    for k, x in enumerate((1, 12, 23)):
+        hat_front(d, x, 3, k)
+    for x, c in ((4, VEST_O), (19, VEST_L)):
+        d.rectangle([x + 4, 10, x + 5, 12], fill=GREY_D)
+        vest_front(d, x, 11, c)
     return im
 
 
@@ -94,13 +118,23 @@ def shelf():
 def coffee():
     # a side table with a coffee machine, 22 by 24
     im, d = canvas(22, 24)
-    d.rectangle([5, 0, 16, 11], fill=hexc('2a303a'), outline=INK)
-    d.rectangle([7, 2, 14, 5], fill=hexc('d04a3c'))
-    d.rectangle([9, 7, 12, 11], fill=hexc('c4c8d0'))
-    d.rectangle([0, 12, 21, 15], fill=WOOD_L, outline=WOOD_D)
-    d.rectangle([1, 16, 3, 23], fill=WOOD_D)
-    d.rectangle([18, 16, 20, 23], fill=WOOD_D)
-    d.rectangle([10, 8, 11, 10], fill=hexc('6a4028'))
+    # a coffee machine with a glass pot on its warming plate and a white mug beside it, on a side table
+    d.rectangle([0, 15, 21, 17], fill=WOOD_L, outline=WOOD_D)
+    d.rectangle([2, 18, 3, 23], fill=WOOD_D)
+    d.rectangle([18, 18, 19, 23], fill=WOOD_D)
+    d.rectangle([2, 1, 12, 14], fill=hexc('2a303a'), outline=INK)
+    d.rectangle([3, 2, 11, 4], fill=hexc('5a606e'))
+    d.rectangle([4, 3, 5, 3], fill=hexc('d04a3c'))
+    d.rectangle([6, 6, 9, 8], fill=hexc('c4c8d0'), outline=GREY_D)
+    d.rectangle([3, 13, 11, 14], fill=hexc('14181e'))
+    d.polygon([(4, 9), (10, 9), (11, 13), (3, 13)], fill=hexc('c8e4f0'), outline=hexc('7a9ab0'))
+    d.polygon([(4, 11), (10, 11), (11, 13), (3, 13)], fill=hexc('5a3218'))
+    d.line([(12, 10), (14, 10), (14, 13), (12, 13)], fill=INK)
+    d.rectangle([15, 10, 19, 14], fill=WHITE, outline=GREY_D)
+    d.rectangle([16, 11, 18, 11], fill=hexc('6a4028'))
+    d.rectangle([20, 11, 21, 13], outline=GREY_D)
+    for (x, y) in ((16, 8), (18, 6), (17, 4)):
+        d.point((x, y), fill=GREY_L)
     return im
 
 
@@ -125,8 +159,11 @@ def generator(smoke=False):
     d.rectangle([2, 35, 6, 39], fill=INK)
     d.rectangle([25, 35, 29, 39], fill=INK)
     if smoke:
-        for (x, y, r) in ((25, 4, 3), (28, 0, 3), (23, 0, 2)):
-            d.ellipse([x - r, y - r + 1, x + r, y + r + 1], fill=hexc('c4c8d0'))
+        # a round grey cloud, light with a darker rim, rising from the exhaust pipe
+        for (x, y, r) in ((25, 8, 3), (22, 4, 4), (27, 3, 4), (24, 0, 3)):
+            d.ellipse([x - r, y - r, x + r, y + r], fill=hexc('d8dce2'), outline=hexc('9aa0aa'))
+        for (x, y, r) in ((22, 4, 2), (27, 3, 2)):
+            d.ellipse([x - r + 1, y - r + 1, x + r - 1, y + r - 1], fill=hexc('eceef2'))
     return im, []
 
 
@@ -168,13 +205,25 @@ def hole():
 
 
 def pallets():
+    # two pallets stacked: the upper one shows its top slats with gaps and its front edge, the lower one its
+    # front edge; each front is a deck board, three blocks with gaps between, a bottom board
     im, d = canvas(32, 32)
-    for k, (x, y) in enumerate(((1, 14), (4, 6), (9, 17))):
-        d.rectangle([x, y, x + 20, y + 11], fill=hexc('d8b078'), outline=WOOD_D)
-        for xx in (x + 5, x + 10, x + 15):
-            d.line([(xx, y), (xx, y + 11)], fill=WOOD)
-        d.line([(x, y + 6), (x + 20, y + 6)], fill=WOOD_D)
-    d.line([(4, 9), (24, 9)], fill=BLUE)
+    d.ellipse([2, 28, 30, 31], fill=(0, 0, 0, 52))
+    slat, gap, block = hexc('d8b078'), hexc('4a3018'), hexc('8c6a3c')
+
+    def front(y):
+        d.rectangle([3, y, 28, y + 2], fill=slat, outline=WOOD_D)
+        d.rectangle([3, y + 3, 28, y + 6], fill=gap)
+        for x in (3, 13, 24):
+            d.rectangle([x, y + 3, x + 4, y + 6], fill=block, outline=WOOD_D)
+        d.rectangle([3, y + 7, 28, y + 8], fill=slat, outline=WOOD_D)
+
+    d.rectangle([3, 1, 28, 8], fill=gap)
+    for y in (1, 4, 7):
+        d.rectangle([4, y, 27, y + 1], fill=slat)
+        d.line([(4, y), (27, y)], fill=hexc('ecc890'))
+    front(9)
+    front(18)
     return im, []
 
 
@@ -188,11 +237,18 @@ def puddle():
 
 def crate():
     im, d = canvas(32, 16)
-    d.rectangle([0, 0, 31, 15], fill=hexc('b88c58'), outline=WOOD_D)
-    d.line([(0, 0), (31, 15)], fill=WOOD_D)
-    d.line([(31, 0), (0, 15)], fill=WOOD_D)
-    d.rectangle([3, 3, 28, 12], fill=hexc('f4efe0'), outline=hexc('b02818'))
-    return im, [(4, 4, 24, 8, 'do not deploy', hexc('b02818'))]
+    # a wooden crate: a lighter lid seen from above, a front of boards between two corner posts and a
+    # diagonal brace, and a patch of white stencil paint that carries the text
+    d.rectangle([0, 0, 31, 3], fill=hexc('d8b078'), outline=WOOD_D)
+    d.line([(2, 1), (29, 1)], fill=hexc('ecc890'))
+    d.rectangle([0, 4, 31, 15], fill=hexc('b88c58'), outline=WOOD_D)
+    for y in (7, 11):
+        d.line([(3, y), (28, y)], fill=WOOD_D)
+    d.line([(3, 14), (28, 5)], fill=WOOD_D)
+    for x0 in (0, 29):
+        d.rectangle([x0, 4, x0 + 2, 15], fill=hexc('8c6a3c'), outline=WOOD_D)
+    d.rectangle([8, 7, 23, 12], fill=hexc('ece4cc'))
+    return im, [(8, 6, 16, 8, 'do not deploy', hexc('b02818'))]
 
 
 def gate_board():
@@ -229,9 +285,15 @@ def prop(kind):
     # 16 by 16 small yard things that fill the free tiles
     im, d = canvas(16, 16)
     if kind == 'barrel':
-        d.rectangle([4, 2, 11, 14], fill=hexc('3c78c8'), outline=hexc('1c3a70'))
-        d.line([(4, 6), (11, 6)], fill=hexc('1c3a70'))
-        d.line([(4, 10), (11, 10)], fill=hexc('1c3a70'))
+        # a steel drum: a round lid with a rim, a body with two raised rings, a highlight and a shadow
+        d.ellipse([2, 12, 14, 15], fill=(0, 0, 0, 64))
+        d.rectangle([3, 3, 12, 13], fill=hexc('3c78c8'), outline=hexc('1c3a70'))
+        d.rectangle([3, 6, 12, 7], fill=hexc('2c5ea8'), outline=hexc('1c3a70'))
+        d.rectangle([3, 10, 12, 11], fill=hexc('2c5ea8'), outline=hexc('1c3a70'))
+        d.line([(5, 4), (5, 13)], fill=hexc('8ab4e8'))
+        d.ellipse([2, 0, 13, 6], fill=hexc('9ac4f0'), outline=hexc('1c3a70'))
+        d.ellipse([4, 1, 11, 4], fill=hexc('5c8ac8'))
+        d.point((8, 2), fill=WHITE)
     elif kind == 'cones':
         for x in (1, 8):
             d.polygon([(x, 14), (x + 6, 14), (x + 3, 4)], fill=CONE, outline=hexc('a0500c'))
@@ -240,8 +302,19 @@ def prop(kind):
         for (x, y) in ((1, 9), (8, 9), (4, 4)):
             d.ellipse([x, y, x + 7, y + 5], fill=hexc('c8b078'), outline=hexc('7a6a40'))
     elif kind == 'planks':
+        # a pallet with a stack of long planks: four boards with their pale end grain on the right, a
+        # strap across the stack and the pallet blocks under it
+        d.rectangle([0, 13, 15, 15], fill=hexc('8c6a3c'), outline=WOOD_D)
+        for x in (1, 7, 12):
+            d.rectangle([x, 14, x + 2, 15], fill=WOOD_D)
         for k in range(4):
-            d.rectangle([1, 3 + k * 3, 14, 5 + k * 3], fill=hexc('d8b078'), outline=WOOD_D)
+            c = hexc('f0d8a0') if k % 2 == 0 else hexc('d0a468')
+            y = 3 + k * 3
+            d.rectangle([0, y, 11, y + 2], fill=c)
+            d.line([(0, y + 2), (11, y + 2)], fill=hexc('8c6a3c'))
+            d.rectangle([12, y, 15, y + 2], fill=hexc('fff0c8'), outline=hexc('8c6a3c'))
+            d.point((13, y + 1), fill=hexc('c8a068'))
+        d.line([(6, 2), (6, 12)], fill=hexc('3c78c8'))
     elif kind == 'wheelbarrow':
         d.polygon([(2, 5), (11, 5), (9, 11), (4, 11)], fill=hexc('d04a3c'), outline=hexc('7a1e1a'))
         d.line([(11, 6), (15, 4)], fill=WOOD_D)
@@ -348,12 +421,87 @@ def excavator():
 
 
 def pigeon():
-    im, d = canvas(14, 12)
-    d.ellipse([1, 4, 10, 10], fill=hexc('8a909a'), outline=INK)
-    d.ellipse([7, 1, 12, 6], fill=hexc('6a707a'), outline=INK)
-    d.point((10, 3), fill=hexc('f0d020'))
-    d.line([(12, 4), (13, 5)], fill=ORANGE)
-    d.line([(1, 7), (4, 7)], fill=INK)
-    d.line([(5, 10), (5, 11)], fill=ORANGE)
-    d.line([(8, 10), (8, 11)], fill=ORANGE)
+    # a pigeon in profile, facing right and sitting on a post: a blue grey body, a dark tail, a wing with
+    # feather lines, a darker head with a green neck sheen, a pale beak, an orange eye and pink feet
+    im, d = canvas(16, 14)
+    d.polygon([(0, 5), (5, 6), (4, 11), (0, 9)], fill=hexc('566074'), outline=INK)
+    d.ellipse([2, 5, 12, 12], fill=hexc('a4b0c4'), outline=INK)
+    d.ellipse([4, 6, 10, 10], fill=hexc('7e8aa2'), outline=hexc('566074'))
+    d.line([(5, 8), (9, 8)], fill=hexc('566074'))
+    d.ellipse([9, 1, 14, 6], fill=hexc('7e8aa2'), outline=INK)
+    d.line([(9, 6), (11, 6)], fill=hexc('4aa07a'))
+    d.line([(10, 5), (12, 5)], fill=hexc('a05aa0'))
+    d.point((12, 3), fill=hexc('f0781c'))
+    d.polygon([(14, 3), (15, 4), (14, 5)], fill=hexc('f0d8b0'), outline=INK)
+    d.line([(6, 12), (6, 13)], fill=hexc('f08a7a'))
+    d.line([(9, 12), (9, 13)], fill=hexc('f08a7a'))
     return im, []
+
+
+def post_cap(d, x, y):
+    # a gate post 6 wide: a light cap, a wooden shaft, a dark base
+    d.rectangle([x, y + 2, x + 5, y + 29], fill=WOOD, outline=INK)
+    d.rectangle([x - 1, y, x + 6, y + 3], fill=hexc('d4aa74'), outline=INK)
+    d.line([(x + 1, y + 6), (x + 1, y + 27)], fill=WOOD_L)
+    d.rectangle([x - 1, y + 28, x + 6, y + 31], fill=WOOD_D, outline=INK)
+
+
+def gate_path(im):
+    # the plank path runs through the gate: two tiles of boards in the bottom row of the gate picture
+    from place_art import plank_img
+    for tx in (1, 2):
+        im.alpha_composite(plank_img(True), (tx * 16, 16))
+
+
+def gate_open():
+    # 64 by 32, four tiles of fence line: two posts, the leaf hinged to the left post and swung open, upright,
+    # a steel frame with bars and a diagonal brace, and the plank path through the gap
+    im, d = canvas(64, 32)
+    gate_path(im)
+    d.rectangle([6, 4, 14, 27], fill=hexc('3a424e'), outline=INK)
+    for x in (8, 10, 12):
+        d.line([(x, 6), (x, 25)], fill=hexc('8a909a'))
+    d.line([(7, 25), (13, 6)], fill=hexc('c4c8d0'))
+    d.rectangle([7, 14, 13, 16], fill=hexc('f0be28'), outline=INK)
+    post_cap(d, 1, 0)
+    post_cap(d, 57, 0)
+    return im, []
+
+
+def gate_shut():
+    # the same posts with the leaf shut across the gap: two rails, bars, a diagonal brace and a red padlock
+    im, d = canvas(64, 32)
+    gate_path(im)
+    d.rectangle([7, 8, 56, 11], fill=hexc('3a424e'), outline=INK)
+    d.rectangle([7, 22, 56, 25], fill=hexc('3a424e'), outline=INK)
+    for x in range(10, 56, 5):
+        d.line([(x, 12), (x, 21)], fill=hexc('8a909a'))
+    d.line([(9, 21), (54, 12)], fill=hexc('c4c8d0'))
+    d.rectangle([29, 14, 34, 19], fill=hexc('d04a3c'), outline=INK)
+    d.arc([29, 11, 34, 16], 180, 360, fill=INK)
+    post_cap(d, 1, 0)
+    post_cap(d, 57, 0)
+    return im, []
+
+
+def pool():
+    # 80 by 48: warm light on the ground under a floodlight, brightest in the middle, no hard edge
+    from PIL import Image
+    im = Image.new('RGBA', (80, 48), (0, 0, 0, 0))
+    for i in range(9):
+        layer = Image.new('RGBA', (80, 48), (0, 0, 0, 0))
+        ImageDraw.Draw(layer).ellipse([i * 4, i * 2, 79 - i * 4, 47 - i * 2], fill=(255, 214, 120, 15))
+        im.alpha_composite(layer)
+    return im
+
+
+def glow_door():
+    # 48 by 40: light that spills from an open cabin door onto the path, a fan that widens and fades
+    im, d = canvas(48, 40)
+    for y in range(40):
+        half = 16 + y * 8 // 40
+        a = int(150 * (1 - y / 40.0) ** 1.4)
+        for x in range(24 - half, 24 + half):
+            edge = min(x - (24 - half), (24 + half - 1) - x)
+            d.point((x, y), fill=(255, 220, 130, min(a, a * (edge + 1) // 6)))
+    return im

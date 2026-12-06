@@ -84,9 +84,15 @@ def worker(lk, pose, frame=0):
     elif pose == 'wave':
         d.rectangle([2, 11, 3, 16], fill=SHIRT)
         d.rectangle([2, 17, 3, 18], fill=sk)
-        ax = 12 if frame == 0 else 13
-        d.rectangle([ax, 5, ax + 1, 11], fill=SHIRT)
-        d.rectangle([ax, 2 + frame, ax + 1, 4 + frame], fill=sk)
+        # the raised arm: a short sleeve, a bare forearm up beside the head and an open hand with
+        # spread fingers, clear of the body (frame 1 leans the arm out by one pixel)
+        ax = 12 + frame
+        d.rectangle([11, 10, 13, 12], fill=SHIRT)
+        d.rectangle([ax, 4, ax + 1, 10], fill=sk)
+        hx = ax - 1
+        d.rectangle([hx, 0, hx + 3, 3], fill=sk)
+        d.point((hx + 1, 0), fill=INK)
+        d.point((hx + 2, 0), fill=INK)
     elif pose == 'done':
         d.rectangle([2, 11, 3, 16], fill=SHIRT)
         d.rectangle([2, 17, 3, 18], fill=sk)
@@ -145,7 +151,11 @@ def monitor(lit):
     im, d = canvas(12, 12)
     d.rectangle([0, 0, 11, 8], fill=hexc('2a303a'), outline=INK)
     if lit is None:
-        d.rectangle([1, 1, 10, 7], fill=hexc('1a1e26'))
+        # off: a black glass with a pale diagonal reflection and a dim red standby light
+        d.rectangle([1, 1, 10, 7], fill=hexc('0c0e12'))
+        d.line([(2, 6), (5, 2)], fill=hexc('3c4654'))
+        d.line([(4, 6), (7, 2)], fill=hexc('2a323e'))
+        d.point((9, 7), fill=hexc('a02c2c'))
     else:
         d.rectangle([1, 1, 10, 7], fill=hexc('2a5a8a'))
         for k in range(3):
@@ -157,18 +167,35 @@ def monitor(lit):
     return im
 
 
-def chair(w=16):
-    im, d = canvas(w, 14)
-    d.rectangle([0, 0, w - 1, 11], fill=hexc('3a424e'), outline=INK)
-    d.rectangle([2, 2, w - 3, 9], fill=hexc('4a5462'))
+CHAIR, CHAIR_L, CHAIR_D = hexc('3a4660'), hexc('56668a'), hexc('222a3c')
+
+
+def chair(w=22):
+    # an office chair seen from the front, 22 by 20: a rounded back with a cushion, two arm rests, a
+    # seat, a gas post and a five star base with castors. The desk hides the lower half.
+    im, d = canvas(w, 20)
+    d.rounded_rectangle([2, 0, w - 3, 11], radius=3, fill=CHAIR, outline=INK)
+    d.rounded_rectangle([4, 2, w - 5, 9], radius=2, fill=CHAIR_L)
+    d.line([(6, 3), (w - 7, 3)], fill=hexc('8a9ac0'))
+    d.rectangle([0, 8, 2, 14], fill=CHAIR_D, outline=INK)
+    d.rectangle([w - 3, 8, w - 1, 14], fill=CHAIR_D, outline=INK)
+    d.rounded_rectangle([3, 12, w - 4, 15], radius=1, fill=CHAIR, outline=INK)
+    d.rectangle([w // 2 - 1, 16, w // 2, 17], fill=GREY_D)
+    d.line([(3, 18), (w - 4, 18)], fill=INK)
+    for x in (2, w // 2 - 1, w - 4):
+        d.rectangle([x, 18, x + 1, 19], fill=INK)
     return im
 
 
-def hat_item():
-    im, d = canvas(8, 5)
-    d.rectangle([1, 0, 6, 3], fill=HATS[1])
-    d.rectangle([0, 3, 7, 4], fill=HATS_D[1])
-    d.point((3, 1), fill=WHITE)
+def chair_empty(w=22):
+    # the chair of a desk with no agent: the same chair with a hard hat hung on the top of its back (the
+    # engine draws it six pixels higher than a worked chair, so it reads as pushed back from the desk)
+    im = chair(w)
+    d = ImageDraw.Draw(im)
+    d.rectangle([w - 11, 0, w - 4, 3], fill=HATS[1], outline=HATS_D[1])
+    d.rectangle([w - 12, 4, w - 3, 5], fill=HATS_D[1], outline=INK)
+    d.line([(w - 9, 1), (w - 8, 1)], fill=WHITE)
+    d.point((w - 7, 2), fill=WHITE)
     return im
 
 
@@ -194,25 +221,24 @@ def cabinet():
     return im
 
 
-def printer():
-    # 16 by 14 printer with a paper sheet
-    im, d = canvas(16, 14)
-    d.rectangle([0, 5, 15, 13], fill=hexc('d8d8d0'), outline=INK)
-    d.rectangle([3, 0, 12, 5], fill=WHITE, outline=GREY_D)
-    d.rectangle([2, 9, 13, 10], fill=hexc('3a424e'))
-    d.point((13, 7), fill=hexc('4cc86c'))
-    return im
-
-
-def rack():
-    # 16 by 14 rack: three hard hats on pegs
-    im, d = canvas(16, 14)
-    d.rectangle([0, 0, 15, 2], fill=WOOD, outline=WOOD_D)
-    for k, x in enumerate((1, 6, 11)):
-        d.rectangle([x, 4, x + 3, 8], fill=HATS[k % 4], outline=INK)
-        d.rectangle([x - 1, 8, x + 4, 9], fill=HATS_D[k % 4])
-        d.point((x + 1, 3), fill=GREY_L)
-    return im
+def plank_img(vertical):
+    # one 16 px tile of the plank path, floor boards laid along the way: four boards of three pixels with a
+    # dark seam between, a butt joint at a different place in each board (the tile repeats), a nail pair at
+    # every joint and a knot. A vertical path is the same tile turned.
+    im, d = canvas(16, 16)
+    d.rectangle([0, 0, 15, 15], fill=hexc('3e2a16'))
+    tone = ['b48a56', 'a47c4c', 'bc9260', 'aa8250']
+    joints = [5, 12, 2, 9]
+    for k in range(4):
+        y = k * 4
+        d.rectangle([0, y, 15, y + 2], fill=hexc(tone[k]))
+        d.line([(0, y), (15, y)], fill=hexc('d0a874'))
+        j = joints[k]
+        d.line([(j, y), (j, y + 3)], fill=hexc('3e2a16'))
+        d.point((j - 2, y + 1), fill=INK)
+        d.point((j + 2, y + 1), fill=INK)
+        d.point(((j + 7) % 16, y + 1), fill=hexc('7a5832'))
+    return im.rotate(90) if vertical else im
 
 
 def cabin(wt, ht, items, night=False):
@@ -257,12 +283,29 @@ def cabin(wt, ht, items, night=False):
     for x in range(0, w, 8):
         d.line([(x, fy), (x, h - 1)], fill=WOOD_D)
     d.line([(0, fy), (w - 1, fy)], fill=WOOD_L)
-    d.rectangle([dx - 2, fy - 2, dx + 2 * T + 1, h - 1], fill=hexc('e6d8b4'), outline=WOOD_D)
-    d.rectangle([dx, fy, dx + 2 * T - 1, h - 1], fill=hexc('3c78c8'), outline=hexc('1c3a70'))
-    d.rectangle([dx + 3, fy + 3, dx + 13, h - 4], outline=hexc('1c3a70'))
-    d.rectangle([dx + 18, fy + 3, dx + 28, h - 4], outline=hexc('1c3a70'))
-    d.rectangle([dx + 14, fy + 7, dx + 17, fy + 9], fill=YEL, outline=INK)
-    d.rectangle([dx - 2, h - 2, dx + 2 * T + 1, h - 1], fill=GREY_L)
+    # the door is a gap in the front wall (F1): the floor shows through it, a doormat lies just inside, a
+    # metal step closes the bottom edge, two door posts stand at the sides, and the leaf stands open
+    # beside the gap on the left, upright, one worker (22 px) high, with a window and a handle
+    gl, gr = dx, dx + 2 * T - 1
+    d.rectangle([gl, fy, gr, h - 5], fill=hexc('e0c088') if night else FLOOR)
+    for y in range(fy + 3, h - 4, 8):
+        d.line([(gl, y), (gr, y)], fill=hexc('b89458') if night else FLOOR_D)
+    d.rectangle([gl + 4, fy + 2, gr - 4, fy + 8], fill=hexc('4a3220'), outline=hexc('2a1c10'))
+    for x in range(gl + 6, gr - 5, 3):
+        d.line([(x, fy + 3), (x, fy + 7)], fill=hexc('6a4a30'))
+    d.rectangle([gl, h - 4, gr, h - 1], fill=GREY_L, outline=GREY_D)
+    for x in range(gl + 2, gr - 2, 4):
+        d.line([(x, h - 3), (x + 1, h - 2)], fill=GREY_D)
+    for x0 in (gl - 3, gr + 1):
+        d.rectangle([x0, fy - 3, x0 + 2, h - 1], fill=WOOD_D, outline=INK)
+    lx0, ly0 = gl - 17, h - 22
+    d.rectangle([lx0, ly0, lx0 + 11, h - 1], fill=hexc('3c78c8'), outline=hexc('1c3a70'))
+    d.rectangle([lx0 + 2, ly0 + 2, lx0 + 9, ly0 + 8], fill=hexc('8ab4e8'), outline=hexc('1c3a70'))
+    d.line([(lx0 + 3, ly0 + 3), (lx0 + 5, ly0 + 3)], fill=WHITE)
+    d.rectangle([lx0 + 2, ly0 + 11, lx0 + 9, h - 4], outline=hexc('1c3a70'))
+    d.rectangle([lx0 + 9, ly0 + 9, lx0 + 10, ly0 + 11], fill=YEL, outline=INK)
+    for y in (ly0 + 3, h - 6):
+        d.point((lx0, y), fill=INK)
     # name board on the roof: dark plate, light face, two text lines are set by the composer
     bx0, by0, bx1, by1 = 10, 2, w - 11, T + 5
     d.rectangle([bx0, by0, bx1, by1], fill=hexc('3a2a18'), outline=INK)
