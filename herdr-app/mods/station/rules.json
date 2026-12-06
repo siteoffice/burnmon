@@ -63,6 +63,7 @@
   },
   "inspector_height_px": 216,
   "inspector_row_px": 24,
+  "inspector_count_row_px": 18,
   "reads": [
     "%USERPROFILE%/.burnmon/snapshot.json",
     "herdr-app/catalog.json",

@@ -11,7 +11,7 @@
 // THIRD-PARTY.md of the repo).
 import { View, div, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { appHome, home, exec, readTextFile, watchFolder, checking, theme, run, props, shared, setShared, agents, spaces, terminals, panes } from "herdr";
+import { appHome, home, exec, readTextFile, watchFolder, checking, theme, run, props, shared, setShared, agents, spaces, terminals, panes, focused } from "herdr";
 
 const SEL_SLOT = "znd.station.selected";
 const DESK_W = 80;
@@ -131,6 +131,32 @@ function columnsFor(rules, rooms) {
     if (rooms <= g.max_rooms) return g.columns;
   }
   return rules.grid[rules.grid.length - 1].columns;
+}
+
+// focusTerminal puts the keyboard in a terminal once Terminals shows: the terminal that
+// holds the focus now (focused()), else the first terminal of the active tab (R10). Typing
+// then goes to a terminal at once. While a mod block has the focus, focused().terminal is null.
+function focusTerminal() {
+  const f = focused();
+  let address = f && f.terminal ? f.terminal : null;
+  if (!address) {
+    const sp = (spaces() || []).find((s) => s.active);
+    const tab = sp ? (sp.tabs || []).find((tb) => tb.active) : null;
+    const pane = tab ? (panes() || []).find((p) => p.tab === tab.id && p.terminal) : null;
+    address = pane ? pane.terminal : null;
+  }
+  if (address) run("pane.focus", { terminal: address });
+}
+
+// longestWaiting: of the agents that need you, the one waiting longest (the oldest since;
+// an agent with no since comes last). Null when nobody needs you (R9).
+function longestWaiting(list) {
+  let best = null;
+  for (const a of list) {
+    if (a.status !== "blocked") continue;
+    if (!best || (a.since != null && (best.since == null || a.since < best.since))) best = a;
+  }
+  return best;
 }
 
 // pickSource: a fresh snapshot is the source. A missing, unreadable or stale one (older
@@ -337,9 +363,11 @@ export default class Station extends View {
       .child(label);
   }
 
-  // goBack shows Terminals. It never touches the selection, so Back keeps the desk.
+  // goBack shows Terminals and puts the keyboard in a terminal. It never touches the
+  // selection, so Back keeps the desk.
   goBack() {
     run("layout.select", { stack: "centre", child: "terminals" });
+    focusTerminal();
   }
 
   selectDesk(d) {
@@ -347,13 +375,14 @@ export default class Station extends View {
     this.focus.focus();
   }
 
-  // openTerminal: the three commands of spec scope 4, then Terminals, so the terminal
-  // the focus landed in is the one on screen (chosen by lane A, for the gate).
+  // openTerminal: the space and the tab, then Terminals, then the focus. pane.focus
+  // {terminal} prefers a visible layout terminal block (herdr.d.ts, DOCUMENTED), so
+  // Terminals shows first and the keyboard lands in the terminal (R10).
   openTerminal(a) {
     run("space.select", { id: a.space });
     run("tab.select", { id: a.tab });
+    run("layout.select", { stack: "centre", child: "terminals" });
     run("pane.focus", { terminal: a.address });
-    this.goBack();
   }
 
   // pidsOf: the process ids a terminal may report, the foreground program first, then the
@@ -569,18 +598,21 @@ export default class Station extends View {
       .child(div().w(r.desk.cell_w).h(ROW_H).truncate().text_size(11).text_color(colour).child(word));
   }
 
-  // countLine: the counts and the source of the question text (rule 20).
+  // countLine: the counts, the first line of the count block.
   countLine(list) {
     const w = this.rules.words;
-    let src;
-    if (!this.state.loaded) src = this.rules.source_words.reading;
-    else if (this.state.source === "snapshot") src = this.rules.source_words.snapshot;
-    else if (this.state.source === "foreman") src = this.rules.source_words.foreman;
-    else if (this.state.reject) src = this.state.reject;
-    else src = this.rules.source_words.none;
     const working = list.filter((x) => x.status === "working").length;
     const need = list.filter((x) => x.status === "blocked").length;
-    return [list.length + " " + w.agents, working + " " + w.working, need + " " + w.need_you, src].join("  |  ");
+    return [list.length + " " + w.agents, working + " " + w.working, need + " " + w.need_you].join("  |  ");
+  }
+
+  // sourceLine: where the question text comes from, the second line of the count block (rule 20).
+  sourceLine() {
+    if (!this.state.loaded) return this.rules.source_words.reading;
+    if (this.state.source === "snapshot") return this.rules.source_words.snapshot;
+    if (this.state.source === "foreman") return this.rules.source_words.foreman;
+    if (this.state.reject) return this.state.reject;
+    return this.rules.source_words.none;
   }
 
   renderInspector(_cx) {
@@ -594,9 +626,15 @@ export default class Station extends View {
       this.stripSeq++;
       this.strip = emptyStrip();
     }
+    // Two rows, each with its hover: the counts, then the source (R8).
+    const countRow = r.inspector_count_row_px;
     const line = this.countLine(list);
-    const counts = div().h(row).flex_none().flex().items_center().truncate().text_size(11)
-      .text_color(this.tok("text_dim")).tooltip(line).child(line);
+    const source = this.sourceLine();
+    const counts = v_flex().h(countRow * 2).flex_none()
+      .child(div().h(countRow).flex_none().flex().items_center().truncate().text_size(11)
+        .text_color(this.tok("text_dim")).tooltip(line).child(line))
+      .child(div().h(countRow).flex_none().flex().items_center().truncate().text_size(11)
+        .text_color(this.tok("text_dim")).tooltip(source).child(source));
     const box = v_flex().id("inspector-root").size_full().bg(this.tok("surface_raised")).px(10).py(4)
       .track_focus(this.focus)
       .on_key_down((e, cx) => {
@@ -604,8 +642,12 @@ export default class Station extends View {
         else if (e.keystroke === "enter") this.confirm(cx);
       });
     if (!a) {
+      // A selection that is not an agent (an empty desk) keeps the hint. With no selection the
+      // block shows the agent that has needed you longest, or the counts only (R9).
+      const longest = sel ? null : longestWaiting(list);
+      if (longest) return this.renderLongest(box, longest, row, counts);
       return box
-        .child(div().h(row).flex_none().flex().items_center().text_size(13).text_color(this.tok("text")).child(this.rules.words.select_hint))
+        .when(!!sel, (el) => el.child(div().h(row).flex_none().flex().items_center().text_size(13).text_color(this.tok("text")).child(this.rules.words.select_hint)))
         .child(div().flex_1())
         .child(counts);
     }
@@ -624,6 +666,25 @@ export default class Station extends View {
         .when(!!age, (el) => el.child(div().text_size(12).text_color(this.tok("text_dim")).child(age))))
       .child(text(a.title || "", 12, "text_muted"))
       .child(this.strip.phase !== "empty" ? this.renderStrip(row) : this.renderQuestion(a, row))
+      .child(div().flex_1())
+      .child(counts);
+  }
+
+  // renderLongest: the block of the agent that has needed you longest, when no desk is
+  // selected: its name, how long, and Open terminal (R9). It is not a selection.
+  renderLongest(box, a, row, counts) {
+    const r = this.rules;
+    const where = this.deskOf(a);
+    const name = where.desk ? deskName(where.desk, r.words.no_name) : r.words.no_name;
+    const st = r.states[a.status] || r.states.idle;
+    const age = fmtAge(r, a.since, Date.now());
+    return box
+      .child(div().h(row).flex_none().flex().items_center().truncate().text_size(13).text_color(this.tok("text")).tooltip(name).child(name))
+      .child(h_flex().h(row).flex_none().items_center().gap(8)
+        .child(div().text_size(12).text_color(this.tok(st.colour)).child(st.word))
+        .when(!!age, (el) => el.child(div().text_size(12).text_color(this.tok("text_dim")).child(age))))
+      .child(h_flex().h(row).flex_none().items_center().gap(8)
+        .child(this.button("btn-open", r.words.open_terminal, () => this.openTerminal(a))))
       .child(div().flex_1())
       .child(counts);
   }

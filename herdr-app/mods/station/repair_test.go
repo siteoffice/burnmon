@@ -44,8 +44,9 @@ func TestCountLineNamesMissingZnd(t *testing.T) {
 	if !strings.Contains(fnBody(t, src, "  async refresh("), "st.reject") {
 		t.Error("refresh does not keep the rejected znd run (F2)")
 	}
-	if !strings.Contains(fnBody(t, src, "  countLine("), "this.state.reject") {
-		t.Error("countLine does not show the rejected znd run (F2)")
+	// RA.3 (R8): the source moved from countLine to the second row, sourceLine.
+	if !strings.Contains(fnBody(t, src, "  sourceLine("), "this.state.reject") {
+		t.Error("sourceLine does not show the rejected znd run (F2)")
 	}
 }
 
