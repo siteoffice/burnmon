@@ -1,0 +1,14 @@
+{
+ "schema": 0,
+ "name": "site-place",
+ "kind": "place",
+ "title": "Site, one place",
+ "preview": "preview.png",
+ "place": "place.json",
+ "credits": [
+  {
+   "source": "drawn for ZND by tools/station_atlas/place_kit.py (every part)",
+   "licence": "CC0"
+  }
+ ]
+}

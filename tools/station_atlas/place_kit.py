@@ -17,6 +17,7 @@ MOCK = B.OUT_DIR + '/2026-12-06_site_place_mock_1920.png'
 SCALES = [1, 2, 3, 4, 5, 6]
 WORKER_POSES = ['sit_0', 'sit_1', 'wave_0', 'wave_1', 'done', 'mug']
 PROPS = ['barrel', 'cones', 'sandbags', 'planks', 'wheelbarrow', 'bricks']
+TEXTS = {}   # part name -> the sign texts the engine draws as text: (x, y, w, h, text, colour)
 
 
 def wall_items(size):
@@ -46,6 +47,14 @@ def parts():
     B.fence(ImageDraw.Draw(fim), 3, 3, (10, 11))
     out['fence_h'] = tile_of(fim, 1, 0)
     out['fence_v'] = tile_of(fim, 0, 1)
+    # strips of 8 tiles, so a long fence or path is a few images (the engine keeps under 300)
+    for nm in ('plank_h', 'plank_v', 'fence_h', 'fence_v'):
+        base = out[nm]
+        horiz = nm.endswith('_h')
+        strip = Image.new('RGBA', (8 * T, T) if horiz else (T, 8 * T))
+        for k in range(8):
+            strip.paste(base, (k * T, 0) if horiz else (0, k * T))
+        out[nm + '8'] = strip
     for size in ('C2', 'C4'):
         cw, ch, pairs = B.SIZES[size]
         for night_on, suffix in ((False, ''), (True, '_night')):
@@ -92,6 +101,7 @@ def parts():
                    ('picnic', P.picnic), ('excavator', P.excavator), ('pallets', P.pallets),
                    ('puddle', P.puddle), ('crate', P.crate), ('gate_board', P.gate_board)):
         out[nm] = fn()[0]
+        TEXTS[nm] = fn()[1]
     out['coffee'] = P.coffee()
     out['pigeon_0'] = P.pigeon()[0]
     out['pigeon_1'] = out['pigeon_0'].transpose(Image.FLIP_LEFT_RIGHT)
@@ -127,6 +137,8 @@ def main():
     for key, im in sorted(out.items()):
         pat = '%s_s{s}.png' % key
         plist[key] = {'file': pat, 'w': im.width, 'h': im.height}
+        if TEXTS.get(key):
+            plist[key]['texts'] = [[a, b, c, e, t, '#%02x%02x%02x' % tuple(col[:3])] for (a, b, c, e, t, col) in TEXTS[key]]
         for s in SCALES:
             name = pat.replace('{s}', str(s))
             im.resize((im.width * s, im.height * s), Image.NEAREST).save(os.path.join(KIT, name), optimize=True)
@@ -157,6 +169,11 @@ def main():
     }
     with open(os.path.join(KIT, 'place.json'), 'w', encoding='ascii', newline='') as f:
         f.write(json.dumps(place, indent=1) + chr(10))
+    # scene.json is what the picker and the loader read; kind place sends the Station to the place engine
+    scene = {'schema': 0, 'name': 'site-place', 'kind': 'place', 'title': place['title'], 'preview': 'preview.png',
+             'place': 'place.json', 'credits': place['credits']}
+    with open(os.path.join(KIT, 'scene.json'), 'w', encoding='ascii', newline='') as f:
+        f.write(json.dumps(scene, indent=1) + chr(10))
     print(KIT, len(images), 'images', len(plist), 'parts')
 
 

@@ -59,6 +59,19 @@ The room is drawn from a scene: a folder `scenes\<name>\` in the app home with o
 - **No.Far**, the cleaning robot, walks along the front of one room and enters the next room at the edge. It moves one step on each data tick: a newer BurnMon snapshot or a newer collector reading. With BurnMon Dev and the collector both off it stands still, and that is the signal. It says one of four fixed lines ("help!", "can I help you?", "please clean!!", "?") or a line of the theme every few ticks. It is never selected and never counted as an agent. It is drawn only where the strip under the desk rows is free.
 - **Gags** are small pictures or lines in `scene.json`, each tied to a fixed key: a desk idle for 10 or 60 minutes, a desk that needs you for 5 or 20 minutes, every desk idle or working, a desk done just now, a high burn rate, no agents, Friday after 16:00, night. The word and the colour under every desk never depend on a gag.
 
+### 2b. The place scene (kind place)
+
+A scene whose `scene.json` says `"kind": "place"` is drawn as one place, not as rooms: a yard with a
+fence and a gate, a cabin per space, a desk per terminal, a worker per agent, landmarks placed by rule.
+It reads `place.json` (the kit of parts, made by `tools\station_atlas\place_kit.py`) and the `place` block
+of `rules.json` (image budget, words, demo cast). The whole plan is drawn at one whole scale (1 to 6),
+the largest at which it fits the zone. A desk selects, a name board shows that space in Terminals. A
+cabin holds four desks; more become "plus n more". The picker card of a place scene has the button
+"Preview with demo agents" (the demo cast, not your sessions; desks and boards are off; the gate board
+says "Back to your agents"). The demo flag is a variable of the mod, so a Herdr restart or a reload
+puts it off; a layout block may start it with `props.demo`. Night, No.Far, the crane and the other
+motion are turn SE.6.
+
 ### 3. Built from
 
 Depends on: Herdr 0.1.19 or newer (the `since` field of an agent), the `groundwork` layout, `znd` on the PATH. For the question text, BurnMon Dev running or `foreman_root` in `burnmon.json`.

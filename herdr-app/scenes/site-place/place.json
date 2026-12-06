@@ -346,7 +346,17 @@
   "container": {
    "file": "container_s{s}.png",
    "w": 80,
-   "h": 32
+   "h": 32,
+   "texts": [
+    [
+     21,
+     12,
+     31,
+     8,
+     "ARCHIVE",
+     "#3c4a6a"
+    ]
+   ]
   },
   "crane_12_0": {
    "file": "crane_12_0_s{s}.png",
@@ -381,7 +391,17 @@
   "crate": {
    "file": "crate_s{s}.png",
    "w": 32,
-   "h": 16
+   "h": 16,
+   "texts": [
+    [
+     4,
+     4,
+     24,
+     8,
+     "do not deploy",
+     "#b02818"
+    ]
+   ]
   },
   "desk": {
    "file": "desk_s{s}.png",
@@ -398,15 +418,43 @@
    "w": 16,
    "h": 16
   },
+  "fence_h8": {
+   "file": "fence_h8_s{s}.png",
+   "w": 128,
+   "h": 16
+  },
   "fence_v": {
    "file": "fence_v_s{s}.png",
    "w": 16,
    "h": 16
   },
+  "fence_v8": {
+   "file": "fence_v8_s{s}.png",
+   "w": 16,
+   "h": 128
+  },
   "gate_board": {
    "file": "gate_board_s{s}.png",
    "w": 64,
-   "h": 32
+   "h": 32,
+   "texts": [
+    [
+     4,
+     6,
+     56,
+     8,
+     "days since the last",
+     "#2a303a"
+    ],
+    [
+     4,
+     14,
+     56,
+     8,
+     "force push: 0",
+     "#b02818"
+    ]
+   ]
   },
   "generator": {
    "file": "generator_s{s}.png",
@@ -436,7 +484,17 @@
   "hole": {
    "file": "hole_s{s}.png",
    "w": 48,
-   "h": 48
+   "h": 48,
+   "texts": [
+    [
+     10,
+     0,
+     31,
+     5,
+     "technical debt",
+     "#7a1e1a"
+    ]
+   ]
   },
   "mark_bubble": {
    "file": "mark_bubble_s{s}.png",
@@ -518,10 +576,20 @@
    "w": 16,
    "h": 16
   },
+  "plank_h8": {
+   "file": "plank_h8_s{s}.png",
+   "w": 128,
+   "h": 16
+  },
   "plank_v": {
    "file": "plank_v_s{s}.png",
    "w": 16,
    "h": 16
+  },
+  "plank_v8": {
+   "file": "plank_v8_s{s}.png",
+   "w": 16,
+   "h": 128
   },
   "plant": {
    "file": "plant_s{s}.png",
@@ -586,12 +654,32 @@
   "skip": {
    "file": "skip_s{s}.png",
    "w": 48,
-   "h": 32
+   "h": 32,
+   "texts": [
+    [
+     8,
+     12,
+     32,
+     12,
+     "legacy",
+     "#2a2410"
+    ]
+   ]
   },
   "toilet": {
    "file": "toilet_s{s}.png",
    "w": 48,
-   "h": 40
+   "h": 40,
+   "texts": [
+    [
+     21,
+     11,
+     24,
+     9,
+     "occupied",
+     "#ffffff"
+    ]
+   ]
   },
   "worker_L0_done": {
    "file": "worker_L0_done_s{s}.png",
@@ -937,12 +1025,24 @@
   "excavator_s4.png",
   "excavator_s5.png",
   "excavator_s6.png",
+  "fence_h8_s1.png",
+  "fence_h8_s2.png",
+  "fence_h8_s3.png",
+  "fence_h8_s4.png",
+  "fence_h8_s5.png",
+  "fence_h8_s6.png",
   "fence_h_s1.png",
   "fence_h_s2.png",
   "fence_h_s3.png",
   "fence_h_s4.png",
   "fence_h_s5.png",
   "fence_h_s6.png",
+  "fence_v8_s1.png",
+  "fence_v8_s2.png",
+  "fence_v8_s3.png",
+  "fence_v8_s4.png",
+  "fence_v8_s5.png",
+  "fence_v8_s6.png",
   "fence_v_s1.png",
   "fence_v_s2.png",
   "fence_v_s3.png",
@@ -1081,12 +1181,24 @@
   "pigeon_1_s4.png",
   "pigeon_1_s5.png",
   "pigeon_1_s6.png",
+  "plank_h8_s1.png",
+  "plank_h8_s2.png",
+  "plank_h8_s3.png",
+  "plank_h8_s4.png",
+  "plank_h8_s5.png",
+  "plank_h8_s6.png",
   "plank_h_s1.png",
   "plank_h_s2.png",
   "plank_h_s3.png",
   "plank_h_s4.png",
   "plank_h_s5.png",
   "plank_h_s6.png",
+  "plank_v8_s1.png",
+  "plank_v8_s2.png",
+  "plank_v8_s3.png",
+  "plank_v8_s4.png",
+  "plank_v8_s5.png",
+  "plank_v8_s6.png",
   "plank_v_s1.png",
   "plank_v_s2.png",
   "plank_v_s3.png",

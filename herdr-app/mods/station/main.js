@@ -26,7 +26,8 @@ const NOFAR_LINE_H = 20;
 // One card of the theme picker: a 16:9 preview, the title row and the credit row, in a fixed box.
 const PICK_W = 272;
 const PICK_IMG_H = 144;
-const PICK_H = PICK_IMG_H + 2 * ROW_H + 2 + 4 * 2 + 12 + 4;
+// The button row of a place scene (the demo preview) is in every card, so all cards keep one size.
+const PICK_H = PICK_IMG_H + 2 * ROW_H + 2 + 4 * 2 + 12 + 4 + 28;
 // One card of the Skins section: a swatch (name line and five colour chips) and the label row.
 const SKIN_W = 176;
 const SKIN_CHIP_W = 24;
@@ -239,10 +240,21 @@ function normNoFar(n) {
     say_every: Number(n.say_every) || 6, lines: (Array.isArray(n.lines) ? n.lines : []).map(String).filter((l) => l) };
 }
 
+// normPlaceScene reads the scene.json of a place scene (kind place). It names the place file; the
+// other fields are the empty values the room code reads, so a place scene never breaks it.
+function normPlaceScene(raw) {
+  const file = /^[a-z0-9._-]{1,40}$/.test(String(raw.place || "place.json")) ? String(raw.place || "place.json") : "";
+  if (!file) return null;
+  return { kind: "place", name: String(raw.name || ""), title: String(raw.title || raw.name || ""), place: file, data: null,
+    wall: "", wall_h: 0, wall_tile_w: 32, min: { w: 0, h: 0 }, floor_seam: 0, props: [], gags: [], nofar: null, sprites: {}, figures: [] };
+}
+
 // normScene reads a parsed scene.json. Unknown fields are ignored; null when the scene
 // cannot be drawn (no schema 0, no desk sprites).
 function normScene(raw) {
   if (!raw || typeof raw !== "object" || raw.schema !== 0) return null;
+  // A place scene is drawn by the place engine from its place.json (kit of parts), not by rooms.
+  if (raw.kind === "place") return normPlaceScene(raw);
   const desk = raw.desk || {};
   if (!desk.sprites || typeof desk.sprites.desk !== "string") return null;
   const room = raw.room || {};
@@ -442,12 +454,327 @@ function skinCards(list, current, first, keys) {
     swatch: keys.map((k) => String((t.colors && t.colors[k]) || "")) }));
 }
 
+// ---- the place engine (scene kind "place", run SE) ----
+// A place scene is one picture of a building site seen from above: a yard with a fence and a gate,
+// a cabin per Herdr space, a desk per terminal, a worker per agent, landmarks placed by rule. All
+// of it is drawn at one whole scale (placePickLayout) on a 16 px tile grid. Positions here are 1x
+// pixels; the renderer multiplies by the scale. Numbers and words come from place.json and rules.json.
+const DEMO_SLOT = "znd.scene.demo";
+let demoRuntime = false;
+let demoSeq = 0;
+const PLACE_T = 16;
+const PLACE_CABIN_H = 9;
+const PLACE_MAX_DESKS = 4;
+
+// placeCabinSize: the kit has a cabin of one pair of desks (C2) and of two pairs (C4).
+function placeCabinSize(desks) {
+  return desks <= 2 ? "C2" : "C4";
+}
+
+function placeRows(cabs, rows) {
+  const per = Math.ceil(cabs.length / rows);
+  const out = [];
+  for (let i = 0; i < cabs.length; i += per) {
+    const idx = [];
+    for (let k = i; k < Math.min(cabs.length, i + per); k++) idx.push(k);
+    out.push(idx);
+  }
+  return out;
+}
+
+function placeRowWidth(cabs, idx) {
+  let w = 0;
+  for (const i of idx) w += cabs[i].w;
+  return w + 2 * (idx.length - 1);
+}
+
+// placePickLayout: from scale 6 down to 1, from one row of cabins to one row each, the first plan
+// that fits the zone wins (fewer rows win a tie). Cabins stand 2 tiles apart. A one row plan is 15
+// tiles high (yard above, paths and gate below), a plan of R rows 10 R + 2. It reads cabin widths
+// only, never a state, so the place does not jump when a state changes (rule 6).
+function placePickLayout(cabs, zoneW, zoneH) {
+  const n = cabs.length;
+  if (n === 0) return { scale: 1, rows: [[]], pw: 2, ph: 15 };
+  let last = null;
+  for (let s = 6; s >= 1; s--) {
+    for (let r = 1; r <= n; r++) {
+      const rows = placeRows(cabs, r);
+      let maxW = 0;
+      for (const idx of rows) maxW = Math.max(maxW, placeRowWidth(cabs, idx));
+      const pw = maxW + 2;
+      const ph = rows.length > 1 ? 10 * rows.length + 2 : 15;
+      last = { scale: 1, rows: rows, pw: pw, ph: ph };
+      if (pw * PLACE_T * s <= zoneW && ph * PLACE_T * s <= zoneH) return { scale: s, rows: rows, pw: pw, ph: ph };
+    }
+  }
+  return last;
+}
+
+// placeDeskPose: what the worker at a desk does (section 2 of the run file). g holds idle_10min and
+// idle_60min in seconds. A terminal with no agent has an empty chair with a hard hat on it.
+function placeDeskPose(agent, status, ageS, g) {
+  if (!agent) return { pose: "", mark: "", monitor: false, hat: true };
+  if (status === "working") return { pose: "sit", mark: "", monitor: true, hat: false };
+  if (status === "blocked") return { pose: "wave", mark: "bubble", monitor: false, hat: false };
+  if (status === "done") return { pose: "done", mark: "tick", monitor: false, hat: false };
+  const mark = ageS >= g.idle_60min ? "zzz" : ageS >= g.idle_10min ? "mug2" : "";
+  return { pose: "mug", mark: mark, monitor: false, hat: false };
+}
+
+// placeTextPx: the font size of a text box of w by h 1x px at scale s, small enough that the
+// words fit the width (the host cannot measure text), never under 8.
+function placeTextPx(txt, w, h, s) {
+  const byH = h * s * 0.92;
+  const byW = (w * s) / Math.max(1, String(txt).length * 0.56);
+  return Math.max(8, Math.floor(Math.min(byH, byW)));
+}
+
+// placeBuild: the whole picture as a list of items in 1x pixels, in drawing order. An item is an img
+// (a part of place.json), a text, a rect or a hit (the click area of a desk, a name board, the
+// "plus n more" slot or the gate board). cabs is one entry per cabin from placeCabins. ctx holds
+// keys (the gag keys), hhmm, demo, the word file blocks and the image budget.
+function placeBuild(P, pr, cabs, zoneW, zoneH, ctx) {
+  const T = PLACE_T;
+  const lay = placePickLayout(cabs.map((c) => ({ w: P.cabins[c.size].w })), zoneW, zoneH);
+  const s = lay.scale;
+  const wt = Math.max(lay.pw, Math.floor(zoneW / (T * s)));
+  const ht = Math.max(lay.ph, Math.floor(zoneH / (T * s)));
+  const nrows = lay.rows.length;
+  const items = [];
+  const occ = {};
+  const block = (x, y, w, h) => { for (let i = x; i < x + w; i++) for (let j = y; j < y + h; j++) occ[i + "," + j] = true; };
+  const free = (x, y, w, h) => {
+    for (let i = x; i < x + w; i++) for (let j = y; j < y + h; j++) if (occ[i + "," + j]) return false;
+    return true;
+  };
+  const img = (part, x, y, cls, extra) => {
+    const p = P.parts[part];
+    if (p) items.push(Object.assign({ t: "img", part: part, x: x, y: y, w: p.w, h: p.h, cls: cls }, extra || {}));
+  };
+  const text = (x, y, w, h, txt, col, tok, bold, cls) => items.push({ t: "text", x: x, y: y, w: w, h: h, txt: txt, col: col, tok: tok, bold: bold, cls: cls });
+  const kinds = ctx.keys;
+  const demo = ctx.demo;
+  // ground: pieces of the ground part over the whole zone
+  const gp = P.parts.ground;
+  for (let y = 0; y < Math.ceil(zoneH / s); y += gp.h) for (let x = 0; x < Math.ceil(zoneW / s); x += gp.w) img("ground", x, y, "ground");
+  // cabin boxes, rows centred in the yard
+  const boxes = [];
+  lay.rows.forEach((idx, r) => {
+    let x = Math.floor((wt - placeRowWidth(cabs.map((c) => ({ w: P.cabins[c.size].w })), idx)) / 2);
+    const y = nrows === 1 ? ht - 15 : 1 + 10 * r;
+    for (const i of idx) {
+      const cw = P.cabins[cabs[i].size].w;
+      boxes.push({ i: i, x: x, y: y, w: cw, h: PLACE_CABIN_H, row: r, door: x + Math.floor(cw / 2) - 1 });
+      x += cw + 2;
+    }
+  });
+  for (let tx = 0; tx < wt; tx++) { block(tx, 0, 1, 1); block(tx, ht - 1, 1, 1); }
+  for (let ty = 0; ty < ht; ty++) { block(0, ty, 1, 1); block(wt - 1, ty, 1, 1); }
+  for (const b of boxes) block(b.x - 1, b.y - 1, b.w + 2, b.h + 1);
+  // paths: planks along the door of each row, between cabins, and down to the gate
+  const gx = Math.floor(wt / 2);
+  const ph = {};
+  const pv = {};
+  const addP = (set, x, y) => { const k = x + "," + y; if (!ph[k] && !pv[k]) { set[k] = [x, y]; occ[k] = true; } };
+  const hspan = (y, x0, x1) => { for (let x = x0; x <= x1; x++) addP(ph, x, y); };
+  const vspan = (x, y0, y1) => { for (let y = y0; y <= y1; y++) addP(pv, x, y); };
+  lay.rows.forEach((idx, r) => {
+    const rb = boxes.filter((b) => b.row === r);
+    const y = rb[0].y + PLACE_CABIN_H;
+    let x0 = rb[0].door;
+    let x1 = rb[rb.length - 1].door + 1;
+    if (r === nrows - 1) { x0 = Math.min(x0, gx); x1 = Math.max(x1, gx + 1); }
+    hspan(y, x0, x1);
+    if (nrows === 1) hspan(y + 1, x0, x1);
+    for (let k = 0; k < rb.length - 1; k++) { vspan(rb[k].x + rb[k].w, rb[k].y + 1, y - 1); vspan(rb[k].x + rb[k].w + 1, rb[k].y + 1, y - 1); }
+    if (r === nrows - 1) { vspan(gx, y + (nrows === 1 ? 2 : 1), ht - 2); vspan(gx + 1, y + (nrows === 1 ? 2 : 1), ht - 2); }
+  });
+  for (const b of boxes) { vspan(b.door, b.y + b.h, b.y + b.h); vspan(b.door + 1, b.y + b.h, b.y + b.h); }
+  const run = (p8, p1, tx, ty, n, horiz) => {
+    while (n >= 8) { img(p8, tx * T, ty * T, "core"); if (horiz) tx += 8; else ty += 8; n -= 8; }
+    while (n > 0) { img(p1, tx * T, ty * T, "core"); if (horiz) tx++; else ty++; n--; }
+  };
+  const runs = (set, horiz) => {
+    const lines = {};
+    for (const k of Object.keys(set)) { const [x, y] = set[k]; const key = horiz ? y : x; (lines[key] = lines[key] || []).push(horiz ? x : y); }
+    for (const key of Object.keys(lines)) {
+      const v = lines[key].sort((a, b) => a - b);
+      let i = 0;
+      while (i < v.length) {
+        let j = i;
+        while (j + 1 < v.length && v[j + 1] === v[j] + 1) j++;
+        if (horiz) run("plank_h8", "plank_h", v[i], Number(key), j - i + 1, true);
+        else run("plank_v8", "plank_v", Number(key), v[i], j - i + 1, false);
+        i = j + 1;
+      }
+    }
+  };
+  runs(ph, true);
+  runs(pv, false);
+  // the fence, with the gate gap at the bottom (shut when no agent exists)
+  const shut = kinds.indexOf("no_agents") >= 0 && !demo;
+  run("fence_h8", "fence_h", 0, 0, wt, true);
+  if (shut) run("fence_h8", "fence_h", 0, ht - 1, wt, true);
+  else { run("fence_h8", "fence_h", 0, ht - 1, gx - 1, true); run("fence_h8", "fence_h", gx + 3, ht - 1, wt - gx - 3, true); }
+  run("fence_v8", "fence_v", 0, 1, ht - 2, false);
+  run("fence_v8", "fence_v", wt - 1, 1, ht - 2, false);
+  // landmarks, placed by rule in the first free rectangle near their anchor
+  const anchors = nrows === 1
+    ? { crane: [1, 1], container: [wt - 8, 1], pallets: [wt - 7, 4], skip: [1, ht - 12], excavator: [wt - 9, ht - 4], hole: [wt - 15, ht - 4],
+        mixer: [Math.floor(wt / 2) - 1, 1], picnic: [2, ht - 4], toilet: [7, ht - 4], coffee: [11, ht - 3], generator: [gx - 6, ht - 4],
+        crate: [gx + 5, ht - 3], puddle: [gx + 8, ht - 5], gate_board: [gx + 7, ht - 3] }
+    : { crane: [1, 1], container: [wt - 7, 1], pallets: [wt - 6, 4], skip: [1, 9], excavator: [wt - 8, ht - 4], hole: [wt - 6, ht - 9],
+        mixer: [wt - 5, ht - 13], picnic: [1, ht - 4], toilet: [1, ht - 8], coffee: [5, ht - 3], generator: [1, ht - 12],
+        crate: [wt - 9, ht - 3], puddle: [wt - 8, 7], gate_board: [gx + 7, ht - 3] };
+  const scan = (ax, ay, w, h) => {
+    const c = [];
+    for (let j = 1; j <= ht - 1 - h; j++) for (let i = 1; i <= wt - 1 - w; i++) c.push([Math.abs(i - ax) + Math.abs(j - ay), j, i]);
+    c.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
+    for (const k of c) if (free(k[2], k[1], w, h)) return [k[2], k[1]];
+    return null;
+  };
+  const jib = nrows === 1 ? 12 : 8;
+  const byName = {};
+  for (const lm of P.landmarks) byName[lm.name] = lm;
+  const placed = {};
+  for (const name of pr.landmark_order) {
+    const lm = byName[name];
+    if (!lm || (name === "crate" && kinds.indexOf("friday_late") < 0)) continue;
+    let part = lm.part;
+    let tiles = lm.tiles;
+    if (name === "crane") { part = "crane_" + jib + "_0"; tiles = [jib, 4]; }
+    if (name === "generator") part = kinds.indexOf("burn_high") >= 0 ? "generator_smoke" : "generator";
+    const pos = scan(anchors[name][0], anchors[name][1], tiles[0], tiles[1]);
+    if (!pos) continue;
+    block(pos[0], pos[1], tiles[0], tiles[1]);
+    placed[name] = { x: pos[0], y: pos[1], w: tiles[0], h: tiles[1] };
+    const p = P.parts[part];
+    const oy = pos[1] * T + Math.max(0, tiles[1] * T - p.h);
+    const cls = name === "puddle" ? "life" : "landmark";
+    img(part, pos[0] * T, oy, cls);
+    let texts = p.texts || [];
+    let gate = null;
+    if (name === "gate_board") {
+      gate = { x: pos[0] * T, y: oy, w: p.w, h: p.h };
+      // the sign keeps the inks of the part's own two lines
+      if (demo) texts = [[4, 6, 56, 8, ctx.backLabel, texts[0][5]]];
+      else if (shut) {
+        const g = String(P.gags.shut_gate).replace("HH:MM", ctx.hhmm).split(" (");
+        texts = [[4, 6, 56, 8, g[0], texts[0][5]], [4, 14, 56, 8, g.length > 1 ? "(" + g[1] : "", texts[1][5]]];
+      }
+    }
+    for (const t of texts) text(pos[0] * T + t[0], oy + t[1] + t[3] / 2 - pr.text_px.small / 2, t[2], pr.text_px.small, t[4], t[5], "", false, cls);
+    if (gate && demo) items.push({ t: "hit", act: "gate", id: "place-gate", x: gate.x, y: gate.y, w: gate.w, h: gate.h, tip: ctx.backLabel, cls: "core" });
+  }
+  // props gather round the clusters, never on a path or a landmark
+  for (const cl of Object.keys(P.clusters)) {
+    const list = [];
+    const kindsOf = P.cluster_props[cl];
+    for (const name of P.clusters[cl]) {
+      const pl = placed[name];
+      if (!pl) continue;
+      const cands = [];
+      for (let j = pl.y - 3; j < pl.y + pl.h + 3; j++) {
+        for (let i = pl.x - 3; i < pl.x + pl.w + 3; i++) {
+          if (!free(i, j, 1, 1)) continue;
+          cands.push([Math.max(Math.abs(i - (pl.x + pl.w / 2)), Math.abs(j - (pl.y + pl.h / 2))), j, i]);
+        }
+      }
+      cands.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
+      let put = 0;
+      for (const k of cands) {
+        if (put >= 2 || !free(k[2] - 1, k[1], 3, 1)) continue;
+        block(k[2], k[1], 1, 1);
+        img("prop_" + kindsOf[(list.length + put) % kindsOf.length], k[2] * T, k[1] * T, "prop");
+        list.push(1);
+        put++;
+      }
+    }
+  }
+  // floodlights at the corners of the cabin block, a pigeon on a fence post
+  const cx0 = Math.min.apply(null, boxes.map((b) => b.x));
+  const cx1 = Math.max.apply(null, boxes.map((b) => b.x + b.w));
+  const cy0 = Math.min.apply(null, boxes.map((b) => b.y));
+  const mainRow = cy0 + PLACE_CABIN_H;
+  for (const f of [[cx0 - 2, cy0 - 1], [cx1 + 1, cy0 - 1], [cx0 - 2, mainRow], [cx1 + 1, mainRow]]) {
+    if (free(f[0], f[1], 1, 2)) { block(f[0], f[1], 1, 2); img("pole_off", f[0] * T, f[1] * T, "life"); }
+  }
+  img("pigeon_0", Math.floor(wt / 3) * T + 1, 0, "life");
+  // cabins, desks, workers
+  const marks = [];
+  for (const b of boxes) {
+    const c = cabs[b.i];
+    const cd = P.cabins[c.size];
+    const ox = b.x * T;
+    const oy = b.y * T;
+    const fy = (b.h - 1) * T;
+    img("cabin_" + c.size, ox, oy, "core");
+    img("plant", ox + 17, oy + fy - 30, "furniture");
+    if (cd.pairs === 1) img("cabinet", ox + 128, oy + fy - 30, "furniture");
+    else { img("plant", ox + 129, oy + fy - 30, "furniture"); img("cabinet", ox + 144, oy + fy - 30, "furniture"); }
+    img("printer", ox + cd.door_x - 22, oy + fy - 14, "furniture");
+    img("rack", ox + cd.door_x + 38, oy + fy - 14, "furniture");
+    const bd = cd.board;
+    text(ox + bd[0] + 3, oy + bd[1] + 3, bd[2] - 6, pr.text_px.board, c.boardText, pr.ink.board, "", true, "core");
+    if (demo) text(ox + bd[0] + 3, oy + bd[1] + 3 + pr.text_px.board, bd[2] - 6, pr.text_px.small, ctx.words.demo_line, pr.ink.small, "", false, "core");
+    items.push({ t: "hit", act: "board", id: "place-board-" + c.id, space: c.id, x: ox + bd[0], y: oy + bd[1], w: bd[2], h: bd[3], tip: (demo ? ctx.words.demo_hover : ctx.words.open_cabin) + " / " + c.boardText, cls: "core" });
+    if (c.desks.length === 0) text(ox + cd.slots[0][0], oy + cd.slots[0][1] + 10, 44, pr.text_px.small, ctx.words.no_terminal, "", "text_muted", false, "core");
+    c.desks.forEach((d, k) => {
+      const sx = ox + cd.slots[k][0];
+      const sy = oy + cd.slots[k][1];
+      const po = placeDeskPose(d.agent, d.status, d.ageS, ctx.gags);
+      img("chair", sx + 9, sy + 6, "core");
+      if (po.hat) img("hat_item", sx + 17, sy + 9, "core");
+      else if (po.pose === "sit") img("worker_L" + d.look + "_sit_" + (k % 2), sx + 12, sy + 2, "core");
+      else if (po.pose === "mug") img("worker_L" + d.look + "_mug", sx + 12, sy + 1, "core");
+      else img("worker_L" + d.look + "_" + po.pose + (po.pose === "wave" ? "_" + (k % 2) : ""), sx + 31, sy + 15, "core");
+      img("desk", sx + 2, sy + 18, "core");
+      img(po.monitor ? "monitor_" + (k % 2) : "monitor_off", sx + 4, sy + 10, "core");
+      items.push({ t: "rect", x: sx + 16, y: sy + 22, w: 12, h: 3, col: pr.ink.keyboard, tok: "", cls: "core" });
+      if (po.mark === "bubble" || po.mark === "tick") marks.push(["mark_" + po.mark, sx + 31, sy - 1]);
+      else if (po.mark === "zzz") marks.push(["mark_zzz", sx + 12, sy - 14]);
+      else if (po.mark === "mug2") marks.push(["mark_mug2", sx + 30, sy + 4]);
+      items.push({ t: "rect", x: sx + 1, y: sy + 36, w: 46, h: 12, col: "", tok: "surface", cls: "core" });
+      text(sx + 2, sy + 36, 44, pr.text_px.small, d.plate, "", "text_muted", false, "core");
+      text(sx + 2, sy + 42, 44, pr.text_px.small, d.word, "", d.tok, false, "core");
+      items.push({ t: "hit", act: "desk", id: "place-desk-" + d.address, address: d.address, ref: d.ref, x: sx, y: sy - 2, w: 48, h: 50, tip: d.tip, cls: "core" });
+    });
+    if (c.hidden.length) {
+      const k = cd.slots.length - 1;
+      const sx = ox + cd.slots[k][0];
+      const sy = oy + cd.slots[k][1];
+      const more = String(ctx.words.plus_more).replace("{n}", c.hidden.length);
+      text(sx + 2, sy + 20, 44, pr.text_px.small, more, "", "text_muted", false, "core");
+      items.push({ t: "hit", act: "more", id: "place-more-" + c.id, space: c.id, x: sx, y: sy + 14, w: 48, h: 16, tip: c.hiddenNames, cls: "core" });
+    }
+  }
+  for (const m of marks) img(m[0], m[1], m[2], "mark");
+  // the yard is centred in the zone; the ground is not shifted
+  const padX = Math.floor((zoneW - wt * T * s) / (2 * s));
+  const padY = Math.floor((zoneH - ht * T * s) / (2 * s));
+  for (const it of items) if (it.cls !== "ground") { it.x += padX; it.y += padY; }
+  // over the image budget the marks go first, then props, life, landmarks and furniture
+  let count = items.filter((it) => it.t === "img").length;
+  const dropped = [];
+  for (const cls of ctx.drop) {
+    if (count <= ctx.budget) break;
+    for (let i = items.length - 1; i >= 0; i--) {
+      if (items[i].cls !== cls) continue;
+      if (items[i].t === "img") { count--; dropped.push(items[i].part); }
+      items.splice(i, 1);
+    }
+  }
+  return { scale: s, wt: wt, ht: ht, rows: nrows, items: items, images: count, dropped: dropped };
+}
+
 export default class Station extends View {
   init(initProps, cx) {
     // The layout props come from props() (herdr.d.ts); the first argument of init did not
     // carry them in a layout block.
     const given = props() || initProps || {};
     this.kind = given.view || "floor";
+    // A layout block may start the demo (props.demo), for a look at the place with the demo cast.
+    if (given.demo === true && !checking()) this.toggleDemo(true);
     this.rules = null;
     this.tokens = {};
     this.tokensOk = false;
@@ -540,7 +867,16 @@ export default class Station extends View {
     const want = String(shared(SCENE_SLOT) || SCENE_FALLBACK);
     this.wanted = want;
     if (!this.rules) return;
-    const read = async (name) => (SCENE_NAME.test(name) ? normScene(await readJson(appHome() + "/scenes/" + name + "/scene.json")) : null);
+    const read = async (name) => {
+      if (!SCENE_NAME.test(name)) return null;
+      const sc = normScene(await readJson(appHome() + "/scenes/" + name + "/scene.json"));
+      if (sc && sc.kind === "place") {
+        const pl = await readJson(appHome() + "/scenes/" + name + "/" + sc.place);
+        if (!pl || pl.schema !== 0 || pl.kind !== "place" || !pl.parts || !pl.cabins) return null;
+        sc.data = pl;
+      }
+      return sc;
+    };
     let used = want;
     let scene = await read(want);
     this.sceneNote = "";
@@ -597,7 +933,7 @@ export default class Station extends View {
         const who = String(c.source || "").split(" (")[0];
         if (who && credit.indexOf(who) < 0) credit.push(who);
       }
-      out.push({ name: name, title: String(sc.title || name), credit: credit.join("; ") });
+      out.push({ name: name, title: String(sc.title || name), credit: credit.join("; "), kind: sc.kind === "place" ? "place" : "rooms" });
     }
     this.themes = out;
   }
@@ -988,21 +1324,26 @@ export default class Station extends View {
     // Back sits at the top left of the centre zone, in one place (rule 14).
     const back = h_flex().h(r.inspector_row_px + 4).flex_none().px(8).items_center()
       .child(this.button("back", r.words.back, () => this.goBack()));
-    const rooms = this.floorModel();
-    const cols = columnsFor(r, rooms.length);
-    const rowCount = Math.max(1, Math.ceil(rooms.length / cols));
-    this.rowCount = rowCount;
-    this.nofarRooms = rooms.length;
-    this.stateKeys = this.readStateKeys();
-    const gap = r.room.gap;
-    // Every room is one cell of the same percent size, so all rooms are equally wide and
-    // high and the grid fills the zone from its top left (R2). The gap is cell padding.
-    const rows = [];
-    for (let i = 0; i < rooms.length; i += cols) {
-      const cells = rooms.slice(i, i + cols).map((rm, j) => div().w(100 / cols + "%").h("100%").flex_none().p(gap / 2).child(this.renderRoom(rm, cols, i + j)));
-      rows.push(h_flex().w("100%").h(100 / rowCount + "%").flex_none().items_start().children(cells));
+    let body;
+    if (this.scene && this.scene.kind === "place") {
+      body = this.renderPlace();
+    } else {
+      const rooms = this.floorModel();
+      const cols = columnsFor(r, rooms.length);
+      const rowCount = Math.max(1, Math.ceil(rooms.length / cols));
+      this.rowCount = rowCount;
+      this.nofarRooms = rooms.length;
+      this.stateKeys = this.readStateKeys();
+      const gap = r.room.gap;
+      // Every room is one cell of the same percent size, so all rooms are equally wide and
+      // high and the grid fills the zone from its top left (R2). The gap is cell padding.
+      const rows = [];
+      for (let i = 0; i < rooms.length; i += cols) {
+        const cells = rooms.slice(i, i + cols).map((rm, j) => div().w(100 / cols + "%").h("100%").flex_none().p(gap / 2).child(this.renderRoom(rm, cols, i + j)));
+        rows.push(h_flex().w("100%").h(100 / rowCount + "%").flex_none().items_start().children(cells));
+      }
+      body = v_flex().flex_1().min_h(0).overflow_hidden().p(gap / 2).items_start().children(rows);
     }
-    const body = v_flex().flex_1().min_h(0).overflow_hidden().p(gap / 2).items_start().children(rows);
     return v_flex().id("station-root").size_full().bg(this.tok("surface")).track_focus(this.focus)
       // The zone's width tells a room how many wall props fit (fitProps).
       .on_size_change((size, cx) => {
@@ -1018,6 +1359,150 @@ export default class Station extends View {
       .on_window_mouse_up("back", () => this.goBack())
       .child(back)
       .child(body);
+  }
+
+  // demoOn: the demo cast draws in place of the real one, only for a place scene. It is a shared
+  // value, so it is gone after a Herdr restart; nothing of it is written to a file.
+  demoOn() {
+    return demoRuntime && !!this.scene && this.scene.kind === "place";
+  }
+
+  // The flag lives in a module variable, not in the shared value: Herdr saves shared values, and the
+  // demo must be off after a restart. The shared value only makes every Station copy draw again, so
+  // it gets a new word each time (SE.5 measured that a plain false does not change a shared value).
+  toggleDemo(on) {
+    demoRuntime = !!on;
+    demoSeq++;
+    setShared(DEMO_SLOT, (on ? "on " : "off ") + demoSeq);
+  }
+
+  // pickPlace: the picker button of a place scene (the demo preview). It shows the place scene with the demo
+  // cast in the Station view; the saved scene setting is not touched.
+  pickPlace(name, cx) {
+    setShared(SCENE_SLOT, name);
+    this.toggleDemo(true);
+    setShared(VIEW_SLOT, "station");
+    run("layout.select", { stack: "centre", child: "station" });
+    cx.notify();
+  }
+
+  // placeCabins: one cabin per space with a desk per terminal, or the demo cast. A cabin holds
+  // at most PLACE_MAX_DESKS desks; over that the last slot is "plus n more" (agents that need you
+  // keep a slot first, pickVisible). A space with no terminal keeps its cabin and has no desk.
+  placeCabins() {
+    const r = this.rules;
+    const pr = r.place;
+    const w = r.words;
+    const now = Date.now();
+    const demo = this.demoOn();
+    const rooms = demo
+      ? pr.demo.map((c) => ({ id: "demo:" + c.name, name: c.name, desks: c.desks.map((d) => ({ address: d.addr, agent: d.agent ? {} : null,
+        status: d.agent ? d.status : null, since: d.agent && d.mins ? now - d.mins * 60000 : null, pane_name: d.plate, tabInfo: null, program: null, placeholder: false })) }))
+      : this.floorModel();
+    const looks = this.scene.data.workers.looks;
+    return rooms.map((room) => {
+      const real = room.desks.filter((d) => !d.placeholder);
+      const vis = pickVisible(real, PLACE_MAX_DESKS);
+      const need = real.filter((d) => d.status === "blocked").length;
+      const count = real.length + " " + (real.length === 1 ? w.room_desk : w.room_desks) + (need ? ", " + need + " " + w.room_need_you : "");
+      const desks = vis.shown.map((d) => {
+        const st = d.agent ? r.states[d.status] || r.states.idle : null;
+        const age = d.status === "blocked" ? fmtAge(r, d.since, now) : "";
+        const word = st ? st.word + (age ? " " + age : "") : pr.words.no_agent;
+        const n = real.indexOf(d) + 1;
+        const name = deskName(d, w.no_name);
+        return { address: d.address, ref: d, plate: name, agent: !!d.agent, status: d.status, look: figureIndex(d.address, looks),
+          ageS: d.since != null ? Math.max(0, (now - d.since) / 1000) : 0, word: word, tok: st ? st.colour : "text_muted",
+          tip: name + " / " + w.desk_hover + " " + n + " / " + word + (demo ? " / " + pr.words.demo_hover : "") };
+      });
+      const hiddenNames = vis.hidden.map((d) => deskName(d, w.no_name) + (d.status === "blocked" ? " (" + w.room_need_you + ")" : "")).join(", ");
+      return { id: room.id, name: room.name, size: placeCabinSize(desks.length + (vis.hidden.length ? 1 : 0)), desks: desks, hidden: vis.hidden,
+        hiddenNames: hiddenNames, boardText: fill(pr.words.board_count, { name: room.name, desks: count }), demo: demo };
+    });
+  }
+
+  // renderPlace: the whole centre zone is one picture. The zone's size comes from on_size_change.
+  renderPlace() {
+    const r = this.rules;
+    const pr = r.place;
+    const root = div().relative().flex_1().min_h(0).overflow_hidden().bg(this.tok("surface"));
+    const bodyH = Math.max(0, this.zoneH - (r.inspector_row_px + 4));
+    if (!(this.zoneW > 0) || !(bodyH > 0)) return root;
+    const demo = this.demoOn();
+    try {
+      this.stateKeys = demo ? ["burn_high"] : this.readStateKeys();
+      const t = new Date(this.lastAgentMs > 0 ? this.lastAgentMs : Date.now());
+      const hhmm = String(t.getHours()).padStart(2, "0") + ":" + String(t.getMinutes()).padStart(2, "0");
+      const built = placeBuild(this.scene.data, pr, this.placeCabins(), this.zoneW, bodyH, { keys: this.stateKeys, demo: demo, hhmm: hhmm,
+        backLabel: pr.words.back_to_agents, words: Object.assign({ no_terminal: r.words.no_terminal }, pr.words), gags: r.gags, drop: pr.drop_order, budget: pr.image_budget });
+      for (const it of built.items) {
+        const el = this.placeItem(it, built.scale);
+        if (el) root.child(el);
+      }
+    } catch (e) {
+      // The view is never blank: say what failed, in the word file's words (rule 20).
+      const why = fill(pr.words.draw_failed, { why: String(e).slice(0, 160) });
+      console.log(why);
+      return root.child(div().absolute().left(8).top(8).text_size(12).text_color(this.tok("warn")).child(why));
+    }
+    return root;
+  }
+
+  placeItem(it, s) {
+    switch (it.t) {
+      case "img": return this.placeImage(it, s);
+      case "rect": return div().absolute().left(it.x * s).top(it.y * s).w(it.w * s).h(it.h * s).bg(it.tok ? this.tok(it.tok) : it.col);
+      case "text": {
+        const px = placeTextPx(it.txt, it.w, it.h, s);
+        const el = div().absolute().left(it.x * s).top(it.y * s).w(it.w * s).h(it.h * s).flex().items_center().justify_center().truncate()
+          .text_size(px).text_color(it.tok ? this.tok(it.tok) : it.col).tooltip(it.txt).child(it.txt);
+        return it.bold ? el.font_bold() : el;
+      }
+      case "hit": return this.placeHit(it, s);
+      default: return null;
+    }
+  }
+
+  // placeImage: a part of the kit at its natural size for the scale (a stretched picture is smoothed,
+  // SE.1), inside an absolute div (SE.1: a bare absolute image may not draw).
+  placeImage(it, s) {
+    const p = this.scene.data.parts[it.part];
+    const file = String(p.file).replace("{s}", String(s));
+    return div().absolute().left(it.x * s).top(it.y * s).w(it.w * s).h(it.h * s)
+      .child(image("scenes/" + this.sceneName + "/" + file).w(it.w * s).h(it.h * s));
+  }
+
+  // placeHit: the click area of a desk (selects it), a name board or "plus n more" (shows that
+  // space in Terminals with the keyboard in its terminal) and the gate board of the demo (back to
+  // the real agents). The five looks of rule 19: at rest, hover, pressed, focus ring, and off. In
+  // the demo a desk and a board are off: hover text only, no focus, no click (not your sessions).
+  placeHit(it, s) {
+    const demo = this.demoOn();
+    const on = it.act === "gate" || !demo;
+    const el = div().id(it.id).absolute().left(it.x * s).top(it.y * s).w(it.w * s).h(it.h * s).tooltip(it.tip);
+    if (!on) return el;
+    const selected = it.act === "desk" && shared(SEL_SLOT) === it.address;
+    const go = () => {
+      if (it.act === "desk") this.selectDesk(it.ref);
+      else if (it.act === "gate") this.toggleDemo(false);
+      else {
+        run("space.select", { id: it.space });
+        setShared(VIEW_SLOT, "terminals");
+        run("layout.select", { stack: "centre", child: "terminals" });
+        focusTerminal();
+      }
+    };
+    return el.border_2().when(selected, (e) => e.border_color(this.tok("accent"))).track_focus(this.fh(it.id)).tab_index(0)
+      .focus((st) => st.border_color(this.tok("text")))
+      .hover((st) => st.border_color(this.tok("accent")))
+      .active((st) => st.border_color(this.tok("text")))
+      .on_click(() => go())
+      .on_key_down((e, cx) => {
+        if (e.keystroke === "enter") {
+          cx.stop_propagation();
+          go();
+        }
+      });
   }
 
   // readStateKeys: the gag keys of the whole Station now (all idle, night, burn high and so on).
@@ -1397,7 +1882,9 @@ export default class Station extends View {
         .child(h_flex().h(ROW_H + 2).flex_none().items_center().gap(8)
           .child(div().flex_1().min_w(0).truncate().text_size(13).text_color(this.tok("text")).child(t.title))
           .when(c.current, (el) => el.child(div().flex_none().text_size(11).text_color(this.tok("accent")).child(w.scene_current))))
-        .child(div().h(ROW_H).flex_none().truncate().text_size(11).text_color(this.tok("text_muted")).tooltip(t.credit).child(t.credit));
+        .child(div().h(ROW_H).flex_none().truncate().text_size(11).text_color(this.tok("text_muted")).tooltip(t.credit).child(t.credit))
+        .child(h_flex().h(24).flex_none().items_center()
+          .when(t.kind === "place", (el) => el.child(this.button("demo-" + c.name, r.place.words.preview_demo, (e2, cx2) => { cx2.stop_propagation(); this.pickPlace(c.name, cx2); }))));
     });
     const heading = (text) => div().h(ROW_H + 8).flex_none().flex().items_center().text_size(12).text_color(this.tok("text_muted")).child(text);
     return v_flex().id("themes-root").size_full().bg(this.tok("surface")).track_focus(this.focus)
@@ -1419,6 +1906,13 @@ export default class Station extends View {
   // countLine: the counts, the first line of the count block.
   countLine(list) {
     const w = this.rules.words;
+    // The demo cast is not your sessions: its counts carry the demo line (rule 20).
+    if (this.demoOn()) {
+      const demoList = [];
+      for (const c of this.rules.place.demo) for (const d of c.desks) if (d.agent) demoList.push({ status: d.status });
+      return [demoList.length + " " + w.agents, demoList.filter((x) => x.status === "working").length + " " + w.working,
+        demoList.filter((x) => x.status === "blocked").length + " " + w.need_you, this.rules.place.words.demo_line].join("  |  ");
+    }
     const working = list.filter((x) => x.status === "working").length;
     const need = list.filter((x) => x.status === "blocked").length;
     return [list.length + " " + w.agents, working + " " + w.working, need + " " + w.need_you].join("  |  ");
