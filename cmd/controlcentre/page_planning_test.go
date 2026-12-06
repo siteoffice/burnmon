@@ -106,13 +106,13 @@ func TestPageSettingsFour(t *testing.T) {
 	for _, c := range calls {
 		got[c[1]] = true
 	}
-	for _, k := range []string{"width", "menu", "weeks", "theme", "git_prs", "panel"} {
+	for _, k := range []string{"width", "menu", "weeks", "theme", "skin_follow", "git_prs", "panel"} {
 		if !got[k] {
 			t.Errorf("pageSettings has no row('%s'", k)
 		}
 	}
-	if len(got) != 6 || len(calls) != 6 {
-		t.Errorf("pageSettings has rows with keys %v; want only width, menu, weeks, theme, git_prs, panel as literals", got)
+	if len(got) != 7 || len(calls) != 7 {
+		t.Errorf("pageSettings has rows with keys %v; want only width, menu, weeks, theme, skin_follow, git_prs, panel as literals", got)
 	}
 	for _, label := range []string{"'Screen use'", "'Menu'", "'Planning horizon'", "'Theme'",
 		"'60%'", "'80%'", "'100%'", "'Icons and text'", "'Icons only'", "'2 weeks'", "'4 weeks'",

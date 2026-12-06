@@ -428,7 +428,7 @@ body.plain .secpanel .secbody{font-size:13.5px}
 .sesl table{table-layout:fixed}
 .sesl td, .sesl th{overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
 .sectier{flex:0 0 auto; font:700 10px/1.4 var(--mono); letter-spacing:.06em; text-transform:uppercase; color:var(--dim)}
-.sectier.blocked{color:var(--amber)}
+.sectier.blocked{color:var(--red)}
 /* The Done header opens and closes its group; the mark shows which, and screen readers get aria-expanded instead. */
 .sectier.done{cursor:pointer}
 .sectier.done::before{content:'\25B8\00A0' / ''}
@@ -640,6 +640,11 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
 #secSizeGrid input[type=checkbox]:indeterminate{cursor:help}
 </style>
 <style id="bm-uistyle">/*BM_UISTYLE*/</style>
+<style id="bm-skin"></style>
+<script>/*BM_STATEWORDS*/
+function stateWord(s){ return (typeof BM_STATE_WORDS === 'object' && BM_STATE_WORDS[s]) || s; }
+function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase() + w.slice(1); }
+</script>
 </head>
 <body>
 <div class="loadingoverlay" id="loadingOverlay">
@@ -805,6 +810,9 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
   </div>
   <label class="setrow"><input type="checkbox" id="secScrollbar"> Overall scrollbar</label>
   <label class="setrow"><input type="checkbox" id="secToast"> Show a notification when something waits on you</label>
+  <div class="setrow setskin"><label><input type="checkbox" id="secSkinFollow"> Follow the ZND skin</label>
+    <div class="sechint" id="secSkinLine">Reading the skin.</div>
+  </div>
   <div class="setrow setcloud"><label><input type="checkbox" id="secCloudPull"> Read Cowork (Cloud) sessions</label>
     <div class="sechint">Starts your Claude Code CLI to copy your cloud sessions to this computer.</div>
     <div class="sechint">Needs Claude Code installed and signed in to the same account.</div>
@@ -2201,7 +2209,30 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
     renderHarnessHeatmap(lastProcessGroupsHistory);
     renderProcessGroups(lastProcessGroupsNow, lastProcessGroupsHistory, lastSysmonNow);
   }
-  function toggleLightTheme(){ applyTheme(!isLightTheme(), true); }
+  // While the ZND skin is applied it decides light or dark, so the L key waits until the app opts out.
+  var skinOn = false;
+  function toggleLightTheme(){ if(skinOn) return; applyTheme(!isLightTheme(), true); }
+  // The ZND skin (skins spec scope 6). Go gives the state (znd.json, the theme file): the CSS that sets
+  // the mapped variables, light or dark, and the gear line. bdevSkin is read at start and every 5 s while
+  // the window is shown (the K4 row fallback); an unchanged state redraws nothing. Without a skin the
+  // app's own saved light or dark comes back, so opting out restores today's look.
+  function skinApply(st){
+    var el = document.getElementById('bm-skin'), css = st.applied ? st.css : '';
+    var line = document.getElementById('secSkinLine');
+    if(line){ line.textContent = st.line; line.title = st.line; }
+    gearSync(document.getElementById('secSkinFollow'), st.follow ? '1' : '0');
+    skinOn = !!st.applied;
+    var light = st.applied ? !!st.light : !!st.own_light;
+    if(el.textContent === css && isLightTheme() === light) return;
+    el.textContent = css;
+    applyTheme(light, false);
+  }
+  function skinPoll(){
+    if(document.hidden || typeof window.bdevSkin !== 'function') return;
+    Promise.resolve(window.bdevSkin()).then(skinApply, function(e){ console.log('bdevSkin:', e); });
+  }
+  skinPoll();
+  setInterval(skinPoll, 5000);
   document.addEventListener('visibilitychange', function(){
     if(!stationMode) return;
     if(document.hidden) unmountStation(); else mountStation();
@@ -4346,7 +4377,7 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
   // scrollbar off (like the ticker): it is one list, not the page. The header
   // carries the total (secCount).
   function secList(rows){ return rows ? '<div class="seclist">' + rows + '</div>' : ''; }
-  function secCount(n){ return n ? ' (' + n + ')' : ''; }  var SEC_TIERS = [['blocked','Blocked','Stuck, needs you'], ['your_turn','Your turn','Your turn'],
+  function secCount(n){ return n ? ' (' + n + ')' : ''; }  var SEC_TIERS = [['blocked',stateWordCap('blocked'),stateWordCap('blocked')], ['your_turn','Your turn','Your turn'],
     ['done','Done, needs close-out','Done, needs close-out']];
   function secTier(it){
     if(it.kind === 'close_out' || it.kind === 'can_close' || it.kind === 'branch_gone') return 'done';
@@ -4910,6 +4941,8 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px}
       if(gearVal(sb) !== sb.__gs) step(function(){ return gearCall('bdevSetSections', { scrollbar: sb.checked }); });
       if(gearVal(tg) !== tg.__gs) step(function(){ return gearCall('bdevSetToast', tg.checked); });
       if(gearVal(cp) !== cp.__gs) step(function(){ return gearCall('bdevSetCloudPull', cp.checked); });
+      var sf = document.getElementById('secSkinFollow');
+      if(gearVal(sf) !== sf.__gs) step(function(){ return gearCall('bdevSetSkinFollow', sf.checked).then(skinPoll); });
       var st = document.querySelector('input[name="secStationStart"]:checked');
       if(st && gearVal(st) !== st.__gs) step(function(){ return gearCall('bdevSetStationTheme', st.value); });
       return chain;

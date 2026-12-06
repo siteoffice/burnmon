@@ -12,6 +12,8 @@ var devBindingNames = []string{
 	"bdevMarkFirstRender",
 	"bdevSetHidden",
 	"bdevSetUITheme",
+	"bdevSkin",
+	"bdevSetSkinFollow",
 	"bdevSetStationTheme",
 	"bdevSetToast",
 	"bdevSetCloudPull",

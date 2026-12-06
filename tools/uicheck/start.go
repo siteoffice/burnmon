@@ -282,8 +282,14 @@ func applyStart(hwnd uintptr, s startState) error {
 		if lastErr = evalInto(startReadyJS, &ready); lastErr != nil {
 			continue // the old page may be going away mid-call
 		}
-		if ready.Marker == "" && ready.Painted && ready.Sections && ready.Plain == s.Plain && ready.Scrollbar == s.Scrollbar &&
-			ready.Light == (s.Theme == "light") {
+		lightOK := ready.Light == (s.Theme == "light")
+		if !lightOK {
+			// A ZND skin decides light or dark (skins spec scope 6), whatever the L key saved.
+			if raw, err := evalRaw(`document.getElementById('bm-skin').textContent.length > 0`); err == nil && string(raw) == "true" {
+				lightOK = true
+			}
+		}
+		if ready.Marker == "" && ready.Painted && ready.Sections && ready.Plain == s.Plain && ready.Scrollbar == s.Scrollbar && lightOK {
 			ok = true
 			break
 		}

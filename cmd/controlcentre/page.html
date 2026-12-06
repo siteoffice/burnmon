@@ -253,6 +253,10 @@ path.edge.rel{stroke:var(--accent);stroke-width:2;opacity:1}
 .popmsg{color:var(--amber)}
 </style>
 <style id="bm-uistyle">/*BM_UISTYLE*/</style>
+<style id="bm-skin"></style>
+<script>/*BM_STATEWORDS*/
+function stateWord(s){ return (typeof BM_STATE_WORDS === 'object' && BM_STATE_WORDS[s]) || s; }
+</script>
 </head>
 <body>
 <div class="app" id="app">
@@ -308,7 +312,9 @@ var api = {
   controls: function(){ return ccControls() },
   controlSet: function(c){ return ccControlSet(c) },
   held: function(on){ return ccHeld(on) },
-  closeNow: function(){ return ccCloseNow() }
+  closeNow: function(){ return ccCloseNow() },
+  skin: function(){ return ccSkin() },
+  skinFollowSet: function(f){ return ccSkinFollowSet(f) }
 };
 (function(){
   var NS = 'http://www.w3.org/2000/svg';
@@ -490,13 +496,43 @@ var api = {
     }, function(e) { fail('Could not read the state', e); });
   }
 
+  var settingsLoaded = false;
+
   function applySettings(s) {
     settings = s;
+    settingsLoaded = true;
     app.style.width = s.width + '%';
     app.style.setProperty('--rp', panelWidth(s) + 'px');
     app.classList.toggle('icons', s.menu === 'icons');
-    if (s.theme === 'light' || s.theme === 'dark') document.documentElement.setAttribute('data-theme', s.theme);
-    else document.documentElement.removeAttribute('data-theme');
+    modeAttr();
+  }
+
+  // The ZND skin (skins spec scope 6). Go gives the state (znd.json, the theme file): the CSS that sets the
+  // mapped variables, light or dark, and the settings line. ccSkin is read at start and every 5 s while the
+  // window is shown (the K4 row fallback). While a skin is applied it decides light or dark; without one the
+  // page's own theme setting does, so opting out restores today's look.
+  var skinSt = {follow: true, applied: false, light: false, line: ''};
+
+  function modeAttr() {
+    var root = document.documentElement;
+    if (skinSt.applied) root.setAttribute('data-theme', skinSt.light ? 'light' : 'dark');
+    else if (!settingsLoaded) return; // the markup already carries the saved theme
+    else if (settings.theme === 'light' || settings.theme === 'dark') root.setAttribute('data-theme', settings.theme);
+    else root.removeAttribute('data-theme');
+  }
+
+  function skinApply(st) {
+    skinSt = st;
+    document.getElementById('bm-skin').textContent = st.applied ? st.css : '';
+    var sl = document.getElementById('skinline');
+    if (sl) { sl.textContent = st.line; sl.title = st.line; }
+    modeAttr();
+    heldRebase();
+  }
+
+  function skinPoll() {
+    if (document.hidden) return;
+    Promise.resolve(api.skin()).then(skinApply, function() {});
   }
 
   // panelWidth: the dragged width while set, else the preset's.
@@ -1499,6 +1535,7 @@ var api = {
   function settingBase(key) {
     if (key === 'panel') return settings.panel_px ? '' : settings.panel;
     if (key === 'git_prs') return !!settings.git_prs;
+    if (key === 'skin_follow') return !!skinSt.follow;
     return settings[key];
   }
 
@@ -1616,15 +1653,25 @@ var api = {
     hd.flash = false;
     lockHeld(true);
     paintHeld();
-    if (Object.keys(hd.settings).length) {
+    var ownKeys = Object.keys(hd.settings).filter(function(k) { return k !== 'skin_follow'; });
+    if (ownKeys.length) {
       chain = chain.then(function() {
         var s = {width: settings.width, menu: settings.menu, weeks: settings.weeks, theme: settings.theme, git_prs: !!settings.git_prs,
           panel: settings.panel, panel_px: settings.panel_px || 0};
-        Object.keys(hd.settings).forEach(function(k) {
+        ownKeys.forEach(function(k) {
           s[k] = hd.settings[k];
           if (k === 'panel') s.panel_px = 0; // a preset replaces a dragged width
         });
-        return Promise.resolve(api.settingsSet(s)).then(function(saved) { applySettings(saved); hd.settings = {}; });
+        return Promise.resolve(api.settingsSet(s)).then(function(saved) { applySettings(saved); ownKeys.forEach(function(k) { delete hd.settings[k]; }); });
+      });
+    }
+    // The skin follow key lives in znd.json, not in the page settings, so it has its own write.
+    if ('skin_follow' in hd.settings) {
+      chain = chain.then(function() {
+        return Promise.resolve(api.skinFollowSet(hd.settings.skin_follow)).then(function() {
+          delete hd.settings.skin_follow;
+          skinPoll();
+        });
       });
     }
     Object.keys(hd.controls).forEach(function(id) {
@@ -1750,6 +1797,11 @@ var api = {
     row('menu', 'Menu', 'Icons with text, or icons only.', [['text', 'Icons and text'], ['icons', 'Icons only']]);
     row('weeks', 'Planning horizon', 'Weeks shown on the Planning page.', [[2, '2 weeks'], [4, '4 weeks']]);
     row('theme', 'Theme', 'Also at the top right of every page.', [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']]);
+    row('skin_follow', 'ZND skin', 'Takes the colours of the current skin from Herdr, or keeps this app\'s own look.',
+      [[true, 'Follow'], [false, 'Opt out']]);
+    var skinLine = h('p', 'rootline', skinSt.line);
+    skinLine.id = 'skinline';
+    pane.appendChild(skinLine);
     row('git_prs', 'GitHub pull requests', 'Show GitHub pull requests (runs gh, needs network).', [[false, 'Off'], [true, 'On']]);
     row('panel', 'Right panel width', 'Or drag the panel edge; a double-click on the edge goes back to this width.',
       [['narrow', 'Narrow'], ['normal', 'Normal'], ['wide', 'Wide']]);
@@ -2050,7 +2102,7 @@ var api = {
     var box = h('div', 'dec');
     (lines || []).forEach(function(x) { box.appendChild(h(x[1] === 'src' ? 'span' : 'p', x[1], x[0])); });
     var chips = [];
-    if (r.state) chips.push([r.state, r.state === 'blocked' ? 'warn' : '']);
+    if (r.state) chips.push([stateWord(r.state), r.state === 'blocked' ? 'warn' : '']);
     if (r.waiting_for) chips.push(['waiting for ' + r.waiting_for, 'warn']);
     if (!listed) chips.push(['no longer listed', 'on']);
     detail({k: 'Agent / ' + (r.project || ''), t: r.id, chips: chips,
@@ -2115,7 +2167,7 @@ var api = {
     var el = h('span', 'lane' + (small ? ' sm' : ''));
     (lane || []).forEach(function(st, i) {
       var d = h('span', 'dot ' + (st.state === 'todo' ? '' : st.state));
-      d.title = LANE_STAGES[i] + ': ' + (st.note || st.state);
+      d.title = LANE_STAGES[i] + ': ' + (st.note || stateWord(st.state));
       d.setAttribute('data-title', '1');
       el.appendChild(d);
       if (i < lane.length - 1) el.appendChild(h('span', 'cn' + (st.state === 'done' && lane[i + 1].state === 'done' ? ' d' : '')));
@@ -2390,6 +2442,8 @@ var api = {
     render();
     // The shell is drawn here; the first state can take a while on a big folder, so say what is running.
     lead.textContent = 'Reading the folder.';
+    skinPoll();
+    setInterval(skinPoll, 5000);
     Promise.resolve(api.settingsGet()).then(function(s) {
       applySettings(s);
       return loadState();

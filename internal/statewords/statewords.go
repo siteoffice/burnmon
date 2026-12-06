@@ -1,0 +1,27 @@
+// Package statewords is the one word file for the state words a person reads (rule 15, one
+// word per meaning). The code keeps its state names (the snapshot field names do not change);
+// a screen shows the word. It imports nothing, so every package can read it.
+package statewords
+
+import "strings"
+
+// Words maps a state name to the word a person reads. Gate 3 of 2026-12-06: the state the code
+// calls "blocked" reads "needs you", in red.
+var Words = map[string]string{"blocked": "needs you"}
+
+// Word is the word for a state name, or the name itself when it has no entry.
+func Word(state string) string {
+	if w, ok := Words[state]; ok {
+		return w
+	}
+	return state
+}
+
+// Cap is Word with a capital first letter, for the head of a list.
+func Cap(state string) string {
+	w := Word(state)
+	if w == "" {
+		return w
+	}
+	return strings.ToUpper(w[:1]) + w[1:]
+}

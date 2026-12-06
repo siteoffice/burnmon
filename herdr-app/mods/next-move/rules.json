@@ -37,7 +37,7 @@
     "session": "Session waiting",
     "your_turn": "Your turn"
   },
-  "group_fallback": { "your_turn": "Your turn", "other": "Blocked" },
+  "group_fallback": { "your_turn": "Your turn", "other": "Needs you" },
   "source_words": {
     "snapshot": "from BurnMon",
     "foreman": "from Foreman, BurnMon closed",
