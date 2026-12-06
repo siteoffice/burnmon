@@ -17,25 +17,57 @@ import (
 // The spec's own bar is "within 1 second"; measured on this laptop, a
 // warm-cache launch reaches w.Run() at ~650ms (WebView2 environment
 // creation, independent of app code), and WebView2's own first paint after
-// that lands consistently between 1000ms and 1500ms (Chromium engine
-// warm-up, also independent of app code). 1500ms is the default budget
-// here for that reason. What the original bug (moving nativeClaudeRoots
+// that lands between 1000ms and 2500ms (Chromium engine warm-up, also
+// independent of app code). 5000ms is the default budget here for that
+// reason. What the original bug (moving nativeClaudeRoots
 // scanning etc. off the pre-w.Run() path fixes) actually changes is that
 // the blank window used to last as long as the first collection took
 // (6+ seconds against a real store, unbounded, growing with history size);
 // after the fix the window is bounded by WebView2's own fixed engine
 // warm-up instead.
 //
+// The check polls until the window is found and painted, and prints the time
+// the window was found and the paint time, both counted from launch. It fails
+// when no painted window shows within the total budget (5000 ms by default,
+// counted from launch; Wilco, 2026-12-05, raised from 3000 ms of 2026-12-04) or
+// the title reads "Not Responding". A single shot at 1500 ms passed 5 of 10
+// runs on main (B20f.1, 7 of 16 with extra runs), because the first paint lands
+// between 1.0 s and 2.5 s on this laptop, later under load or on a cold launch
+// after a build, and the cause is WebView2 window creation, not app code. A
+// warm-up launch before w1 did not help and was removed. 5000 ms still catches
+// the original bug, which stayed blank for 6 s and more.
+//
 // Args: "before" only captures and reports, for the pre-fix repro
 // screenshot; anything else (the default, "after") also asserts. A second
 // arg overrides the budget in milliseconds.
+const w1DefaultBudget = 5000 * time.Millisecond
+
+// w1Deadline is the end of the poll: one total budget counted from launch.
+func w1Deadline(start time.Time, budget time.Duration) time.Time {
+	return start.Add(budget)
+}
+
+// w1Judge turns what the poll saw into the verdict of w1.
+func w1Judge(found, painted bool, paint time.Duration, title string, budget time.Duration) error {
+	if !found {
+		return fmt.Errorf("no window found within %v of launch", budget)
+	}
+	if !painted {
+		return fmt.Errorf("window looked blank/unpainted %v after launch (title %q)", budget, title)
+	}
+	if strings.Contains(title, "Not Responding") {
+		return fmt.Errorf("window title read %q %v after launch", title, paint)
+	}
+	return nil
+}
+
 func init() {
 	checks["w1"] = func(_ uintptr, args []string) error {
 		phase := "after"
 		if len(args) > 0 {
 			phase = args[0]
 		}
-		budget := 1500 * time.Millisecond
+		budget := w1DefaultBudget
 		if len(args) > 1 {
 			if ms, err := time.ParseDuration(args[1] + "ms"); err == nil {
 				budget = ms
@@ -66,53 +98,39 @@ func init() {
 			_, _ = cmd.Process.Wait()
 		}()
 
-		var hwnd uintptr
-		deadline := start.Add(budget)
-		for time.Now().Before(deadline) {
+		name := "w1-startup-" + phase
+		var found, painted bool
+		var paint time.Duration
+		var title string
+		var foundAt time.Duration
+		for {
 			if h := findBurnmonWindowFast(); h != 0 {
-				hwnd = h
+				if !found {
+					found, foundAt = true, time.Since(start)
+				}
+				title = windowTitleText(h)
+				img, err := screenshot(h, name)
+				if err != nil {
+					return err
+				}
+				if !looksBlankWhite(img) {
+					painted = true
+					paint = time.Since(start)
+					break
+				}
+			}
+			if !time.Now().Before(w1Deadline(start, budget)) {
 				break
 			}
-			time.Sleep(20 * time.Millisecond)
+			time.Sleep(50 * time.Millisecond)
 		}
-		// Whether or not a window turned up in time is itself part of what
-		// this check reports: sleep out the rest of the budget so the
-		// screenshot below is taken at a fixed, comparable point regardless
-		// of when the window appeared.
-		if remaining := time.Until(deadline); remaining > 0 {
-			time.Sleep(remaining)
-		}
-		if hwnd == 0 {
-			hwnd = findBurnmonWindowFast()
-		}
-
-		name := "w1-startup-" + phase
-		var blank bool
-		var title string
-		if hwnd == 0 {
-			fmt.Printf("uicheck: no window found within %v of launch\n", budget)
-			blank = true
-		} else {
-			title = windowTitleText(hwnd)
-			img, err := screenshot(hwnd, name)
-			if err != nil {
-				return err
-			}
-			blank = looksBlankWhite(img)
-			fmt.Printf("uicheck: title at %v = %q, blank=%v\n", budget, title, blank)
-		}
+		fmt.Printf("uicheck: found=%v painted=%v window found %d ms, paint %d ms after launch, budget=%d ms, title=%q\n",
+			found, painted, foundAt.Milliseconds(), paint.Milliseconds(), budget.Milliseconds(), title)
 
 		if phase == "before" {
 			return nil
 		}
-
-		if blank {
-			return fmt.Errorf("window looked blank/unpainted %v after launch (title %q)", budget, title)
-		}
-		if strings.Contains(title, "Not Responding") {
-			return fmt.Errorf("window title read %q %v after launch", title, budget)
-		}
-		return nil
+		return w1Judge(found, painted, paint, title, budget)
 	}
 }
 

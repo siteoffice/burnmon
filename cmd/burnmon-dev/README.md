@@ -341,8 +341,8 @@ that count.
 - A fresh install starts with these numbers, one set per mode. A part that is hidden at install keeps its
   number, so it has a size when you tick it. Sections, both modes: Status 20, `sessions_30min` 40,
   `processes_30min` 40, To Do 10 (hidden). The shown sections add up to 100, and so do the shown panes of each
-  section. Panes, Standard: `status_row1` 100, `burn_30min` 30, `sessions_list` 30, `vendor_strip` 15,
-  `activity_heatmap` 10, `turn_ticker` 15, `system` 50, `process_groups` 50, `processes` 20 (hidden). Panes,
+  section. Panes, Standard: `status_row1` 100, `burn_30min` 25, `sessions_list` 37, `vendor_strip` 15,
+  `activity_heatmap` 10, `turn_ticker` 13, `system` 50, `process_groups` 50, `processes` 20 (hidden). Panes,
   Plain: `status_row1` 100, `burn_30min` 35, `sessions_list` 40, `vendor_strip` 25, `activity_heatmap` 20 (hidden),
   `turn_ticker` 20 (hidden), `system` 100, `process_groups` 50 (hidden), `processes` 20 (hidden).
 - One sessions list (run U): the pane "Sessions list" under the chart holds every session with a turn in the last
