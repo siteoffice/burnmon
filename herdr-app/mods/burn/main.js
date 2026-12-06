@@ -10,7 +10,7 @@
 // rules.json, which the Go tests check; this file only applies them.
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { appHome, home, exec, readTextFile, checking, theme, run, props, shared, setShared, terminals, window } from "herdr";
+import { appHome, home, exec, readTextFile, checking, theme, run, props, shared, setShared, terminals, window, spaces, panes, focused } from "herdr";
 
 // One slot holds the data of the whole mod, so the burn line and the Burn view
 // share one read and one collector run.
@@ -45,6 +45,20 @@ function fmtCost(rules, eur, noPrice) {
 // It is never empty, so a header with no units still says what the figure is (Q5).
 function costLabel(rules, cost) {
   return (cost && cost.label) || rules.words.cost_label;
+}
+
+// focusTerminal puts the keyboard in a terminal once Terminals shows: the terminal that
+// holds the focus now (focused()), else the first terminal of the active tab (R10).
+function focusTerminal() {
+  const f = focused();
+  let address = f && f.terminal ? f.terminal : null;
+  if (!address) {
+    const sp = (spaces() || []).find((s) => s.active);
+    const tab = sp ? (sp.tabs || []).find((tb) => tb.active) : null;
+    const pane = tab ? (panes() || []).find((p) => p.tab === tab.id && p.terminal) : null;
+    address = pane ? pane.terminal : null;
+  }
+  if (address) run("pane.focus", { terminal: address });
 }
 
 function pad2(n) {
@@ -337,6 +351,7 @@ export default class Burn extends View {
 
   showTerminals() {
     run("layout.select", { stack: "centre", child: "terminals" });
+    focusTerminal();
   }
 
   // terminalCounts maps each unit key to the number of Herdr terminals whose
@@ -438,11 +453,13 @@ export default class Burn extends View {
     const costText = fmtCost(r, b.cost && b.cost.eur) + " " + w.last_5_min + " (" + label + ")";
     const now = Date.now();
     const exact = fmtExact(st.data.atMs);
+    // The rate, the strip and the source word keep their size; the cost text gives way first,
+    // so nothing overlaps at 60 percent width (R12).
     return bar
-      .child(div().text_size(12).text_color(this.tok("text")).child(fmtTokens(r, b.tokens_per_minute) + " " + w.tokens_per_minute))
+      .child(div().flex_none().text_size(12).text_color(this.tok("text")).child(fmtTokens(r, b.tokens_per_minute) + " " + w.tokens_per_minute))
       .child(this.renderStrip(st.data.chart))
-      .child(div().flex_1().truncate().text_size(12).text_color(this.tok("text_muted")).tooltip(costText).child(costText))
-      .child(div().text_size(12).text_color(this.tok("text_dim")).tooltip(hoverText(st, exact)).child(headerWord(r, st, now)));
+      .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(this.tok("text_muted")).tooltip(costText).child(costText))
+      .child(div().flex_none().text_size(12).text_color(this.tok("text_dim")).tooltip(hoverText(st, exact)).child(headerWord(r, st, now)));
   }
 
   // renderStrip is the 30 minute strip of the burn line: strip.bars bars drawn as
@@ -450,31 +467,51 @@ export default class Burn extends View {
   // busiest slot. A slot with no tokens is a gap (no bar). Under strip.min_points
   // points it says "Collecting history". The width is the same for any data, so no
   // zone moves (UI rule 6). The numbers are BurnMon's burn_chart; this only scales
-  // them to pixels. A click opens the Burn view; the hover names the window.
+  // them to pixels. The strip is a button (R12) with the five looks of UI rule 19, 24 px
+  // high (the bars are 20 px plus the 2 px border): a click, Enter or Space opens the Burn
+  // view; the hover names the window. With no burn_chart it is off, with its reason on hover.
   renderStrip(chart) {
     const r = this.rules;
     const s = r.strip;
     const list = (chart || []).slice(-s.bars);
     const points = list.filter((v) => Number(v) > 0).length;
     const hover = r.words.strip_hover + ", " + points + " " + r.words.points;
-    const box = h_flex().id("burn-strip").w(s.bars * (s.bar_px + s.gap_px)).h(s.max_px).items_end().gap(s.gap_px)
-      .tooltip(hover)
-      .on_click(() => run("layout.select", { stack: "centre", child: "burn" }));
+    const on = chart !== null;
+    const open = () => run("layout.select", { stack: "centre", child: "burn" });
+    const box = h_flex().w(s.bars * (s.bar_px + s.gap_px)).h(s.max_px).items_end().gap(s.gap_px);
+    let inner;
     if (chart === null) {
       // No burn_chart in the document: an older BurnMon or znd wrote it (UI rule 20).
-      return box.items_center().child(div().flex_1().truncate().text_size(11).text_color(this.tok("warn")).tooltip(r.words.history_needs_newer).child(r.words.history_needs_newer));
+      inner = box.items_center().child(div().flex_1().truncate().text_size(11).text_color(this.tok("warn")).tooltip(r.words.history_needs_newer).child(r.words.history_needs_newer));
+    } else if (points < s.min_points) {
+      inner = box.items_center().child(div().flex_1().truncate().text_size(11).text_color(this.tok("text_dim")).tooltip(hover).child(r.words.collecting_history));
+    } else {
+      const max = Math.max.apply(null, list.map((v) => Number(v) || 0));
+      const bars = [];
+      for (let i = list.length; i < s.bars; i++) bars.push(div().w(s.bar_px).h(0));
+      for (const v of list) {
+        const n = Number(v) || 0;
+        bars.push(div().w(s.bar_px).h(n > 0 ? Math.max(1, Math.round((n / max) * s.max_px)) : 0).bg(this.tok("accent")));
+      }
+      inner = box.children(bars);
     }
-    if (points < s.min_points) {
-      return box.items_center().child(div().flex_1().truncate().text_size(11).text_color(this.tok("text_dim")).tooltip(hover).child(r.words.collecting_history));
-    }
-    const max = Math.max.apply(null, list.map((v) => Number(v) || 0));
-    const bars = [];
-    for (let i = list.length; i < s.bars; i++) bars.push(div().w(s.bar_px).h(0));
-    for (const v of list) {
-      const n = Number(v) || 0;
-      bars.push(div().w(s.bar_px).h(n > 0 ? Math.max(1, Math.round((n / max) * s.max_px)) : 0).bg(this.tok("accent")));
-    }
-    return box.children(bars);
+    return div().id("burn-strip").w(s.bars * (s.bar_px + s.gap_px) + 12).h(s.button_px).flex_none().flex().items_center().justify_center()
+      .rounded(4).track_focus(this.fh("burn-strip")).tab_index(0).border_2()
+      .border_color(this.tok(on ? "surface_raised" : "surface"))
+      .bg(this.tok(on ? "surface_raised" : "surface")).opacity(on ? 1 : 0.6)
+      .focus((st) => st.border_color(this.tok("text")))
+      .tooltip(on ? hover : r.words.history_needs_newer)
+      .when(on, (el) => el
+        .hover((st) => st.bg(this.tok("surface_hover")))
+        .active((st) => st.bg(this.tok("surface_selected")))
+        .on_click(() => open())
+        .on_key_down((e, cx) => {
+          if (e.keystroke === "enter" || e.keystroke === "space") {
+            cx.stop_propagation();
+            open();
+          }
+        }))
+      .child(inner);
   }
 
   renderBurn(cx) {

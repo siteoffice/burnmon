@@ -35,10 +35,11 @@ def dim(im, keep=0.55):
 
 
 def bubble():
-    # a 24 by 24 amber speech bubble with a question mark, 1 px dark edge
+    # a 24 by 24 red speech bubble (red is "needs you" in Herdr) with a light question
+    # mark, 1 px dark edge
     im = Image.new('RGBA', (24, 24), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
-    edge, fill, ink = (92, 58, 0, 255), (245, 182, 66, 255), (60, 36, 0, 255)
+    edge, fill, ink = (92, 16, 16, 255), (224, 52, 52, 255), (255, 236, 236, 255)
     d.ellipse((1, 1, 22, 19), fill=fill, outline=edge)
     d.polygon([(7, 17), (6, 23), (13, 18)], fill=fill, outline=edge)
     d.line([(7, 17), (13, 18)], fill=fill)

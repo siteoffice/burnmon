@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"burnmon/internal/clilock"
 	"burnmon/internal/snapshot"
 	"burnmon/internal/waits"
 )
@@ -27,6 +28,9 @@ const (
 // the timeout and claude. It never goes through cmd /c, WMI or CIM.
 func ClaudeAgentView(claudePath string) func(ctx context.Context) ([]byte, error) {
 	return func(ctx context.Context) ([]byte, error) {
+		// One claude process at a time in BurnMon, the cloud pull's lock. A wait here counts
+		// against the poll's own timeout, so a long pull makes this poll fail and the next one retry.
+		defer clilock.Lock()()
 		cmd := exec.CommandContext(ctx, claudePath, "agents", "--json")
 		hideWindow(cmd)
 		// Without a wait delay, a supervisor that inherits stdout keeps Output

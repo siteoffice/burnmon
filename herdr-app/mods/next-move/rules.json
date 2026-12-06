@@ -21,7 +21,7 @@
     "other": "znd failed with exit {code}: {stderr}"
   },
   "age_units": [
-    { "min": 86400, "div": 86400, "unit": "d" },
+    { "min": 172800, "div": 86400, "unit": "d" },
     { "min": 3600, "div": 3600, "unit": "h" },
     { "min": 60, "div": 60, "unit": "min" },
     { "min": 0, "div": 1, "unit": "s" }
@@ -45,6 +45,9 @@
     "reading": "reading"
   },
   "empty_banner": "Nothing waits on you",
+  "agents_need_you": { "one": "{n} agent needs you", "many": "{n} agents need you" },
+  "count_words": { "blocked": "needs you", "your_turn": "your turn", "done": "done" },
+  "words": { "open_terminal": "Open terminal", "no_name": "agent" },
   "no_list_banner": "No list: start BurnMon, or set foreman_root in burnmon.json",
   "no_znd_text": "znd not found; install it from the catalog",
   "timeout_text": "znd did not answer in 20 s",

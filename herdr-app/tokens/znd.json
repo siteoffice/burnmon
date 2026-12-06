@@ -19,7 +19,9 @@
     "group_done": "done",
     "warn": "blocked",
     "state_waiting": "accent",
+    "state_needs_you": "blocked",
     "state_working": "working",
+    "state_done": "done",
     "state_idle": "idle"
   }
 }

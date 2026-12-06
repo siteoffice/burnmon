@@ -6,7 +6,7 @@
 // live in rules.json, which the Go tests check; this file only applies them.
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { appHome, home, exec, readTextFile, watchFolder, checking, theme, run, props, shared, setShared } from "herdr";
+import { appHome, home, exec, readTextFile, watchFolder, checking, theme, run, props, shared, setShared, agents, spaces, panes, focused } from "herdr";
 
 const CMD_SLOT = "znd.next-move.command";
 const SEL_SLOT = "znd.next-move.selected";
@@ -27,6 +27,42 @@ function fmtAge(rules, sec) {
     if (s >= u.min) return Math.floor(s / u.div) + " " + u.unit;
   }
   return s + " s";
+}
+
+// focusTerminal puts the keyboard in a terminal once Terminals shows: the terminal that
+// holds the focus now (focused()), else the first terminal of the active tab (R10).
+function focusTerminal() {
+  const f = focused();
+  let address = f && f.terminal ? f.terminal : null;
+  if (!address) {
+    const sp = (spaces() || []).find((s) => s.active);
+    const tab = sp ? (sp.tabs || []).find((tb) => tb.active) : null;
+    const pane = tab ? (panes() || []).find((p) => p.tab === tab.id && p.terminal) : null;
+    address = pane ? pane.terminal : null;
+  }
+  if (address) run("pane.focus", { terminal: address });
+}
+
+// longestWaiting: of the agents that need you, the one waiting longest (the oldest since;
+// an agent with no since comes last). Null when nobody needs you (R11).
+function longestWaiting(list) {
+  let best = null;
+  for (const a of list) {
+    if (a.status !== "blocked") continue;
+    if (!best || (a.since != null && (best.since == null || a.since < best.since))) best = a;
+  }
+  return best;
+}
+
+// agentName: the tab name when someone named the tab, else the pane name, else the program name.
+function agentName(a, fallback) {
+  for (const sp of spaces() || []) {
+    const tb = (sp.tabs || []).find((x) => x.id === a.tab);
+    if (tb && tb.named) return tb.name;
+  }
+  if (a.pane_name) return a.pane_name;
+  if (a.program && a.program.name) return a.program.name;
+  return fallback;
 }
 
 function firstLine(text) {
@@ -288,6 +324,16 @@ export default class NextMove extends View {
 
   showCentre(child) {
     run("layout.select", { stack: "centre", child: child });
+    if (child === "terminals") focusTerminal();
+  }
+
+  // openAgent: the space and the tab of an agent, then Terminals, then the focus, so the
+  // keyboard lands in its terminal (pane.focus {terminal} prefers a visible terminal block).
+  openAgent(a) {
+    run("space.select", { id: a.space });
+    run("tab.select", { id: a.tab });
+    run("layout.select", { stack: "centre", child: "terminals" });
+    run("pane.focus", { terminal: a.address });
   }
 
   // The answer buttons. The dry run text is the confirm; Confirm runs --yes.
@@ -433,12 +479,18 @@ export default class NextMove extends View {
   renderBanner(cx) {
     const st = this.state;
     const bar = h_flex().size_full().items_center().gap(8).px(12).bg(this.tok("surface"));
+    const item = st.nextMove ? st.items.find((i) => i.id === st.nextMove) : null;
+    if (!item) {
+      // No Foreman item: an agent that needs you comes first, also when the list failed, so an
+      // error never hides it (F7); the empty words only show when nobody waits (R11).
+      const need = longestWaiting(agents() || []);
+      if (need) return this.renderAgentsNeedYou(bar, need);
+    }
     if (st.err) {
       // The words and the first error line (UI rule 20); the hover holds the same.
       const msg = st.err.text + (st.err.detail ? ": " + st.err.detail : "");
       return bar.child(div().flex_1().truncate().text_size(13).text_color(this.tok("warn")).tooltip(msg).child(msg));
     }
-    const item = st.nextMove ? st.items.find((i) => i.id === st.nextMove) : null;
     if (!item) {
       return bar.child(div().flex_1().text_size(13).text_color(this.tok("text_muted")).child(st.loaded ? this.rules.empty_banner : "Loading"));
     }
@@ -459,6 +511,20 @@ export default class NextMove extends View {
           this.openItem(item);
         }
       }, specGate || !!this.itemFile(item), this.rules.no_file_text));
+  }
+
+  // renderAgentsNeedYou: "<n> agent(s) need you: <name>, <age>" for the agent waiting
+  // longest, and Open terminal (R11). The count is every agent in the blocked state.
+  renderAgentsNeedYou(bar, a) {
+    const r = this.rules;
+    const n = (agents() || []).filter((x) => x.status === "blocked").length;
+    const words = fill(n === 1 ? r.agents_need_you.one : r.agents_need_you.many, { n: n });
+    const age = a.since == null ? "" : fmtAge(r, (Date.now() - a.since) / 1000);
+    const text = words + ": " + agentName(a, r.words.no_name) + (age ? ", " + age : "");
+    return bar
+      .child(div().w(8).h(8).rounded(2).bg(this.tok("state_needs_you")))
+      .child(div().flex_1().truncate().text_size(13).text_color(this.tok("text")).tooltip(text).child(text))
+      .child(this.button("banner-open-agent", r.words.open_terminal, () => this.openAgent(a)));
   }
 
   renderViews(cx) {
@@ -497,7 +563,8 @@ export default class NextMove extends View {
     // Until the first read has named its source the line says so, not a guess (H5).
     if (!this.state.loaded) return w.reading;
     const src = this.state.source === "snapshot" ? w.snapshot : this.state.staleNote ? w.stale_snapshot : w.foreman;
-    const parts = c ? ["blocked " + c.blocked, "your turn " + c.your_turn, "done " + c.done] : ["no counts"];
+    const cw = this.rules.count_words;
+    const parts = c ? [cw.blocked + " " + c.blocked, cw.your_turn + " " + c.your_turn, cw.done + " " + c.done] : ["no counts"];
     if (this.state.staleNote) parts.push(this.state.staleNote);
     parts.push(src);
     return parts.join("  |  ");

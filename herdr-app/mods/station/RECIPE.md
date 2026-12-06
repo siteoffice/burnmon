@@ -7,13 +7,13 @@ Source: the spec C:\ZND\10_holding\05_docs\superpowers\specs\2026-12-05-herdr-pa
 The Station view fills the centre stack of the `groundwork` layout. It is a floor of rooms. Each room keeps its size when the content changes (rule 6).
 
 - **One room per Herdr space.** The top bar of the room holds the space name. A name that does not fit shows in full on hover (rule 12).
-- **One desk per agent**, inside the room of its space, in the order of the tab, then the most recent change. The desk shows a picture, the agent's name under it (the tab name, else the program name) and the state in words.
+- **One desk per terminal**, inside the room of its space, in the order of the tab, then the most recent change. The desk shows a picture, the name under it (the tab name when someone named the tab, else the pane name, else the program name), the terminal title on a second line (cut with a hover) and the state in words. A terminal with no agent is a dim empty desk with no figure and its program name. A space with no terminal keeps its room with one empty desk, "no terminal".
 - **Three states, each with a shape, a word and a colour** (rule 15, one word file):
   - working: the agent at the desk, the monitor glows, the word "working";
-  - needs you: an amber speech bubble with a question mark over the desk, the word "needs you" and how long it has waited;
+  - needs you: a red speech bubble with a question mark over the desk, the word "needs you" and how long it has waited;
   - done: a small check mark, the word "done";
   - idle: the agent sits dim and still, the word "idle".
-- **The grid.** Two columns up to four rooms, three columns up to nine, four columns beyond. The rooms shrink together so every room has the same size. Nothing scrolls (rule 11).
+- **The grid.** Two columns up to four rooms, three columns up to nine, four columns beyond. Every room is one cell of the same percent size and the grid starts at the top left of the centre zone. The floor is one even floor; the plant stands in a room corner with a column kept free for it. Nothing scrolls (rule 11).
 - **The inspector** (dock, right column, a fixed block above the Views list): for the selected desk the room and desk number, the name, the state, the terminal title and the question. With nothing selected it shows the counts (agents, working, need you) and "Select a desk".
 
 Rules relied on:
@@ -32,7 +32,7 @@ Rules relied on:
 
 Colours come from the ZND token file only. Sizes come from the standard. Rules 2 and 3 belong to the Herdr window.
 
-Empty state: with no agent terminal the view says "No agents. Start a terminal in Herdr to see a desk."
+Empty state: none. The rooms always show, one per space, with an empty desk where a terminal has no agent or a space has no terminal.
 Error state: without the token file the view names the missing file and reads it again.
 
 ### 2. How it behaves
@@ -81,7 +81,7 @@ Host calls:
 
 ### 4. Watch out
 
-- No agent terminal runs: the view shows the one-line empty state, no rooms.
+- No agent terminal runs: the rooms show with empty desks.
 - The token file is missing: the view names it and draws no colours.
 - A picture file is missing: that picture does not draw; the word and colour still tell the state.
 - `since` is empty (older Herdr cores): the age is left out, nothing else changes.
@@ -95,10 +95,10 @@ Host calls:
 ### 5. Done when
 
 On Windows and on the Mac, with Herdr showing the `groundwork` layout and the `station` mod installed:
-- The floor shows one room per space and one desk per agent.
-- A Foreman spec gate in one terminal shows the amber bubble over that desk within 5 s.
+- The floor shows one room per space and one desk per terminal.
+- A Foreman spec gate in one terminal shows the red bubble over that desk within 5 s.
 - Click that desk: the inspector shows the title and detail, with Approve and Send back on.
 - Open terminal: the focus lands in that terminal. Back: the same desk is still selected.
-- With zero agents the one-line empty state shows. With six agents in three spaces no zone moves and no horizontal bar shows.
+- With zero agents the rooms still show. With six agents in three spaces no zone moves and no horizontal bar shows.
 - At 60, 80 and 100 percent width the labels read and nothing is cut without a hover.
 - `herdr-app check` passes on the mod folder.

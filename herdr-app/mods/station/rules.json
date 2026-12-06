@@ -7,8 +7,16 @@
     { "max_rooms": 9, "columns": 3 },
     { "max_rooms": 999, "columns": 4 }
   ],
-  "desk": { "cell_w": 88, "cell_h": 104, "gap": 8 },
-  "room": { "bar_px": 24, "gap": 8 },
+  "desk": { "cell_w": 104, "cell_h": 104, "gap": 8 },
+  "room": {
+    "bar_px": 24, "gap": 8, "plant_w": 58, "plant_h": 40,
+    "plant_max_columns": 3, "plant_max_desks": 2,
+    "max_desks": [
+      { "columns": 2, "n": 6 },
+      { "columns": 3, "n": 4 },
+      { "columns": 4, "n": 2 }
+    ]
+  },
   "sprites": {
     "desk": "mods/station/sprites/desk.png",
     "agent_working_1": "mods/station/sprites/agent_working_1.png",
@@ -21,8 +29,8 @@
   },
   "states": {
     "working": { "word": "working", "colour": "state_working", "sprite": "agent_working_1", "motion": "working" },
-    "blocked": { "word": "needs you", "colour": "warn", "sprite": "agent_working_1", "motion": "blocked" },
-    "done": { "word": "done", "colour": "group_done", "sprite": "agent_working_1", "motion": "none" },
+    "blocked": { "word": "needs you", "colour": "state_needs_you", "sprite": "agent_working_1", "motion": "blocked" },
+    "done": { "word": "done", "colour": "state_done", "sprite": "agent_working_1", "motion": "none" },
     "idle": { "word": "idle", "colour": "state_idle", "sprite": "agent_idle", "motion": "none" }
   },
   "motion": { "working_ms": 800, "blocked_ms": 1600 },
@@ -63,6 +71,7 @@
   },
   "inspector_height_px": 216,
   "inspector_row_px": 24,
+  "inspector_count_row_px": 18,
   "reads": [
     "%USERPROFILE%/.burnmon/snapshot.json",
     "herdr-app/catalog.json",
@@ -71,7 +80,7 @@
   "runs": ["znd waits --json", "znd answer"],
   "commands": ["space.select", "tab.select", "pane.focus", "pane.split", "layout.select"],
   "words": {
-    "empty": "No agents. Start a terminal in Herdr to see a desk.",
+    "no_terminal": "no terminal",
     "no_colour_file": "The ZND token file is missing; reading it again:",
     "loading": "Loading",
     "desk_hover": "desk",
@@ -80,12 +89,14 @@
     "select_hint": "Select a desk",
     "open_terminal": "Open terminal",
     "back": "Back",
+    "more": "+{n} more",
+    "room_desk": "desk",
     "room_desks": "desks",
-    "room_need_you": "need you",
+    "room_need_you": "needs you",
     "kicker": "{space} / desk {n}",
     "agents": "agents",
     "working": "working",
-    "need_you": "need you",
+    "need_you": "needs you",
     "working_text": "Working",
     "not_run": "not run while herdr-app check loads the mod",
     "no_znd": "znd not found; install it from the catalog",

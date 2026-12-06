@@ -12,9 +12,10 @@ import (
 	"regexp"
 	"sort"
 	"strings"
-	"sync"
 	"time"
 	"unicode"
+
+	"burnmon/internal/clilock"
 )
 
 // Timer tiers, by the last usage row of a session's newest pull. Measured and
@@ -98,10 +99,6 @@ const (
 
 // mcpEmptyConfig is the --mcp-config file content: no MCP server at all.
 const mcpEmptyConfig = `{"mcpServers":{}}` + "\n"
-
-// cliMu lets one claude process run at a time in this process, whatever runner
-// or call starts it (a pull or the auth status read).
-var cliMu sync.Mutex
 
 // statusNow is the clock ReadStatus uses; a var so tests can fix it.
 var statusNow = time.Now
@@ -444,10 +441,10 @@ func NewRunner() (*Runner, error) {
 	}, nil
 }
 
-// runCLI starts the CLI once, and never while another start of it is running.
+// runCLI starts the CLI once, and never while another start of it is running, whatever
+// runner or call starts it (a pull, the auth status read or the agent view poller).
 func (r *Runner) runCLI(ctx context.Context, dir string, args ...string) ([]byte, error) {
-	cliMu.Lock()
-	defer cliMu.Unlock()
+	defer clilock.Lock()()
 	return r.Run(ctx, r.Exe, dir, args...)
 }
 
