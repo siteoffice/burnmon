@@ -30,20 +30,21 @@ func loadStrip(t *testing.T) stripRules {
 	return r
 }
 
-// strip_rules: 31 bars, collecting under 5 points, the words of the spec, and a
+// strip_rules: 30 bars, collecting under 5 points, the words of the spec, and a
 // bar that fits the 32 px burn line with room to spare.
 func TestStripRulesData(t *testing.T) {
 	r := loadStrip(t)
-	if r.Strip.Bars != 31 || r.Strip.MinPoints != 5 {
-		t.Errorf("strip = %+v, want 31 bars and min_points 5", r.Strip)
+	if r.Strip.Bars != 30 || r.Strip.MinPoints != 5 {
+		t.Errorf("strip = %+v, want 30 bars (BurnMon chart has 30 slots) and min_points 5", r.Strip)
 	}
 	if r.Strip.BarPX <= 0 || r.Strip.GapPX < 0 || r.Strip.MaxPX <= 0 || r.Strip.MaxPX > 24 {
 		t.Errorf("strip sizes = %+v, the strip must fit the 32 px burn line", r.Strip)
 	}
 	for k, want := range map[string]string{
-		"collecting_history": "Collecting history",
-		"strip_hover":        "last 30 min",
-		"points":             "points",
+		"collecting_history":  "Collecting history",
+		"strip_hover":         "last 30 min",
+		"points":              "points",
+		"history_needs_newer": "History needs a newer BurnMon or znd",
 	} {
 		if r.Words[k] != want {
 			t.Errorf("words.%s = %q, want %q", k, r.Words[k], want)
@@ -170,5 +171,24 @@ func TestStripKeepsItsSize(t *testing.T) {
 func TestStripInRecipe(t *testing.T) {
 	if !strings.Contains(readFile(t, "RECIPE.md"), "30 minute") {
 		t.Error("RECIPE.md does not describe the 30 minute strip")
+	}
+}
+
+// strip_missing_chart: a document without burn_chart (an older BurnMon or znd)
+// is not "Collecting history". The strip says what is missing (UI rule 20).
+func TestStripSaysWhenChartIsMissing(t *testing.T) {
+	src := readFile(t, "main.js")
+	s := strings.Index(src, "\n  renderStrip(")
+	if s < 0 {
+		t.Fatal("no renderStrip")
+	}
+	strips := src[s:]
+	if n := strings.Index(strips, "\n  renderBurn("); n > 0 {
+		strips = strips[:n]
+	}
+	for _, need := range []string{"chart === null", "r.words.history_needs_newer"} {
+		if !strings.Contains(strips, need) {
+			t.Errorf("renderStrip lacks %q", need)
+		}
 	}
 }

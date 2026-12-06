@@ -317,6 +317,16 @@ at start, so a reader can tell why `agent_sessions[]` is empty:
 It is absent when the writer has no graph sources (no home folder), and in files written
 before B8. BurnMon Dev turns `off` and `refused` into one line in Waits on you.
 
+## Burn strip data: burn_chart (added in N3, still version 1)
+
+One object added under the compatibility rule above: a new top-level field only, so
+`schema_version` stays 1. `burn_chart` is the token total per slot of the live chart:
+`bucket_seconds` (the slot length, 60), `window_start` (the start of the first slot) and
+`tokens` (one number per slot, oldest first, 30 slots, never null). A slot with no tokens is 0.
+The Herdr burn line draws its 30 minute strip from it. `znd live --json` carries the same object.
+It is absent in files written before N3, and a reader must then say that history needs a newer
+BurnMon, not that it is collecting.
+
 ## What is not in version 1
 
 - Plan limit figures: not in version 1.

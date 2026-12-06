@@ -460,6 +460,10 @@ export default class Burn extends View {
     const box = h_flex().id("burn-strip").w(s.bars * (s.bar_px + s.gap_px)).h(s.max_px).items_end().gap(s.gap_px)
       .tooltip(hover)
       .on_click(() => run("layout.select", { stack: "centre", child: "burn" }));
+    if (chart === null) {
+      // No burn_chart in the document: an older BurnMon or znd wrote it (UI rule 20).
+      return box.items_center().child(div().flex_1().truncate().text_size(11).text_color(this.tok("warn")).tooltip(r.words.history_needs_newer).child(r.words.history_needs_newer));
+    }
     if (points < s.min_points) {
       return box.items_center().child(div().flex_1().truncate().text_size(11).text_color(this.tok("text_dim")).tooltip(hover).child(r.words.collecting_history));
     }
