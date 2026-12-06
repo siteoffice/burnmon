@@ -1,9 +1,11 @@
-# Parts of the site place for run SE (turn SE.2): workers, desks, marks, cabin and plants, all drawn
-# at 1x on a 16 px tile grid as pixel art for ZND, CC0. No pack is used (SE.1: none on disk).
-# build_place_site.py composes them. Needs Pillow. LF, pure ASCII.
+# Parts of the site place for run SE (turns SE.2 and SE.4): workers, desks, marks, cabin, plants and
+# furniture, all drawn at 1x on a 16 px tile grid as pixel art for ZND, CC0. No pack is used (SE.1: none
+# on disk). build_place_site.py composes them. Needs Pillow. LF, pure ASCII.
 from PIL import Image, ImageDraw
 
 T = 16
+WALL_T = 3      # back wall height in tiles (SE.4: a third of the cabin, was 2)
+CABIN_T = 9     # cabin height in tiles: roof 1, back wall 3, floor 4, front wall 1
 
 
 def hexc(s, a=255):
@@ -125,8 +127,7 @@ def mark(kind):
 
 
 def desk(lit=None):
-    # 32 by 18: desktop, front panel, a monitor on the left (screen towards you), a keyboard.
-    # lit None: dark monitor, 0 or 1: lit frame
+    # 32 by 18: desktop, front panel, a keyboard strip. lit is kept for callers, the monitor is apart
     im, d = canvas(32, 18)
     d.rectangle([0, 0, 31, 7], fill=WOOD_L)
     d.rectangle([0, 8, 31, 17], fill=WOOD, outline=WOOD_D)
@@ -171,69 +172,108 @@ def hat_item():
     return im
 
 
-def plant(h=22):
-    # 12 by h, as tall as a worker: a terracotta pot and big leaves
-    im, d = canvas(12, h)
-    d.rectangle([2, h - 7, 9, h - 1], fill=hexc('b8603c'), outline=hexc('7a3a20'))
-    d.rectangle([2, h - 7, 9, h - 6], fill=hexc('d07a50'))
-    d.rectangle([5, h - 12, 6, h - 7], fill=GREEN_D)
-    for (x0, y0, x1, y1, c) in ((0, h - 16, 6, h - 9, GREEN), (5, h - 15, 11, h - 8, GREEN_L),
-                                (1, h - 20, 7, h - 12, GREEN_L), (4, 0, 10, 8, GREEN), (3, 4, 9, 12, GREEN_L)):
-        d.ellipse([x0, y0, x1, y1], fill=c, outline=GREEN_D)
+def plant(h=30):
+    # 14 by h, taller than a worker (22 px figure): terracotta pot, stem and big leaves
+    im, d = canvas(14, h)
+    d.rectangle([3, h - 8, 10, h - 1], fill=hexc('b8603c'), outline=hexc('7a3a20'))
+    d.rectangle([3, h - 8, 10, h - 7], fill=hexc('d07a50'))
+    d.rectangle([6, h - 16, 7, h - 8], fill=GREEN_D)
+    for (x0, y0, x1, y1, c) in ((0, h - 20, 7, h - 10, GREEN), (6, h - 19, 13, h - 9, GREEN_L),
+                                (1, h - 27, 8, h - 16, GREEN_L), (5, 0, 12, 11, GREEN), (3, 6, 10, 16, GREEN_L)):
+        d.ellipse([x0, max(0, y0), x1, y1], fill=c, outline=GREEN_D)
     return im
 
 
-def cabin(wt, ht, interior_slots, items, night=False):
-    """Baked cabin of wt by ht tiles. Rows: roof edge 1, back wall 2, floor, front wall 1 (door gap 2).
-    Returns the image and the pixel rect of the floor and the door x."""
+def cabinet():
+    # 16 by 30 filing cabinet with three drawers
+    im, d = canvas(16, 30)
+    d.rectangle([0, 0, 15, 29], fill=GREY, outline=INK)
+    for k in range(3):
+        d.rectangle([2, 2 + k * 9, 13, 8 + k * 9], fill=GREY_L, outline=GREY_D)
+        d.rectangle([6, 4 + k * 9, 9, 5 + k * 9], fill=GREY_D)
+    return im
+
+
+def printer():
+    # 16 by 14 printer with a paper sheet
+    im, d = canvas(16, 14)
+    d.rectangle([0, 5, 15, 13], fill=hexc('d8d8d0'), outline=INK)
+    d.rectangle([3, 0, 12, 5], fill=WHITE, outline=GREY_D)
+    d.rectangle([2, 9, 13, 10], fill=hexc('3a424e'))
+    d.point((13, 7), fill=hexc('4cc86c'))
+    return im
+
+
+def rack():
+    # 16 by 14 rack: three hard hats on pegs
+    im, d = canvas(16, 14)
+    d.rectangle([0, 0, 15, 2], fill=WOOD, outline=WOOD_D)
+    for k, x in enumerate((1, 6, 11)):
+        d.rectangle([x, 4, x + 3, 8], fill=HATS[k % 4], outline=INK)
+        d.rectangle([x - 1, 8, x + 4, 9], fill=HATS_D[k % 4])
+        d.point((x + 1, 3), fill=GREY_L)
+    return im
+
+
+def cabin(wt, ht, items, night=False):
+    """Baked cabin of wt by ht tiles (ht is CABIN_T). Rows: roof 1 (carries the name board), back wall
+    WALL_T, floor, front wall 1 with a real door 2 tiles wide. Returns the image, the pixel rect of the
+    floor, the door x and the pixel rect of the name board."""
     w, h = wt * T, ht * T
     im, d = canvas(w, h)
-    # roof edge: corrugated tin
+    wb = (1 + WALL_T) * T      # bottom of the back wall
     d.rectangle([0, 0, w - 1, T - 1], fill=ROOF)
     for x in range(0, w, 4):
         d.line([(x, 0), (x, T - 1)], fill=ROOF_L)
     d.line([(0, T - 1), (w - 1, T - 1)], fill=ROOF_D)
     d.line([(0, T - 2), (w - 1, T - 2)], fill=ROOF_D)
-    # back wall, two tiles: warm planks above a darker skirting
-    d.rectangle([0, T, w - 1, 3 * T - 1], fill=WALL)
-    for y in range(T + 7, 3 * T, 8):
+    # back wall, warm planks above a darker skirting
+    d.rectangle([0, T, w - 1, wb - 1], fill=WALL)
+    for y in range(T + 7, wb, 8):
         d.line([(T, y), (w - T - 1, y)], fill=WALL_D)
-    d.rectangle([T, 3 * T - 5, w - T - 1, 3 * T - 1], fill=WOOD)
-    d.line([(T, 3 * T - 5), (w - T - 1, 3 * T - 5)], fill=WOOD_D)
+    d.rectangle([T, wb - 5, w - T - 1, wb - 1], fill=WOOD)
+    d.line([(T, wb - 5), (w - T - 1, wb - 5)], fill=WOOD_D)
     # floor planks
-    fy0, fy1 = 3 * T, (ht - 1) * T
+    fy0, fy1 = wb, (ht - 1) * T
     d.rectangle([T, fy0, w - T - 1, fy1 - 1], fill=FLOOR)
     for y in range(fy0 + 8, fy1, 8):
         d.line([(T, y), (w - T - 1, y)], fill=FLOOR_D)
     for y in range(fy0, fy1, 8):
-        for k, x in enumerate(range(T + (y // 8 % 3) * 9, w - T, 27)):
+        for x in range(T + (y // 8 % 3) * 9, w - T, 27):
             d.line([(x, y), (x, y + 7)], fill=FLOOR_D)
     d.line([(T, fy0), (w - T - 1, fy0)], fill=hexc('7a5834'))
     d.line([(T, fy0 + 1), (w - T - 1, fy0 + 1)], fill=hexc('a88050'))
-    # side walls, full height, plank posts
+    # side walls, full height
     for x0 in (0, w - T):
         d.rectangle([x0, T, x0 + T - 1, h - 1], fill=WOOD)
         for y in range(T + 5, h, 8):
             d.line([(x0, y), (x0 + T - 1, y)], fill=WOOD_D)
         d.line([(x0 + (0 if x0 == 0 else T - 1), T), (x0 + (0 if x0 == 0 else T - 1), h - 1)], fill=WOOD_D)
         d.line([(x0 + (T - 1 if x0 == 0 else 0), T), (x0 + (T - 1 if x0 == 0 else 0), h - 1)], fill=WOOD_L)
-    # front wall with a door gap in the middle
+    # front wall with a real door: frame, leaf with panels, handle, step
     dx = (w // 2 // T) * T - T
     fy = (ht - 1) * T
     d.rectangle([0, fy, w - 1, h - 1], fill=WOOD)
     for x in range(0, w, 8):
         d.line([(x, fy), (x, h - 1)], fill=WOOD_D)
     d.line([(0, fy), (w - 1, fy)], fill=WOOD_L)
-    d.rectangle([dx, fy, dx + 2 * T - 1, h - 1], fill=FLOOR)
-    d.rectangle([dx - 2, fy, dx - 1, h - 1], fill=WOOD_D)
-    d.rectangle([dx + 2 * T, fy, dx + 2 * T + 1, h - 1], fill=WOOD_D)
-    # things on the back wall, left to right
+    d.rectangle([dx - 2, fy - 2, dx + 2 * T + 1, h - 1], fill=hexc('e6d8b4'), outline=WOOD_D)
+    d.rectangle([dx, fy, dx + 2 * T - 1, h - 1], fill=hexc('3c78c8'), outline=hexc('1c3a70'))
+    d.rectangle([dx + 3, fy + 3, dx + 13, h - 4], outline=hexc('1c3a70'))
+    d.rectangle([dx + 18, fy + 3, dx + 28, h - 4], outline=hexc('1c3a70'))
+    d.rectangle([dx + 14, fy + 7, dx + 17, fy + 9], fill=YEL, outline=INK)
+    d.rectangle([dx - 2, h - 2, dx + 2 * T + 1, h - 1], fill=GREY_L)
+    # name board on the roof: dark plate, light face, two text lines are set by the composer
+    bx0, by0, bx1, by1 = 10, 2, w - 11, T + 5
+    d.rectangle([bx0, by0, bx1, by1], fill=hexc('3a2a18'), outline=INK)
+    d.rectangle([bx0 + 2, by0 + 2, bx1 - 2, by1 - 2], fill=hexc('e8dcb8'))
+    # things on the back wall, left to right, centred in the wall
     x = T + 4
     for it in items:
         im2 = it(night) if it.__name__ == 'win' else it()
-        y = T + (3 * T - T - im2.height - 5) // 2 + 1
+        y = T + 8 + (WALL_T * T - 8 - im2.height - 5) // 2 + 4
         if it.__name__ == 'hooks':
-            y = T + 3
+            y = T + 8 + 2
         im.alpha_composite(im2, (x, y))
         x += im2.width + 6
-    return im, (T, fy0, w - T, fy1), dx
+    return im, (T, fy0, w - T, fy1), dx, (bx0, by0, bx1 - bx0 + 1, by1 - by0 + 1)

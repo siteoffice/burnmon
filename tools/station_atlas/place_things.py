@@ -113,25 +113,6 @@ def pole(on):
     return im
 
 
-def crane(frame=0):
-    # 192 by 32: mast with cross bracing at the left, jib to the right, counterweight, trolley and a hook
-    im, d = canvas(192, 32)
-    d.rectangle([0, 10, 8, 22], fill=GREY_D, outline=INK)
-    d.rectangle([8, 4, 30, 26], fill=YEL, outline=hexc('a07808'))
-    d.line([(8, 4), (30, 26)], fill=hexc('a07808'))
-    d.line([(30, 4), (8, 26)], fill=hexc('a07808'))
-    d.rectangle([16, 10, 22, 20], fill=hexc('2a303a'))
-    d.rectangle([30, 12, 190, 20], fill=YEL, outline=hexc('a07808'))
-    for x in range(34, 190, 8):
-        d.line([(x, 20), (x + 4, 12)], fill=hexc('a07808'))
-        d.line([(x + 4, 12), (x + 8, 20)], fill=hexc('a07808'))
-    hx = 128 + frame * 3
-    d.rectangle([hx - 3, 9, hx + 3, 22], fill=GREY_D, outline=INK)
-    d.line([(hx, 22), (hx, 28)], fill=INK)
-    d.rectangle([hx - 2, 28, hx + 2, 31], fill=RED, outline=INK)
-    return im, []
-
-
 def generator(smoke=False):
     im, d = canvas(32, 40)
     d.rectangle([2, 12, 29, 37], fill=hexc('d04a3c'), outline=hexc('7a1e1a'))
@@ -162,34 +143,6 @@ def container():
     return im, [(21, 12, 31, 8, 'ARCHIVE', hexc('3c4a6a'))]
 
 
-def mixer(frame=0):
-    im, d = canvas(48, 48)
-    d.rectangle([4, 34, 44, 44], fill=hexc('5a606e'), outline=INK)
-    d.rectangle([3, 40, 9, 47], fill=INK)
-    d.rectangle([38, 40, 44, 47], fill=INK)
-    d.ellipse([8, 6, 40, 38], fill=ORANGE, outline=hexc('a0500c'))
-    for k in range(4):
-        a = (k * 2 + frame) % 8
-        d.arc([8, 6, 40, 38], a * 45, a * 45 + 30, fill=hexc('a0500c'), width=2)
-    d.ellipse([16, 14, 32, 30], fill=hexc('3a3228'), outline=hexc('a0500c'))
-    d.ellipse([20, 18, 28, 26], fill=hexc('8a8478'))
-    d.rectangle([34, 3, 43, 10], fill=hexc('5a606e'), outline=INK)
-    return im, []
-
-
-def toilet():
-    # 48 by 32: a cabin and a sign post with the word occupied
-    im, d = canvas(48, 32)
-    d.rectangle([1, 2, 15, 29], fill=hexc('3c78c8'), outline=hexc('1c3a70'))
-    d.rectangle([1, 2, 15, 7], fill=hexc('8ab4e8'))
-    d.rectangle([4, 11, 12, 27], fill=hexc('2c5ea8'), outline=hexc('1c3a70'))
-    d.rectangle([10, 18, 11, 19], fill=YEL)
-    d.rectangle([6, 9, 10, 9], fill=hexc('ff6b6b'))
-    d.rectangle([20, 12, 21, 30], fill=WOOD_D)
-    d.rectangle([20, 2, 46, 13], fill=hexc('d04a3c'), outline=hexc('7a1e1a'))
-    return im, [(21, 3, 24, 9, 'occupied', WHITE)]
-
-
 def skip():
     im, d = canvas(48, 32)
     d.polygon([(1, 6), (46, 6), (42, 28), (5, 28)], fill=hexc('c0942c'), outline=hexc('6a4a10'))
@@ -214,35 +167,6 @@ def hole():
     return im, [(10, 0, 31, 5, 'technical debt', hexc('7a1e1a'))]
 
 
-def picnic():
-    im, d = canvas(48, 32)
-    d.rectangle([2, 4, 45, 9], fill=WOOD_D)
-    d.rectangle([4, 10, 43, 22], fill=WOOD_L, outline=WOOD_D)
-    d.line([(4, 15), (43, 15)], fill=WOOD)
-    d.line([(4, 19), (43, 19)], fill=WOOD)
-    d.rectangle([2, 24, 45, 29], fill=WOOD_D)
-    d.rectangle([30, 8, 33, 17], fill=hexc('d04a3c'), outline=INK)
-    d.rectangle([30, 6, 33, 8], fill=INK)
-    d.rectangle([14, 11, 17, 14], fill=WHITE, outline=GREY_D)
-    d.rectangle([20, 12, 23, 15], fill=WHITE, outline=GREY_D)
-    return im, []
-
-
-def excavator():
-    im, d = canvas(64, 48)
-    d.rectangle([6, 8, 58, 18], fill=hexc('3a3a3a'), outline=INK)
-    d.rectangle([6, 30, 58, 40], fill=hexc('3a3a3a'), outline=INK)
-    for x in range(8, 58, 5):
-        d.line([(x, 9), (x, 17)], fill=hexc('5a5a5a'))
-        d.line([(x, 31), (x, 39)], fill=hexc('5a5a5a'))
-    d.rectangle([14, 14, 52, 34], fill=YEL, outline=hexc('a07808'))
-    d.rectangle([36, 18, 50, 30], fill=hexc('8ab4e8'), outline=INK)
-    d.rectangle([40, 20, 47, 24], fill=hexc('c8e0f8'))
-    d.rectangle([2, 20, 18, 26], fill=YEL, outline=hexc('a07808'))
-    d.polygon([(0, 18), (6, 18), (6, 32), (0, 32)], fill=hexc('5a606e'), outline=INK)
-    return im, []
-
-
 def pallets():
     im, d = canvas(32, 32)
     for k, (x, y) in enumerate(((1, 14), (4, 6), (9, 17))):
@@ -259,16 +183,6 @@ def puddle():
     d.ellipse([1, 3, 30, 14], fill=hexc('6a8aa8'))
     d.ellipse([4, 5, 26, 11], fill=hexc('88a8c8'))
     d.line([(8, 7), (14, 7)], fill=hexc('c4d8ec'))
-    return im, []
-
-
-def pigeon():
-    im, d = canvas(10, 10)
-    d.ellipse([1, 3, 8, 8], fill=hexc('8a909a'), outline=INK)
-    d.ellipse([6, 1, 9, 4], fill=hexc('6a707a'), outline=INK)
-    d.point((8, 2), fill=hexc('f0d020'))
-    d.point((9, 3), fill=ORANGE)
-    d.line([(1, 5), (3, 5)], fill=INK)
     return im, []
 
 
@@ -336,3 +250,110 @@ def prop(kind):
         for (x, y) in ((2, 8), (8, 8), (5, 4), (2, 12), (8, 12)):
             d.rectangle([x, y, x + 5, y + 2], fill=hexc('b8603c'), outline=hexc('7a3a20'))
     return im
+
+
+def crane(frame=0, jib=12):
+    # jib tiles wide by 4 tall: a lattice tower at the left that stands out, a cab, the jib to the right,
+    # a counter-weight, a trolley with a cable and a hook block, and a shadow on the ground
+    w = jib * 16
+    im, d = canvas(w, 64)
+    d.ellipse([0, 52, 44, 63], fill=(0, 0, 0, 48))
+    d.rectangle([6, 20, 30, 61], fill=None, outline=hexc('a07808'))
+    d.rectangle([8, 20, 28, 61], fill=hexc('f0be28'))
+    d.rectangle([8, 20, 28, 61], outline=hexc('a07808'))
+    for y in range(22, 58, 9):
+        d.line([(9, y), (27, y + 9)], fill=hexc('a07808'))
+        d.line([(27, y), (9, y + 9)], fill=hexc('a07808'))
+    d.rectangle([4, 58, 32, 63], fill=GREY_D, outline=INK)
+    d.rectangle([6, 8, 30, 20], fill=YEL, outline=hexc('a07808'))
+    d.rectangle([20, 10, 28, 17], fill=hexc('8ab4e8'), outline=INK)
+    d.rectangle([0, 6, 8, 16], fill=GREY_D, outline=INK)
+    d.rectangle([30, 4, w - 2, 12], fill=YEL, outline=hexc('a07808'))
+    for x in range(34, w - 6, 8):
+        d.line([(x, 12), (x + 4, 4)], fill=hexc('a07808'))
+        d.line([(x + 4, 4), (x + 8, 12)], fill=hexc('a07808'))
+    hx = min(w - 14, 88 + frame * 4)
+    d.rectangle([hx - 4, 12, hx + 4, 18], fill=GREY_D, outline=INK)
+    d.line([(hx, 18), (hx, 44)], fill=INK)
+    d.rectangle([hx - 3, 44, hx + 3, 51], fill=RED, outline=INK)
+    d.arc([hx - 3, 50, hx + 3, 58], 0, 180, fill=INK)
+    return im, []
+
+
+def mixer(frame=0):
+    # 48 by 48: a drum on a frame, tilted, with an open mouth, a handwheel, legs and two wheels
+    im, d = canvas(48, 48)
+    d.ellipse([2, 43, 44, 47], fill=(0, 0, 0, 48))
+    d.polygon([(8, 36), (40, 36), (36, 44), (12, 44)], fill=hexc('5a606e'), outline=INK)
+    d.rectangle([6, 40, 12, 47], fill=INK)
+    d.rectangle([34, 40, 41, 47], fill=INK)
+    d.ellipse([4, 41, 14, 47], fill=GREY_D, outline=INK)
+    d.polygon([(12, 12), (34, 4), (44, 26), (22, 38), (8, 30)], fill=ORANGE, outline=hexc('a0500c'))
+    for k in range(4):
+        o = ((k * 6 + frame * 3) % 22)
+        d.line([(10 + o // 2, 30 - o // 2), (22 + o, 36 - o // 2)], fill=hexc('a0500c'))
+    d.ellipse([6, 8, 20, 22], fill=hexc('3a3228'), outline=hexc('a0500c'))
+    d.ellipse([9, 11, 17, 19], fill=hexc('8a8478'))
+    d.rectangle([36, 28, 45, 36], fill=hexc('5a606e'), outline=INK)
+    d.ellipse([38, 30, 43, 35], outline=YEL)
+    return im, []
+
+
+def toilet():
+    # 32 by 32: a blue cabin a little taller than a worker, and a post with the sign occupied
+    im, d = canvas(48, 40)
+    d.rectangle([1, 4, 17, 37], fill=hexc('3c78c8'), outline=hexc('1c3a70'))
+    d.rectangle([1, 4, 17, 11], fill=hexc('8ab4e8'), outline=hexc('1c3a70'))
+    d.rectangle([4, 15, 14, 35], fill=hexc('2c5ea8'), outline=hexc('1c3a70'))
+    d.rectangle([12, 24, 13, 26], fill=YEL)
+    d.rectangle([6, 13, 12, 13], fill=hexc('ff6b6b'))
+    d.rectangle([21, 20, 22, 38], fill=WOOD_D)
+    d.rectangle([20, 10, 46, 21], fill=hexc('d04a3c'), outline=hexc('7a1e1a'))
+    return im, [(21, 11, 24, 9, 'occupied', WHITE)]
+
+
+def picnic():
+    # 48 by 32: a table with benches, a thermos and two mugs
+    im, d = canvas(48, 32)
+    d.rectangle([2, 4, 45, 9], fill=WOOD_D)
+    d.rectangle([4, 10, 43, 22], fill=WOOD_L, outline=WOOD_D)
+    d.line([(4, 15), (43, 15)], fill=WOOD)
+    d.line([(4, 19), (43, 19)], fill=WOOD)
+    d.rectangle([2, 24, 45, 29], fill=WOOD_D)
+    d.rectangle([30, 6, 34, 16], fill=hexc('d04a3c'), outline=INK)
+    d.rectangle([30, 4, 34, 6], fill=INK)
+    d.rectangle([14, 11, 17, 14], fill=WHITE, outline=GREY_D)
+    d.rectangle([20, 12, 23, 15], fill=WHITE, outline=GREY_D)
+    return im, []
+
+
+def excavator():
+    # 96 by 48: tracks, a yellow body with a cab, a boom and a stick that reach left to a bucket
+    im, d = canvas(96, 48)
+    d.ellipse([20, 42, 94, 47], fill=(0, 0, 0, 48))
+    d.rounded_rectangle([34, 34, 92, 46], radius=5, fill=hexc('3a3a3a'), outline=INK)
+    for x in range(40, 90, 6):
+        d.line([(x, 36), (x, 44)], fill=hexc('5a5a5a'))
+    d.rectangle([40, 22, 90, 35], fill=YEL, outline=hexc('a07808'))
+    d.rectangle([62, 10, 88, 24], fill=YEL, outline=hexc('a07808'))
+    d.rectangle([68, 13, 85, 22], fill=hexc('8ab4e8'), outline=INK)
+    d.rectangle([72, 15, 82, 18], fill=hexc('c8e0f8'))
+    d.line([(44, 26), (24, 8)], fill=hexc('a07808'), width=6)
+    d.line([(44, 26), (24, 8)], fill=YEL, width=3)
+    d.line([(24, 8), (8, 34)], fill=hexc('a07808'), width=5)
+    d.line([(24, 8), (8, 34)], fill=YEL, width=2)
+    d.polygon([(0, 32), (14, 32), (12, 44), (2, 42)], fill=GREY_D, outline=INK)
+    d.rectangle([22, 6, 26, 10], fill=GREY_D)
+    return im, []
+
+
+def pigeon():
+    im, d = canvas(14, 12)
+    d.ellipse([1, 4, 10, 10], fill=hexc('8a909a'), outline=INK)
+    d.ellipse([7, 1, 12, 6], fill=hexc('6a707a'), outline=INK)
+    d.point((10, 3), fill=hexc('f0d020'))
+    d.line([(12, 4), (13, 5)], fill=ORANGE)
+    d.line([(1, 7), (4, 7)], fill=INK)
+    d.line([(5, 10), (5, 11)], fill=ORANGE)
+    d.line([(8, 10), (8, 11)], fill=ORANGE)
+    return im, []

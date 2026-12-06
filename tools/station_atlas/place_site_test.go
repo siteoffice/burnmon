@@ -25,6 +25,10 @@ type placeMock struct {
 	NoFar      bool `json:"nofar"`
 	WallTiles  int  `json:"wall_tiles"`
 	PlantTiles int  `json:"plant_tiles"`
+	Layout     string `json:"layout"`
+	Clusters   map[string][]string `json:"clusters"`
+	TextSizes  []string `json:"text_classes"`
+	CabinTiles int `json:"cabin_tiles"`
 }
 
 type placeCabin struct {
@@ -33,6 +37,8 @@ type placeCabin struct {
 	Board string      `json:"board"`
 	Desks []placeDesk `json:"desks"`
 	Wall  []string    `json:"wall_things"`
+	DemoLine bool `json:"demo_line"`
+	Door  bool `json:"door"`
 }
 
 type placeDesk struct {
@@ -40,6 +46,7 @@ type placeDesk struct {
 	State string `json:"state"`
 	Agent bool   `json:"agent"`
 	Mark  string `json:"mark"`
+	HatOnChair bool `json:"hat_on_chair"`
 }
 
 type placeLandmark struct {
@@ -171,11 +178,12 @@ func TestPlaceMockScale(t *testing.T) {
 		if mk.W >= 3000 && (mk.WorkerPx < 50 || mk.WorkerPx > 100) {
 			t.Errorf("mock %d: wide screen worker %d px, want 50 to 100", i, mk.WorkerPx)
 		}
-		// a back wall is two tiles, a third of a cabin of nine tiles at the most
-		if mk.WallTiles != 2 {
-			t.Errorf("mock %d: wall %d tiles, want 2", i, mk.WallTiles)
+		// SE.4 (chosen by lane A, for the gate): a back wall is three tiles, a third of a cabin of nine
+		// tiles, as Wilco asked ("bigger walls"); the run file said two.
+		if mk.WallTiles != 3 || mk.CabinTiles != 9 {
+			t.Errorf("mock %d: wall %d of %d tiles, want 3 of 9", i, mk.WallTiles, mk.CabinTiles)
 		}
-		if mk.PlantTiles < 1 {
+		if mk.PlantTiles < 2 {
 			t.Errorf("mock %d: no plant", i)
 		}
 		if mk.Images > 300 {
@@ -207,6 +215,39 @@ func TestPlaceScriptSource(t *testing.T) {
 	for _, need := range []string{"place_mock_manifest.json", "2026-12-06_site_place_mock_", "1920", "3440"} {
 		if !strings.Contains(string(b), need) {
 			t.Errorf("build_place_site.py does not mention %q", need)
+		}
+	}
+}
+
+func TestPlaceMockRepairs(t *testing.T) {
+	m := loadPlace(t)
+	// SE.3 findings 1, 2, 3, 6, 8, 9, 10
+	want := map[int][3]interface{}{0: {"two", 3, 66}, 1: {"row", 4, 88}}
+	for i, mk := range m.Mocks {
+		w := want[i]
+		if mk.Layout != w[0].(string) || mk.Scale != w[1].(int) || mk.WorkerPx != w[2].(int) {
+			t.Errorf("mock %d: layout %s scale %d worker %d, want %v", i, mk.Layout, mk.Scale, mk.WorkerPx, w)
+		}
+		if len(mk.Clusters) < 3 {
+			t.Errorf("mock %d: %d clusters, want storage, break and works", i, len(mk.Clusters))
+		}
+		for _, k := range []string{"storage", "break", "works"} {
+			if len(mk.Clusters[k]) < 3 {
+				t.Errorf("mock %d: cluster %s has %d things, want 3 or more", i, k, len(mk.Clusters[k]))
+			}
+		}
+		if len(mk.TextSizes) > 2 {
+			t.Errorf("mock %d: %d text sizes, want 2 at most", i, len(mk.TextSizes))
+		}
+		for _, c := range mk.Cabins {
+			if !c.DemoLine || !c.Door {
+				t.Errorf("mock %d cabin %s: demo line %v door %v", i, c.Name, c.DemoLine, c.Door)
+			}
+			for _, d := range c.Desks {
+				if !d.Agent && !d.HatOnChair {
+					t.Errorf("mock %d cabin %s: the empty desk has no hard hat on its chair", i, c.Name)
+				}
+			}
 		}
 	}
 }
