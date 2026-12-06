@@ -21,6 +21,7 @@
     { "min": 1000000, "div": 1000000, "suffix": "M", "digits": 1 },
     { "min": 1000, "div": 1000, "suffix": "K", "digits": 0 }
   ],
+  "strip": { "bars": 30, "bar_px": 3, "gap_px": 1, "max_px": 20, "min_points": 5 },
   "row_px": 28,
   "detail_rows": 8,
   "words": {
@@ -32,6 +33,10 @@
     "currency": "EUR",
     "tokens_per_minute": "tokens/min",
     "last_5_min": "last 5 min",
+    "collecting_history": "Collecting history",
+    "history_needs_newer": "History needs a newer BurnMon or znd",
+    "strip_hover": "last 30 min",
+    "points": "points",
     "units": "Units",
     "total": "All units",
     "sessions": "sessions",

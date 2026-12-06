@@ -12,9 +12,13 @@ import (
 	"burnmon/internal/snapshotwriter"
 )
 
-// cloudPullReadyWait is the longest the cloud pull waits for the first render.
-// A page that never reports one must not keep the pull off for good.
-const cloudPullReadyWait = 60 * time.Second
+// The first cloud pull starts cloudPullReadyAfter after the first render, never
+// before. cloudPullReadyFallback is the longest it waits for that render: a page
+// that never reports one must not keep the pull off for good.
+const (
+	cloudPullReadyAfter    = 60 * time.Second
+	cloudPullReadyFallback = 5 * time.Minute
+)
 
 // firstRenderChan is the channel markFirstRender closes.
 func (a *app) firstRenderChan() chan struct{} {
@@ -27,17 +31,19 @@ func (a *app) markFirstRender() {
 	a.firstRenderOnce.Do(func() { close(a.firstRenderChan()) })
 }
 
-// cloudPullReady closes after the first render, or after wait, whichever comes
-// first. The cloud pull starts the claude CLI, which costs a process tree and
-// CPU, so it never competes with the first paint (B20p.2, R2).
-func (a *app) cloudPullReady(wait time.Duration) <-chan struct{} {
+// cloudPullReady closes `after` after the first render, or `after` after the
+// fallback when no render is reported. The cloud pull starts the claude CLI,
+// which costs a process tree and CPU, so it never competes with the first
+// paint or the seconds after it (B20p.2, R2; N1.2).
+func (a *app) cloudPullReady(after, fallback time.Duration) <-chan struct{} {
 	ready := make(chan struct{})
 	rendered := a.firstRenderChan()
 	go func() {
 		select {
 		case <-rendered:
-		case <-time.After(wait):
+		case <-time.After(fallback):
 		}
+		time.Sleep(after)
 		close(ready)
 	}()
 	return ready
@@ -57,7 +63,7 @@ func (a *app) startCloudPull() {
 		a.mu.Unlock()
 		return on
 	}, snapshotwriter.NewLock(cloudpull.LockPath()))
-	s.Ready = a.cloudPullReady(cloudPullReadyWait)
+	s.Ready = a.cloudPullReady(cloudPullReadyAfter, cloudPullReadyFallback)
 	go s.Run(context.Background(), func(err error) {
 		log.Println("cloud pull:", err)
 		a.noteCloudPullErr(err, time.Now())

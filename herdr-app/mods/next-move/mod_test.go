@@ -261,8 +261,8 @@ func TestViewsInstalledOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	all := installedViews(real, func(string) bool { return true })
-	if len(all) != 2 || all[0].ID != "next-move" || all[0].View != "waits" || all[1].ID != "burn" || all[1].View != "burn" {
-		t.Fatalf("real catalog views = %+v, want next-move with the child waits, then burn with the child burn", all)
+	if len(all) != 3 || all[0].ID != "next-move" || all[0].View != "waits" || all[1].ID != "burn" || all[1].View != "burn" || all[2].ID != "station" || all[2].View != "station" {
+		t.Fatalf("real catalog views = %+v, want next-move (waits), burn (burn), then station (station)", all)
 	}
 	src := readFile(t, "main.js")
 	for _, need := range []string{"/mods/", "/mod.json", "readTextFile", "c.view"} {

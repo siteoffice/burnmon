@@ -196,6 +196,8 @@ function normDoc(doc) {
     // burn_units_total: tokens, cost { eur, label } and no_price over all units, written by BurnMon (Q9).
     total: doc.burn_units_total || null,
     burn: doc.burn || null,
+    // burn_chart: BurnMon's token total per 60 s slot of the last 30 minutes; the strip draws it as it is.
+    chart: (doc.burn_chart && Array.isArray(doc.burn_chart.tokens)) ? doc.burn_chart.tokens : null,
     sessions: flatten(doc),
   };
 }
@@ -438,8 +440,41 @@ export default class Burn extends View {
     const exact = fmtExact(st.data.atMs);
     return bar
       .child(div().text_size(12).text_color(this.tok("text")).child(fmtTokens(r, b.tokens_per_minute) + " " + w.tokens_per_minute))
+      .child(this.renderStrip(st.data.chart))
       .child(div().flex_1().truncate().text_size(12).text_color(this.tok("text_muted")).tooltip(costText).child(costText))
       .child(div().text_size(12).text_color(this.tok("text_dim")).tooltip(hoverText(st, exact)).child(headerWord(r, st, now)));
+  }
+
+  // renderStrip is the 30 minute strip of the burn line: strip.bars bars drawn as
+  // sized divs, oldest on the left, each as high as its slot's tokens against the
+  // busiest slot. A slot with no tokens is a gap (no bar). Under strip.min_points
+  // points it says "Collecting history". The width is the same for any data, so no
+  // zone moves (UI rule 6). The numbers are BurnMon's burn_chart; this only scales
+  // them to pixels. A click opens the Burn view; the hover names the window.
+  renderStrip(chart) {
+    const r = this.rules;
+    const s = r.strip;
+    const list = (chart || []).slice(-s.bars);
+    const points = list.filter((v) => Number(v) > 0).length;
+    const hover = r.words.strip_hover + ", " + points + " " + r.words.points;
+    const box = h_flex().id("burn-strip").w(s.bars * (s.bar_px + s.gap_px)).h(s.max_px).items_end().gap(s.gap_px)
+      .tooltip(hover)
+      .on_click(() => run("layout.select", { stack: "centre", child: "burn" }));
+    if (chart === null) {
+      // No burn_chart in the document: an older BurnMon or znd wrote it (UI rule 20).
+      return box.items_center().child(div().flex_1().truncate().text_size(11).text_color(this.tok("warn")).tooltip(r.words.history_needs_newer).child(r.words.history_needs_newer));
+    }
+    if (points < s.min_points) {
+      return box.items_center().child(div().flex_1().truncate().text_size(11).text_color(this.tok("text_dim")).tooltip(hover).child(r.words.collecting_history));
+    }
+    const max = Math.max.apply(null, list.map((v) => Number(v) || 0));
+    const bars = [];
+    for (let i = list.length; i < s.bars; i++) bars.push(div().w(s.bar_px).h(0));
+    for (const v of list) {
+      const n = Number(v) || 0;
+      bars.push(div().w(s.bar_px).h(n > 0 ? Math.max(1, Math.round((n / max) * s.max_px)) : 0).bg(this.tok("accent")));
+    }
+    return box.children(bars);
   }
 
   renderBurn(cx) {

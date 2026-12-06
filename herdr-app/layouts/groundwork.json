@@ -69,6 +69,11 @@
                   "id": "burn",
                   "type": "block",
                   "content": { "mod": "burn", "props": { "view": "burn" } }
+                },
+                {
+                  "id": "station",
+                  "type": "block",
+                  "content": { "mod": "station", "props": { "view": "floor" } }
                 }
               ]
             }
@@ -81,6 +86,12 @@
           "background": "chrome",
           "divider": { "width": 1, "color": "border" },
           "children": [
+            {
+              "id": "inspector",
+              "type": "block",
+              "size": { "px": 216 },
+              "content": { "mod": "station", "props": { "view": "inspector" } }
+            },
             {
               "id": "views",
               "type": "block",
