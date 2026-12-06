@@ -87,7 +87,9 @@ Host calls:
 - `since` is empty (older Herdr cores): the age is left out, nothing else changes.
 - Two agents in one tab: two desks in one room, ordered by the most recent change.
 - Many spaces: the rooms shrink. A desk that no longer fits its room is cut off, and the room name shows in full on hover.
-- `znd` is not installed: the question text falls back to "This agent needs you in its terminal." and Approve is off.
+- `znd` is not installed: the question text falls back to "This agent needs you in its terminal." and Approve shows "znd not found; install it from the catalog" in the strip.
+- The question belongs to a desk in the state "needs you". Other desks show only Open terminal.
+- Open terminal also shows the Terminals view, so the terminal that got the focus is the one on screen.
 - A copy of the mod that started before the token file existed reads it again at the next redraw.
 
 ### 5. Done when

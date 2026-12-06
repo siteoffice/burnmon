@@ -1,17 +1,31 @@
-// station: the Herdr mod of the Station view. A floor of rooms (one per Herdr space), a
-// desk per agent in its room, three states told apart by sprite, word and colour.
+// station: the Herdr mod of the Station view. One file, two views chosen by props.view:
+// "floor" (the centre stack: a room per Herdr space, a desk per agent, three states told
+// apart by sprite, word and colour) and "inspector" (the dock: the selected desk, its
+// question and the one action that advances it).
 //
-// This file only applies rules.json: the words, the column bands, the motion periods and
-// the sprite paths live there, the colours in tokens/znd.json. It reads agents() and
-// spaces(), which Herdr redraws by itself, so there is no data timer here. It writes no
+// This file only applies rules.json: the words, the column bands, the motion periods, the
+// sprite paths and the answer argv live there, the colours in tokens/znd.json. It reads
+// agents() and spaces(), which Herdr redraws by itself. The inspector reads the BurnMon
+// snapshot (folder watch, else a tick) and falls back to znd waits --json. It writes no
 // file and makes no network call. Sprites are PNG files in sprites/ (CC0, see
 // THIRD-PARTY.md of the repo).
 import { View, div, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { appHome, readTextFile, theme, agents, spaces } from "herdr";
+import { appHome, home, exec, readTextFile, watchFolder, checking, theme, run, props, shared, setShared, agents, spaces, terminals } from "herdr";
 
+const SEL_SLOT = "znd.station.selected";
 const DESK_W = 80;
 const DESK_H = 55;
+
+function fill(text, values) {
+  let out = String(text);
+  for (const k of Object.keys(values)) out = out.split("{" + k + "}").join(String(values[k]));
+  return out;
+}
+
+function firstLine(text) {
+  return String(text || "").split("\n").map((l) => l.trim()).filter((l) => l.length > 0)[0] || "";
+}
 
 async function readJson(path) {
   try {
@@ -20,6 +34,17 @@ async function readJson(path) {
     return JSON.parse(text);
   } catch (e) {
     return null;
+  }
+}
+
+// zndRun is the only place a program starts. While herdr-app check loads the mod, init
+// runs for real, so nothing starts then. znd runs by its bare name (as next-move does).
+async function zndRun(args) {
+  if (checking()) return null;
+  try {
+    return await exec("znd", args, { timeout: 20000 });
+  } catch (e) {
+    return { code: -1, stdout: "", stderr: String(e), rejected: true };
   }
 }
 
@@ -53,16 +78,69 @@ function columnsFor(rules, rooms) {
   return rules.grid[rules.grid.length - 1].columns;
 }
 
+// pickSource: a fresh snapshot is the source. A missing, unreadable or stale one (older
+// than stale_factor ticks, BurnMon's own IsStale rule) sends the mod to znd waits --json.
+function pickSource(rules, snap, nowMs) {
+  if (!snap || !Array.isArray(snap.wait_items)) return "waits";
+  const written = Date.parse(snap.written_at);
+  const tick = Number(snap.tick_seconds);
+  if (!isFinite(written) || !(tick > 0)) return "waits";
+  const age = (nowMs - written) / 1000;
+  return age > rules.stale_factor * tick ? "waits" : "snapshot";
+}
+
+// pickQuestion: the entry whose id is agentview:pid:<pid>, else the first entry of this
+// project whose kind is a gate or a session wait, else null (spec scope 4).
+function pickQuestion(rules, items, pid, project) {
+  const list = Array.isArray(items) ? items : [];
+  if (pid) {
+    const hit = list.find((i) => i.id === rules.agentview_prefix + pid);
+    if (hit) return hit;
+  }
+  return list.find((i) => i.project === project && rules.question_kinds.indexOf(i.kind) >= 0) || null;
+}
+
+function emptyStrip() {
+  return { phase: "empty", text: "", title: "", id: "", addr: "", verdict: "", ok: true };
+}
+
 export default class Station extends View {
-  init(_initProps, _cx) {
+  init(initProps, cx) {
+    // The layout props come from props() (herdr.d.ts); the first argument of init did not
+    // carry them in a layout block.
+    const given = props() || initProps || {};
+    this.kind = given.view || "floor";
     this.rules = null;
     this.tokens = {};
     this.tokensOk = false;
     this.tokensRead = false;
     this.missingTokens = {};
-    _cx.spawn(async (cx2) => {
+    this.state = { items: [], source: "none", loaded: false };
+    this.strip = emptyStrip();
+    this.stripSeq = 0;
+    this.busy = false;
+    this.again = false;
+    this.waitsMs = 0;
+    this.focus = cx.focus_handle();
+    this.fhs = {};
+    this.fhSeen = {};
+    this.fhPool = [];
+    for (let i = 0; i < 48; i++) this.fhPool.push(cx.focus_handle());
+    cx.spawn(async (cx2) => {
       await this.loadStatic();
+      if (this.kind === "inspector") await this.refresh(false);
       cx2.notify();
+      if (checking()) return;
+      if (this.kind === "inspector") this.startWatching(cx2);
+      // A copy that started before the token file was in the app home reads it again
+      // until it loads. Once loaded, the tick does nothing.
+      cx2.timer.every(this.rules ? this.rules.poll_ms : 3000, (cx3) => {
+        if (this.rules && this.tokensOk) return;
+        cx3.spawn(async (cx4) => {
+          await this.loadStatic();
+          cx4.notify();
+        });
+      });
     });
   }
 
@@ -74,6 +152,69 @@ export default class Station extends View {
     this.tokensRead = true;
     // The one flag of reduced motion (spec scope 8). Herdr exposes no value for it today.
     this.motion = !!this.rules && !this.rules.reduced_motion;
+  }
+
+  startWatching(cx) {
+    const dir = home() + "/.burnmon";
+    cx.spawn(async (cx2) => {
+      for (;;) {
+        try {
+          await watchFolder(dir);
+        } catch (e) {
+          return;
+        }
+        await this.refresh(false);
+        cx2.notify();
+      }
+    });
+    // A Foreman change writes no snapshot, and a closed BurnMon Dev writes nothing, so the
+    // tick re-reads the snapshot and its age for every source.
+    cx.timer.every(this.rules ? this.rules.poll_ms : 3000, (cx2) => {
+      cx2.spawn(async (cx3) => {
+        await this.refresh(false);
+        cx3.notify();
+      });
+    });
+  }
+
+  // refresh reads the snapshot; a missing or stale one sends it to znd waits --json, no
+  // more often than waits_min_interval_ms. A force (after a Confirm) skips that spacing.
+  async refresh(force) {
+    if (!this.rules) return;
+    if (this.busy) {
+      if (force) this.again = true;
+      return;
+    }
+    this.busy = true;
+    try {
+      const snap = await readJson(home() + "/.burnmon/snapshot.json");
+      const now = Date.now();
+      if (pickSource(this.rules, snap, now) === "snapshot") {
+        this.state = { items: snap.wait_items, source: "snapshot", loaded: true };
+      } else if (force || now - this.waitsMs >= this.rules.waits_min_interval_ms || !this.state.loaded) {
+        this.waitsMs = now;
+        const st = { items: [], source: "none", loaded: true };
+        const r = await zndRun(this.rules.waits_argv);
+        if (r && !r.rejected && r.code === 0) {
+          try {
+            const j = JSON.parse(r.stdout);
+            if (!j.no_list) {
+              st.items = j.wait_items || [];
+              st.source = "foreman";
+            }
+          } catch (e) {
+            st.source = "none";
+          }
+        }
+        this.state = st;
+      }
+    } finally {
+      this.busy = false;
+    }
+    if (this.again) {
+      this.again = false;
+      await this.refresh(true);
+    }
   }
 
   tok(name) {
@@ -93,7 +234,151 @@ export default class Station extends View {
     return image(this.rules.sprites[name]);
   }
 
-  render(_cx) {
+  isSpecGate(item) {
+    return new RegExp(this.rules.gate_id_pattern).test(String(item.id));
+  }
+
+  // fh gives one focus handle per element id. Handles are made in init only, as herdr's
+  // gpui-kit.d.ts asks (never in render). An element that stops rendering gives its handle
+  // back at the next render. With the pool empty an element shares the mod's own handle.
+  fh(id) {
+    this.fhSeen[id] = true;
+    if (!this.fhs[id]) this.fhs[id] = this.fhPool.pop() || this.focus;
+    return this.fhs[id];
+  }
+
+  fhRelease() {
+    const seen = this.fhSeen;
+    this.fhSeen = {};
+    for (const id of Object.keys(this.fhs)) {
+      if (seen[id]) continue;
+      if (this.fhs[id] !== this.focus) this.fhPool.push(this.fhs[id]);
+      delete this.fhs[id];
+    }
+  }
+
+  // button has the five looks of UI rule 19: default, hover, pressed (active), a 2 px
+  // focus ring, and off. An off button still takes the keyboard focus; offTip is its
+  // hover text. Enter or Space on a focused button presses it.
+  button(id, label, onClick, enabled, offTip) {
+    const on = enabled !== false;
+    return div().id(id).h(24).px(10).flex().items_center().rounded(4).track_focus(this.fh(id))
+      .bg(on ? this.tok("button") : this.tok("surface_raised"))
+      .text_color(on ? this.tok("button_text") : this.tok("text_dim")).text_size(12)
+      .focus((s) => s.border_2().border_color(this.tok("text")))
+      .when(on, (el) => el
+        .hover((s) => s.bg(this.tok("accent")))
+        .active((s) => s.bg(this.tok("surface_selected")))
+        .on_click((e, cx) => onClick(e, cx))
+        .on_key_down((e, cx) => {
+          if (e.keystroke === "enter" || e.keystroke === "space") {
+            cx.stop_propagation();
+            onClick(e, cx);
+          }
+        }))
+      .when(!on && !!offTip, (el) => el.tooltip(offTip))
+      .child(label);
+  }
+
+  // goBack shows Terminals. It never touches the selection, so Back keeps the desk.
+  goBack() {
+    run("layout.select", { stack: "centre", child: "terminals" });
+  }
+
+  selectDesk(a) {
+    setShared(SEL_SLOT, a.address);
+    this.focus.focus();
+  }
+
+  // openTerminal: the three commands of spec scope 4, then Terminals, so the terminal
+  // the focus landed in is the one on screen (chosen by lane A, for the gate).
+  openTerminal(a) {
+    run("space.select", { id: a.space });
+    run("tab.select", { id: a.tab });
+    run("pane.focus", { terminal: a.address });
+    this.goBack();
+  }
+
+  pidOf(a) {
+    const t = (terminals() || []).find((x) => x.address === a.address);
+    return t && t.pid != null ? String(t.pid) : "";
+  }
+
+  deskNumber(a, list) {
+    const room = planFloor(spaces() || [], list).find((r) => r.id === a.space);
+    const i = room ? room.desks.findIndex((d) => d.address === a.address) : -1;
+    return i + 1;
+  }
+
+  rejectWords(r) {
+    const s = String(r.stderr || "");
+    if (/time(d)? ?out/i.test(s)) return this.rules.words.timeout;
+    if (/not found|no such file|cannot find|not installed/i.test(s)) return this.rules.words.no_znd;
+    return this.rules.words.znd_failed;
+  }
+
+  rejectText(r) {
+    const line = firstLine(r.stderr);
+    return this.rejectWords(r) + (line ? ": " + line : "");
+  }
+
+  exitText(r) {
+    const tpl = this.rules.exit_text[String(r.code)] || this.rules.exit_text.other;
+    return fill(tpl, { stderr: firstLine(r.stderr), code: r.code }).replace(/:\s*$/, "");
+  }
+
+  // The answer buttons. The dry run text is the confirm; Confirm runs --yes.
+  pressVerdict(a, item, verdictId, cx) {
+    const v = this.rules.verdicts.find((x) => x.id === verdictId);
+    if (!v) return;
+    const seq = ++this.stripSeq;
+    const title = fill(v.title, { title: item.title });
+    this.strip = { phase: "dry-running", text: "", title: title, id: item.id, addr: a.address, verdict: v.id, ok: true };
+    cx.notify();
+    cx.spawn(async (cx2) => {
+      const r = await zndRun(this.rules.dry_run_argv.map((x) => fill(x, { id: item.id, verdict: v.id })));
+      if (seq !== this.stripSeq) return;
+      const s = { phase: "result", text: "", title: title, id: item.id, addr: a.address, verdict: v.id, ok: false };
+      if (r === null) s.text = this.rules.words.not_run;
+      else if (r.rejected) s.text = this.rejectText(r);
+      else if (r.code !== 0) s.text = this.exitText(r);
+      else {
+        s.phase = "dry";
+        s.text = String(r.stdout).trim();
+        s.ok = true;
+      }
+      this.strip = s;
+      cx2.notify();
+    });
+  }
+
+  confirm(cx) {
+    if (this.strip.phase !== "dry") return;
+    const s = this.strip;
+    const seq = ++this.stripSeq;
+    this.strip = { phase: "running", text: "", title: s.title, id: s.id, addr: s.addr, verdict: s.verdict, ok: true };
+    cx.notify();
+    cx.spawn(async (cx2) => {
+      const r = await zndRun(this.rules.confirm_argv.map((x) => fill(x, { id: s.id, verdict: s.verdict })));
+      if (seq !== this.stripSeq) return;
+      let text;
+      if (r === null) text = this.rules.words.not_run;
+      else if (r.rejected) text = this.rejectText(r);
+      else text = this.exitText(r);
+      this.strip = { phase: "result", text: text, title: s.title, id: s.id, addr: s.addr, verdict: s.verdict, ok: r !== null && !r.rejected && r.code === 0 };
+      await this.refresh(true);
+      cx2.notify();
+    });
+  }
+
+  cancel(cx) {
+    this.stripSeq++;
+    this.strip = emptyStrip();
+    cx.notify();
+  }
+
+  render(cx) {
+    this.fhRelease();
     const t = theme();
     if (!this.tokensRead || !this.rules) {
       return v_flex().size_full().bg(t.surface).p(8).child(div().text_size(13).text_color(t.dim).child("Loading"));
@@ -104,22 +389,39 @@ export default class Station extends View {
       return h_flex().size_full().bg(t.surface).items_center().px(8)
         .child(div().flex_1().truncate().text_size(12).text_color(t.blocked).tooltip(word + " " + path).child(word + " " + path));
     }
+    if (this.kind === "inspector") return this.renderInspector(cx);
+    return this.renderFloor(cx);
+  }
+
+  renderFloor(_cx) {
+    const r = this.rules;
     const list = agents() || [];
+    // Back sits at the top left of the centre zone, in one place (rule 14).
+    const back = h_flex().h(r.inspector_row_px + 4).flex_none().px(8).items_center()
+      .child(this.button("back", r.words.back, () => this.goBack()));
+    let body;
     if (list.length === 0) {
-      return v_flex().size_full().bg(this.tok("surface")).items_center().justify_center()
-        .child(div().text_size(13).text_color(this.tok("text_muted")).child(this.rules.words.empty));
+      body = v_flex().flex_1().items_center().justify_center()
+        .child(div().text_size(13).text_color(this.tok("text_muted")).child(r.words.empty));
+    } else {
+      const rooms = planFloor(spaces() || [], list);
+      const cols = columnsFor(r, rooms.length);
+      const gap = r.room.gap;
+      const rows = [];
+      for (let i = 0; i < rooms.length; i += cols) {
+        const slice = rooms.slice(i, i + cols).map((rm) => this.renderRoom(rm));
+        // Empty slots keep every room the same size (UI rule 6).
+        while (slice.length < cols) slice.push(div().flex_1().min_w(0));
+        rows.push(h_flex().flex_1().min_h(0).gap(gap).children(slice));
+      }
+      body = v_flex().flex_1().min_h(0).p(gap).gap(gap).children(rows);
     }
-    const rooms = planFloor(spaces() || [], list);
-    const cols = columnsFor(this.rules, rooms.length);
-    const gap = this.rules.room.gap;
-    const rows = [];
-    for (let i = 0; i < rooms.length; i += cols) {
-      const slice = rooms.slice(i, i + cols).map((r) => this.renderRoom(r));
-      // Empty slots keep every room the same size (UI rule 6).
-      while (slice.length < cols) slice.push(div().flex_1().min_w(0));
-      rows.push(h_flex().flex_1().min_h(0).gap(gap).children(slice));
-    }
-    return v_flex().size_full().bg(this.tok("surface")).p(gap).gap(gap).children(rows);
+    return v_flex().id("station-root").size_full().bg(this.tok("surface")).track_focus(this.focus)
+      .on_mouse_down("back", () => this.goBack())
+      // Rule 14: the mouse back button acts anywhere in the window while this view shows.
+      .on_window_mouse_up("back", () => this.goBack())
+      .child(back)
+      .child(body);
   }
 
   renderRoom(room) {
@@ -136,7 +438,8 @@ export default class Station extends View {
   }
 
   // renderDesk: the desk sprite with its agent, the state mark and the name under it.
-  // The state differs by shape (sprite, bubble, check), word and colour (rule 15).
+  // The state differs by shape (sprite, bubble, check), word and colour (rule 15). A click
+  // or Enter selects the desk; the selection is a border colour, so no desk changes size.
   renderDesk(a, n) {
     const r = this.rules;
     const st = r.states[a.status] || r.states.idle;
@@ -144,6 +447,7 @@ export default class Station extends View {
     const colour = this.tok(st.colour);
     const age = a.status === "blocked" ? fmtAge(r, a.since, Date.now()) : "";
     const word = st.word + (age ? " " + age : "");
+    const selected = shared(SEL_SLOT) === a.address;
     const cell = div().relative().w(r.desk.cell_w).h(r.desk.cell_h).flex_none();
     cell.child(this.sprite("desk").absolute().left(4).top(38).w(DESK_W).h(DESK_H));
     cell.child(this.sprite(st.sprite).absolute().left(16).top(6).w(34).h(53));
@@ -161,9 +465,119 @@ export default class Station extends View {
       cell.child(div().absolute().left(52).top(6).w(16).h(16).rounded_full().bg(colour).flex().items_center().justify_center()
         .text_size(11).text_color(this.tok("accent_text")).child(String.fromCharCode(10003)));
     }
-    return v_flex().w(r.desk.cell_w).flex_none().tooltip(name + " / " + r.words.desk_hover + " " + n + " / " + word)
+    const id = "desk-" + a.address;
+    return v_flex().id(id).w(r.desk.cell_w + 2).flex_none().rounded(4).border_1()
+      .border_color(selected ? this.tok("accent") : this.tok("surface_raised"))
+      .bg(selected ? this.tok("surface_selected") : this.tok("surface_raised"))
+      .track_focus(this.fh(id))
+      .focus((s) => s.border_color(this.tok("text")))
+      .hover((s) => s.bg(this.tok("surface_hover")))
+      .tooltip(name + " / " + r.words.desk_hover + " " + n + " / " + word)
+      .on_click(() => this.selectDesk(a))
+      .on_key_down((e, cx) => {
+        if (e.keystroke === "enter") {
+          cx.stop_propagation();
+          this.selectDesk(a);
+        }
+      })
       .child(cell)
       .child(div().w(r.desk.cell_w).truncate().text_size(12).text_color(this.tok("text")).child(name))
       .child(div().w(r.desk.cell_w).truncate().text_size(11).text_color(colour).child(word));
+  }
+
+  // countLine: the counts and the source of the question text (rule 20).
+  countLine(list) {
+    const w = this.rules.words;
+    let src;
+    if (!this.state.loaded) src = this.rules.source_words.reading;
+    else if (this.state.source === "snapshot") src = this.rules.source_words.snapshot;
+    else if (this.state.source === "foreman") src = this.rules.source_words.foreman;
+    else src = this.rules.source_words.none;
+    const working = list.filter((x) => x.status === "working").length;
+    const need = list.filter((x) => x.status === "blocked").length;
+    return [list.length + " " + w.agents, working + " " + w.working, need + " " + w.need_you, src].join("  |  ");
+  }
+
+  renderInspector(_cx) {
+    const r = this.rules;
+    const row = r.inspector_row_px;
+    const list = agents() || [];
+    const sel = shared(SEL_SLOT);
+    const a = sel ? list.find((x) => x.address === sel) : null;
+    // A strip of another desk, or of a desk that is gone, goes away with the selection.
+    if (this.strip.phase !== "empty" && (!a || this.strip.addr !== a.address)) {
+      this.stripSeq++;
+      this.strip = emptyStrip();
+    }
+    const line = this.countLine(list);
+    const counts = div().h(row).flex_none().flex().items_center().truncate().text_size(11)
+      .text_color(this.tok("text_dim")).tooltip(line).child(line);
+    const box = v_flex().id("inspector-root").size_full().bg(this.tok("surface_raised")).px(10).py(4)
+      .track_focus(this.focus)
+      .on_key_down((e, cx) => {
+        if (e.keystroke === "escape") this.cancel(cx);
+        else if (e.keystroke === "enter") this.confirm(cx);
+      });
+    if (!a) {
+      return box
+        .child(div().h(row).flex_none().flex().items_center().text_size(13).text_color(this.tok("text")).child(this.rules.words.select_hint))
+        .child(div().flex_1())
+        .child(counts);
+    }
+    const st = r.states[a.status] || r.states.idle;
+    const name = a.tab_name || (a.program && a.program.name) || r.words.no_name;
+    const age = fmtAge(r, a.since, Date.now());
+    const kicker = fill(r.words.kicker, { space: a.space_name, n: this.deskNumber(a, list) });
+    const text = (value, size, token) => div().h(row).flex_none().flex().items_center().truncate().text_size(size)
+      .text_color(this.tok(token)).tooltip(value).child(value);
+    return box
+      .child(text(kicker, 12, "text_muted"))
+      .child(text(name, 13, "text"))
+      .child(h_flex().h(row).flex_none().items_center().gap(8)
+        .child(div().text_size(12).text_color(this.tok(st.colour)).child(st.word))
+        .when(!!age, (el) => el.child(div().text_size(12).text_color(this.tok("text_dim")).child(age))))
+      .child(text(a.title || "", 12, "text_muted"))
+      .child(this.strip.phase !== "empty" ? this.renderStrip(row) : this.renderQuestion(a, row))
+      .child(div().flex_1())
+      .child(counts);
+  }
+
+  // renderQuestion: three rows. The question belongs to a desk that needs you; any other
+  // state shows only Open terminal. Approve and Send back show for a spec gate item only.
+  renderQuestion(a, row) {
+    const r = this.rules;
+    const blocked = a.status === "blocked";
+    const q = blocked ? pickQuestion(r, this.state.items, this.pidOf(a), a.space_name) : null;
+    const title = !blocked ? "" : q ? q.title : this.rules.words.no_match;
+    const detail = q ? q.detail || "" : "";
+    const buttons = h_flex().h(row).flex_none().items_center().gap(8);
+    if (q && this.isSpecGate(q)) {
+      for (const v of r.verdicts) {
+        buttons.child(this.button("btn-" + v.id, v.label, (e, cx) => this.pressVerdict(a, q, v.id, cx)));
+      }
+    }
+    buttons.child(this.button("btn-open", r.words.open_terminal, () => this.openTerminal(a)));
+    const line = (value, size, token) => div().h(row).flex_none().flex().items_center().truncate().text_size(size)
+      .text_color(this.tok(token)).tooltip(value).child(value);
+    return v_flex().h(row * 3).flex_none()
+      .child(line(title, 13, "text"))
+      .child(line(detail, 12, "text_muted"))
+      .child(buttons);
+  }
+
+  // renderStrip: the dry run of znd answer, then Confirm and Cancel, in the same three
+  // rows as the question, so nothing in the dock moves.
+  renderStrip(row) {
+    const r = this.rules;
+    const s = this.strip;
+    const busy = s.phase === "dry-running" || s.phase === "running";
+    const shown = busy ? r.words.working_text : s.text;
+    return v_flex().h(row * 3).flex_none()
+      .child(div().h(row).flex_none().flex().items_center().truncate().text_size(13).text_color(this.tok("text")).tooltip(s.title).child(s.title))
+      .child(div().h(row).flex_none().flex().items_center().truncate().text_size(12)
+        .text_color(s.ok ? this.tok("text_muted") : this.tok("warn")).tooltip(shown).child(shown))
+      .child(h_flex().h(row).flex_none().items_center().gap(8)
+        .child(this.button("strip-confirm", "Confirm", (e, cx) => this.confirm(cx), s.phase === "dry"))
+        .child(this.button("strip-cancel", "Cancel", (e, cx) => this.cancel(cx))));
   }
 }

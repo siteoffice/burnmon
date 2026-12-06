@@ -91,5 +91,19 @@
     "platforms": ["windows", "macos"],
     "recipe": "herdr-app/mods/burn/RECIPE.md",
     "view": "burn"
+  },
+  {
+    "id": "station",
+    "kind": "mod",
+    "title": "Station",
+    "does": "A desk per agent, a room per project; opens a waiting agent's terminal or answers a spec gate.",
+    "needs": ["groundwork-layout"],
+    "recommends": [
+      { "id": "burnmon-dev", "reason": "Writes the snapshot that carries the question text" }
+    ],
+    "source": { "repo": "burnmon", "folder": "herdr-app/mods/station" },
+    "platforms": ["windows", "macos"],
+    "recipe": "herdr-app/mods/station/RECIPE.md",
+    "view": "station"
   }
 ]

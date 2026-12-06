@@ -32,11 +32,62 @@
     { "min": 60, "div": 60, "unit": "min" },
     { "min": 0, "div": 1, "unit": "s" }
   ],
+  "stale_factor": 3,
+  "poll_ms": 3000,
+  "waits_min_interval_ms": 15000,
+  "gate_id_pattern": "^gate:[^:]+:spec$",
+  "agentview_prefix": "agentview:pid:",
+  "question_kinds": ["gate", "session"],
+  "verdicts": [
+    { "id": "approve", "label": "Approve", "title": "Record approve on {title}? This is a spec gate verdict." },
+    { "id": "send-back", "label": "Send back", "title": "Record send back on {title}?" }
+  ],
+  "dry_run_argv": ["answer", "{id}", "{verdict}", "--dry-run"],
+  "confirm_argv": ["answer", "{id}", "{verdict}", "--yes"],
+  "waits_argv": ["waits", "--json"],
+  "open_commands": ["space.select", "tab.select", "pane.focus"],
+  "exit_text": {
+    "0": "Recorded",
+    "1": "znd failed: {stderr}",
+    "2": "znd refused the call (usage or znd.json): {stderr}",
+    "3": "The gate changed; nothing recorded: {stderr}",
+    "4": "Verdict not valid; nothing recorded: {stderr}",
+    "5": "Refused: {stderr}",
+    "other": "znd failed with exit {code}: {stderr}"
+  },
+  "source_words": {
+    "snapshot": "from BurnMon Dev's snapshot",
+    "foreman": "from Foreman, BurnMon closed",
+    "none": "no list: start BurnMon Dev, or set foreman_root in burnmon.json",
+    "reading": "reading"
+  },
+  "inspector_height_px": 216,
+  "inspector_row_px": 24,
+  "reads": [
+    "%USERPROFILE%/.burnmon/snapshot.json",
+    "herdr-app/catalog.json",
+    "herdr-app/tokens/znd.json"
+  ],
+  "runs": ["znd waits --json", "znd answer"],
+  "commands": ["space.select", "tab.select", "pane.focus", "pane.split", "layout.select"],
   "words": {
     "empty": "No agents. Start a terminal in Herdr to see a desk.",
     "no_colour_file": "The ZND token file is missing; reading it again:",
     "loading": "Loading",
     "desk_hover": "desk",
-    "no_name": "agent"
+    "no_name": "agent",
+    "no_match": "This agent needs you in its terminal.",
+    "select_hint": "Select a desk",
+    "open_terminal": "Open terminal",
+    "back": "Back",
+    "kicker": "{space} / desk {n}",
+    "agents": "agents",
+    "working": "working",
+    "need_you": "need you",
+    "working_text": "Working",
+    "not_run": "not run while herdr-app check loads the mod",
+    "no_znd": "znd not found; install it from the catalog",
+    "timeout": "znd did not answer in 20 s",
+    "znd_failed": "znd could not run"
   }
 }
