@@ -19,6 +19,9 @@
   },
   "sprites": {
     "desk": "mods/station/sprites/desk.png",
+    "desk_empty": "mods/station/sprites/desk.png",
+    "agent_needs_you": "mods/station/sprites/agent_working_1.png",
+    "agent_done": "mods/station/sprites/agent_working_1.png",
     "agent_working_1": "mods/station/sprites/agent_working_1.png",
     "agent_working_2": "mods/station/sprites/agent_working_2.png",
     "agent_idle": "mods/station/sprites/agent_idle.png",
@@ -29,8 +32,8 @@
   },
   "states": {
     "working": { "word": "working", "colour": "state_working", "sprite": "agent_working_1", "motion": "working" },
-    "blocked": { "word": "needs you", "colour": "state_needs_you", "sprite": "agent_working_1", "motion": "blocked" },
-    "done": { "word": "done", "colour": "state_done", "sprite": "agent_working_1", "motion": "none" },
+    "blocked": { "word": "needs you", "colour": "state_needs_you", "sprite": "agent_needs_you", "motion": "blocked" },
+    "done": { "word": "done", "colour": "state_done", "sprite": "agent_done", "motion": "none" },
     "idle": { "word": "idle", "colour": "state_idle", "sprite": "agent_idle", "motion": "none" }
   },
   "motion": { "working_ms": 800, "blocked_ms": 1600 },

@@ -215,9 +215,9 @@ const SCENE_FALLBACK = "station";
 const SCENE_NAME = /^[a-z0-9-]{1,40}$/;
 const ZONES = ["wall", "corner_tl", "corner_tr", "corner_bl", "corner_br", "edge_left", "edge_right", "front"];
 // The sprite names of rules.json and the keys of a scene's desk.sprites.
-const SCENE_KEYS = { desk: "desk", agent_idle: "idle", agent_working_1: "working", agent_working_2: "working_2",
-  bubble: "bubble_needs_you", monitor_glow: "glow" };
-const FIGURE_KEYS = { idle: true, working: true, working_2: true };
+const SCENE_KEYS = { desk: "desk", desk_empty: "empty", agent_idle: "idle", agent_working_1: "working", agent_working_2: "working_2",
+  agent_needs_you: "needs_you", agent_done: "done", bubble: "bubble_needs_you", monitor_glow: "glow" };
+const FIGURE_KEYS = { idle: true, working: true, working_2: true, needs_you: true, done: true };
 
 // normScene reads a parsed scene.json. Unknown fields are ignored; null when the scene
 // cannot be drawn (no schema 0, no desk sprites).
@@ -257,6 +257,35 @@ function fitProps(props, roomW) {
   return kept;
 }
 
+// fitCorners: the corner and edge props that fit a room roomW by roomH px (the part below
+// the bar), in priority order. A prop stays when it lies inside the room below the wall, clear
+// of the desk area and clear of a prop already kept, so none covers a desk. The desk area is
+// the width left of the right column of the plant rule, down to the bottom of the desk rows.
+function fitCorners(props, roomW, roomH, wallH, desks, r) {
+  const cellW = r.desk.cell_w + 4, gap = r.desk.gap, pad = r.room.plant_w + 12;
+  const perRow = Math.max(1, Math.floor((roomW - 8 - pad + gap) / (cellW + gap)));
+  const rows = Math.max(1, Math.ceil(desks / perRow));
+  const deskBottom = wallH + 8 + rows * (r.desk.cell_h + 3 * ROW_H + 4) + (rows - 1) * gap + 8;
+  const area = { x0: 0, y0: wallH, x1: roomW - pad, y1: deskBottom };
+  const hit = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+  const kept = [];
+  const rects = [];
+  for (const p of props.filter((q) => q.zone !== "wall").slice().sort((a, b) => a.priority - b.priority)) {
+    let rc;
+    switch (p.zone) {
+      case "corner_tr": case "edge_right": rc = { x0: roomW - p.dx - p.w, y0: p.dy, x1: roomW - p.dx, y1: p.dy + p.h }; break;
+      case "corner_bl": case "front": rc = { x0: p.dx, y0: roomH - p.dy - p.h, x1: p.dx + p.w, y1: roomH - p.dy }; break;
+      case "corner_br": rc = { x0: roomW - p.dx - p.w, y0: roomH - p.dy - p.h, x1: roomW - p.dx, y1: roomH - p.dy }; break;
+      default: rc = { x0: p.dx, y0: p.dy, x1: p.dx + p.w, y1: p.dy + p.h };
+    }
+    if (rc.x0 < 0 || rc.x1 > roomW || rc.y0 < wallH || rc.y1 > roomH || hit(rc, area)) continue;
+    if (rects.some((k) => hit(rc, k))) continue;
+    kept.push(p);
+    rects.push(rc);
+  }
+  return kept;
+}
+
 // figureIndex: a stable pick of a figure set from the terminal address, so an agent keeps its face.
 function figureIndex(address, n) {
   let h = 0;
@@ -289,6 +318,8 @@ export default class Station extends View {
     this.wanted = "";
     this.sceneNote = "";
     this.zoneW = 0;
+    this.zoneH = 0;
+    this.rowCount = 1;
     this.focus = cx.focus_handle();
     this.fhs = {};
     this.fhSeen = {};
@@ -653,6 +684,7 @@ export default class Station extends View {
     const rooms = this.floorModel();
     const cols = columnsFor(r, rooms.length);
     const rowCount = Math.max(1, Math.ceil(rooms.length / cols));
+    this.rowCount = rowCount;
     const gap = r.room.gap;
     // Every room is one cell of the same percent size, so all rooms are equally wide and
     // high and the grid fills the zone from its top left (R2). The gap is cell padding.
@@ -665,8 +697,9 @@ export default class Station extends View {
     return v_flex().id("station-root").size_full().bg(this.tok("surface")).track_focus(this.focus)
       // The zone's width tells a room how many wall props fit (fitProps).
       .on_size_change((size, cx) => {
-        if (Math.abs(size.width - this.zoneW) >= 1) {
+        if (Math.abs(size.width - this.zoneW) >= 1 || Math.abs(size.height - this.zoneH) >= 1) {
           this.zoneW = size.width;
+          this.zoneH = size.height;
           cx.notify();
         }
       })
@@ -696,6 +729,9 @@ export default class Station extends View {
     const cornerProps = sc ? sc.props.filter((p) => p.zone !== "wall") : [];
     // The room's width in px, from the size of the floor zone (0 until the first size report).
     const roomW = this.zoneW > 0 ? Math.floor(this.zoneW / cols - r.room.gap) : 0;
+    // Its height below the bar: the zone less the Back row, split over the rows (0 until the first report).
+    const roomH = this.zoneH > 0
+      ? Math.floor((this.zoneH - (r.inspector_row_px + 4) - r.room.gap) / (this.rowCount || 1)) - r.room.gap - 2 - r.room.bar_px : 0;
     // The bar counts every desk, shown or not (blind check F1).
     // The empty desk of a room with no terminal is not a desk (R5).
     const realDesks = room.desks.filter((d) => !d.placeholder).length;
@@ -714,7 +750,7 @@ export default class Station extends View {
         // Corner and edge props of the scene follow the plant rule above: only in a wide room
         // with few desks. A room with no scene draws the plant of rules.json.
         .when(showPlant, (el) => (cornerProps.length
-          ? cornerProps.reduce((e, p) => e.child(this.placeProp(p)), el)
+          ? fitCorners(cornerProps, roomW, roomH, wallH, room.desks.length, r).reduce((e, p) => e.child(this.placeProp(p)), el)
           : el.child(this.sprite("plant").absolute().right(4).bottom(4).w(r.room.plant_w).h(r.room.plant_h))))
         .child(h_flex().flex_wrap().gap(r.desk.gap).p(8).pt(8 + wallH).pr(showPlant ? r.room.plant_w + 12 : 8).children(desks)));
   }
@@ -759,7 +795,7 @@ export default class Station extends View {
     const word = st ? st.word + (age ? " " + age : "") : "";
     const selected = shared(SEL_SLOT) === d.address;
     const cell = div().relative().w(r.desk.cell_w).h(r.desk.cell_h).flex_none();
-    cell.child(this.sprite("desk").absolute().left(4).top(38).w(DESK_W).h(DESK_H).opacity(st ? 1 : 0.4));
+    cell.child(this.sprite(st ? "desk" : "desk_empty").absolute().left(4).top(38).w(DESK_W).h(DESK_H).opacity(st ? 1 : 0.4));
     if (st) cell.child(this.sprite(st.sprite, d.address).absolute().left(16).top(6).w(34).h(53));
     if (st && st.motion === "working") {
       cell.child(this.sprite("agent_working_2", d.address).absolute().left(16).top(6).w(34).h(53).opacity(0)
