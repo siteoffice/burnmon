@@ -193,8 +193,9 @@ export default class Station extends View {
         this.state = { items: snap.wait_items, source: "snapshot", loaded: true };
       } else if (force || now - this.waitsMs >= this.rules.waits_min_interval_ms || !this.state.loaded) {
         this.waitsMs = now;
-        const st = { items: [], source: "none", loaded: true };
+        const st = { items: [], source: "none", loaded: true, reject: "" };
         const r = await zndRun(this.rules.waits_argv);
+        if (r && r.rejected) st.reject = this.rejectWords(r);
         if (r && !r.rejected && r.code === 0) {
           try {
             const j = JSON.parse(r.stdout);
@@ -262,10 +263,11 @@ export default class Station extends View {
   // hover text. Enter or Space on a focused button presses it.
   button(id, label, onClick, enabled, offTip) {
     const on = enabled !== false;
-    return div().id(id).h(24).px(10).flex().items_center().rounded(4).track_focus(this.fh(id))
+    return div().id(id).h(24).px(10).flex().items_center().rounded(4).track_focus(this.fh(id)).tab_index(0)
+      .border_2().border_color(on ? this.tok("button") : this.tok("surface_raised"))
       .bg(on ? this.tok("button") : this.tok("surface_raised"))
       .text_color(on ? this.tok("button_text") : this.tok("text_dim")).text_size(12)
-      .focus((s) => s.border_2().border_color(this.tok("text")))
+      .focus((s) => s.border_color(this.tok("text")))
       .when(on, (el) => el
         .hover((s) => s.bg(this.tok("accent")))
         .active((s) => s.bg(this.tok("surface_selected")))
@@ -417,6 +419,7 @@ export default class Station extends View {
       body = v_flex().flex_1().min_h(0).p(gap).gap(gap).children(rows);
     }
     return v_flex().id("station-root").size_full().bg(this.tok("surface")).track_focus(this.focus)
+      .on_key_down((e) => { if (e.keystroke === "escape") this.goBack(); })
       .on_mouse_down("back", () => this.goBack())
       // Rule 14: the mouse back button acts anywhere in the window while this view shows.
       .on_window_mouse_up("back", () => this.goBack())
@@ -427,10 +430,14 @@ export default class Station extends View {
   renderRoom(room) {
     const r = this.rules;
     const desks = room.desks.map((a, i) => this.renderDesk(a, i + 1));
+    // Desks that do not fit are cut off, so the bar always counts them (blind check F1).
+    const need = room.desks.filter((a) => a.status === "blocked").length;
+    const count = room.desks.length + " " + r.words.room_desks + (need ? ", " + need + " " + r.words.room_need_you : "");
     return v_flex().flex_1().min_w(0).min_h(0).overflow_hidden().rounded(4)
       .border_1().border_color(this.tok("line")).bg(this.tok("surface_raised"))
       .child(h_flex().h(r.room.bar_px).flex_none().items_center().px(8).border_b_1().border_color(this.tok("line"))
-        .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(this.tok("text")).tooltip(room.name).child(room.name)))
+        .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(this.tok("text")).tooltip(room.name).child(room.name))
+        .child(div().flex_none().pl(8).text_size(11).text_color(need ? this.tok("warn") : this.tok("text_dim")).tooltip(count).child(count)))
       .child(div().relative().flex_1().min_h(0).overflow_hidden()
         .child(this.sprite("floor").absolute().right(0).bottom(0).w(127).h(65).opacity(0.35))
         .child(this.sprite("plant").absolute().left(4).bottom(4).w(58).h(40))
@@ -466,10 +473,10 @@ export default class Station extends View {
         .text_size(11).text_color(this.tok("accent_text")).child(String.fromCharCode(10003)));
     }
     const id = "desk-" + a.address;
-    return v_flex().id(id).w(r.desk.cell_w + 2).flex_none().rounded(4).border_1()
+    return v_flex().id(id).w(r.desk.cell_w + 4).flex_none().rounded(4).border_2()
       .border_color(selected ? this.tok("accent") : this.tok("surface_raised"))
       .bg(selected ? this.tok("surface_selected") : this.tok("surface_raised"))
-      .track_focus(this.fh(id))
+      .track_focus(this.fh(id)).tab_index(0)
       .focus((s) => s.border_color(this.tok("text")))
       .hover((s) => s.bg(this.tok("surface_hover")))
       .tooltip(name + " / " + r.words.desk_hover + " " + n + " / " + word)
@@ -492,6 +499,7 @@ export default class Station extends View {
     if (!this.state.loaded) src = this.rules.source_words.reading;
     else if (this.state.source === "snapshot") src = this.rules.source_words.snapshot;
     else if (this.state.source === "foreman") src = this.rules.source_words.foreman;
+    else if (this.state.reject) src = this.state.reject;
     else src = this.rules.source_words.none;
     const working = list.filter((x) => x.status === "working").length;
     const need = list.filter((x) => x.status === "blocked").length;

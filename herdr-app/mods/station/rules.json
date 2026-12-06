@@ -80,6 +80,8 @@
     "select_hint": "Select a desk",
     "open_terminal": "Open terminal",
     "back": "Back",
+    "room_desks": "desks",
+    "room_need_you": "need you",
     "kicker": "{space} / desk {n}",
     "agents": "agents",
     "working": "working",
