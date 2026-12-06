@@ -7,8 +7,16 @@
     { "max_rooms": 9, "columns": 3 },
     { "max_rooms": 999, "columns": 4 }
   ],
-  "desk": { "cell_w": 88, "cell_h": 104, "gap": 8 },
-  "room": { "bar_px": 24, "gap": 8, "plant_w": 58, "plant_h": 40 },
+  "desk": { "cell_w": 104, "cell_h": 104, "gap": 8 },
+  "room": {
+    "bar_px": 24, "gap": 8, "plant_w": 58, "plant_h": 40,
+    "plant_max_columns": 3, "plant_max_desks": 2,
+    "max_desks": [
+      { "columns": 2, "n": 6 },
+      { "columns": 3, "n": 4 },
+      { "columns": 4, "n": 2 }
+    ]
+  },
   "sprites": {
     "desk": "mods/station/sprites/desk.png",
     "agent_working_1": "mods/station/sprites/agent_working_1.png",
@@ -81,6 +89,7 @@
     "select_hint": "Select a desk",
     "open_terminal": "Open terminal",
     "back": "Back",
+    "more": "+{n} more",
     "room_desk": "desk",
     "room_desks": "desks",
     "room_need_you": "needs you",

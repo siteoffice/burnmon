@@ -133,6 +133,24 @@ function columnsFor(rules, rooms) {
   return rules.grid[rules.grid.length - 1].columns;
 }
 
+// pickVisible: a room shows at most max desks. Over that, the last slot is a "+n more" cell
+// and the desks that need you take the other slots first, so one cannot hide (F2). The
+// shown desks keep their order.
+function pickVisible(desks, max) {
+  if (desks.length <= max) return { shown: desks, hidden: [] };
+  const slots = Math.max(1, max - 1);
+  const keep = {};
+  let n = 0;
+  desks.forEach((d, i) => { if (d.status === "blocked" && n < slots) { keep[i] = true; n++; } });
+  desks.forEach((d, i) => { if (!keep[i] && n < slots) { keep[i] = true; n++; } });
+  return { shown: desks.filter((d, i) => keep[i]), hidden: desks.filter((d, i) => !keep[i]) };
+}
+
+function maxDesksFor(rules, columns) {
+  const band = rules.room.max_desks.find((b) => b.columns === columns);
+  return band ? band.n : rules.room.max_desks[rules.room.max_desks.length - 1].n;
+}
+
 // focusTerminal puts the keyboard in a terminal once Terminals shows: the terminal that
 // holds the focus now (focused()), else the first terminal of the active tab (R10). Typing
 // then goes to a terminal at once. While a mod block has the focus, focused().terminal is null.
@@ -515,7 +533,7 @@ export default class Station extends View {
     // high and the grid fills the zone from its top left (R2). The gap is cell padding.
     const rows = [];
     for (let i = 0; i < rooms.length; i += cols) {
-      const cells = rooms.slice(i, i + cols).map((rm) => div().w(100 / cols + "%").h("100%").flex_none().p(gap / 2).child(this.renderRoom(rm)));
+      const cells = rooms.slice(i, i + cols).map((rm) => div().w(100 / cols + "%").h("100%").flex_none().p(gap / 2).child(this.renderRoom(rm, cols)));
       rows.push(h_flex().w("100%").h(100 / rowCount + "%").flex_none().items_start().children(cells));
     }
     const body = v_flex().flex_1().min_h(0).overflow_hidden().p(gap / 2).items_start().children(rows);
@@ -528,10 +546,20 @@ export default class Station extends View {
       .child(body);
   }
 
-  renderRoom(room) {
+  renderRoom(room, cols) {
     const r = this.rules;
-    const desks = room.desks.map((d, i) => this.renderDesk(d, i + 1));
-    // Desks that do not fit are cut off, so the bar always counts them (blind check F1).
+    // Desks over the room's limit become one "+n more" cell with a hover (F2).
+    const vis = pickVisible(room.desks, maxDesksFor(r, cols));
+    const desks = vis.shown.map((d) => this.renderDesk(d, room.desks.indexOf(d) + 1));
+    if (vis.hidden.length) {
+      const more = fill(r.words.more, { n: vis.hidden.length });
+      const names = vis.hidden.map((d) => deskName(d, r.words.no_name) + (d.status === "blocked" ? " (" + r.words.room_need_you + ")" : "")).join(", ");
+      desks.push(div().w(r.desk.cell_w + 4).h(r.desk.cell_h).flex_none().flex().items_center().justify_center()
+        .text_size(12).text_color(this.tok("text_muted")).tooltip(names).child(more));
+    }
+    // The plant column is kept only in a wide room with few desks (F3).
+    const showPlant = cols <= r.room.plant_max_columns && room.desks.length <= r.room.plant_max_desks;
+    // The bar counts every desk, shown or not (blind check F1).
     // The empty desk of a room with no terminal is not a desk (R5).
     const realDesks = room.desks.filter((d) => !d.placeholder).length;
     const need = room.desks.filter((d) => d.status === "blocked").length;
@@ -544,8 +572,8 @@ export default class Station extends View {
         .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(this.tok("text")).tooltip(room.name).child(room.name))
         .child(div().flex_none().pl(8).text_size(11).text_color(need ? this.tok("state_needs_you") : this.tok("text_dim")).tooltip(count).child(count)))
       .child(div().relative().flex_1().min_h(0).overflow_hidden()
-        .child(this.sprite("plant").absolute().right(4).bottom(4).w(r.room.plant_w).h(r.room.plant_h))
-        .child(h_flex().flex_wrap().gap(r.desk.gap).p(8).pr(r.room.plant_w + 12).children(desks)));
+        .when(showPlant, (el) => el.child(this.sprite("plant").absolute().right(4).bottom(4).w(r.room.plant_w).h(r.room.plant_h)))
+        .child(h_flex().flex_wrap().gap(r.desk.gap).p(8).pr(showPlant ? r.room.plant_w + 12 : 8).children(desks)));
   }
 
   // renderDesk: the desk sprite with its agent, the state mark and the name under it.
@@ -556,6 +584,8 @@ export default class Station extends View {
     // A desk with no agent is an empty desk: the desk sprite, dim, no figure, no state word.
     const st = d.agent ? r.states[d.status] || r.states.idle : null;
     const name = deskName(d, r.words.no_name);
+    // A title that only repeats the desk name adds nothing (F13).
+    const title = d.title && d.title !== name ? d.title : "";
     const colour = st ? this.tok(st.colour) : this.tok("text_dim");
     const age = d.status === "blocked" ? fmtAge(r, d.since, Date.now()) : "";
     const word = st ? st.word + (age ? " " + age : "") : "";
@@ -594,7 +624,7 @@ export default class Station extends View {
       })
       .child(cell)
       .child(div().w(r.desk.cell_w).h(ROW_H).truncate().text_size(12).text_color(this.tok(st ? "text" : "text_dim")).child(name))
-      .child(div().w(r.desk.cell_w).h(ROW_H).truncate().text_size(11).text_color(this.tok("text_muted")).tooltip(d.title).child(d.title))
+      .child(div().w(r.desk.cell_w).h(ROW_H).truncate().text_size(11).text_color(this.tok("text_muted")).tooltip(title).child(title))
       .child(div().w(r.desk.cell_w).h(ROW_H).truncate().text_size(11).text_color(colour).child(word));
   }
 
@@ -642,9 +672,10 @@ export default class Station extends View {
         else if (e.keystroke === "enter") this.confirm(cx);
       });
     if (!a) {
-      // A selection that is not an agent (an empty desk) keeps the hint. With no selection the
-      // block shows the agent that has needed you longest, or the counts only (R9).
-      const longest = sel ? null : longestWaiting(list);
+      // No agent selected (nothing, or an empty desk): the block shows the agent that has
+      // needed you longest (R9, F4). With nobody waiting, an empty-desk selection keeps the
+      // hint and a bare view shows the counts only.
+      const longest = longestWaiting(list);
       if (longest) return this.renderLongest(box, longest, row, counts);
       return box
         .when(!!sel, (el) => el.child(div().h(row).flex_none().flex().items_center().text_size(13).text_color(this.tok("text")).child(this.rules.words.select_hint)))

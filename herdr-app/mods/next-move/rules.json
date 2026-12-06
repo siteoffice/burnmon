@@ -21,7 +21,7 @@
     "other": "znd failed with exit {code}: {stderr}"
   },
   "age_units": [
-    { "min": 86400, "div": 86400, "unit": "d" },
+    { "min": 172800, "div": 86400, "unit": "d" },
     { "min": 3600, "div": 3600, "unit": "h" },
     { "min": 60, "div": 60, "unit": "min" },
     { "min": 0, "div": 1, "unit": "s" }

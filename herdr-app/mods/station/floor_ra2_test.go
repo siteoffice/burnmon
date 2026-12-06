@@ -174,7 +174,7 @@ func TestR4DeskName(t *testing.T) {
 	if !strings.Contains(desk, "deskName(") || !strings.Contains(desk, "d.title") {
 		t.Error("renderDesk must show deskName and the terminal title on a second line (R4)")
 	}
-	if !strings.Contains(desk, ".tooltip(d.title)") {
+	if !strings.Contains(desk, ".tooltip(title)") {
 		t.Error("the title line needs a hover text (R4, rule 12)")
 	}
 }

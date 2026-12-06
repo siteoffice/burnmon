@@ -479,17 +479,19 @@ export default class NextMove extends View {
   renderBanner(cx) {
     const st = this.state;
     const bar = h_flex().size_full().items_center().gap(8).px(12).bg(this.tok("surface"));
+    const item = st.nextMove ? st.items.find((i) => i.id === st.nextMove) : null;
+    if (!item) {
+      // No Foreman item: an agent that needs you comes first, also when the list failed, so an
+      // error never hides it (F7); the empty words only show when nobody waits (R11).
+      const need = longestWaiting(agents() || []);
+      if (need) return this.renderAgentsNeedYou(bar, need);
+    }
     if (st.err) {
       // The words and the first error line (UI rule 20); the hover holds the same.
       const msg = st.err.text + (st.err.detail ? ": " + st.err.detail : "");
       return bar.child(div().flex_1().truncate().text_size(13).text_color(this.tok("warn")).tooltip(msg).child(msg));
     }
-    const item = st.nextMove ? st.items.find((i) => i.id === st.nextMove) : null;
     if (!item) {
-      // No Foreman item: an agent that needs you still comes first; the empty words only
-      // show when nobody waits (R11).
-      const need = longestWaiting(agents() || []);
-      if (need) return this.renderAgentsNeedYou(bar, need);
       return bar.child(div().flex_1().text_size(13).text_color(this.tok("text_muted")).child(st.loaded ? this.rules.empty_banner : "Loading"));
     }
     const specGate = this.isSpecGate(item);
