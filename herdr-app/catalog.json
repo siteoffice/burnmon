@@ -105,5 +105,15 @@
     "platforms": ["windows", "macos"],
     "recipe": "herdr-app/mods/station/RECIPE.md",
     "view": "station"
+  },
+  {
+    "id": "skin-packs",
+    "kind": "pack",
+    "title": "Skin packs",
+    "does": "Three ZND skins as Herdr theme files; one pick restyles Herdr and the apps.",
+    "needs": [],
+    "recommends": [],
+    "source": { "repo": "burnmon", "folder": "herdr-app/themes" },
+    "platforms": ["windows", "macos"]
   }
 ]

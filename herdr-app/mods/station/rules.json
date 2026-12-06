@@ -55,6 +55,9 @@
     "night_to": 6
   },
   "scene_set_argv": ["settings", "set", "scene", "{name}", "--yes"],
+  "skin_set_argv": ["settings", "set", "skin", "{name}", "--yes"],
+  "skin_znd_first": ["znd-dark", "znd-light", "afterhours"],
+  "skin_swatch": ["surface", "foreground", "accent", "blocked", "working", "done", "idle"],
   "age_units": [
     { "min": 172800, "div": 86400, "unit": "d" },
     { "min": 3600, "div": 3600, "unit": "h" },
@@ -98,8 +101,9 @@
     "herdr-app/catalog.json",
     "herdr-app/tokens/znd.json"
   ],
-  "runs": ["znd waits --json", "znd answer", "znd settings set scene"],
-  "commands": ["space.select", "tab.select", "pane.focus", "pane.split", "layout.select"],
+  "runs": ["znd waits --json", "znd answer", "znd settings set scene", "znd settings set skin", "znd settings show --json"],
+  "writes": ["herdr-app/skin-current.json"],
+  "commands": ["space.select", "tab.select", "pane.focus", "pane.split", "layout.select", "app.theme"],
   "words": {
     "no_terminal": "no terminal",
     "no_colour_file": "The ZND token file is missing; reading it again:",
@@ -128,7 +132,12 @@
     "door_since": "since {time}",
     "themes_title": "Scenes",
     "skins_title": "Skins",
-    "skins_later": "comes with the skins run",
+    "skin_light": "light",
+    "skin_dark": "dark",
+    "skin_current": "in use",
+    "skin_herdr_keeps": "Herdr keeps its own theme (Settings)",
+    "skin_not_saved": "The skin changed, but znd could not save it (is znd older than this mod?)",
+    "skin_unreadable": "Herdr could not apply the skin {name}",
     "scene_current": "in use",
     "scene_not_saved": "The scene changed, but znd could not save it (is znd older than this mod?)",
     "nofar_hover": "No.Far, the cleaning robot",

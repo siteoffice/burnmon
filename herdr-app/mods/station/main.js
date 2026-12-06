@@ -6,12 +6,13 @@
 // This file only applies rules.json: the words, the column bands, the motion periods, the
 // sprite paths and the answer argv live there, the colours in tokens/znd.json. It reads
 // agents() and spaces(), which Herdr redraws by itself. The inspector reads the BurnMon
-// snapshot (folder watch, else a tick) and falls back to znd waits --json. It writes no
-// file and makes no network call. Sprites are PNG files in sprites/ (CC0, see
+// snapshot (folder watch, else a tick) and falls back to znd waits --json. It writes one
+// file, skin-current.json in the app home (the colours of the picked skin, for the apps),
+// and makes no network call. Sprites are PNG files in sprites/ (CC0, see
 // THIRD-PARTY.md of the repo).
 import { View, div, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { appHome, home, exec, readTextFile, watchFolder, checking, theme, run, props, shared, setShared, agents, spaces, terminals, panes, focused } from "herdr";
+import { appHome, home, exec, readTextFile, writeTextFile, watchFolder, checking, theme, themes, settings, run, props, shared, setShared, agents, spaces, terminals, panes, focused } from "herdr";
 
 const SEL_SLOT = "znd.station.selected";
 // The child the centre stack shows, written by every mod that switches it (C2). The
@@ -26,6 +27,12 @@ const NOFAR_LINE_H = 20;
 const PICK_W = 272;
 const PICK_IMG_H = 144;
 const PICK_H = PICK_IMG_H + 2 * ROW_H + 2 + 4 * 2 + 12 + 4;
+// One card of the Skins section: a swatch (name line and five colour chips) and the label row.
+const SKIN_W = 176;
+const SKIN_CHIP_W = 24;
+const SKIN_CHIP_H = 12;
+const SKIN_SWATCH_H = 6 * 2 + ROW_H + 4 + SKIN_CHIP_H;
+const SKIN_H = SKIN_SWATCH_H + ROW_H + 2 + 4 + 6 * 2 + 4;
 
 function fill(text, values) {
   let out = String(text);
@@ -418,6 +425,23 @@ function pickerCards(names, current) {
   return names.map((n) => ({ name: n, current: n === current }));
 }
 
+// skinCards: one card per Herdr theme. The ZND skins come first, in the order of `first`, then
+// the other themes by name. A card holds the theme's own colours named by `keys` (surface,
+// text, accent, the four states) and marks the current skin.
+function skinCards(list, current, first, keys) {
+  const rank = {};
+  (first || []).forEach((n, i) => { rank[n] = i + 1; });
+  return list.slice().sort((a, b) => {
+    const ra = rank[a.name] || 0;
+    const rb = rank[b.name] || 0;
+    if (ra && rb) return ra - rb;
+    if (ra) return -1;
+    if (rb) return 1;
+    return a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
+  }).map((t) => ({ name: t.name, current: t.name === current, light: !!t.light,
+    swatch: keys.map((k) => String((t.colors && t.colors[k]) || "")) }));
+}
+
 export default class Station extends View {
   init(initProps, cx) {
     // The layout props come from props() (herdr.d.ts); the first argument of init did not
@@ -457,6 +481,10 @@ export default class Station extends View {
     this.stateKeys = [];
     this.themes = [];
     this.themeNote = "";
+    this.skinList = [];
+    this.skinCurrent = "";
+    this.skinFollow = "follow";
+    this.skinNote = "";
     this.focus = cx.focus_handle();
     this.fhs = {};
     this.fhSeen = {};
@@ -466,8 +494,12 @@ export default class Station extends View {
       await this.loadStatic();
       await this.syncScene();
       if (this.kind === "inspector") await this.refresh(false);
-      if (this.kind === "themes") await this.loadThemes();
+      if (this.kind === "themes") {
+        await this.loadThemes();
+        await this.loadSkins();
+      }
       cx2.notify();
+      if (this.kind === "floor") await this.reapplySkin();
       if (checking()) return;
       if (this.kind === "inspector") this.startWatching(cx2);
       // The data tick of the floor: a new snapshot or burn state moves No.Far one step.
@@ -568,6 +600,85 @@ export default class Station extends View {
       out.push({ name: name, title: String(sc.title || name), credit: credit.join("; ") });
     }
     this.themes = out;
+  }
+
+  // readSkinSettings: the saved skin and the follow switch of Herdr, from znd settings show.
+  // set is true only when znd.json holds a pick. Any failure gives the defaults.
+  async readSkinSettings() {
+    const out = { skin: "znd-dark", follow: "follow", set: false };
+    const r = await zndRun(["settings", "show", "--json"]);
+    if (!r || r.code !== 0) return out;
+    try {
+      for (const e of JSON.parse(r.stdout).settings || []) {
+        if (e.key === "skin") {
+          out.skin = String(e.current || out.skin);
+          out.set = !!e.set;
+        }
+        if (e.key === "theme_follow_herdr") out.follow = String(e.current || out.follow);
+      }
+    } catch (e) {
+      return out;
+    }
+    return out;
+  }
+
+  // loadSkins: the cards of the Skins section are every theme Herdr lists (presets, then files).
+  async loadSkins() {
+    let list = [];
+    try {
+      list = themes();
+    } catch (e) {
+      list = [];
+    }
+    this.skinList = (Array.isArray(list) ? list : []).filter((t) => t && SCENE_NAME.test(String(t.name)));
+    const s = await this.readSkinSettings();
+    this.skinCurrent = s.skin;
+    if (!s.set) {
+      // No pick saved (or an older znd): mark the theme Herdr shows now.
+      try {
+        const now = String(settings().theme || "");
+        if (this.skinList.some((t) => t.name === now)) this.skinCurrent = now;
+      } catch (e) {
+        // keep the default name
+      }
+    }
+    this.skinFollow = s.follow;
+  }
+
+  // reapplySkin: Herdr shows its own saved theme after a restart, not the pick. Applies the
+  // saved skin once when znd.json holds a pick, Herdr follows, the theme exists and differs.
+  async reapplySkin() {
+    if (checking()) return;
+    const entry = await this.readSkinSettings();
+    if (!entry.set || entry.follow === "opt_out") return;
+    let now = "";
+    let list = [];
+    try {
+      now = String(settings().theme || "");
+      list = themes();
+    } catch (e) {
+      return;
+    }
+    if (now === entry.skin || !list.some((t) => t && t.name === entry.skin)) return;
+    try {
+      run("app.theme", { name: entry.skin });
+    } catch (e) {
+      console.log("znd skin not applied: " + e);
+    }
+  }
+
+  // writeSkinCurrent: the colours of the picked skin for BurnMon Dev and the Control Centre,
+  // one file in the app home (row K3). The apps read themes/<name>.json first; this file is
+  // for a preset Herdr ships without a file.
+  async writeSkinCurrent(name) {
+    if (checking()) return;
+    const t = this.skinList.find((x) => x.name === name);
+    if (!t) return;
+    try {
+      await writeTextFile(appHome() + "/skin-current.json", JSON.stringify({ name: t.name, light: !!t.light, colors: t.colors }), null);
+    } catch (e) {
+      console.log("skin-current.json not written: " + e);
+    }
   }
 
   startWatching(cx) {
@@ -1195,6 +1306,65 @@ export default class Station extends View {
     cx.notify();
   }
 
+  // pickSkin: one click applies the skin in Herdr at once (unless Herdr opted out), saves the
+  // name through znd and writes skin-current.json. No confirm: a look is undone with one more
+  // click. When znd cannot save it, the skin still changes and the picker says so.
+  async pickSkin(name, cx) {
+    const w = this.rules.words;
+    this.skinNote = "";
+    this.skinCurrent = name;
+    if (this.skinFollow !== "opt_out") {
+      try {
+        run("app.theme", { name: name });
+      } catch (e) {
+        this.skinNote = fill(w.skin_unreadable, { name: name });
+      }
+    }
+    await this.writeSkinCurrent(name);
+    const r = await zndRun(this.rules.skin_set_argv.map((x) => fill(x, { name: name })));
+    if (r && (r.rejected || r.code !== 0)) this.skinNote = w.skin_not_saved;
+    cx.notify();
+  }
+
+  // renderSkins: the section Skins of the picker. One card per theme: a swatch drawn with that
+  // theme's own colours (surface, text, accent, the four states), its name, the word light or
+  // dark, and the current one marked. Every card has one fixed size (rule 6).
+  renderSkins(cx) {
+    const r = this.rules;
+    const w = r.words;
+    const cards = skinCards(this.skinList, this.skinCurrent, r.skin_znd_first, r.skin_swatch).map((c) => {
+      const id = "skin-" + c.name;
+      const word = c.light ? w.skin_light : w.skin_dark;
+      const chip = (col) => div().w(SKIN_CHIP_W).h(SKIN_CHIP_H).flex_none().rounded(2).when(!!col, (el) => el.bg(col));
+      const swatch = v_flex().w(SKIN_W - 16).h(SKIN_SWATCH_H).flex_none().rounded(3).p(6).gap(4).bg(c.swatch[0] || this.tok("surface_raised"))
+        .child(div().h(ROW_H).flex_none().truncate().text_size(12).text_color(c.swatch[1] || this.tok("text")).child("Aa " + c.name))
+        .child(h_flex().h(SKIN_CHIP_H).flex_none().gap(3).children(c.swatch.slice(2).map(chip)));
+      return v_flex().id(id).w(SKIN_W).h(SKIN_H).flex_none().rounded(4).border_2().p(6).gap(4)
+        .border_color(c.current ? this.tok("accent") : this.tok("surface_raised"))
+        .bg(c.current ? this.tok("surface_selected") : this.tok("surface_raised"))
+        .track_focus(this.fh(id)).tab_index(0)
+        .focus((s) => s.border_color(this.tok("text")))
+        .hover((s) => s.bg(this.tok("surface_hover")))
+        .active((s) => s.bg(this.tok("surface_selected")))
+        .tooltip(c.name + ", " + word)
+        .on_click((e, cx2) => this.pickSkin(c.name, cx2))
+        .on_key_down((e, cx2) => {
+          if (e.keystroke === "enter") {
+            cx2.stop_propagation();
+            this.pickSkin(c.name, cx2);
+          }
+        })
+        .child(swatch)
+        .child(h_flex().h(ROW_H + 2).flex_none().items_center().gap(6)
+          .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(this.tok("text")).child(c.name))
+          .child(div().flex_none().text_size(11).text_color(this.tok("text_muted")).child(word))
+          .when(c.current, (el) => el.child(div().flex_none().text_size(11).text_color(this.tok("accent")).child(w.skin_current))));
+    });
+    return v_flex().flex_none().gap(4)
+      .when(this.skinFollow === "opt_out", (el) => el.child(div().h(ROW_H).flex_none().truncate().text_size(12).text_color(this.tok("text_muted")).tooltip(w.skin_herdr_keeps).child(w.skin_herdr_keeps)))
+      .child(h_flex().flex_wrap().gap(8).children(cards));
+  }
+
   // renderThemes: the view "themes", the picker. One card per scene (preview picture, title,
   // credit line), the current one marked, then the section Skins with its one line. Every card
   // has one fixed size (rule 6); a long credit line is cut with a hover (rule 12).
@@ -1240,8 +1410,9 @@ export default class Station extends View {
         .child(h_flex().flex_wrap().gap(12).children(cards))
         .child(div().h(8).flex_none())
         .child(heading(w.skins_title))
-        .child(div().h(ROW_H).flex_none().text_size(12).text_color(this.tok("text_dim")).child(w.skins_later))
-        .when(!!this.themeNote, (el) => el.child(div().h(ROW_H).flex_none().truncate().text_size(12).text_color(this.tok("warn")).tooltip(this.themeNote).child(this.themeNote))));
+        .child(this.renderSkins(cx))
+        .when(!!this.themeNote, (el) => el.child(div().h(ROW_H).flex_none().truncate().text_size(12).text_color(this.tok("warn")).tooltip(this.themeNote).child(this.themeNote)))
+        .when(!!this.skinNote, (el) => el.child(div().h(ROW_H).flex_none().truncate().text_size(12).text_color(this.tok("warn")).tooltip(this.skinNote).child(this.skinNote))));
   }
 
   // countLine: the counts, the first line of the count block.

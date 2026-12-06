@@ -275,9 +275,9 @@ func TestMainReadsRulesHoldsNoneOfItsOwn(t *testing.T) {
 			t.Errorf("main.js lacks %s", need)
 		}
 	}
-	for _, bad := range []string{"fetch(", "XMLHttpRequest", "setInterval", "writeTextFile", "click_count"} {
+	for _, bad := range []string{"fetch(", "XMLHttpRequest", "setInterval", "click_count"} {
 		if strings.Contains(src, bad) {
-			t.Errorf("main.js contains %s: the mod makes no network call, writes no file, runs no data timer here", bad)
+			t.Errorf("main.js contains %s: the mod makes no network call and runs no data timer here (the one file it writes is checked in sk2_test.go)", bad)
 		}
 	}
 	if !strings.Contains(src, `.sort(`) || !strings.Contains(src, "tab_index") || !strings.Contains(src, ".seq") {
@@ -335,9 +335,9 @@ func TestRecipeHasFiveParts(t *testing.T) {
 		}
 		last = i
 	}
-	// Chain A3, SC.4: the Theme picker adds znd settings set scene to the runs line.
-	if !strings.Contains(rec, "\nruns: znd waits --json, znd answer, znd settings set scene\n") || !strings.Contains(rec, "\nacts: yes\n") {
-		t.Error("RECIPE.md lacks the fixed lines `runs: znd waits --json, znd answer, znd settings set scene` and `acts: yes`")
+	// Chain A3, SC.4 and SK.2: the Theme picker adds znd settings set scene, set skin and show to the runs line.
+	if !strings.Contains(rec, "\nruns: znd waits --json, znd answer, znd settings set scene, znd settings set skin, znd settings show --json\n") || !strings.Contains(rec, "\nacts: yes\n") {
+		t.Error("RECIPE.md lacks the fixed lines `runs: znd waits --json, znd answer, znd settings set scene, znd settings set skin, znd settings show --json` and `acts: yes`")
 	}
 	if !strings.Contains(rec, "herdr-app check") {
 		t.Error("RECIPE.md lacks the fixed Done when line for herdr-app check")

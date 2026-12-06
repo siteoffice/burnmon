@@ -341,7 +341,7 @@ func TestSettingsSetScene(t *testing.T) {
 	}
 }
 
-// show_json_shape: show --json has the fields of the spec for each of the five keys.
+// show_json_shape: show --json has the fields of the spec for each of the six keys.
 func TestSettingsShowJSONShape(t *testing.T) {
 	r := newSettingsRig(t)
 	r.put(r.data, `{"gate_without_snapshot": "foreman_read", "theme_follow_herdr": "nope"}`)
@@ -362,7 +362,7 @@ func TestSettingsShowJSONShape(t *testing.T) {
 		}
 	}
 	var rows []map[string]any
-	if err := json.Unmarshal(top["settings"], &rows); err != nil || len(rows) != 5 {
+	if err := json.Unmarshal(top["settings"], &rows); err != nil || len(rows) != 6 {
 		t.Fatalf("settings = %v err %v", rows, err)
 	}
 	for _, row := range rows {

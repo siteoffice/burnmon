@@ -319,11 +319,11 @@ func TestExecOnlyInZndRunAndNotWhileChecking(t *testing.T) {
 func TestRulesListOnlyTheSpecPermissions(t *testing.T) {
 	r := loadInspector(t)
 	// Chain A3, SC.4: the Theme picker adds the one acting call znd settings set scene.
-	if strings.Join(r.Runs, ",") != "znd waits --json,znd answer,znd settings set scene" {
-		t.Errorf("runs = %v, want znd waits --json, znd answer, znd settings set scene", r.Runs)
+	if strings.Join(r.Runs, ",") != "znd waits --json,znd answer,znd settings set scene,znd settings set skin,znd settings show --json" {
+		t.Errorf("runs = %v, want the SC.4 and SK.2 runs", r.Runs)
 	}
-	if strings.Join(r.Commands, ",") != "space.select,tab.select,pane.focus,pane.split,layout.select" {
-		t.Errorf("commands = %v, want the five of the spec's permissions", r.Commands)
+	if strings.Join(r.Commands, ",") != "space.select,tab.select,pane.focus,pane.split,layout.select,app.theme" {
+		t.Errorf("commands = %v, want the five of the spec permissions and app.theme (SK.2)", r.Commands)
 	}
 	if strings.Join(r.Reads, ",") != "%USERPROFILE%/.burnmon/snapshot.json,herdr-app/catalog.json,herdr-app/tokens/znd.json" {
 		t.Errorf("reads = %v", r.Reads)

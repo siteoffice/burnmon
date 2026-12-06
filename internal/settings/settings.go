@@ -46,6 +46,7 @@ const (
 	idBurnmonDev = "theme_follow_burnmon_dev"
 	idCentre     = "theme_follow_control_centre"
 	idScene      = "scene"
+	idSkin       = "skin"
 )
 
 // sceneName is the name of a scene folder: 1 to 40 of a-z, 0-9 and a hyphen.
@@ -65,6 +66,8 @@ var table = []Setting{
 		Values: themeValues, Default: "follow", Help: "The Control Centre takes the current ZND theme, or keeps its own.", Needs: "skin-packs"},
 	{Key: idScene, Title: "Station scene", Group: "Theme",
 		Values: []Value{}, Pattern: sceneName, Default: "station", Help: "The room the Station draws: the name of a scene folder."},
+	{Key: idSkin, Title: "Skin", Group: "Theme",
+		Values: []Value{}, Pattern: sceneName, Default: "znd-dark", Help: "The colours of Herdr and the apps: the name of a Herdr theme file."},
 }
 
 // Table returns a copy of the table, in screen order.
@@ -113,6 +116,8 @@ type Entry struct {
 	Valid   bool   `json:"valid"`
 	Raw     string `json:"raw,omitempty"`
 	Active  bool   `json:"active"`
+	// Set is true when the file holds a non-empty string value for the key (a pick), false for a default.
+	Set bool `json:"set"`
 }
 
 // Report is the output of znd settings show --json.
@@ -203,7 +208,7 @@ func Show(exeDir, dataDir, catalogPath string) (Report, error) {
 			case v == "":
 				// An empty value gives the default, as LoadZndConfig reads it.
 			case s.Allowed(v):
-				e.Current = v
+				e.Current, e.Set = v, true
 			default:
 				e.Valid, e.Raw = false, v
 			}

@@ -696,13 +696,13 @@ func TestPickerSourceAndCalls(t *testing.T) {
 	if strings.Join(r.SceneSetArgv, " ") != "settings set scene {name} --yes" {
 		t.Errorf("scene_set_argv = %v", r.SceneSetArgv)
 	}
-	for _, w := range []string{"themes_title", "skins_title", "skins_later", "scene_current"} {
+	for _, w := range []string{"themes_title", "skins_title", "scene_current"} {
 		if r.Words[w] == "" {
 			t.Errorf("rules.json words.%s is missing", w)
 		}
 	}
-	if r.Words["skins_later"] != "comes with the skins run" || r.Words["skins_title"] != "Skins" {
-		t.Errorf("skins words = %q, %q", r.Words["skins_title"], r.Words["skins_later"])
+	if r.Words["skins_title"] != "Skins" {
+		t.Errorf("skins_title = %q", r.Words["skins_title"])
 	}
 	for _, need := range []string{"function pickerCards(", `case "themes"`, "renderThemes(", "async pickScene(", "scenes/index.json", "znd.view.before"} {
 		if !strings.Contains(src, need) {
@@ -717,7 +717,7 @@ func TestPickerSourceAndCalls(t *testing.T) {
 		t.Error("the picker asks no confirm: a look is undone with one more click")
 	}
 	th := fnBody(t, src, "  renderThemes(")
-	for _, need := range []string{"this.button(\"back\"", "on_window_mouse_up", "preview.png", "skins_later", "scene_current", "tooltip("} {
+	for _, need := range []string{"this.button(\"back\"", "on_window_mouse_up", "preview.png", "renderSkins(", "scene_current", "tooltip("} {
 		if !strings.Contains(th, need) {
 			t.Errorf("renderThemes lacks %q (Back, mouse back, preview, skins section, current mark, hover)", need)
 		}
