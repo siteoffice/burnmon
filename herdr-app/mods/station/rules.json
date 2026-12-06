@@ -37,6 +37,24 @@
     "idle": { "word": "idle", "colour": "state_idle", "sprite": "agent_idle", "motion": "none" }
   },
   "motion": { "working_ms": 800, "blocked_ms": 1600 },
+  "nofar": {
+    "fixed_lines": ["help!", "can I help you?", "please clean!!", "?"],
+    "step_px": 24,
+    "say_ticks": 2,
+    "glide_ms": 4000
+  },
+  "gags": {
+    "idle_10min": 600,
+    "idle_60min": 3600,
+    "needs_you_5min": 300,
+    "needs_you_20min": 1200,
+    "done_just_now": 120,
+    "burn_high_tpm": 500000,
+    "friday_from": 16,
+    "night_from": 20,
+    "night_to": 6
+  },
+  "scene_set_argv": ["settings", "set", "scene", "{name}", "--yes"],
   "age_units": [
     { "min": 172800, "div": 86400, "unit": "d" },
     { "min": 3600, "div": 3600, "unit": "h" },
@@ -80,7 +98,7 @@
     "herdr-app/catalog.json",
     "herdr-app/tokens/znd.json"
   ],
-  "runs": ["znd waits --json", "znd answer"],
+  "runs": ["znd waits --json", "znd answer", "znd settings set scene"],
   "commands": ["space.select", "tab.select", "pane.focus", "pane.split", "layout.select"],
   "words": {
     "no_terminal": "no terminal",
@@ -106,6 +124,13 @@
     "timeout": "znd did not answer in 20 s",
     "znd_failed": "znd could not run",
     "slow_text": "znd is slow, {age}",
-    "scene_unreadable": "scene {name} could not be read"
+    "scene_unreadable": "scene {name} could not be read",
+    "themes_title": "Scenes",
+    "skins_title": "Skins",
+    "skins_later": "comes with the skins run",
+    "scene_current": "in use",
+    "scene_not_saved": "The scene changed, but znd could not save it",
+    "nofar_hover": "No.Far, the cleaning robot",
+    "door_since": "since {time}"
   }
 }

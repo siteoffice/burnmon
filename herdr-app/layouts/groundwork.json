@@ -74,6 +74,11 @@
                   "id": "station",
                   "type": "block",
                   "content": { "mod": "station", "props": { "view": "floor" } }
+                },
+                {
+                  "id": "themes",
+                  "type": "block",
+                  "content": { "mod": "station", "props": { "view": "themes" } }
                 }
               ]
             }

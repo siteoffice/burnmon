@@ -54,6 +54,9 @@ type sceneFile struct {
 	} `json:"desk"`
 	Figures []map[string]string `json:"figures"`
 	Gags    []any               `json:"gags"`
+	NoFar   struct {
+		Frames []string `json:"frames"`
+	} `json:"nofar"`
 }
 
 var sceneZones = map[string]bool{"wall": true, "corner_tl": true, "corner_tr": true, "corner_bl": true,
@@ -119,7 +122,11 @@ func TestSceneStationValidates(t *testing.T) {
 // every_png_named: every PNG the scene names exists, and every PNG in the folder is named.
 func TestSceneStationPNGsMatch(t *testing.T) {
 	s := loadScene(t)
-	named := map[string]bool{s.Room.Wall: true}
+	// preview.png is the picture of the picker, the one file no field names.
+	named := map[string]bool{s.Room.Wall: true, "preview.png": true}
+	for _, f := range s.NoFar.Frames {
+		named[f] = true
+	}
 	for _, p := range s.Props {
 		named[p.Sprite] = true
 	}

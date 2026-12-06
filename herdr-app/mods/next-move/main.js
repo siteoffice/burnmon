@@ -583,8 +583,14 @@ export default class NextMove extends View {
   }
 
   renderDock(cx) {
-    return h_flex().size_full().items_center().px(10).gap(8).bg(this.tok("surface_raised"))
+    return h_flex().size_full().items_center().px(8).gap(4).bg(this.tok("surface_raised"))
       .child(this.button("dock-station", "Station", () => this.showCentre("station")))
+      // Theme opens the scene picker; Back there returns to the view that showed before it.
+      .child(this.button("dock-theme", "Theme", () => {
+        const now = shared("znd.view");
+        setShared("znd.view.before", now && now !== "themes" ? now : "terminals");
+        this.showCentre("themes");
+      }))
       .child(this.button("dock-terminals", "Terminals", () => this.showCentre("terminals")))
       .child(div().flex_1())
       // The settings gear (spec of znd-settings, scope step 8). The stamp tells the page to read again.

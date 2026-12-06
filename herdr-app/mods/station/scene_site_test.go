@@ -20,6 +20,8 @@ type siteGag struct {
 	When string `json:"when"`
 	Show struct {
 		Sprite string `json:"sprite"`
+		Line   string `json:"line"`
+		Motion string `json:"motion"`
 		W      int    `json:"w"`
 		H      int    `json:"h"`
 		At     string `json:"at"`
@@ -140,8 +142,8 @@ func TestSceneSiteValidates(t *testing.T) {
 		if !gagKeys[g.When] {
 			t.Errorf("gag %d uses the key %q, not a key of version 0", i, g.When)
 		}
-		if g.Show.Sprite == "" || g.Hover == "" {
-			t.Errorf("gag %d lacks a sprite or a hover text: %+v", i, g)
+		if (g.Show.Sprite == "" && g.Show.Line == "" && g.Show.Motion == "") || g.Hover == "" {
+			t.Errorf("gag %d lacks a sprite, a line or a motion, or a hover text: %+v", i, g)
 		}
 		seen[g.When] = true
 	}
@@ -169,8 +171,13 @@ func TestSceneSitePNGsMatch(t *testing.T) {
 			named[f] = true
 		}
 	}
+	for _, f := range s.NoFar.Frames {
+		named[f] = true
+	}
 	for _, g := range s.GagList {
-		named[g.Show.Sprite] = true
+		if g.Show.Sprite != "" {
+			named[g.Show.Sprite] = true
+		}
 		if g.Show.Swap != "" {
 			named[g.Show.Swap] = true
 		}
@@ -219,6 +226,9 @@ func TestSceneSiteSizes(t *testing.T) {
 		t.Errorf("wall tile is %dx%d, scene.json says %dx%d", wb.Dx(), wb.Dy(), s.Room.WallTile, s.Room.WallH)
 	}
 	for _, g := range s.GagList {
+		if g.Show.Sprite == "" {
+			continue
+		}
 		b := readPNG(t, siteDir, g.Show.Sprite).Bounds()
 		if g.Show.W != b.Dx() || g.Show.H != b.Dy() {
 			t.Errorf("gag sprite %s is %dx%d, scene.json says %dx%d", g.Show.Sprite, b.Dx(), b.Dy(), g.Show.W, g.Show.H)
@@ -238,8 +248,11 @@ func TestSceneSiteCroppedTight(t *testing.T) {
 		files = append(files, p.Sprite)
 	}
 	for _, g := range s.GagList {
-		files = append(files, g.Show.Sprite)
+		if g.Show.Sprite != "" {
+			files = append(files, g.Show.Sprite)
+		}
 	}
+	files = append(files, s.NoFar.Frames...)
 	for _, f := range files {
 		im := readPNG(t, siteDir, f)
 		b := im.Bounds()

@@ -8,8 +8,16 @@
     { "source": "Kenney Factory Kit 3.0, kenney.nl (screen, crates)", "licence": "CC0" },
     { "source": "Kenney Car Kit 3.1, kenney.nl (cones)", "licence": "CC0" },
     { "source": "rendered for ZND from its own models (desk, chair, generator, pallet)", "licence": "CC0" },
-    { "source": "drawn for ZND (wall, window, board, clock, shelf, key hook, bucket plant, workers, gag pictures, glow, bubble)", "licence": "CC0" }
+    { "source": "drawn for ZND (wall, window, board, clock, shelf, key hook, bucket plant, workers, gag pictures, glow, bubble)", "licence": "CC0" },
+    { "source": "drawn for ZND (No.Far, the cleaning robot)", "licence": "CC0" }
   ],
+  "nofar": {
+    "frames": ["nofar_1.png", "nofar_2.png"],
+    "w": 18,
+    "h": 24,
+    "say_every": 6,
+    "lines": ["mind the cones", "hard hats on", "found a bolt", "coffee is cold"]
+  },
   "room": {
     "floor": "surface_raised",
     "wall": "wall_tile.png",
@@ -59,6 +67,9 @@
     { "when": "friday_late", "show": { "sprite": "crate_sign.png", "w": 18, "h": 12, "at": "prop:crates.png", "dx": 12, "dy": 14 }, "once_per": 0, "hover": "Do not deploy" },
     { "when": "night", "show": { "sprite": "window_night.png", "w": 44, "h": 32, "swap": "window.png" }, "once_per": 0, "hover": "Window onto the dark site" },
     { "when": "night", "show": { "sprite": "lamp.png", "w": 9, "h": 12, "at": "desk", "dx": 8, "dy": 40 }, "once_per": 0, "hover": "The desk lamp is on" },
-    { "when": "no_agents", "show": { "sprite": "door_sign.png", "w": 26, "h": 14, "at": "corner_tr", "dx": 8, "dy": 48 }, "once_per": 0, "hover": "Back in 5 min" }
+    { "when": "no_agents", "show": { "sprite": "door_sign.png", "w": 26, "h": 14, "at": "corner_tr", "dx": 8, "dy": 48, "text": "since {time}" }, "once_per": 0, "hover": "Back in 5 min" },
+    { "when": "all_idle", "show": { "line": "sweep, sweep" }, "once_per": 0, "hover": "No.Far sweeps the floor" },
+    { "when": "all_working", "show": { "motion": "hum", "at": "prop:generator.png" }, "once_per": 0, "hover": "The generator hums" },
+    { "when": "done_just_now", "show": { "line": "well done" }, "once_per": 0, "hover": "No.Far approves" }
   ]
 }
