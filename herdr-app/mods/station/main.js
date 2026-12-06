@@ -242,6 +242,7 @@ function normScene(raw) {
   const props = (Array.isArray(raw.props) ? raw.props : [])
     .filter((p) => p && typeof p.sprite === "string" && ZONES.indexOf(p.zone) >= 0 && p.w > 0 && p.h > 0)
     .map((p) => ({ sprite: p.sprite, w: p.w, h: p.h, zone: p.zone, dx: Number(p.dx) || 0, dy: Number(p.dy) || 0,
+      fx: p.fx >= 0 && p.fx <= 1 ? Number(p.fx) : -1,
       priority: Number(p.priority) || 99, hover: String(p.hover || "") }));
   return {
     name: String(raw.name || ""),
@@ -250,6 +251,7 @@ function normScene(raw) {
     wall_h: Number(room.wall_h) > 0 ? Number(room.wall_h) : 0,
     wall_tile_w: Number(room.wall_tile_w) > 0 ? Number(room.wall_tile_w) : 32,
     min: room.min || { w: 0, h: 0 },
+    floor_seam: Number(room.floor_seam) > 0 ? Number(room.floor_seam) : 0,
     props: props,
     gags: normGags(raw.gags),
     nofar: normNoFar(raw.nofar),
@@ -258,11 +260,18 @@ function normScene(raw) {
   };
 }
 
+// spreadDx: the left edge of a wall prop. A prop with fx (0 to 1) stands at that share of the free
+// width, so the wall props use the whole wall; a prop without fx keeps its fixed dx.
+function spreadDx(p, roomW) {
+  return p.fx >= 0 ? Math.round(p.fx * Math.max(0, roomW - p.w)) : p.dx;
+}
+
 // fitProps: the wall props that fit a room roomW px wide, kept in priority order (1 stays
 // longest). A prop stays when it lies inside the wall and clear of one already kept. Props
 // of the other zones follow the room rule of renderRoom (showPlant), so none sits in the desk area.
 function fitProps(props, roomW) {
-  const wall = props.filter((p) => p.zone === "wall").slice().sort((a, b) => a.priority - b.priority);
+  const wall = props.filter((p) => p.zone === "wall").map((p) => Object.assign({}, p, { dx: spreadDx(p, roomW) }))
+    .sort((a, b) => a.priority - b.priority);
   const kept = [];
   for (const p of wall) {
     if (p.dx < 0 || p.dx + p.w > roomW) continue;
@@ -319,12 +328,25 @@ function figureIndex(address, n) {
 // ---- No.Far and the gags ----
 // No.Far walks along the front of one room and enters the next when it reaches the edge. One
 // data tick moves it step px. An unknown room width keeps it where it is.
-function nofarAdvance(pos, rooms, roomW, w, step) {
-  if (rooms < 1) return { room: 0, x: 0 };
+// roomW is the end of the lane and x0 its start (nofarLane), 0 when the whole front is free.
+function nofarAdvance(pos, rooms, roomW, w, step, x0) {
+  const start = x0 > 0 ? x0 : 0;
+  if (rooms < 1) return { room: 0, x: start };
   if (!(roomW > 0)) return pos;
-  const x = pos.x + step;
-  if (x + w > roomW) return { room: (pos.room + 1) % rooms, x: 0 };
+  const x = Math.max(start, pos.x) + step;
+  if (x + w > roomW) return { room: (pos.room + 1) % rooms, x: start };
   return { room: pos.room, x: x };
+}
+
+// nofarLane: the part of the front strip of a room that no bottom prop covers, [x0, x1]. The kept
+// props of the bottom left stand at x0 and the corner at the bottom right ends x1, with 6 px of air.
+function nofarLane(kept, roomW) {
+  let x0 = 0, x1 = roomW;
+  for (const p of kept) {
+    if (p.zone === "corner_bl" || p.zone === "front") x0 = Math.max(x0, p.dx + p.w + 6);
+    else if (p.zone === "corner_br") x1 = Math.min(x1, roomW - p.dx - p.w - 6);
+  }
+  return { x0: x0, x1: x1 };
 }
 
 // nofarSay: a line shows for `ticks` data ticks in every `every`, and the next window shows the
@@ -427,6 +449,7 @@ export default class Station extends View {
     this.nofar = { room: 0, x: 0 };
     this.nofarRooms = 0;
     this.nofarRoomW = 0;
+    this.nofarLane = { x0: 0, x1: 0 };
     this.tick = 0;
     this.lastSnap = 0;
     this.lastBurn = 0;
@@ -521,7 +544,10 @@ export default class Station extends View {
     if (!fresh) return false;
     this.tick++;
     const nf = this.scene.nofar;
-    if (nf) this.nofar = nofarAdvance(this.nofar, this.nofarRooms, this.nofarRoomW, nf.w, this.rules.nofar.step_px);
+    if (nf) {
+      const l = this.nofarLane;
+      this.nofar = nofarAdvance(this.nofar, this.nofarRooms, l.x1 > 0 ? l.x1 : this.nofarRoomW, nf.w, this.rules.nofar.step_px, l.x0);
+    }
     return true;
   }
 
@@ -936,13 +962,17 @@ export default class Station extends View {
     this.nofarRoomW = roomW;
     const keptWall = sc && wallH > 0 ? fitProps(sc.props, roomW) : [];
     const keptCorners = sc && showPlant && cornerProps.length ? fitCorners(cornerProps, roomW, roomH, wallH, room.desks.length, r) : [];
+    // No.Far walks only in the lane between the bottom props (F2).
+    const lane = nofarLane(keptCorners, roomW);
+    if (roomIndex === this.nofar.room) this.nofarLane = lane;
     const gags = this.activeGags(this.stateKeys);
     const gagSwaps = {};
     for (const g of gags) if (g.swap) gagSwaps[g.swap] = g;
     const hum = gags.filter((g) => g.motion === "hum").map((g) => g.at.replace("prop:", ""));
     const propGags = this.renderPropGags(gags, keptWall.concat(keptCorners));
     const zoneGags = this.renderZoneGags(gags);
-    const nofarEls = this.renderNoFar(roomIndex, roomW, roomH, wallH, room.desks.length);
+    const nofarEls = this.renderNoFar(roomIndex, roomW, roomH, wallH, room.desks.length, lane);
+    const seams = this.renderFloorSeams(roomW, roomH, wallH);
     // One even floor: the room background. The plant stands in the right corner, and the
     // desk area keeps that column free, so nothing covers a desk (R3).
     return v_flex().w_full().h_full().min_w(0).min_h(0).overflow_hidden().rounded(4)
@@ -953,6 +983,8 @@ export default class Station extends View {
       .child(div().relative().flex_1().min_h(0).overflow_hidden()
         // The wall strip of the scene sits at the top; the desk area starts below it.
         .when(wallH > 0, (el) => el.child(this.renderWall(roomW, gagSwaps, hum)))
+        // Seams in the floor, a second tone drawn as thin lines (F1).
+        .when(seams.length > 0, (el) => seams.reduce((e, c) => e.child(c), el))
         // Corner and edge props of the scene follow the plant rule above: only in a wide room
         // with few desks. A room with no scene draws the plant of rules.json.
         .when(showPlant, (el) => (cornerProps.length
@@ -963,6 +995,18 @@ export default class Station extends View {
         .when(propGags.length > 0, (el) => propGags.reduce((e, c) => e.child(c), el))
         .when(zoneGags.length > 0, (el) => zoneGags.reduce((e, c) => e.child(c), el))
         .when(!!nofarEls, (el) => (nofarEls || []).reduce((e, c) => e.child(c), el)));
+  }
+
+  // renderFloorSeams: one thin line every floor_seam px below the wall, in the line colour at low
+  // strength. A room with no scene seam or no known size draws none.
+  renderFloorSeams(roomW, roomH, wallH) {
+    const sc = this.scene;
+    const out = [];
+    if (!sc || !(sc.floor_seam > 0) || !(roomW > 0) || !(roomH > wallH)) return out;
+    for (let x = sc.floor_seam; x < roomW; x += sc.floor_seam) {
+      out.push(div().absolute().left(x).top(wallH).w(1).h(roomH - wallH).bg(this.tok("line")).opacity(0.45));
+    }
+    return out;
   }
 
   // renderPropGags: the pictures of the gags that are attached to a prop that this room kept
@@ -988,11 +1032,16 @@ export default class Station extends View {
     for (const g of gags) {
       if (!g.sprite || g.swap || ZONES.indexOf(g.at) < 0) continue;
       out.push(this.placeProp({ sprite: g.sprite, w: g.w, h: g.h, zone: g.at, dx: g.dx, dy: g.dy, hover: g.hover }));
-      if (g.text && this.lastAgentMs > 0) {
-        const t = new Date(this.lastAgentMs);
-        const hhmm = String(t.getHours()).padStart(2, "0") + ":" + String(t.getMinutes()).padStart(2, "0");
-        const label = fill(g.text, { time: hhmm });
-        out.push(div().absolute().right(g.dx).top(g.dy + g.h + 1).text_size(10).text_color(this.tok("text_dim")).tooltip(g.hover + " (" + label + ")").child(label));
+      if (g.text) {
+        // The words are always there; the time of the last agent is added once one was seen (F3).
+        let label = g.text;
+        if (this.lastAgentMs > 0) {
+          const t = new Date(this.lastAgentMs);
+          const hhmm = String(t.getHours()).padStart(2, "0") + ":" + String(t.getMinutes()).padStart(2, "0");
+          label += ", " + fill(this.rules.words.door_since, { time: hhmm });
+        }
+        out.push(div().absolute().right(g.dx).top(g.dy + g.h + 1).px(3).rounded(2).bg(this.tok("surface")).text_size(10)
+          .text_color(this.tok("text_muted")).tooltip(g.hover + " (" + label + ")").child(label));
       }
     }
     return out;
@@ -1001,12 +1050,15 @@ export default class Station extends View {
   // renderNoFar: the robot and its line, drawn in the room it walks in now, along the front below
   // the desk rows. When the strip below the rows (and the line above the robot) does not fit, it is
   // not drawn in that room. It has no id, click or focus: it is never selected and never counted.
-  renderNoFar(roomIndex, roomW, roomH, wallH, deskCount) {
+  renderNoFar(roomIndex, roomW, roomH, wallH, deskCount, lane) {
     const r = this.rules;
     const nf = this.scene ? this.scene.nofar : null;
     if (!nf || roomIndex !== this.nofar.room || !(roomW > 0) || !(roomH > 0)) return null;
     if (deskBottom(roomW, wallH, deskCount, r) + nf.h + 4 + NOFAR_LINE_H > roomH) return null;
-    const x = Math.min(this.nofar.x, Math.max(0, roomW - nf.w));
+    const l = lane || { x0: 0, x1: roomW };
+    // Two robot widths is the least lane that counts; with less, the props fill the front.
+    if (l.x1 - l.x0 < 2 * nf.w) return null;
+    const x = Math.max(l.x0, Math.min(this.nofar.x, l.x1 - nf.w));
     const glide = (el) => el.when(this.motion, (e) => e.transition("left", { duration: r.nofar.glide_ms, easing: "linear" }));
     const out = [glide(div().absolute().left(x).bottom(4).w(nf.w).h(nf.h).tooltip(r.words.nofar_hover)
       .child(this.scenePic(nf.frames[this.tick % 2], nf.w, nf.h)))];
@@ -1161,6 +1213,7 @@ export default class Station extends View {
         .track_focus(this.fh(id)).tab_index(0)
         .focus((s) => s.border_color(this.tok("text")))
         .hover((s) => s.bg(this.tok("surface_hover")))
+        .active((s) => s.bg(this.tok("surface_selected")))
         .tooltip(t.title)
         .on_click((e, cx2) => this.pickScene(c.name, cx2))
         .on_key_down((e, cx2) => {

@@ -21,12 +21,13 @@
     "wall": "wall_tile.png",
     "wall_h": 28,
     "wall_tile_w": 32,
+    "floor_seam": 64,
     "min": { "w": 240, "h": 160 }
   },
   "props": [
-    { "sprite": "window_stars.png", "w": 36, "h": 22, "zone": "wall", "dx": 20, "dy": 3, "priority": 1, "hover": "Window onto the stars" },
-    { "sprite": "wall_screen.png", "w": 30, "h": 20, "zone": "wall", "dx": 80, "dy": 4, "priority": 2, "hover": "Wall screen" },
-    { "sprite": "window_stars.png", "w": 36, "h": 22, "zone": "wall", "dx": 130, "dy": 3, "priority": 3, "hover": "Window onto the stars" },
+    { "sprite": "window_stars.png", "w": 36, "h": 22, "zone": "wall", "dx": 20, "fx": 0.04, "dy": 3, "priority": 1, "hover": "Window onto the stars" },
+    { "sprite": "wall_screen.png", "w": 30, "h": 20, "zone": "wall", "dx": 80, "fx": 0.45, "dy": 4, "priority": 2, "hover": "Wall screen" },
+    { "sprite": "window_stars.png", "w": 36, "h": 22, "zone": "wall", "dx": 130, "fx": 0.86, "dy": 3, "priority": 3, "hover": "Window onto the stars" },
     { "sprite": "plant.png", "w": 58, "h": 40, "zone": "corner_br", "dx": 4, "dy": 4, "priority": 4, "hover": "Crystal plant" }
   ],
   "desk": {

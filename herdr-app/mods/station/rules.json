@@ -125,11 +125,12 @@
     "znd_failed": "znd could not run",
     "slow_text": "znd is slow, {age}",
     "scene_unreadable": "scene {name} could not be read",
+    "door_since": "since {time}",
     "themes_title": "Scenes",
     "skins_title": "Skins",
     "skins_later": "comes with the skins run",
     "scene_current": "in use",
-    "scene_not_saved": "The scene changed, but znd could not save it",
+    "scene_not_saved": "The scene changed, but znd could not save it (is znd older than this mod?)",
     "nofar_hover": "No.Far, the cleaning robot",
     "door_since": "since {time}"
   }

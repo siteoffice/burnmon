@@ -26,6 +26,7 @@
   "bad_json_text": "znd.json is not valid JSON; fix it by hand. Nothing is written.",
   "oversize_text": "znd settings show gave more than 64 KiB",
   "gear_label": "Settings",
+  "pick_in_theme": "Pick in Theme",
   "viewer_mod": "znd-viewer",
   "age_units": [
     { "min": 172800, "div": 86400, "unit": "d" },

@@ -414,6 +414,14 @@ export default class ZndSettings extends View {
     }
     const buttons = h_flex().gap(4);
     for (const v of e.values) buttons.child(this.valueButton(e, v, e.current, enabled));
+    // A key with no fixed values (the scene) is picked in the picker: one button opens it, and
+    // Back there returns to this page.
+    if (e.values.length === 0) {
+      buttons.child(this.button("pick-" + e.key, r.pick_in_theme, () => {
+        setShared("znd.view.before", "settings");
+        this.showCentre("themes");
+      }));
+    }
     // Rule 8: the row with a pending change leads, the Theme rows recede.
     const pending = e.key === this.pendingKey();
     const recede = !pending && e.group === r.recede_group;

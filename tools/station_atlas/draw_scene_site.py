@@ -53,6 +53,7 @@ def hexc(s, a=255):
 WOOD, WOOD_L, WOOD_D, NAIL = hexc('8c623c'), hexc('a67c4e'), hexc('5c4128'), hexc('3a2a1a')
 INK, PAPER, YEL, YEL_D = hexc('23262e'), hexc('f4efe0'), hexc('f0be28'), hexc('b88a14')
 RED, RED_D, GREEN, GREEN_D = hexc('c43c32'), hexc('7a1e1a'), hexc('4c9a4c'), hexc('2c6a34')
+CONE, CONE_D = hexc('ff7a18'), hexc('b04a08')
 GREY, GREY_D, GREY_L = hexc('8a909a'), hexc('565c66'), hexc('c4c8d0')
 SKIN = [hexc('e8b890'), hexc('c68a60'), hexc('8a5a38')]
 
@@ -243,10 +244,14 @@ def desk(empty=False):
     # a cone on the chair. The worker (34 by 53 at left 12, top -32 of this picture) sits at the left.
     im = Image.new('RGBA', (200, 200), (0, 0, 0, 0))
     parts = [('site_chair_SE', -20, 12, 0.55), ('site_desk_SE', 6, 6, 0.62)]
+    chair_box = None
     for name, dx, dy, s in parts:
         p, ox, oy = atlas(name)
         p = p.resize((round(p.width * s), round(p.height * s)), Image.LANCZOS)
-        im.alpha_composite(p, (100 + round(ox * s) + dx, 100 + round(oy * s) + dy))
+        at = (100 + round(ox * s) + dx, 100 + round(oy * s) + dy)
+        im.alpha_composite(p, at)
+        if name == 'site_chair_SE':
+            chair_box = (at[0], at[1], at[0] + p.width, at[1] + p.height)
     p, ox, oy = atlas('site_screen_SW')
     s = 0.62
     p = p.resize((round(p.width * s), round(p.height * s)), Image.LANCZOS)
@@ -255,6 +260,12 @@ def desk(empty=False):
     if empty:
         d.pieslice([98, 98, 112, 112], 180, 360, fill=YEL, outline=YEL_D)
         d.rectangle([96, 105, 114, 106], fill=YEL_D)
+        # SC.6 (F4): a traffic cone on the seat of the chair, 7 wide and 12 high, orange with a white band
+        cx = (chair_box[0] + chair_box[2]) // 2
+        cy = chair_box[1] + (chair_box[3] - chair_box[1]) // 2
+        d.polygon([(cx, cy - 26), (cx + 8, cy), (cx - 8, cy)], fill=CONE)
+        d.polygon([(cx - 3, cy - 12), (cx + 3, cy - 12), (cx + 4, cy - 8), (cx - 4, cy - 8)], fill=PAPER)
+        d.rectangle([cx - 11, cy, cx + 11, cy + 4], fill=CONE_D)
     return fit_in(im, 80, 55)
 
 

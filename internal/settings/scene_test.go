@@ -26,7 +26,7 @@ func TestSceneKey(t *testing.T) {
 			t.Errorf("scene %q is refused, want allowed", v)
 		}
 	}
-	for _, v := range []string{"", "Site", "a b", "a/b", "..", "a_b", strings.Repeat("a", 41), "café"} {
+	for _, v := range []string{"", "Site", "a b", "a/b", "..", "a_b", strings.Repeat("a", 41), "caf" + string(rune(233))} {
 		if s.Allowed(v) {
 			t.Errorf("scene %q is allowed, want refused", v)
 		}
