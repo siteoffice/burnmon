@@ -11,6 +11,7 @@
   --bg:#E9EEF4; --surface:#FFFFFF; --surface2:#F1F5F9; --text:#16243A; --muted:#566579;
   --accent:#0B7457; --accent-fill:rgba(11,116,87,.10); --line:#CBD5E1; --line-soft:#DDE4EC;
   --amber:#975E10; --amber-fill:rgba(151,94,16,.10); --desk:#D5DEE9; --red:#B42318;
+  --st-working:#975E10; --st-blocked:#B42318; --st-done:#1F5FBF; --st-idle:#5F6B7A;
   --font:system-ui,-apple-system,"Segoe UI",sans-serif;
   --display:system-ui,-apple-system,"Segoe UI",sans-serif;
   --mono:ui-monospace,"Cascadia Mono",Consolas,monospace;
@@ -18,11 +19,13 @@
 @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
   --bg:#0A1422; --surface:#112038; --surface2:#0E1B30; --text:#EAF1F8; --muted:#8A9CB5;
   --accent:#3EDCB0; --accent-fill:rgba(62,220,176,.12); --line:#2A3C58; --line-soft:#1C2C46;
-  --amber:#F5B950; --amber-fill:rgba(245,185,80,.12); --desk:#060D18; --red:#FF8A7A; color-scheme:dark } }
+  --amber:#F5B950; --amber-fill:rgba(245,185,80,.12); --desk:#060D18; --red:#FF8A7A;
+  --st-working:#F5B950; --st-blocked:#FF8A7A; --st-done:#5AA9FF; --st-idle:#9AA8BA; color-scheme:dark } }
 :root[data-theme="dark"]{
   --bg:#0A1422; --surface:#112038; --surface2:#0E1B30; --text:#EAF1F8; --muted:#8A9CB5;
   --accent:#3EDCB0; --accent-fill:rgba(62,220,176,.12); --line:#2A3C58; --line-soft:#1C2C46;
-  --amber:#F5B950; --amber-fill:rgba(245,185,80,.12); --desk:#060D18; --red:#FF8A7A; color-scheme:dark }
+  --amber:#F5B950; --amber-fill:rgba(245,185,80,.12); --desk:#060D18; --red:#FF8A7A;
+  --st-working:#F5B950; --st-blocked:#FF8A7A; --st-done:#5AA9FF; --st-idle:#9AA8BA; color-scheme:dark }
 
 /* Rule 19: the shared button block (internal/uistyle) reads these four names, so every look uses the Control Centre's own palette. */
 :root{--bm-edge:var(--accent); --bm-hover-bg:var(--surface2); --bm-press-bg:var(--line-soft); --bm-press-edge:var(--amber); --bm-seg-hover-bg:color-mix(in srgb,var(--accent) 8%,var(--surface2))}
@@ -89,6 +92,11 @@ svg.ic{width:16px;height:16px;flex:0 0 16px;fill:none;stroke:currentColor;stroke
 .chip.on{color:var(--accent);border-color:var(--accent);background:var(--accent-fill)}
 .chip.warn{color:var(--amber);border-color:var(--amber);background:var(--amber-fill)}
 .chip.need{color:var(--red);border-color:var(--red)}
+/* The four agent states in Herdr's four colours (skin map: working, blocked, done, idle). */
+.chip.st-working{color:var(--st-working);border-color:var(--st-working)}
+.chip.st-blocked{color:var(--st-blocked);border-color:var(--st-blocked)}
+.chip.st-done{color:var(--st-done);border-color:var(--st-done)}
+.chip.st-idle{color:var(--st-idle);border-color:var(--st-idle)}
 .chips{display:flex;flex-wrap:wrap;gap:5px}
 .src{font-family:var(--mono);font-size:10.5px;color:var(--muted);overflow-wrap:anywhere}
 .lead .seg{margin-right:12px}
@@ -124,6 +132,10 @@ path.edge.rel{stroke:var(--accent);stroke-width:2;opacity:1}
 .rw.warn{box-shadow:inset 2px 0 0 var(--amber)}
 .rw.need{box-shadow:inset 2px 0 0 var(--red)}
 .rw.need .c3{color:var(--red)}
+.rw .c3.st-working{color:var(--st-working)}
+.rw .c3.st-blocked{color:var(--st-blocked)}
+.rw .c3.st-done{color:var(--st-done)}
+.rw .c3.st-idle{color:var(--st-idle)}
 .rw .tag{font-family:var(--mono);font-size:9.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--accent);flex:0 0 62px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rw .nm{font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rw .fn{font-family:var(--mono);font-size:12px;font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -260,6 +272,7 @@ path.edge.rel{stroke:var(--accent);stroke-width:2;opacity:1}
 <style id="bm-skin"></style>
 <script>/*BM_STATEWORDS*/
 function stateWord(s){ return (typeof BM_STATE_WORDS === 'object' && BM_STATE_WORDS[s]) || s; }
+function stateCls(s){ return s === 'working' || s === 'blocked' || s === 'done' || s === 'idle' ? 'st-' + s : ''; }
 </script>
 </head>
 <body>
@@ -2096,7 +2109,9 @@ var api = {
           b.appendChild(c);
           b.appendChild(h('span', 'c3', r.kind));
           b.appendChild(h('span', 'c2', r.project));
-          b.appendChild(h('span', 'c3', stateWord(r.state)));
+          var sw = h('span', 'c3', stateWord(r.state));
+          sw.className += ' ' + stateCls(r.state);
+          b.appendChild(sw);
           b.appendChild(h('span', 'c5', r.waiting_for));
           pane.appendChild(b);
         });
@@ -2117,7 +2132,7 @@ var api = {
     var box = h('div', 'dec');
     (lines || []).forEach(function(x) { box.appendChild(h(x[1] === 'src' ? 'span' : 'p', x[1], x[0])); });
     var chips = [];
-    if (r.state) chips.push([stateWord(r.state), r.state === 'blocked' ? 'need' : '']);
+    if (r.state) chips.push([stateWord(r.state), r.state === 'blocked' ? 'need' : stateCls(r.state)]);
     if (r.waiting_for) chips.push(['waiting for ' + r.waiting_for, 'warn']);
     if (!listed) chips.push(['no longer listed', 'on']);
     detail({k: 'Agent / ' + (r.project || ''), t: r.id, chips: chips,

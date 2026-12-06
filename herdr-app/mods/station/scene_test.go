@@ -251,8 +251,9 @@ func TestSceneLoaderInMainJS(t *testing.T) {
 	if !strings.Contains(fnBody(t, src, "  renderWall("), "fitProps(") {
 		t.Error("renderWall does not fit its props to the room (fitProps)")
 	}
-	if strings.Contains(src, "readFile(") || strings.Count(src, "writeTextFile(") != 1 {
-		t.Error("the mod reads outside readTextFile or writes more than the one file of row K3")
+	// Run SE, E8: the second writeTextFile is the appearance key of settings.json (place_se6_test.go).
+	if strings.Contains(src, "readFile(") || strings.Count(src, "writeTextFile(") != 2 {
+		t.Error("the mod reads outside readTextFile or writes more than skin-current.json and the appearance key")
 	}
 }
 

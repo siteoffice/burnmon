@@ -110,8 +110,9 @@ func TestSkinRulesAndWords(t *testing.T) {
 	if strings.Join(r.SkinSwatch, ",") != "surface,foreground,accent,blocked,working,done,idle" {
 		t.Errorf("skin_swatch = %v (surface, text, accent and the four states)", r.SkinSwatch)
 	}
-	if strings.Join(r.Writes, ",") != "herdr-app/skin-current.json" {
-		t.Errorf("writes = %v, want the one file of row K3", r.Writes)
+	// Run SE, E8: the second write is the appearance key of settings.json (see place_se6_test.go).
+	if strings.Join(r.Writes, ",") != "herdr-app/skin-current.json,herdr-app/settings.json (the appearance key only)" {
+		t.Errorf("writes = %v, want the file of row K3 and the appearance key", r.Writes)
 	}
 	for _, w := range []string{"skins_title", "skin_light", "skin_dark", "skin_herdr_keeps", "skin_not_saved", "skin_current", "skin_unreadable"} {
 		if r.Words[w] == "" {
@@ -121,8 +122,8 @@ func TestSkinRulesAndWords(t *testing.T) {
 	if r.Words["skin_herdr_keeps"] != "Herdr keeps its own theme (Settings)" {
 		t.Errorf("skin_herdr_keeps = %q", r.Words["skin_herdr_keeps"])
 	}
-	// SK.4 F1: Herdr shows a light theme only under a light Windows appearance; the picker says so.
-	if r.Words["skin_light_note"] != "Light skins show in Herdr when Windows is in light mode." {
+	// SK.4 F1 and run SE E8: Herdr shows a light theme only under a light appearance, so the pick sets it.
+	if r.Words["skin_light_note"] != "A light skin sets Herdr's appearance to light, a dark skin to dark." {
 		t.Errorf("skin_light_note = %q", r.Words["skin_light_note"])
 	}
 	if !strings.Contains(fnBody(t, readFile(t, "main.js"), "  renderSkins("), "skin_light_note") {
@@ -164,9 +165,9 @@ func TestSkinPickerSource(t *testing.T) {
 			t.Errorf("renderSkins lacks %q (swatch, light or dark word, current mark, opt out line, hover, click and Enter)", need)
 		}
 	}
-	// The one file the mod writes is skin-current.json (row K3), and only through writeTextFile once.
-	if n := strings.Count(src, "writeTextFile("); n != 1 {
-		t.Errorf("main.js calls writeTextFile %d times, want exactly 1", n)
+	// The mod writes skin-current.json (row K3) and, since run SE E8, the appearance key: two calls.
+	if n := strings.Count(src, "writeTextFile("); n != 2 {
+		t.Errorf("main.js calls writeTextFile %d times, want exactly 2", n)
 	}
 	w := fnBody(t, src, "  async writeSkinCurrent(")
 	if !strings.Contains(w, "skin-current.json") || !strings.Contains(w, "checking()") {

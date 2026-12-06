@@ -69,8 +69,14 @@ the largest at which it fits the zone. A desk selects, a name board shows that s
 cabin holds four desks; more become "plus n more". The picker card of a place scene has the button
 "Preview with demo agents" (the demo cast, not your sessions; desks and boards are off; the gate board
 says "Back to your agents"). The demo flag is a variable of the mod, so a Herdr restart or a reload
-puts it off; a layout block may start it with `props.demo`. Night, No.Far, the crane and the other
-motion are turn SE.6.
+puts it off; a layout block may start it with `props.demo` (`false` puts it off). Life (run SE, E6):
+from 20:00 to 06:00 the ground, the cabins and the floodlights use their night parts. While any agent
+works the crane hook steps through its frames on the data tick; while every agent works the mixer drum
+fades between two frames by a native loop. No.Far rolls along the main plank row, one stop (door or gate
+foot) per data tick with a native glide, and sweeps that row when every agent idles; it is never an
+agent and has no click. The pigeon moves to another fence post every 10 ticks. The demo has no data,
+so each 3 s poll is its data tick. Picking a light skin also sets `appearance` in the person's
+settings.json (the one key; skipped when Herdr already shows it or has opted out).
 
 ### 3. Built from
 

@@ -521,6 +521,60 @@ function placeDeskPose(agent, status, ageS, g) {
   return { pose: "mug", mark: mark, monitor: false, hat: false };
 }
 
+// placeLife: what the yard shows of the agents (E6). any: a crane hook swings; all: the mixer
+// turns (at least one agent, all working); idle: every agent idles, so No.Far sweeps. Desks
+// without an agent count for nothing. cabs is one entry per cabin from placeCabins.
+function placeLife(cabs) {
+  let n = 0;
+  let working = 0;
+  let idle = 0;
+  const see = (agent, status) => {
+    if (!agent) return;
+    n++;
+    if (status === "working") working++;
+    if (status === "idle") idle++;
+  };
+  for (const c of cabs) {
+    for (const d of c.desks) see(d.agent, d.status);
+    for (const d of c.hidden) see(d.agent, d.status);
+  }
+  return { any: working > 0, all: n > 0 && working === n, idle: n > 0 && idle === n };
+}
+
+// placeWalkIndex: the stop No.Far is at after `tick` data ticks, a ping-pong over n stops.
+function placeWalkIndex(tick, n) {
+  if (n < 2) return 0;
+  const period = 2 * (n - 1);
+  const k = ((tick % period) + period) % period;
+  return k < n ? k : period - k;
+}
+
+// placeNofarNodes: the stops of No.Far on the main path row, as tile columns, sorted, once each:
+// the doors and the foot of the gate, or every second tile from x0 to x1 when it sweeps.
+function placeNofarNodes(doors, gx, x0, x1, sweep) {
+  const set = {};
+  if (sweep) {
+    for (let x = x0; x <= x1; x += 2) set[x] = true;
+  } else {
+    for (const d of doors) set[d] = true;
+    set[gx] = true;
+  }
+  return Object.keys(set).map(Number).sort((a, b) => a - b);
+}
+
+// placePigeonPost: the fence posts stand every 4 tiles from tile 2. The pigeon stays on one post
+// for 10 data ticks, then goes to another: the post is a sum of hashed steps, each 1 to n-1 posts.
+function placePigeonPost(tick, wt) {
+  const posts = [];
+  for (let x = 2; x <= wt - 3; x += 4) posts.push(x);
+  if (posts.length < 2) return posts.length ? posts[0] : 2;
+  const n = posts.length;
+  const bucket = Math.floor(Math.max(0, tick) / 10);
+  let i = 0;
+  for (let b = 1; b <= bucket; b++) i = (i + 1 + ((Math.imul(b, 2654435761) >>> 0) % (n - 1))) % n;
+  return posts[i];
+}
+
 // placeTextPx: the font size of a text box of w by h 1x px at scale s, small enough that the
 // words fit the width (the host cannot measure text), never under 8.
 function placeTextPx(txt, w, h, s) {
@@ -554,9 +608,15 @@ function placeBuild(P, pr, cabs, zoneW, zoneH, ctx) {
   const text = (x, y, w, h, txt, col, tok, bold, cls) => items.push({ t: "text", x: x, y: y, w: w, h: h, txt: txt, col: col, tok: tok, bold: bold, cls: cls });
   const kinds = ctx.keys;
   const demo = ctx.demo;
+  // life (E6): night swaps the ground, the cabins and the floodlights; the agents drive the crane,
+  // the mixer and No.Far. Read after the layout, so none of it moves a cabin (rule 6).
+  const night = kinds.indexOf("night") >= 0;
+  const life = placeLife(cabs);
+  const tick = ctx.tick || 0;
   // ground: pieces of the ground part over the whole zone
   const gp = P.parts.ground;
-  for (let y = 0; y < Math.ceil(zoneH / s); y += gp.h) for (let x = 0; x < Math.ceil(zoneW / s); x += gp.w) img("ground", x, y, "ground");
+  const ground = night ? "ground_night" : "ground";
+  for (let y = 0; y < Math.ceil(zoneH / s); y += gp.h) for (let x = 0; x < Math.ceil(zoneW / s); x += gp.w) img(ground, x, y, "ground");
   // cabin boxes, rows centred in the yard
   const boxes = [];
   lay.rows.forEach((idx, r) => {
@@ -642,7 +702,9 @@ function placeBuild(P, pr, cabs, zoneW, zoneH, ctx) {
     if (!lm || (name === "crate" && kinds.indexOf("friday_late") < 0)) continue;
     let part = lm.part;
     let tiles = lm.tiles;
-    if (name === "crane") { part = "crane_" + jib + "_0"; tiles = [jib, 4]; }
+    // the crane hook steps on the data tick while any agent works (a whole picture per frame, so a
+    // loop of two frames would show two hooks) and hangs still otherwise
+    if (name === "crane") { part = "crane_" + jib + "_" + (life.any ? [0, 1, 2, 1][tick % 4] : 0); tiles = [jib, 4]; }
     if (name === "generator") part = kinds.indexOf("burn_high") >= 0 ? "generator_smoke" : "generator";
     const pos = scan(anchors[name][0], anchors[name][1], tiles[0], tiles[1]);
     if (!pos) continue;
@@ -651,7 +713,10 @@ function placeBuild(P, pr, cabs, zoneW, zoneH, ctx) {
     const p = P.parts[part];
     const oy = pos[1] * T + Math.max(0, tiles[1] * T - p.h);
     const cls = name === "puddle" ? "life" : "landmark";
-    img(part, pos[0] * T, oy, cls);
+    const tipped = name === "generator" && kinds.indexOf("burn_high") >= 0 ? P.gags.burn_high : name === "crate" ? P.gags.friday_crate : "";
+    img(part, pos[0] * T, oy, cls, tipped ? { id: "place-lm-" + name, tip: tipped } : null);
+    // the drum of the mixer turns by a native loop while every agent works
+    if (name === "mixer" && life.all) img("mixer_1", pos[0] * T, oy, "life", { loop: { from: 0, to: 1, period: 700 } });
     let texts = p.texts || [];
     let gate = null;
     if (name === "gate_board") {
@@ -696,10 +761,10 @@ function placeBuild(P, pr, cabs, zoneW, zoneH, ctx) {
   const cx1 = Math.max.apply(null, boxes.map((b) => b.x + b.w));
   const cy0 = Math.min.apply(null, boxes.map((b) => b.y));
   const mainRow = cy0 + PLACE_CABIN_H;
-  for (const f of [[cx0 - 2, cy0 - 1], [cx1 + 1, cy0 - 1], [cx0 - 2, mainRow], [cx1 + 1, mainRow]]) {
-    if (free(f[0], f[1], 1, 2)) { block(f[0], f[1], 1, 2); img("pole_off", f[0] * T, f[1] * T, "life"); }
-  }
-  img("pigeon_0", Math.floor(wt / 3) * T + 1, 0, "life");
+  [[cx0 - 2, cy0 - 1], [cx1 + 1, cy0 - 1], [cx0 - 2, mainRow], [cx1 + 1, mainRow]].forEach((f, k) => {
+    if (free(f[0], f[1], 1, 2)) { block(f[0], f[1], 1, 2); img(night ? "pole_on" : "pole_off", f[0] * T, f[1] * T, "life", night ? { id: "place-pole-" + k, tip: P.gags.night } : null); }
+  });
+  img("pigeon_" + (tick % 2), placePigeonPost(tick, wt) * T + 1, 0, "life", { id: "place-pigeon", tip: P.gags.pigeon });
   // cabins, desks, workers
   const marks = [];
   for (const b of boxes) {
@@ -708,7 +773,7 @@ function placeBuild(P, pr, cabs, zoneW, zoneH, ctx) {
     const ox = b.x * T;
     const oy = b.y * T;
     const fy = (b.h - 1) * T;
-    img("cabin_" + c.size, ox, oy, "core");
+    img("cabin_" + c.size + (night ? "_night" : ""), ox, oy, "core");
     img("plant", ox + 17, oy + fy - 30, "furniture");
     if (cd.pairs === 1) img("cabinet", ox + 128, oy + fy - 30, "furniture");
     else { img("plant", ox + 129, oy + fy - 30, "furniture"); img("cabinet", ox + 144, oy + fy - 30, "furniture"); }
@@ -749,6 +814,32 @@ function placeBuild(P, pr, cabs, zoneW, zoneH, ctx) {
     }
   }
   for (const m of marks) img(m[0], m[1], m[2], "mark");
+  // No.Far rolls along the main plank row (the row of the gate), one stop per data tick with a native
+  // glide between the stops, and sweeps along it when every agent idles. It is never an agent: no
+  // desk, no click, no focus. Its line is a gag line of an active key, a sweep line or a theme line.
+  const mainBoxes = boxes.filter((b) => b.row === nrows - 1);
+  if (mainBoxes.length) {
+    const doors = mainBoxes.map((b) => b.door);
+    const nodes = placeNofarNodes(doors, gx, Math.min(doors[0], gx), Math.max(doors[doors.length - 1] + 1, gx + 1), life.idle);
+    const stop = nodes[placeWalkIndex(tick, nodes.length)];
+    const frame = "nofar_" + (tick % 2);
+    const np = P.parts[frame];
+    if (np) {
+      const nx = (stop + 1) * T - Math.floor(np.w / 2);
+      const ny = (mainBoxes[0].y + PLACE_CABIN_H + (nrows === 1 ? 2 : 1)) * T - np.h;
+      img(frame, nx, ny, "life", { id: "place-nofar", glide: true, tip: ctx.words.nofar_hover });
+      const nf = pr.nofar;
+      const keyLines = kinds.filter((k) => nf.key_lines[k] && P.gags[nf.key_lines[k]]).map((k) => P.gags[nf.key_lines[k]]);
+      const pool = life.idle ? nf.sweep_lines : keyLines.length ? keyLines : ctx.nofar.fixed_lines.concat(P.lines);
+      const say = nofarSay(tick, nf.say_every, ctx.nofar.say_ticks, pool);
+      if (say) {
+        const bw = Math.ceil((say.length * 6 + 12) / s);
+        const bh = Math.ceil(16 / s);
+        const bx = Math.max(T, Math.min(nx + Math.floor(np.w / 2) - Math.floor(bw / 2), wt * T - T - bw));
+        items.push({ t: "say", id: "place-nofar-say", x: bx, y: ny - bh - 2, w: bw, h: bh, txt: say, glide: true, cls: "life" });
+      }
+    }
+  }
   // the yard is centred in the zone; the ground is not shifted
   const padX = Math.floor((zoneW - wt * T * s) / (2 * s));
   const padY = Math.floor((zoneH - ht * T * s) / (2 * s));
@@ -775,6 +866,7 @@ export default class Station extends View {
     this.kind = given.view || "floor";
     // A layout block may start the demo (props.demo), for a look at the place with the demo cast.
     if (given.demo === true && !checking()) this.toggleDemo(true);
+    else if (given.demo === false && !checking()) this.toggleDemo(false);
     this.rules = null;
     this.tokens = {};
     this.tokensOk = false;
@@ -909,7 +1001,8 @@ export default class Station extends View {
       this.lastBurn = at;
       fresh = true;
     }
-    if (!fresh) return false;
+    // The demo cast has no data of its own: while it shows, each poll is its data tick.
+    if (!fresh && !this.demoOn()) return false;
     this.tick++;
     const nf = this.scene.nofar;
     if (nf) {
@@ -1430,11 +1523,14 @@ export default class Station extends View {
     if (!(this.zoneW > 0) || !(bodyH > 0)) return root;
     const demo = this.demoOn();
     try {
-      this.stateKeys = demo ? ["burn_high"] : this.readStateKeys();
+      // The demo sets burn_high so the generator smokes; night follows the real clock in both.
+      const real = this.readStateKeys();
+      this.stateKeys = demo ? ["burn_high"].concat(real.filter((k) => k === "night")) : real;
       const t = new Date(this.lastAgentMs > 0 ? this.lastAgentMs : Date.now());
       const hhmm = String(t.getHours()).padStart(2, "0") + ":" + String(t.getMinutes()).padStart(2, "0");
       const built = placeBuild(this.scene.data, pr, this.placeCabins(), this.zoneW, bodyH, { keys: this.stateKeys, demo: demo, hhmm: hhmm,
-        backLabel: pr.words.back_to_agents, words: Object.assign({ no_terminal: r.words.no_terminal }, pr.words), gags: r.gags, drop: pr.drop_order, budget: pr.image_budget });
+        backLabel: pr.words.back_to_agents, words: Object.assign({ no_terminal: r.words.no_terminal, nofar_hover: r.words.nofar_hover }, pr.words), gags: r.gags, drop: pr.drop_order, budget: pr.image_budget,
+        tick: this.tick, nofar: r.nofar });
       for (const it of built.items) {
         const el = this.placeItem(it, built.scale);
         if (el) root.child(el);
@@ -1459,6 +1555,10 @@ export default class Station extends View {
         return it.bold ? el.font_bold() : el;
       }
       case "hit": return this.placeHit(it, s);
+      // No.Far's line: a small bubble above the robot, glides with it, no click, no focus.
+      case "say": return div().id(it.id).absolute().left(it.x * s).top(it.y * s).w(it.w * s).h(it.h * s).px(3).flex().items_center().rounded(4)
+        .bg(this.tok("surface")).border_1().border_color(this.tok("line")).truncate().text_size(10).text_color(this.tok("text")).tooltip(it.txt)
+        .when(this.motion, (e) => e.transition("left", { duration: this.rules.nofar.glide_ms, easing: "linear" })).child(it.txt);
       default: return null;
     }
   }
@@ -1468,8 +1568,15 @@ export default class Station extends View {
   placeImage(it, s) {
     const p = this.scene.data.parts[it.part];
     const file = String(p.file).replace("{s}", String(s));
+    // A life part (E6) may carry an id and a hover text, glide to its next left (No.Far), or fade in and
+    // out by a native loop (the mixer). With motion off a looped part stays hidden.
+    const pic = image("scenes/" + this.sceneName + "/" + file).w(it.w * s).h(it.h * s)
+      .when(!!it.loop, (e) => e.opacity(0).when(this.motion, (e2) => e2.loop("opacity", { from: it.loop.from, to: it.loop.to, period: it.loop.period, easing: "ease-in-out" })));
     return div().absolute().left(it.x * s).top(it.y * s).w(it.w * s).h(it.h * s)
-      .child(image("scenes/" + this.sceneName + "/" + file).w(it.w * s).h(it.h * s));
+      .when(!!it.id, (e) => e.id(it.id))
+      .when(!!it.tip, (e) => e.tooltip(it.tip))
+      .when(!!it.glide, (e) => e.when(this.motion, (e2) => e2.transition("left", { duration: this.rules.nofar.glide_ms, easing: "linear" })))
+      .child(pic);
   }
 
   // placeHit: the click area of a desk (selects it), a name board or "plus n more" (shows that
@@ -1791,6 +1898,28 @@ export default class Station extends View {
     cx.notify();
   }
 
+  // setAppearance: Herdr shows the light or the dark half of a theme by its appearance (the key
+  // appearance of settings.json, live; DOCUMENTED in the app home AGENTS.md). Nothing is written
+  // while herdr-app check loads the mod, or when Herdr already shows the wanted appearance
+  // (settings().dark). Only that one key changes; the text read is the expected text of the
+  // write, so a file that changed in between is refused. A failure leaves a note under Skins.
+  async setAppearance(light) {
+    if (checking()) return;
+    try {
+      const dark = settings().dark;
+      if (typeof dark === "boolean" && dark === !light) return;
+      const path = appHome() + "/settings.json";
+      const raw = await readTextFile(path);
+      const obj = raw == null ? {} : JSON.parse(raw);
+      if (!obj || typeof obj !== "object" || Array.isArray(obj)) throw new Error("settings.json is not an object");
+      obj.appearance = light ? "light" : "dark";
+      await writeTextFile(path, JSON.stringify(obj, null, 2), raw);
+    } catch (e) {
+      console.log("appearance not set: " + e);
+      this.skinNote = this.rules.words.skin_appearance_not_set;
+    }
+  }
+
   // pickSkin: one click applies the skin in Herdr at once (unless Herdr opted out), saves the
   // name through znd and writes skin-current.json. No confirm: a look is undone with one more
   // click. When znd cannot save it, the skin still changes and the picker says so.
@@ -1804,6 +1933,9 @@ export default class Station extends View {
       } catch (e) {
         this.skinNote = fill(w.skin_unreadable, { name: name });
       }
+      // E8: a light theme shows only under a light appearance, so the pick sets the appearance too.
+      const card = this.skinList.find((x) => x.name === name);
+      if (card) await this.setAppearance(!!card.light);
     }
     await this.writeSkinCurrent(name);
     const r = await zndRun(this.rules.skin_set_argv.map((x) => fill(x, { name: name })));

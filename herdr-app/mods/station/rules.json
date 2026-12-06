@@ -58,6 +58,11 @@
     "note": "The numbers and words of the place engine (scene kind place). Ink is the text colour on the wooden name board of a cabin (a drawn part, so not a theme colour).",
     "image_budget": 300,
     "drop_order": ["mark", "prop", "life", "landmark", "furniture"],
+    "nofar": {
+      "say_every": 4,
+      "sweep_lines": ["sweeping, as every day", "nothing here but dust"],
+      "key_lines": { "burn_high": "burn_high", "night": "night", "friday_late": "friday_crate" }
+    },
     "landmark_order": ["crane", "container", "pallets", "skip", "excavator", "hole", "mixer", "picnic", "toilet", "coffee", "generator", "gate_board", "crate", "puddle"],
     "ink": { "board": "#2a1e10", "small": "#6a4a28", "keyboard": "#3a424e" },
     "text_px": { "board": 8, "small": 6 },
@@ -135,7 +140,7 @@
     "herdr-app/tokens/znd.json"
   ],
   "runs": ["znd waits --json", "znd answer", "znd settings set scene", "znd settings set skin", "znd settings show --json"],
-  "writes": ["herdr-app/skin-current.json"],
+  "writes": ["herdr-app/skin-current.json", "herdr-app/settings.json (the appearance key only)"],
   "commands": ["space.select", "tab.select", "pane.focus", "pane.split", "layout.select", "app.theme"],
   "words": {
     "no_terminal": "no terminal",
@@ -168,7 +173,8 @@
     "skin_light": "light",
     "skin_dark": "dark",
     "skin_current": "in use",
-    "skin_light_note": "Light skins show in Herdr when Windows is in light mode.",
+    "skin_light_note": "A light skin sets Herdr's appearance to light, a dark skin to dark.",
+    "skin_appearance_not_set": "The skin changed, but Herdr's appearance could not be set (settings.json)",
     "skin_herdr_keeps": "Herdr keeps its own theme (Settings)",
     "skin_not_saved": "The skin changed, but znd could not save it (is znd older than this mod?)",
     "skin_unreadable": "Herdr could not apply the skin {name}",
