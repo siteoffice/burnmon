@@ -157,6 +157,7 @@
     "room_desks": "desks",
     "room_need_you": "needs you",
     "kicker": "{space} / desk {n}",
+    "agent": "agent",
     "agents": "agents",
     "working": "working",
     "need_you": "needs you",

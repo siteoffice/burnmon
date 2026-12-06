@@ -460,8 +460,8 @@ function skinCards(list, current, first, keys) {
 // of it is drawn at one whole scale (placePickLayout) on a 16 px tile grid. Positions here are 1x
 // pixels; the renderer multiplies by the scale. Numbers and words come from place.json and rules.json.
 const DEMO_SLOT = "znd.scene.demo";
-let demoRuntime = false;
-let demoSeq = 0;
+const DEMO_TTL_MS = 30 * 60000;
+let demoStamp = 0;
 const PLACE_T = 16;
 const PLACE_CABIN_H = 9;
 const PLACE_MAX_DESKS = 4;
@@ -680,8 +680,8 @@ function placeBuild(P, pr, cabs, zoneW, zoneH, ctx) {
   run("fence_v8", "fence_v", wt - 1, 1, ht - 2, false);
   // landmarks, placed by rule in the first free rectangle near their anchor
   const anchors = nrows === 1
-    ? { crane: [1, 1], container: [wt - 8, 1], pallets: [wt - 7, 4], skip: [1, ht - 12], excavator: [wt - 9, ht - 4], hole: [wt - 15, ht - 4],
-        mixer: [Math.floor(wt / 2) - 1, 1], picnic: [2, ht - 4], toilet: [7, ht - 4], coffee: [11, ht - 3], generator: [gx - 6, ht - 4],
+    ? { crane: [1, 1], container: [wt - 8, 1], pallets: [wt - 7, 4], skip: [1, 6], excavator: [wt - 9, ht - 4], hole: [Math.floor(wt / 2) + 8, 3],
+        mixer: [Math.floor(wt / 2) - 1, 1], picnic: [Math.floor(wt / 2) - 10, 2], toilet: [7, ht - 4], coffee: [11, ht - 3], generator: [gx - 6, ht - 4],
         crate: [gx + 5, ht - 3], puddle: [gx + 8, ht - 5], gate_board: [gx + 7, ht - 3] }
     : { crane: [1, 1], container: [wt - 7, 1], pallets: [wt - 6, 4], skip: [1, 9], excavator: [wt - 8, ht - 4], hole: [wt - 6, ht - 9],
         mixer: [wt - 5, ht - 13], picnic: [1, ht - 4], toilet: [1, ht - 8], coffee: [5, ht - 3], generator: [1, ht - 12],
@@ -894,6 +894,7 @@ export default class Station extends View {
     this.nofarRoomW = 0;
     this.nofarLane = { x0: 0, x1: 0 };
     this.tick = 0;
+    this.demoSeen = false;
     this.lastSnap = 0;
     this.lastBurn = 0;
     this.lastAgentMs = 0;
@@ -1002,7 +1003,11 @@ export default class Station extends View {
       fresh = true;
     }
     // The demo cast has no data of its own: while it shows, each poll is its data tick.
-    if (!fresh && !this.demoOn()) return false;
+    const dem = this.demoOn();
+    const flipped = dem !== this.demoSeen;
+    this.demoSeen = dem;
+    if (flipped) return true;
+    if (!fresh && !dem) return false;
     this.tick++;
     const nf = this.scene.nofar;
     if (nf) {
@@ -1457,16 +1462,18 @@ export default class Station extends View {
   // demoOn: the demo cast draws in place of the real one, only for a place scene. It is a shared
   // value, so it is gone after a Herdr restart; nothing of it is written to a file.
   demoOn() {
-    return demoRuntime && !!this.scene && this.scene.kind === "place";
+    if (!this.scene || this.scene.kind !== "place") return false;
+    const m = String(shared(DEMO_SLOT) || "").match(/^on (\d+)$/);
+    return !!m && Date.now() - Number(m[1]) < DEMO_TTL_MS;
   }
 
-  // The flag lives in a module variable, not in the shared value: Herdr saves shared values, and the
-  // demo must be off after a restart. The shared value only makes every Station copy draw again, so
-  // it gets a new word each time (SE.5 measured that a plain false does not change a shared value).
+  // The flag is the shared value, so every Station copy sees it change (a module variable is one per
+  // copy, SE.7 finding 1). Herdr may save shared values, so the word carries its time and the demo
+  // ends after DEMO_TTL_MS: a restart later than that finds it off. Nothing is written to a file.
+  // Each call writes a new word, since SE.5 measured that an unchanged value does not wake the copies.
   toggleDemo(on) {
-    demoRuntime = !!on;
-    demoSeq++;
-    setShared(DEMO_SLOT, (on ? "on " : "off ") + demoSeq);
+    demoStamp = Math.max(Date.now(), demoStamp + 1);
+    setShared(DEMO_SLOT, (on ? "on " : "off ") + demoStamp);
   }
 
   // pickPlace: the picker button of a place scene (the demo preview). It shows the place scene with the demo
@@ -1500,7 +1507,8 @@ export default class Station extends View {
       const count = real.length + " " + (real.length === 1 ? w.room_desk : w.room_desks) + (need ? ", " + need + " " + w.room_need_you : "");
       const desks = vis.shown.map((d) => {
         const st = d.agent ? r.states[d.status] || r.states.idle : null;
-        const age = d.status === "blocked" ? fmtAge(r, d.since, now) : "";
+        // UI rule 17: a needs-you or idle plate says for how long.
+        const age = d.status === "blocked" || d.status === "idle" ? fmtAge(r, d.since, now) : "";
         const word = st ? st.word + (age ? " " + age : "") : pr.words.no_agent;
         const n = real.indexOf(d) + 1;
         const name = deskName(d, w.no_name);
@@ -2042,12 +2050,13 @@ export default class Station extends View {
     if (this.demoOn()) {
       const demoList = [];
       for (const c of this.rules.place.demo) for (const d of c.desks) if (d.agent) demoList.push({ status: d.status });
-      return [demoList.length + " " + w.agents, demoList.filter((x) => x.status === "working").length + " " + w.working,
-        demoList.filter((x) => x.status === "blocked").length + " " + w.need_you, this.rules.place.words.demo_line].join("  |  ");
+      // The demo line leads: a cut at the edge takes the counts, never the warning.
+      return [this.rules.place.words.demo_line, demoList.length + " " + (demoList.length === 1 ? w.agent : w.agents), demoList.filter((x) => x.status === "working").length + " " + w.working,
+        demoList.filter((x) => x.status === "blocked").length + " " + w.need_you].join("  |  ");
     }
     const working = list.filter((x) => x.status === "working").length;
     const need = list.filter((x) => x.status === "blocked").length;
-    return [list.length + " " + w.agents, working + " " + w.working, need + " " + w.need_you].join("  |  ");
+    return [list.length + " " + (list.length === 1 ? w.agent : w.agents), working + " " + w.working, need + " " + w.need_you].join("  |  ");
   }
 
   // sourceLine: where the question text comes from, the second line of the count block (rule 20).

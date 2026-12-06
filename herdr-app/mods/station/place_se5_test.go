@@ -294,7 +294,7 @@ func TestPlaceEngineSource(t *testing.T) {
 	for _, want := range []string{
 		"function placePickLayout(", "function placeCabinSize(", "function placeDeskPose(", "function placeBuild(",
 		"renderPlace(", `raw.kind === "place"`, `const DEMO_SLOT = "znd.scene.demo"`, "image_budget",
-		"place.json", "pickPlace", "toggleDemo(", "let demoRuntime = false",
+		"place.json", "pickPlace", "toggleDemo(", "const DEMO_TTL_MS",
 	} {
 		if !strings.Contains(src, want) {
 			t.Errorf("main.js lacks %q", want)
