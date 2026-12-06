@@ -7,7 +7,9 @@ Source: the section "Recipe" of the spec C:\ZND\10_holding\05_docs\superpowers\s
 Two places. Each keeps its size when its content changes (rule 6).
 
 **The burn line** (the bottom zone of the layout, one row). It shows, in this order: tokens per minute
-over the last 5 minutes, the cost of those 5 minutes with its label "API price equivalent", the source
+over the last 5 minutes, a 30 minute strip of 31 bars (one per minute, a gap where nothing ran,
+"Collecting history" under 5 points, hover "last 30 min, <n> points", a click opens the Burn view),
+the cost of those 5 minutes with its label "API price equivalent", the source
 (file or collector), and the age of the data. Tokens come first, cost last, as the schema asks.
 Before install, this zone says "Burn panel not installed" (Next move spec).
 

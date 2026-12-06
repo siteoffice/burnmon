@@ -154,6 +154,11 @@ type Snapshot struct {
 	// so the Herdr Burn panel adds up nothing itself.
 	BurnUnitsTotal BurnTotal `json:"burn_units_total"`
 
+	// Night chain A2, turn N3.1, added to version 1 as a new field only: the 30
+	// minute history as one token total per chart slot, so the Herdr burn strip
+	// draws bars without the raw chart (which the file does not carry).
+	BurnChart BurnChart `json:"burn_chart"`
+
 	// R10, added to version 1 as new fields only: the entries of the last
 	// finished "claude agents --json" poll. BurnMon Dev uses them to decide
 	// which control buttons show; cwd and name are never written.
@@ -289,6 +294,7 @@ func Build(in Input) Snapshot {
 
 	s.BurnUnits = BurnUnits(s.Sessions, in.Now)
 	s.BurnUnitsTotal = BurnUnitsTotal(s.BurnUnits)
+	s.BurnChart = BuildBurnChart(in.Live)
 
 	var tokens int64
 	var usd float64
