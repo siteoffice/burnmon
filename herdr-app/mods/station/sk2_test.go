@@ -121,6 +121,13 @@ func TestSkinRulesAndWords(t *testing.T) {
 	if r.Words["skin_herdr_keeps"] != "Herdr keeps its own theme (Settings)" {
 		t.Errorf("skin_herdr_keeps = %q", r.Words["skin_herdr_keeps"])
 	}
+	// SK.4 F1: Herdr shows a light theme only under a light Windows appearance; the picker says so.
+	if r.Words["skin_light_note"] != "Light skins show in Herdr when Windows is in light mode." {
+		t.Errorf("skin_light_note = %q", r.Words["skin_light_note"])
+	}
+	if !strings.Contains(fnBody(t, readFile(t, "main.js"), "  renderSkins("), "skin_light_note") {
+		t.Error("renderSkins does not show skin_light_note")
+	}
 	if _, ok := r.Words["skins_later"]; ok {
 		t.Error("words.skins_later is still there: the Skins section is built")
 	}

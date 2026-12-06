@@ -100,6 +100,7 @@ func TestSettingsHeldLogicRuns(t *testing.T) {
 	}
 	js := "var settings = {width: 80, menu: 'text', weeks: 2, theme: 'system', git_prs: false, panel: 'normal', panel_px: 0};\n" +
 		"var held = null, heldSegs = [], heldBar = null, heldSent = false;\n" +
+		"var skinSt = {applied: false, follow: true};\n" + pageFunc(t, "skinDecides") + "\n" +
 		"var api = {held: function() {}};\n" +
 		strings.Join([]string{pageFunc(t, "heldInit"), pageFunc(t, "settingBase"), pageFunc(t, "settingCur"), pageFunc(t, "rootDirty"),
 			pageFunc(t, "heldCount"), pageFunc(t, "heldWhy"), pageFunc(t, "paintHeld"), pageFunc(t, "reportHeld"), pageFunc(t, "heldTouch"),

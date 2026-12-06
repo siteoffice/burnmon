@@ -1362,6 +1362,7 @@ export default class Station extends View {
     });
     return v_flex().flex_none().gap(4)
       .when(this.skinFollow === "opt_out", (el) => el.child(div().h(ROW_H).flex_none().truncate().text_size(12).text_color(this.tok("text_muted")).tooltip(w.skin_herdr_keeps).child(w.skin_herdr_keeps)))
+      .child(div().h(ROW_H).flex_none().truncate().text_size(12).text_color(this.tok("text_muted")).tooltip(w.skin_light_note).child(w.skin_light_note))
       .child(h_flex().flex_wrap().gap(8).children(cards));
   }
 

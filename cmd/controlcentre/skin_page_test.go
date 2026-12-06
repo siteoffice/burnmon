@@ -61,6 +61,53 @@ func TestSettingsPageHoldsTheSkinFollowRow(t *testing.T) {
 	}
 }
 
+// SK.4 F2: a waiting agent is red (the state colour of blocked), never the amber of working.
+func TestNeedsYouReadsRedNotAmber(t *testing.T) {
+	for _, want := range []string{
+		".chip.need{color:var(--red)", ".rw.need{box-shadow:inset 2px 0 0 var(--red)}", ".rw .st.need{color:var(--red)}",
+		"r.state === 'blocked' ? ' need'", "r.state === 'blocked' ? 'need'", "h('span', 'c3', stateWord(r.state))",
+	} {
+		if !strings.Contains(pageHTML, want) {
+			t.Errorf("page.html lacks %q", want)
+		}
+	}
+	if regexp.MustCompile(`'blocked' \? '? ?warn'`).MatchString(pageHTML) {
+		t.Error("a blocked agent still gets the amber warn class")
+	}
+}
+
+// SK.4 F3: while a skin decides light or dark, the page's own switch and Theme row are off, with the reason on hover
+// (rules 3, 19 and 20).
+func TestOwnThemeSwitchIsOffWhileASkinApplies(t *testing.T) {
+	for _, want := range []string{
+		"The ZND skin decides light or dark. Opt out under ZND skin.", "function skinDecides()",
+		"setOff(b, true)", "if (key === 'theme' && skinDecides()) return;",
+	} {
+		if !strings.Contains(pageHTML, want) {
+			t.Errorf("page.html lacks %q", want)
+		}
+	}
+	if !strings.Contains(fnSrc(pageHTML, "function themeSwitch()"), "skinDecides()") {
+		t.Error("themeSwitch does not read skinDecides")
+	}
+	if !strings.Contains(fnSrc(pageHTML, "function skinApply("), "themeSwitch()") {
+		t.Error("skinApply does not redraw the theme switch")
+	}
+}
+
+// fnSrc: the text from the function header to the next top-level two-space "function" header.
+func fnSrc(src, head string) string {
+	i := strings.Index(src, head)
+	if i < 0 {
+		return ""
+	}
+	rest := src[i+len(head):]
+	if j := strings.Index(rest, "\n  function "); j >= 0 {
+		return rest[:j]
+	}
+	return rest
+}
+
 func TestStateWordInTheAgentChips(t *testing.T) {
 	if regexp.MustCompile(`chips\.push\(\[r\.state,`).MatchString(pageHTML) {
 		t.Error("a chip shows the raw state word")

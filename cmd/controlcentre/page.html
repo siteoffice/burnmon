@@ -88,6 +88,7 @@ svg.ic{width:16px;height:16px;flex:0 0 16px;fill:none;stroke:currentColor;stroke
 .chip{display:inline-block;font-family:var(--mono);font-size:10.5px;padding:1px 7px;border-radius:20px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
 .chip.on{color:var(--accent);border-color:var(--accent);background:var(--accent-fill)}
 .chip.warn{color:var(--amber);border-color:var(--amber);background:var(--amber-fill)}
+.chip.need{color:var(--red);border-color:var(--red)}
 .chips{display:flex;flex-wrap:wrap;gap:5px}
 .src{font-family:var(--mono);font-size:10.5px;color:var(--muted);overflow-wrap:anywhere}
 .lead .seg{margin-right:12px}
@@ -121,6 +122,8 @@ path.edge.rel{stroke:var(--accent);stroke-width:2;opacity:1}
 .rw:hover{background:var(--surface2)}
 .rw.sel{background:var(--accent-fill);box-shadow:inset 2px 0 0 var(--accent)}
 .rw.warn{box-shadow:inset 2px 0 0 var(--amber)}
+.rw.need{box-shadow:inset 2px 0 0 var(--red)}
+.rw.need .c3{color:var(--red)}
 .rw .tag{font-family:var(--mono);font-size:9.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--accent);flex:0 0 62px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rw .nm{font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rw .fn{font-family:var(--mono);font-size:12px;font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -128,6 +131,7 @@ path.edge.rel{stroke:var(--accent);stroke-width:2;opacity:1}
 .rw .rl{flex:0 0 96px;font-family:var(--mono);font-size:10.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rw .st{margin-left:auto;font-family:var(--mono);font-size:10.5px;color:var(--muted);white-space:nowrap}
 .rw .st.warn{color:var(--amber)}
+.rw .st.need{color:var(--red)}
 .rw .bd{background:var(--amber);color:var(--bg);font-family:var(--mono);font-size:10px;font-weight:600;border-radius:20px;padding:0 5px}
 .rw.hd{min-height:22px;border-bottom:1px solid var(--line);cursor:default}
 .rw.hd:hover{background:none}
@@ -527,6 +531,7 @@ var api = {
     var sl = document.getElementById('skinline');
     if (sl) { sl.textContent = st.line; sl.title = st.line; }
     modeAttr();
+    if (settingsLoaded) themeSwitch();
     heldRebase();
   }
 
@@ -579,15 +584,21 @@ var api = {
     }, function(e) { fail('Could not save the setting', e); });
   }
 
+  // While a skin is applied it decides light or dark, so the page's own switch and Theme row are off (rule 19)
+  // and say why on hover (rule 20). Opting out brings them back.
+  var SKIN_DECIDES = 'The ZND skin decides light or dark. Opt out under ZND skin.';
+  function skinDecides() { return !!skinSt.applied; }
+
   function themeSwitch() {
     var g = document.getElementById('theme');
     g.textContent = '';
     THEMES.forEach(function(t) {
-      var b = btn('', null, function() { saveSetting('theme', t); });
+      var b = btn('', null, function() { if (!skinDecides()) saveSetting('theme', t); });
       b.appendChild(icon(THEME_UI[t][0]));
       b.title = THEME_UI[t][1];
       b.setAttribute('aria-label', THEME_UI[t][1]);
       b.setAttribute('aria-pressed', String(settings.theme === t));
+      if (skinDecides()) { setOff(b, true); b.title = SKIN_DECIDES; }
       g.appendChild(b);
     });
   }
@@ -1571,7 +1582,10 @@ var api = {
   function paintHeld() {
     reportHeld();
     heldSegs.forEach(function(g) {
-      g[1].forEach(function(p) { p[0].setAttribute('aria-pressed', String(settingCur(g[0]) === p[1])); });
+      g[1].forEach(function(p) {
+        p[0].setAttribute('aria-pressed', String(settingCur(g[0]) === p[1]));
+        if (g[0] === 'theme') { setOff(p[0], skinDecides()); p[0].title = skinDecides() ? SKIN_DECIDES : ''; }
+      });
     });
     if (!heldBar || !heldBar.st.isConnected) return;
     var n = heldCount(), why = n ? heldWhy() : '', hd = held || {};
@@ -1621,6 +1635,7 @@ var api = {
 
   function holdSetting(key, value) {
     if (held && held.busy) return;
+    if (key === 'theme' && skinDecides()) return;
     var hd = heldInit();
     if (value === settingBase(key)) delete hd.settings[key];
     else hd.settings[key] = value;
@@ -2069,7 +2084,7 @@ var api = {
       else {
         var cur = Math.min(sub.page, pages.length - 1), span = pages[cur];
         list.slice(span.from, span.to).forEach(function(r) {
-          var b = btn('rw' + (r.state === 'blocked' ? ' warn' : '') + (sub.sel === r.id ? ' sel' : ''), null, function() {
+          var b = btn('rw' + (r.state === 'blocked' ? ' need' : '') + (sub.sel === r.id ? ' sel' : ''), null, function() {
             rowSel(b);
             sub.sel = r.id;
             sub.agent = r;
@@ -2081,7 +2096,7 @@ var api = {
           b.appendChild(c);
           b.appendChild(h('span', 'c3', r.kind));
           b.appendChild(h('span', 'c2', r.project));
-          b.appendChild(h('span', 'c3', r.state));
+          b.appendChild(h('span', 'c3', stateWord(r.state)));
           b.appendChild(h('span', 'c5', r.waiting_for));
           pane.appendChild(b);
         });
@@ -2102,7 +2117,7 @@ var api = {
     var box = h('div', 'dec');
     (lines || []).forEach(function(x) { box.appendChild(h(x[1] === 'src' ? 'span' : 'p', x[1], x[0])); });
     var chips = [];
-    if (r.state) chips.push([stateWord(r.state), r.state === 'blocked' ? 'warn' : '']);
+    if (r.state) chips.push([stateWord(r.state), r.state === 'blocked' ? 'need' : '']);
     if (r.waiting_for) chips.push(['waiting for ' + r.waiting_for, 'warn']);
     if (!listed) chips.push(['no longer listed', 'on']);
     detail({k: 'Agent / ' + (r.project || ''), t: r.id, chips: chips,

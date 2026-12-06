@@ -149,6 +149,7 @@ func heldHarness(t *testing.T) string {
 	}
 	return "var settings = {width: 80, menu: 'text', weeks: 2, theme: 'system', git_prs: false, panel: 'normal', panel_px: 0};\n" +
 		"var held = null, heldSegs = [], heldBar = null, heldSent = false;\n" +
+		"var skinSt = {applied: false, follow: true};\n" + pageFunc(t, "skinDecides") + "\n" +
 		"var api = {held: function() {}};\n" +
 		"var pane = {querySelectorAll: function() { return []; }};\n" +
 		strings.Join(parts, "\n") + "\n"

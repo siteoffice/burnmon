@@ -2211,7 +2211,24 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
   }
   // While the ZND skin is applied it decides light or dark, so the L key waits until the app opts out.
   var skinOn = false;
-  function toggleLightTheme(){ if(skinOn) return; applyTheme(!isLightTheme(), true); }
+  // The L key says why it does nothing while a skin applies: one line at the bottom, gone after 4 s.
+  var skinKeyTimer = 0;
+  function skinKeyNote(){
+    var el = document.getElementById('skinKeyNote');
+    if(!el){
+      el = document.createElement('div');
+      el.id = 'skinKeyNote';
+      el.setAttribute('role', 'status');
+      el.style.cssText = 'position:fixed;left:50%;bottom:14px;transform:translateX(-50%);max-width:90%;padding:4px 12px;border:1px solid var(--bd);border-radius:6px;background:var(--panel2);color:var(--strong);font-size:12px;z-index:50;white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
+      document.body.appendChild(el);
+    }
+    el.textContent = 'The ZND skin decides light or dark. Opt out under ZND skin.';
+    el.title = el.textContent;
+    el.hidden = false;
+    clearTimeout(skinKeyTimer);
+    skinKeyTimer = setTimeout(function(){ el.hidden = true; }, 4000);
+  }
+  function toggleLightTheme(){ if(skinOn){ skinKeyNote(); return; } applyTheme(!isLightTheme(), true); }
   // The ZND skin (skins spec scope 6). Go gives the state (znd.json, the theme file): the CSS that sets
   // the mapped variables, light or dark, and the gear line. bdevSkin is read at start and every 5 s while
   // the window is shown (the K4 row fallback); an unchanged state redraws nothing. Without a skin the

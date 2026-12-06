@@ -68,6 +68,18 @@ func TestGearHasTheSkinLineAndTheOptOut(t *testing.T) {
 	}
 }
 
+// SK.4 F3: the L key does not fail silently while a skin decides light or dark.
+func TestLKeySaysWhyWhileASkinApplies(t *testing.T) {
+	for _, want := range []string{
+		"The ZND skin decides light or dark. Opt out under ZND skin.", "function skinKeyNote()", `getElementById('skinKeyNote')`,
+		"if(skinOn){ skinKeyNote(); return; }",
+	} {
+		if !strings.Contains(pageHTML, want) {
+			t.Errorf("page.html lacks %q", want)
+		}
+	}
+}
+
 func TestStateWordNeedsYouInTheWaitTiers(t *testing.T) {
 	if strings.Contains(pageHTML, "['blocked','Blocked'") {
 		t.Error("the tier still reads Blocked")

@@ -135,6 +135,7 @@
     "skin_light": "light",
     "skin_dark": "dark",
     "skin_current": "in use",
+    "skin_light_note": "Light skins show in Herdr when Windows is in light mode.",
     "skin_herdr_keeps": "Herdr keeps its own theme (Settings)",
     "skin_not_saved": "The skin changed, but znd could not save it (is znd older than this mod?)",
     "skin_unreadable": "Herdr could not apply the skin {name}",
