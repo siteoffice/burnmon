@@ -289,3 +289,8 @@ def rail(tiles_w):
     for x in range(0, w, 8):
         d.rectangle([x, 5, x + 1, 10], fill=hexc('c4ccd8'))
     return im
+
+
+# NR.20: the sprites redrawn by the review of NR.19 take over the old names
+from place_station_fix import gravity_ring, reactor, sock, robot_arm  # noqa: E402,F401
+from place_station_fix2 import crack, drone, cart, suit_rack, cot, pipes, zone_patch  # noqa: E402,F401

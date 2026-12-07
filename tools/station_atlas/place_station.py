@@ -37,7 +37,11 @@ TINT_PLANT = ((0.55, 0.78, 0.72), (4, 10, 20))
 SCREENS = {'working': 'lit', 'needs you': 'red', 'done': 'blue', 'idle': 'dim'}
 LANDMARKS = ['robot arm', 'gravity ring', 'reactor', 'cargo boxes', 'escape pod', 'dish antenna', 'glass dome',
              'coffee machine', 'legacy bin', 'hull crack', 'docking board', 'window drone', 'second airlock']
-FLOOR = ['supply crates three', 'supply crates four', 'supply crates', 'supply crates two', 'workbench', 'workbench two', 'cargo boxes two', 'tower one', 'tower two']
+FLOOR = ['supply crates', 'workbench', 'cargo cart', 'pipes', 'pipes two', 'med cot', 'suit rack', 'tower one', 'tower two']
+ZONE_KIND = {'galley': 'galley', 'stores': 'stores', 'engineering': 'engine', 'hangar': 'hangar'}
+SPRITE = {'supply crates': 'crates', 'workbench': 'bench', 'cargo boxes': 'cargo', 'cargo cart': 'cart', 'pipes': 'pipes',
+          'pipes two': 'pipes2', 'tower one': 'tower', 'tower two': 'tower', 'med cot': 'cot', 'suit rack': 'rack'}
+FLOAT_GAP = 6
 PLAN_W, PLAN_H = 43, 24
 
 
@@ -55,7 +59,7 @@ def compose(W_, H_, zone, night):
     wt, ht = wl // T, hl // T
     zw, zh = (zone or (W_, H_))
     extra = max(0, ht - 29)
-    dyt = 3 + extra // 2
+    dyt = 5 + extra // 2
     dye = ht - 3
     dw = min(wt - 6, 55)
     dxl = (wt - dw) // 2
@@ -146,30 +150,32 @@ def compose(W_, H_, zone, night):
     put(S.mat(), (gx - 4) * T, (dye - 1) * T - 8, 'full' if night else None)
     block(gx - 4, dye - 2, 8, 1)
     sock_img = MR.sock()[0]
-    sock_img = sock_img.resize((sock_img.width * 2, sock_img.height * 2), Image.NEAREST)
-    # outside the hull: the robot arm (main landmark), the dish and the window drone
-    arm_x = cx0 + 20
+    # outside the hull: the robot arm (main landmark, 12 by 5 tiles, base on the hull) and the dish; on the hull
+    # panels beside the modules: the hull crack (left) and the window drone with its porthole (right)
+    arm_x = cx0 + 14
     arm_img = MR.robot_arm(0)[0]
     dish_x = dxl + 2
-    drone_k = ports[(cx0 + 5 - dxl) // 3]
     clusters = [
         ('galley', (dxl + 2, main_row + 3), [('coffee machine', 2, 2, MR.coffee(), 0, 0), ('glass dome', 4, 3, MR.dome(), 3, 0),
-                                              ('supply crates', 2, 2, MR.supply_crates(), 0, 3)]),
-        ('stores', (dxl + 2, main_row + 8), [('cargo boxes', 3, 2, MR.cargo(), 0, 0), ('supply crates two', 2, 2, MR.supply_crates(), 4, 0),
-                                             ('workbench', 3, 2, MR.workbench(), 0, 3), ('cargo boxes two', 3, 2, MR.cargo(), 4, 3)]),
+                                              ('supply crates', 2, 2, MR.supply_crates(), 0, 3), ('workbench', 3, 2, MR.workbench(), 3, 4)]),
+        ('stores', (dxl + 2, main_row + 9), [('cargo boxes', 3, 2, MR.cargo(), 0, 0), ('cargo cart', 3, 2, MR.cart(), 4, 0),
+                                             ('pipes', 3, 1, MR.pipes(), 0, 3)]),
         ('ring deck', (gx - 10, main_row + 3), [('gravity ring', 5, 5, MR.gravity_ring(0), 0, 0)]),
-        ('engineering', (gx + 5, main_row + 3), [('reactor', 3, 3, MR.reactor(False), 0, 0), ('legacy bin', 2, 2, MR.bin_legacy(), 4, 0),
-                                                 ('hull crack', 3, 2, MR.crack(), 7, 0), ('workbench two', 3, 2, MR.workbench(), 0, 4)]),
+        ('engineering', (gx + 5, main_row + 3), [('reactor', 3, 4, MR.reactor(False), 0, 0), ('legacy bin', 2, 2, MR.bin_legacy(), 4, 0),
+                                                 ('pipes two', 3, 1, MR.pipes(), 0, 5)]),
         ('hangar', (dxr - 12, main_row + 8), [('escape pod', 3, 3, MR.pod(), 0, 0), ('second airlock', 2, 3, MR.airlock2(), 4, 0)]),
         ('docking', (gx + 5, dye - 4), [('docking board', 6, 2, MR.dock_board(), 0, 0)]),
-        ('left side', (dxl + 2, cy + 1), [('tower one', 2, 3, (BAY.tower(True), []), 0, 0), ('supply crates three', 2, 2, MR.supply_crates(), 0, 4)]),
-        ('right side', (dxr - 4, cy + 1), [('tower two', 2, 3, (BAY.tower(True), []), 0, 0), ('supply crates four', 2, 2, MR.supply_crates(), 0, 4)]),
+        ('left side', (dxl + 2, cy + 3), [('tower one', 2, 3, (BAY.tower(True), []), 0, 0), ('med cot', 3, 2, MR.cot(), 0, 4)]),
+        ('right side', (dxr - 4, cy + 3), [('tower two', 2, 3, (BAY.tower(True), []), 0, 0), ('suit rack', 2, 3, MR.suit_rack(), 0, 3)]),
     ]
     fixed = set(occ)
     placed, member_of = {}, {}
-    placed['robot arm'] = (arm_x, dyt - 3, 8, 3, (arm_img, []))
+    placed['robot arm'] = (arm_x, dyt - 5, 12, 5, (arm_img, []))
     placed['dish antenna'] = (dish_x, dyt - 3, 3, 3, MR.dish())
-    placed['window drone'] = ((dxl + drone_k) - 0, dyt - 1, 2, 1, MR.drone(0))
+    placed['hull crack'] = (dxl + 2, cy, 3, 2, MR.crack())
+    placed['window drone'] = (dxr - 4, cy, 3, 2, MR.drone())
+    block(dxl + 2, cy, 3, 2)
+    block(dxr - 4, cy, 3, 2)
     for (cname, (ax, ay), members) in clusters:
         for (nm, w, h, part, ddx, ddy) in members:
             pos = scan((ax + ddx, ay + ddy), w, h)
@@ -180,13 +186,13 @@ def compose(W_, H_, zone, night):
     zones = 0
     for (cname, anc, members) in clusters:
         got = [placed[m[0]] for m in members if m[0] in placed]
-        if len(got) < 2:
+        if not got or (cname not in ZONE_KIND and cname != "ring deck"):
             continue
         x0 = min(g[0] for g in got) - 1
         y0 = min(g[1] for g in got) - 1
         x1 = max(g[0] + g[2] for g in got) + 1
         y1 = max(g[1] + g[3] for g in got) + 1
-        patch = MR.zone_patch((x1 - x0) * T, (y1 - y0) * T)
+        patch = MR.zone_patch((x1 - x0) * T, (y1 - y0) * T, ZONE_KIND.get(cname, "engine"))
         if night:
             patch = S.tint(patch, (0.7, 0.8, 1.0), (0, 0, 0))
         for ti in range(x0, x1):
@@ -218,15 +224,23 @@ def compose(W_, H_, zone, night):
     sock_clear = True
     if 'coffee machine' in placed:
         cxp, cyp = placed['coffee machine'][0] * T, placed['coffee machine'][1] * T
-        put(sock_img, cxp + 38, cyp - 6, 'full' if night else None)
+        put(sock_img, cxp + 36, cyp - 14, 'full' if night else None)
     # modules, desks, crew
     room_out, marks_pos, lit_screens, towers = [], [], 0, 0
+    mod_light = False
+    repeats = 0
+    for (cname, anc, members) in clusters:
+        ids = [SPRITE[m[0]] for m in members if m[0] in placed and m[0] in SPRITE]
+        repeats += len(ids) - len(set(ids))
     board_col = A.hexc('0e141c') if night else A.hexc('14181e')
     small_col = A.hexc('2a3444') if night else A.hexc('4a5260')
     for (rname, size, desks, rx, ry, cw, ch, pairs) in rooms:
         cab, door, brd = pics[rname]
         ox, oy = rx * T, ry * T
         put(cab, ox, oy)
+        if night:
+            im.alpha_composite(MR.pool(cw * T - 20, (ch - 3) * T, (255, 236, 200), 10), (ox + 10, oy + 3 * T))
+            mod_light = True
         fy = (ch - 1) * T
         for img, x, y in ([(BAY.tower(True), 8, fy - 33)] + ([(BAY.tower(False), 130, (1 + S.WALL_T) * T + 14)] if pairs == 2 else [])):
             im.alpha_composite(S.tint(img, *TINT_PLANT) if night else img, (ox + x, oy + y))
@@ -250,7 +264,8 @@ def compose(W_, H_, zone, night):
                 if state == 'working':
                     put(S.crew(lk, 'sit', i % 2), sx + 16, sy + 2, TINT_CREW)
                 elif state == 'idle' and mins < 60:
-                    put(S.crew(lk, 'float'), sx + 16, sy - 4, TINT_CREW)
+                    im.alpha_composite(MR.pool(16, 5, (20, 30, 50), 40, 3), (sx + 16, sy + 19))
+                    put(S.crew(lk, 'float'), sx + 16, sy - 10, TINT_CREW)
                     floating = pouch = True
                 elif state == 'idle':
                     bag = True
@@ -320,7 +335,10 @@ def compose(W_, H_, zone, night):
             'grating_tiles': len(paths), 'clusters': zones, 'arm_outside_hull': True, 'clock_hands': 2,
             'city_lights': night, 'lit_screens': lit_screens, 'porthole_glow': len(ports) if night else 0,
             'night_light': 'blue' if night else 'off', 'floor_things': sum(1 for n in FLOOR if n in lm_ok) + towers,
-            'hull_parts': ['top hull', 'side hull', 'bottom hull', 'airlock'], 'deck_tiles': [dw, dye - dyt + 1]}
+            'hull_parts': ['top hull', 'side hull', 'bottom hull', 'airlock'], 'deck_tiles': [dw, dye - dyt + 1],
+            'sock_h': sock_img.height, 'drone_w': MR.drone()[0].width, 'crack_on': 'hull', 'zone_outline': False,
+            'repeated_sprites': repeats, 'arm_top_margin_px': (dyt - 5) * T + 9, 'arm_w': 12, 'float_gap_px': FLOAT_GAP,
+            'module_night_light': mod_light, 'ring_spokes': 8, 'reactor_core': 'cylinder'}
 
 
 def main():

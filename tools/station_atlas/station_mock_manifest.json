@@ -245,10 +245,9 @@
     }
    ],
    "signs": [
-    "ARCHIVE",
+    "technical debt",
     "ARCHIVE",
     "legacy",
-    "technical debt",
     "out of order",
     "do not open",
     "(again)",
@@ -257,7 +256,7 @@
     "UTC",
     "local"
    ],
-   "images": 105,
+   "images": 104,
    "wall_tiles": 3,
    "room_tiles": 9,
    "plant_tiles": 2,
@@ -278,11 +277,11 @@
    },
    "gate_tiles": 8,
    "gate_mat": true,
-   "ground_free": 0.448,
+   "ground_free": 0.391,
    "night": false,
    "portholes": 18,
-   "grating_tiles": 160,
-   "clusters": 6,
+   "grating_tiles": 156,
+   "clusters": 5,
    "arm_outside_hull": true,
    "clock_hands": 2,
    "city_lights": false,
@@ -298,8 +297,19 @@
    ],
    "deck_tiles": [
     54,
-    26
-   ]
+    24
+   ],
+   "sock_h": 23,
+   "drone_w": 48,
+   "crack_on": "hull",
+   "zone_outline": false,
+   "repeated_sprites": 0,
+   "arm_top_margin_px": 41,
+   "arm_w": 12,
+   "float_gap_px": 6,
+   "module_night_light": false,
+   "ring_spokes": 8,
+   "reactor_core": "cylinder"
   },
   {
    "W": 3440,
@@ -544,10 +554,9 @@
     }
    ],
    "signs": [
-    "ARCHIVE",
+    "technical debt",
     "ARCHIVE",
     "legacy",
-    "technical debt",
     "out of order",
     "do not open",
     "(again)",
@@ -556,7 +565,7 @@
     "UTC",
     "local"
    ],
-   "images": 109,
+   "images": 107,
    "wall_tiles": 3,
    "room_tiles": 9,
    "plant_tiles": 2,
@@ -577,11 +586,11 @@
    },
    "gate_tiles": 8,
    "gate_mat": true,
-   "ground_free": 0.409,
+   "ground_free": 0.342,
    "night": false,
    "portholes": 18,
-   "grating_tiles": 158,
-   "clusters": 6,
+   "grating_tiles": 154,
+   "clusters": 5,
    "arm_outside_hull": true,
    "clock_hands": 2,
    "city_lights": false,
@@ -597,8 +606,19 @@
    ],
    "deck_tiles": [
     55,
-    24
-   ]
+    22
+   ],
+   "sock_h": 23,
+   "drone_w": 48,
+   "crack_on": "hull",
+   "zone_outline": false,
+   "repeated_sprites": 0,
+   "arm_top_margin_px": 9,
+   "arm_w": 12,
+   "float_gap_px": 6,
+   "module_night_light": false,
+   "ring_spokes": 8,
+   "reactor_core": "cylinder"
   },
   {
    "W": 3440,
@@ -843,10 +863,9 @@
     }
    ],
    "signs": [
-    "ARCHIVE",
+    "technical debt",
     "ARCHIVE",
     "legacy",
-    "technical debt",
     "out of order",
     "do not open",
     "(again)",
@@ -855,7 +874,7 @@
     "UTC",
     "local"
    ],
-   "images": 120,
+   "images": 118,
    "wall_tiles": 3,
    "room_tiles": 9,
    "plant_tiles": 2,
@@ -876,11 +895,11 @@
    },
    "gate_tiles": 8,
    "gate_mat": true,
-   "ground_free": 0.409,
+   "ground_free": 0.342,
    "night": true,
    "portholes": 18,
-   "grating_tiles": 158,
-   "clusters": 6,
+   "grating_tiles": 154,
+   "clusters": 5,
    "arm_outside_hull": true,
    "clock_hands": 2,
    "city_lights": true,
@@ -896,8 +915,19 @@
    ],
    "deck_tiles": [
     55,
-    24
-   ]
+    22
+   ],
+   "sock_h": 23,
+   "drone_w": 48,
+   "crack_on": "hull",
+   "zone_outline": false,
+   "repeated_sprites": 0,
+   "arm_top_margin_px": 9,
+   "arm_w": 12,
+   "float_gap_px": 6,
+   "module_night_light": true,
+   "ring_spokes": 8,
+   "reactor_core": "cylinder"
   }
  ]
 }

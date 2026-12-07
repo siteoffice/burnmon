@@ -1,0 +1,2504 @@
+{
+ "schema": 0,
+ "name": "station-place",
+ "kind": "place",
+ "tile": 16,
+ "scales": [
+  1,
+  2,
+  3,
+  4,
+  5,
+  6
+ ],
+ "title": "Station",
+ "author": "ZeroNonsense.dev",
+ "licence": "CC0",
+ "credits": [
+  {
+   "source": "drawn for ZND by tools/station_atlas/place_station_kit.py (every part)",
+   "licence": "CC0"
+  }
+ ],
+ "preview": "preview.png",
+ "worker_px_1x": 22,
+ "ground": {
+  "day": "ground",
+  "night": "ground_night"
+ },
+ "outside": {
+  "day": "space",
+  "night": "space_night",
+  "extra": [
+   {
+    "part": "planet",
+    "corner": "tr"
+   }
+  ]
+ },
+ "edge": {
+  "inset": 2,
+  "top": {
+   "rows": 1,
+   "one": "hull_top_1",
+   "eight": "hull_top_8",
+   "night_one": "hull_top_night_1",
+   "night_eight": "hull_top_night_8"
+  },
+  "bottom": {
+   "one": "hull_bottom_1",
+   "eight": "hull_bottom_8",
+   "night_one": "hull_bottom_night_1",
+   "night_eight": "hull_bottom_night_8"
+  },
+  "side": {
+   "one": "hull_side_1",
+   "eight": "hull_side_8",
+   "night_one": "hull_side_night_1",
+   "night_eight": "hull_side_night_8"
+  },
+  "corner": null,
+  "gate": {
+   "from": -4,
+   "w": 8,
+   "open": "airlock_open",
+   "shut": "airlock_shut",
+   "sign": "shut_lock"
+  }
+ },
+ "paths": {
+  "h": {
+   "one": "grate_h",
+   "eight": "grate_h8"
+  },
+  "v": {
+   "one": "grate_v",
+   "eight": "grate_v8"
+  }
+ },
+ "layout": {
+  "room_gap": 2,
+  "margin": 2,
+  "one_row_extra": 6,
+  "rows_extra": 2,
+  "rule": "try one row and more rows at each whole scale from 6 down to 1; keep the largest scale, fewer rows win a tie"
+ },
+ "rooms": [
+  {
+   "desks": 2,
+   "w": 10,
+   "h": 9,
+   "wall": 3,
+   "slots": [
+    [
+     32,
+     64
+    ],
+    [
+     80,
+     64
+    ]
+   ],
+   "door_x": 64,
+   "door_w": 32,
+   "board": [
+    10,
+    2,
+    140,
+    20
+   ],
+   "picture": {
+    "day": "room_R2",
+    "night": "room_R2_night"
+   },
+   "door_glow": {
+    "part": "glow_door",
+    "dx": -8,
+    "dy": 0
+   },
+   "furniture": []
+  },
+  {
+   "desks": 4,
+   "w": 17,
+   "h": 9,
+   "wall": 3,
+   "slots": [
+    [
+     32,
+     64
+    ],
+    [
+     80,
+     64
+    ],
+    [
+     160,
+     64
+    ],
+    [
+     208,
+     64
+    ]
+   ],
+   "door_x": 112,
+   "door_w": 32,
+   "board": [
+    10,
+    2,
+    252,
+    20
+   ],
+   "picture": {
+    "day": "room_R4",
+    "night": "room_R4_night"
+   },
+   "door_glow": {
+    "part": "glow_door",
+    "dx": -8,
+    "dy": 0
+   },
+   "furniture": []
+  }
+ ],
+ "desk": {
+  "at": {
+   "chair": [
+    13,
+    6
+   ],
+   "sit": [
+    16,
+    2
+   ],
+   "lean": [
+    16,
+    -10
+   ],
+   "stand": [
+    31,
+    15
+   ],
+   "desk": [
+    0,
+    18
+   ],
+   "monitor": [
+    -1,
+    7
+   ],
+   "empty": [
+    13,
+    6
+   ]
+  },
+  "parts": {
+   "desk": "desk",
+   "chair": "chair",
+   "monitor_on": [
+    "screens_0",
+    "screens_1"
+   ],
+   "monitor_off": "screens_off"
+  },
+  "keyboard": {
+   "x": 4,
+   "y": 28,
+   "w": 1,
+   "h": 1
+  },
+  "plate": {
+   "x": 1,
+   "y": 36,
+   "w": 46,
+   "h": 12
+  },
+  "hit": {
+   "x": 0,
+   "y": -2,
+   "w": 48,
+   "h": 50
+  },
+  "none": {
+   "x": 0,
+   "y": 10,
+   "w": 44
+  },
+  "more": {
+   "x": 2,
+   "y": 20,
+   "w": 44,
+   "hit": {
+    "x": 0,
+    "y": 14,
+    "w": 48,
+    "h": 16
+   }
+  },
+  "life": []
+ },
+ "workers": {
+  "looks": 4,
+  "part": "worker_L{look}_{pose}",
+  "state": {
+   "working": {
+    "poses": [
+     "sit_0",
+     "sit_1"
+    ],
+    "at": "sit",
+    "monitor": true
+   },
+   "blocked": {
+    "poses": [
+     "wave_0",
+     "wave_1"
+    ],
+    "at": "stand",
+    "mark": "bubble",
+    "screen": "screens_red"
+   },
+   "done": {
+    "poses": [
+     "done"
+    ],
+    "at": "stand",
+    "mark": "tick",
+    "screen": "screens_blue"
+   },
+   "idle": {
+    "poses": [
+     "float"
+    ],
+    "at": "lean",
+    "screen": "screens_dim",
+    "steps": [
+     {
+      "after_s": 600,
+      "mark": "mug2"
+     },
+     {
+      "after_s": 3600,
+      "mark": "zzz"
+     }
+    ]
+   }
+  },
+  "no_agent": {
+   "part": "seat_helmet",
+   "at": "empty",
+   "chair": false
+  }
+ },
+ "marks": {
+  "bubble": {
+   "part": "mark_bubble",
+   "at": [
+    31,
+    -1
+   ]
+  },
+  "tick": {
+   "part": "mark_tick",
+   "at": [
+    31,
+    -1
+   ]
+  },
+  "zzz": {
+   "part": "mark_zzz",
+   "at": [
+    34,
+    -20
+   ]
+  },
+  "mug2": {
+   "part": "mark_mug2",
+   "at": [
+    30,
+    4
+   ]
+  }
+ },
+ "landmarks": [
+  {
+   "name": "robot arm",
+   "part": "arm_0",
+   "tiles": [
+    12,
+    4
+   ],
+   "order": 1,
+   "anchor": {
+    "row": [
+     "centre-6",
+     "top+1"
+    ],
+    "rows": [
+     "centre-6",
+     "top+1"
+    ]
+   },
+   "main": true,
+   "hover": "arm",
+   "variants": {
+    "row": {
+     "stem": "arm",
+     "tiles": [
+      12,
+      4
+     ]
+    },
+    "rows": {
+     "stem": "arm",
+     "tiles": [
+      12,
+      4
+     ]
+    }
+   },
+   "life": [
+    {
+     "key": "any_working",
+     "frames": [
+      "_0",
+      "_1"
+     ],
+     "still": "_0",
+     "hover": "arm"
+    }
+   ]
+  },
+  {
+   "name": "gravity ring",
+   "part": "ring_0",
+   "tiles": [
+    5,
+    5
+   ],
+   "order": 2,
+   "anchor": {
+    "row": [
+     "left+1",
+     "top+8"
+    ],
+    "rows": [
+     "left+1",
+     "top+8"
+    ]
+   },
+   "hover": "ring",
+   "variants": {
+    "row": {
+     "stem": "ring",
+     "tiles": [
+      5,
+      5
+     ]
+    },
+    "rows": {
+     "stem": "ring",
+     "tiles": [
+      5,
+      5
+     ]
+    }
+   },
+   "life": [
+    {
+     "key": "all_working",
+     "frames": [
+      "_0",
+      "_1"
+     ],
+     "still": "_0",
+     "hover": "ring"
+    }
+   ]
+  },
+  {
+   "name": "reactor",
+   "part": "reactor",
+   "tiles": [
+    3,
+    4
+   ],
+   "order": 3,
+   "anchor": {
+    "row": [
+     "centre+8",
+     "top+1"
+    ],
+    "rows": [
+     "centre+8",
+     "top+1"
+    ]
+   },
+   "hover": "reactor",
+   "life": [
+    {
+     "key": "night",
+     "swap": "reactor_n"
+    },
+    {
+     "key": "burn_high",
+     "swap": "reactor_vent",
+     "hover": "reactor_vent"
+    }
+   ]
+  },
+  {
+   "name": "coffee machine",
+   "part": "coffee",
+   "tiles": [
+    2,
+    2
+   ],
+   "order": 4,
+   "anchor": {
+    "row": [
+     "left+7",
+     "top+1"
+    ],
+    "rows": [
+     "left+7",
+     "top+1"
+    ]
+   },
+   "hover": "coffee",
+   "life": [
+    {
+     "key": "night",
+     "swap": "coffee_n"
+    }
+   ]
+  },
+  {
+   "name": "glass dome",
+   "part": "dome",
+   "tiles": [
+    4,
+    3
+   ],
+   "order": 5,
+   "anchor": {
+    "row": [
+     "left+10",
+     "top+1"
+    ],
+    "rows": [
+     "left+10",
+     "top+1"
+    ]
+   },
+   "hover": "dome",
+   "life": [
+    {
+     "key": "night",
+     "swap": "dome_n"
+    }
+   ]
+  },
+  {
+   "name": "escape pod",
+   "part": "pod",
+   "tiles": [
+    3,
+    3
+   ],
+   "order": 6,
+   "anchor": {
+    "row": [
+     "right-4",
+     "top+5"
+    ],
+    "rows": [
+     "right-4",
+     "top+5"
+    ]
+   },
+   "hover": "pod",
+   "life": [
+    {
+     "key": "night",
+     "swap": "pod_n"
+    }
+   ]
+  },
+  {
+   "name": "legacy bin",
+   "part": "bin",
+   "tiles": [
+    2,
+    2
+   ],
+   "order": 7,
+   "anchor": {
+    "row": [
+     "centre+13",
+     "top+1"
+    ],
+    "rows": [
+     "centre+13",
+     "top+1"
+    ]
+   },
+   "hover": "legacy",
+   "life": [
+    {
+     "key": "night",
+     "swap": "bin_n"
+    }
+   ]
+  },
+  {
+   "name": "second airlock",
+   "part": "airlock2",
+   "tiles": [
+    2,
+    3
+   ],
+   "order": 8,
+   "anchor": {
+    "row": [
+     "right-4",
+     "top+12"
+    ],
+    "rows": [
+     "right-4",
+     "top+12"
+    ]
+   },
+   "hover": "airlock2",
+   "life": [
+    {
+     "key": "night",
+     "swap": "airlock2_n"
+    }
+   ]
+  },
+  {
+   "name": "dish antenna",
+   "part": "dish",
+   "tiles": [
+    3,
+    3
+   ],
+   "order": 9,
+   "anchor": {
+    "row": [
+     "left+15",
+     "top+1"
+    ],
+    "rows": [
+     "left+15",
+     "top+1"
+    ]
+   },
+   "hover": "dish",
+   "life": [
+    {
+     "key": "night",
+     "swap": "dish_n"
+    }
+   ]
+  },
+  {
+   "name": "hull crack",
+   "part": "crack",
+   "tiles": [
+    3,
+    2
+   ],
+   "order": 10,
+   "anchor": {
+    "row": [
+     "left+1",
+     "top+1"
+    ],
+    "rows": [
+     "left+1",
+     "top+1"
+    ]
+   },
+   "hover": "crack",
+   "life": [
+    {
+     "key": "night",
+     "swap": "crack_n"
+    }
+   ]
+  },
+  {
+   "name": "window drone",
+   "part": "drone",
+   "tiles": [
+    3,
+    2
+   ],
+   "order": 11,
+   "anchor": {
+    "row": [
+     "right-4",
+     "top+1"
+    ],
+    "rows": [
+     "right-4",
+     "top+1"
+    ]
+   },
+   "hover": "drone",
+   "life": [
+    {
+     "key": "night",
+     "swap": "drone_n"
+    }
+   ]
+  },
+  {
+   "name": "tower one",
+   "part": "tower",
+   "tiles": [
+    2,
+    3
+   ],
+   "order": 12,
+   "anchor": {
+    "row": [
+     "left+1",
+     "top+4"
+    ],
+    "rows": [
+     "left+1",
+     "top+4"
+    ]
+   },
+   "life": [
+    {
+     "key": "night",
+     "swap": "tower_n"
+    }
+   ]
+  },
+  {
+   "name": "tower two",
+   "part": "tower",
+   "tiles": [
+    2,
+    3
+   ],
+   "order": 13,
+   "anchor": {
+    "row": [
+     "right-3",
+     "top+9"
+    ],
+    "rows": [
+     "right-3",
+     "top+9"
+    ]
+   },
+   "life": [
+    {
+     "key": "night",
+     "swap": "tower_n"
+    }
+   ]
+  },
+  {
+   "name": "med cot",
+   "part": "cot",
+   "tiles": [
+    3,
+    2
+   ],
+   "order": 14,
+   "anchor": {
+    "row": [
+     "left+1",
+     "top+14"
+    ],
+    "rows": [
+     "left+1",
+     "top+14"
+    ]
+   },
+   "hover": "cot",
+   "life": [
+    {
+     "key": "night",
+     "swap": "cot_n"
+    }
+   ]
+  },
+  {
+   "name": "suit rack",
+   "part": "rack",
+   "tiles": [
+    2,
+    3
+   ],
+   "order": 15,
+   "anchor": {
+    "row": [
+     "right-3",
+     "top+15"
+    ],
+    "rows": [
+     "right-3",
+     "top+15"
+    ]
+   },
+   "hover": "rack",
+   "life": [
+    {
+     "key": "night",
+     "swap": "rack_n"
+    }
+   ]
+  },
+  {
+   "name": "supply boxes",
+   "part": "supply",
+   "tiles": [
+    2,
+    2
+   ],
+   "order": 16,
+   "anchor": {
+    "row": [
+     "left+1",
+     "bottom-4"
+    ],
+    "rows": [
+     "left+1",
+     "bottom-4"
+    ]
+   },
+   "life": [
+    {
+     "key": "night",
+     "swap": "supply_n"
+    }
+   ]
+  },
+  {
+   "name": "workbench",
+   "part": "bench",
+   "tiles": [
+    3,
+    2
+   ],
+   "order": 17,
+   "anchor": {
+    "row": [
+     "left+4",
+     "bottom-4"
+    ],
+    "rows": [
+     "left+4",
+     "bottom-4"
+    ]
+   },
+   "life": [
+    {
+     "key": "night",
+     "swap": "bench_n"
+    }
+   ]
+  },
+  {
+   "name": "cargo boxes",
+   "part": "cargo",
+   "tiles": [
+    3,
+    2
+   ],
+   "order": 18,
+   "anchor": {
+    "row": [
+     "left+8",
+     "bottom-4"
+    ],
+    "rows": [
+     "left+8",
+     "bottom-4"
+    ]
+   },
+   "hover": "archive",
+   "life": [
+    {
+     "key": "night",
+     "swap": "cargo_n"
+    }
+   ]
+  },
+  {
+   "name": "pipes",
+   "part": "pipes",
+   "tiles": [
+    3,
+    1
+   ],
+   "order": 19,
+   "anchor": {
+    "row": [
+     "centre-8",
+     "bottom-3"
+    ],
+    "rows": [
+     "centre-8",
+     "bottom-3"
+    ]
+   },
+   "life": [
+    {
+     "key": "night",
+     "swap": "pipes_n"
+    }
+   ]
+  },
+  {
+   "name": "cargo cart",
+   "part": "cart",
+   "tiles": [
+    3,
+    2
+   ],
+   "order": 20,
+   "anchor": {
+    "row": [
+     "right-12",
+     "bottom-4"
+    ],
+    "rows": [
+     "right-12",
+     "bottom-4"
+    ]
+   },
+   "life": [
+    {
+     "key": "night",
+     "swap": "cart_n"
+    }
+   ]
+  },
+  {
+   "name": "docking board",
+   "part": "dock",
+   "tiles": [
+    6,
+    2
+   ],
+   "order": 21,
+   "anchor": {
+    "row": [
+     "gate+5",
+     "bottom-4"
+    ],
+    "rows": [
+     "gate+5",
+     "bottom-4"
+    ]
+   },
+   "role": "gate_sign",
+   "hover": "dock"
+  },
+  {
+   "name": "deploy box",
+   "part": "friday",
+   "tiles": [
+    2,
+    2
+   ],
+   "order": 22,
+   "anchor": {
+    "row": [
+     "gate-8",
+     "bottom-4"
+    ],
+    "rows": [
+     "gate-8",
+     "bottom-4"
+    ]
+   },
+   "when": "friday_late",
+   "hover": "friday_deploy"
+  }
+ ],
+ "props": {
+  "part": "prop_{kind}",
+  "per_landmark": 1,
+  "clusters": {},
+  "kinds": {}
+ },
+ "lamps": {
+  "day": "lamp_off",
+  "night": "lamp_on",
+  "tiles": [
+   1,
+   2
+  ],
+  "pool": {
+   "part": "lamp_pool",
+   "dx": -24,
+   "dy": 0
+  },
+  "spots": "block_corners",
+  "hover": "night"
+ },
+ "mover": {
+  "frames": [
+   "sock"
+  ],
+  "stay_ticks": 10,
+  "hover": "sock",
+  "spots": [
+   {
+    "landmark": "coffee machine",
+    "dx": 36,
+    "dy": -14
+   },
+   {
+    "landmark": "glass dome",
+    "dx": 40,
+    "dy": -8
+   },
+   {
+    "landmark": "reactor",
+    "dx": -30,
+    "dy": 6
+   },
+   {
+    "landmark": "gravity ring",
+    "dx": 30,
+    "dy": -14
+   },
+   {
+    "free_desk": true,
+    "dx": 4,
+    "dy": 8
+   }
+  ]
+ },
+ "nofar": {
+  "frames": [
+   "nofar_0",
+   "nofar_1"
+  ],
+  "path": "main_row",
+  "sweep_key": "all_idle",
+  "sweep_lines": [
+   "tidying the void",
+   "no leaks today"
+  ],
+  "key_lines": {
+   "burn_high": "reactor_vent",
+   "night": "night",
+   "friday_late": "friday_deploy"
+  }
+ },
+ "ink": {
+  "board": "#14181e",
+  "small": "#4a5260",
+  "keyboard": "#20262e"
+ },
+ "demo": {
+  "keys": [
+   "burn_high"
+  ],
+  "rooms": [
+   {
+    "name": "burnmon",
+    "desks": [
+     {
+      "plate": "Claude Code",
+      "agent": true,
+      "status": "working",
+      "mins": 0,
+      "addr": "demo:1"
+     },
+     {
+      "plate": "Codex",
+      "agent": true,
+      "status": "working",
+      "mins": 0,
+      "addr": "demo:2"
+     },
+     {
+      "plate": "Copilot CLI",
+      "agent": true,
+      "status": "blocked",
+      "mins": 4,
+      "addr": "demo:3"
+     },
+     {
+      "plate": "Claude Code 2",
+      "agent": true,
+      "status": "done",
+      "mins": 0,
+      "addr": "demo:4"
+     }
+    ]
+   },
+   {
+    "name": "groundwork",
+    "desks": [
+     {
+      "plate": "Claude Code",
+      "agent": true,
+      "status": "idle",
+      "mins": 14,
+      "addr": "demo:5"
+     },
+     {
+      "plate": "Hermes",
+      "agent": true,
+      "status": "idle",
+      "mins": 75,
+      "addr": "demo:6"
+     }
+    ]
+   },
+   {
+    "name": "website",
+    "desks": [
+     {
+      "plate": "pwsh",
+      "agent": false,
+      "status": "",
+      "mins": 0,
+      "addr": "demo:7"
+     },
+     {
+      "plate": "Claude Code",
+      "agent": true,
+      "status": "blocked",
+      "mins": 1,
+      "addr": "demo:8"
+     }
+    ]
+   }
+  ]
+ },
+ "lines": [
+  "orbit is clear",
+  "all quiet",
+  "tidying the void",
+  "no leaks today",
+  "who left the airlock open",
+  "the sock is back"
+ ],
+ "gags": {
+  "friday_deploy": "do not deploy",
+  "shut_lock": "back in 5 min (since HH:MM)",
+  "arm": "the arm works while an agent works",
+  "ring": "the ring spins while every agent works",
+  "reactor": "the reactor vents at a high burn",
+  "reactor_vent": "the burn is high: the reactor vents",
+  "archive": "ARCHIVE",
+  "pod": "out of order",
+  "legacy": "legacy",
+  "crack": "technical debt",
+  "dock": "days since the last force push: 0",
+  "drone": "a drone cleans the porthole",
+  "airlock2": "do not open (again)",
+  "sock": "the lost sock floats now and then",
+  "dish": "dish antenna",
+  "dome": "tomatoes",
+  "coffee": "a blob of coffee floats above the cup",
+  "cot": "med bay",
+  "rack": "spare suits",
+  "night": "the dark side: blue low light"
+ },
+ "retired_files": [],
+ "parts": {
+  "airlock2": {
+   "file": "airlock2_s{s}.png",
+   "w": 32,
+   "h": 48,
+   "texts": [
+    [
+     6,
+     28,
+     20,
+     6,
+     "do not open",
+     "#1c2430"
+    ],
+    [
+     6,
+     34,
+     20,
+     6,
+     "(again)",
+     "#1c2430"
+    ]
+   ]
+  },
+  "airlock2_n": {
+   "file": "airlock2_n_s{s}.png",
+   "w": 32,
+   "h": 48,
+   "texts": [
+    [
+     6,
+     28,
+     20,
+     6,
+     "do not open",
+     "#1c2430"
+    ],
+    [
+     6,
+     34,
+     20,
+     6,
+     "(again)",
+     "#1c2430"
+    ]
+   ]
+  },
+  "airlock_open": {
+   "file": "airlock_open_s{s}.png",
+   "w": 128,
+   "h": 32
+  },
+  "airlock_shut": {
+   "file": "airlock_shut_s{s}.png",
+   "w": 128,
+   "h": 32
+  },
+  "arm_0": {
+   "file": "arm_0_s{s}.png",
+   "w": 192,
+   "h": 80
+  },
+  "arm_1": {
+   "file": "arm_1_s{s}.png",
+   "w": 192,
+   "h": 80
+  },
+  "bench": {
+   "file": "bench_s{s}.png",
+   "w": 48,
+   "h": 32
+  },
+  "bench_n": {
+   "file": "bench_n_s{s}.png",
+   "w": 48,
+   "h": 32
+  },
+  "bin": {
+   "file": "bin_s{s}.png",
+   "w": 32,
+   "h": 32,
+   "texts": [
+    [
+     8,
+     19,
+     17,
+     8,
+     "legacy",
+     "#1c2430"
+    ]
+   ]
+  },
+  "bin_n": {
+   "file": "bin_n_s{s}.png",
+   "w": 32,
+   "h": 32,
+   "texts": [
+    [
+     8,
+     19,
+     17,
+     8,
+     "legacy",
+     "#1c2430"
+    ]
+   ]
+  },
+  "cargo": {
+   "file": "cargo_s{s}.png",
+   "w": 48,
+   "h": 32,
+   "texts": [
+    [
+     4,
+     22,
+     40,
+     8,
+     "ARCHIVE",
+     "#1c2430"
+    ]
+   ]
+  },
+  "cargo_n": {
+   "file": "cargo_n_s{s}.png",
+   "w": 48,
+   "h": 32,
+   "texts": [
+    [
+     4,
+     22,
+     40,
+     8,
+     "ARCHIVE",
+     "#1c2430"
+    ]
+   ]
+  },
+  "cart": {
+   "file": "cart_s{s}.png",
+   "w": 48,
+   "h": 32
+  },
+  "cart_n": {
+   "file": "cart_n_s{s}.png",
+   "w": 48,
+   "h": 32
+  },
+  "chair": {
+   "file": "chair_s{s}.png",
+   "w": 22,
+   "h": 20
+  },
+  "coffee": {
+   "file": "coffee_s{s}.png",
+   "w": 32,
+   "h": 32
+  },
+  "coffee_n": {
+   "file": "coffee_n_s{s}.png",
+   "w": 32,
+   "h": 32
+  },
+  "cot": {
+   "file": "cot_s{s}.png",
+   "w": 48,
+   "h": 32
+  },
+  "cot_n": {
+   "file": "cot_n_s{s}.png",
+   "w": 48,
+   "h": 32
+  },
+  "crack": {
+   "file": "crack_s{s}.png",
+   "w": 48,
+   "h": 32,
+   "texts": [
+    [
+     4,
+     21,
+     40,
+     9,
+     "technical debt",
+     "#1c2430"
+    ]
+   ]
+  },
+  "crack_n": {
+   "file": "crack_n_s{s}.png",
+   "w": 48,
+   "h": 32,
+   "texts": [
+    [
+     4,
+     21,
+     40,
+     9,
+     "technical debt",
+     "#1c2430"
+    ]
+   ]
+  },
+  "desk": {
+   "file": "desk_s{s}.png",
+   "w": 32,
+   "h": 18
+  },
+  "dish": {
+   "file": "dish_s{s}.png",
+   "w": 48,
+   "h": 48
+  },
+  "dish_n": {
+   "file": "dish_n_s{s}.png",
+   "w": 48,
+   "h": 48
+  },
+  "dock": {
+   "file": "dock_s{s}.png",
+   "w": 96,
+   "h": 32,
+   "texts": [
+    [
+     6,
+     10,
+     84,
+     8,
+     "days since the last",
+     "#f5b841"
+    ],
+    [
+     6,
+     18,
+     84,
+     8,
+     "force push: 0",
+     "#5ae070"
+    ]
+   ]
+  },
+  "dome": {
+   "file": "dome_s{s}.png",
+   "w": 64,
+   "h": 48
+  },
+  "dome_n": {
+   "file": "dome_n_s{s}.png",
+   "w": 64,
+   "h": 48
+  },
+  "drone": {
+   "file": "drone_s{s}.png",
+   "w": 48,
+   "h": 32
+  },
+  "drone_n": {
+   "file": "drone_n_s{s}.png",
+   "w": 48,
+   "h": 32
+  },
+  "friday": {
+   "file": "friday_s{s}.png",
+   "w": 32,
+   "h": 32,
+   "texts": [
+    [
+     5,
+     17,
+     22,
+     5,
+     "do not",
+     "#1c2430"
+    ],
+    [
+     5,
+     22,
+     22,
+     5,
+     "deploy",
+     "#1c2430"
+    ]
+   ]
+  },
+  "glow_door": {
+   "file": "glow_door_s{s}.png",
+   "w": 48,
+   "h": 40
+  },
+  "grate_h": {
+   "file": "grate_h_s{s}.png",
+   "w": 16,
+   "h": 16
+  },
+  "grate_h8": {
+   "file": "grate_h8_s{s}.png",
+   "w": 128,
+   "h": 16
+  },
+  "grate_v": {
+   "file": "grate_v_s{s}.png",
+   "w": 16,
+   "h": 16
+  },
+  "grate_v8": {
+   "file": "grate_v8_s{s}.png",
+   "w": 16,
+   "h": 128
+  },
+  "ground": {
+   "file": "ground_s{s}.png",
+   "w": 128,
+   "h": 128
+  },
+  "ground_night": {
+   "file": "ground_night_s{s}.png",
+   "w": 128,
+   "h": 128
+  },
+  "hull_bottom_1": {
+   "file": "hull_bottom_1_s{s}.png",
+   "w": 16,
+   "h": 16
+  },
+  "hull_bottom_8": {
+   "file": "hull_bottom_8_s{s}.png",
+   "w": 128,
+   "h": 16
+  },
+  "hull_bottom_night_1": {
+   "file": "hull_bottom_night_1_s{s}.png",
+   "w": 16,
+   "h": 16
+  },
+  "hull_bottom_night_8": {
+   "file": "hull_bottom_night_8_s{s}.png",
+   "w": 128,
+   "h": 16
+  },
+  "hull_side_1": {
+   "file": "hull_side_1_s{s}.png",
+   "w": 16,
+   "h": 16
+  },
+  "hull_side_8": {
+   "file": "hull_side_8_s{s}.png",
+   "w": 16,
+   "h": 128
+  },
+  "hull_side_night_1": {
+   "file": "hull_side_night_1_s{s}.png",
+   "w": 16,
+   "h": 16
+  },
+  "hull_side_night_8": {
+   "file": "hull_side_night_8_s{s}.png",
+   "w": 16,
+   "h": 128
+  },
+  "hull_top_1": {
+   "file": "hull_top_1_s{s}.png",
+   "w": 16,
+   "h": 16
+  },
+  "hull_top_8": {
+   "file": "hull_top_8_s{s}.png",
+   "w": 128,
+   "h": 16
+  },
+  "hull_top_night_1": {
+   "file": "hull_top_night_1_s{s}.png",
+   "w": 16,
+   "h": 16
+  },
+  "hull_top_night_8": {
+   "file": "hull_top_night_8_s{s}.png",
+   "w": 128,
+   "h": 16
+  },
+  "lamp_off": {
+   "file": "lamp_off_s{s}.png",
+   "w": 16,
+   "h": 32
+  },
+  "lamp_on": {
+   "file": "lamp_on_s{s}.png",
+   "w": 16,
+   "h": 32
+  },
+  "lamp_pool": {
+   "file": "lamp_pool_s{s}.png",
+   "w": 64,
+   "h": 64
+  },
+  "mark_bubble": {
+   "file": "mark_bubble_s{s}.png",
+   "w": 16,
+   "h": 16
+  },
+  "mark_mug2": {
+   "file": "mark_mug2_s{s}.png",
+   "w": 16,
+   "h": 16
+  },
+  "mark_tick": {
+   "file": "mark_tick_s{s}.png",
+   "w": 16,
+   "h": 16
+  },
+  "mark_zzz": {
+   "file": "mark_zzz_s{s}.png",
+   "w": 18,
+   "h": 46
+  },
+  "nofar_0": {
+   "file": "nofar_0_s{s}.png",
+   "w": 18,
+   "h": 24
+  },
+  "nofar_1": {
+   "file": "nofar_1_s{s}.png",
+   "w": 18,
+   "h": 24
+  },
+  "pipes": {
+   "file": "pipes_s{s}.png",
+   "w": 48,
+   "h": 16
+  },
+  "pipes_n": {
+   "file": "pipes_n_s{s}.png",
+   "w": 48,
+   "h": 16
+  },
+  "planet": {
+   "file": "planet_s{s}.png",
+   "w": 320,
+   "h": 320
+  },
+  "pod": {
+   "file": "pod_s{s}.png",
+   "w": 48,
+   "h": 48,
+   "texts": [
+    [
+     7,
+     32,
+     34,
+     8,
+     "out of order",
+     "#1c2430"
+    ]
+   ]
+  },
+  "pod_n": {
+   "file": "pod_n_s{s}.png",
+   "w": 48,
+   "h": 48,
+   "texts": [
+    [
+     7,
+     32,
+     34,
+     8,
+     "out of order",
+     "#1c2430"
+    ]
+   ]
+  },
+  "rack": {
+   "file": "rack_s{s}.png",
+   "w": 32,
+   "h": 48
+  },
+  "rack_n": {
+   "file": "rack_n_s{s}.png",
+   "w": 32,
+   "h": 48
+  },
+  "reactor": {
+   "file": "reactor_s{s}.png",
+   "w": 48,
+   "h": 64
+  },
+  "reactor_n": {
+   "file": "reactor_n_s{s}.png",
+   "w": 48,
+   "h": 64
+  },
+  "reactor_vent": {
+   "file": "reactor_vent_s{s}.png",
+   "w": 48,
+   "h": 64
+  },
+  "ring_0": {
+   "file": "ring_0_s{s}.png",
+   "w": 80,
+   "h": 80
+  },
+  "ring_1": {
+   "file": "ring_1_s{s}.png",
+   "w": 80,
+   "h": 80
+  },
+  "room_R2": {
+   "file": "room_R2_s{s}.png",
+   "w": 160,
+   "h": 144
+  },
+  "room_R2_night": {
+   "file": "room_R2_night_s{s}.png",
+   "w": 160,
+   "h": 144
+  },
+  "room_R4": {
+   "file": "room_R4_s{s}.png",
+   "w": 272,
+   "h": 144
+  },
+  "room_R4_night": {
+   "file": "room_R4_night_s{s}.png",
+   "w": 272,
+   "h": 144
+  },
+  "screens_0": {
+   "file": "screens_0_s{s}.png",
+   "w": 16,
+   "h": 12
+  },
+  "screens_1": {
+   "file": "screens_1_s{s}.png",
+   "w": 16,
+   "h": 12
+  },
+  "screens_blue": {
+   "file": "screens_blue_s{s}.png",
+   "w": 16,
+   "h": 12
+  },
+  "screens_dim": {
+   "file": "screens_dim_s{s}.png",
+   "w": 16,
+   "h": 12
+  },
+  "screens_off": {
+   "file": "screens_off_s{s}.png",
+   "w": 16,
+   "h": 12
+  },
+  "screens_red": {
+   "file": "screens_red_s{s}.png",
+   "w": 16,
+   "h": 12
+  },
+  "seat_helmet": {
+   "file": "seat_helmet_s{s}.png",
+   "w": 22,
+   "h": 20
+  },
+  "sock": {
+   "file": "sock_s{s}.png",
+   "w": 31,
+   "h": 23
+  },
+  "space": {
+   "file": "space_s{s}.png",
+   "w": 256,
+   "h": 256
+  },
+  "space_night": {
+   "file": "space_night_s{s}.png",
+   "w": 256,
+   "h": 256
+  },
+  "supply": {
+   "file": "supply_s{s}.png",
+   "w": 32,
+   "h": 32
+  },
+  "supply_n": {
+   "file": "supply_n_s{s}.png",
+   "w": 32,
+   "h": 32
+  },
+  "tower": {
+   "file": "tower_s{s}.png",
+   "w": 28,
+   "h": 36
+  },
+  "tower_n": {
+   "file": "tower_n_s{s}.png",
+   "w": 28,
+   "h": 36
+  },
+  "worker_L0_done": {
+   "file": "worker_L0_done_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L0_float": {
+   "file": "worker_L0_float_s{s}.png",
+   "w": 28,
+   "h": 34
+  },
+  "worker_L0_sit_0": {
+   "file": "worker_L0_sit_0_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L0_sit_1": {
+   "file": "worker_L0_sit_1_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L0_wave_0": {
+   "file": "worker_L0_wave_0_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L0_wave_1": {
+   "file": "worker_L0_wave_1_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L1_done": {
+   "file": "worker_L1_done_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L1_float": {
+   "file": "worker_L1_float_s{s}.png",
+   "w": 28,
+   "h": 34
+  },
+  "worker_L1_sit_0": {
+   "file": "worker_L1_sit_0_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L1_sit_1": {
+   "file": "worker_L1_sit_1_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L1_wave_0": {
+   "file": "worker_L1_wave_0_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L1_wave_1": {
+   "file": "worker_L1_wave_1_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L2_done": {
+   "file": "worker_L2_done_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L2_float": {
+   "file": "worker_L2_float_s{s}.png",
+   "w": 28,
+   "h": 34
+  },
+  "worker_L2_sit_0": {
+   "file": "worker_L2_sit_0_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L2_sit_1": {
+   "file": "worker_L2_sit_1_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L2_wave_0": {
+   "file": "worker_L2_wave_0_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L2_wave_1": {
+   "file": "worker_L2_wave_1_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L3_done": {
+   "file": "worker_L3_done_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L3_float": {
+   "file": "worker_L3_float_s{s}.png",
+   "w": 28,
+   "h": 34
+  },
+  "worker_L3_sit_0": {
+   "file": "worker_L3_sit_0_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L3_sit_1": {
+   "file": "worker_L3_sit_1_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L3_wave_0": {
+   "file": "worker_L3_wave_0_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L3_wave_1": {
+   "file": "worker_L3_wave_1_s{s}.png",
+   "w": 16,
+   "h": 24
+  }
+ },
+ "images": [
+  "airlock2_n_s1.png",
+  "airlock2_n_s2.png",
+  "airlock2_n_s3.png",
+  "airlock2_n_s4.png",
+  "airlock2_n_s5.png",
+  "airlock2_n_s6.png",
+  "airlock2_s1.png",
+  "airlock2_s2.png",
+  "airlock2_s3.png",
+  "airlock2_s4.png",
+  "airlock2_s5.png",
+  "airlock2_s6.png",
+  "airlock_open_s1.png",
+  "airlock_open_s2.png",
+  "airlock_open_s3.png",
+  "airlock_open_s4.png",
+  "airlock_open_s5.png",
+  "airlock_open_s6.png",
+  "airlock_shut_s1.png",
+  "airlock_shut_s2.png",
+  "airlock_shut_s3.png",
+  "airlock_shut_s4.png",
+  "airlock_shut_s5.png",
+  "airlock_shut_s6.png",
+  "arm_0_s1.png",
+  "arm_0_s2.png",
+  "arm_0_s3.png",
+  "arm_0_s4.png",
+  "arm_0_s5.png",
+  "arm_0_s6.png",
+  "arm_1_s1.png",
+  "arm_1_s2.png",
+  "arm_1_s3.png",
+  "arm_1_s4.png",
+  "arm_1_s5.png",
+  "arm_1_s6.png",
+  "bench_n_s1.png",
+  "bench_n_s2.png",
+  "bench_n_s3.png",
+  "bench_n_s4.png",
+  "bench_n_s5.png",
+  "bench_n_s6.png",
+  "bench_s1.png",
+  "bench_s2.png",
+  "bench_s3.png",
+  "bench_s4.png",
+  "bench_s5.png",
+  "bench_s6.png",
+  "bin_n_s1.png",
+  "bin_n_s2.png",
+  "bin_n_s3.png",
+  "bin_n_s4.png",
+  "bin_n_s5.png",
+  "bin_n_s6.png",
+  "bin_s1.png",
+  "bin_s2.png",
+  "bin_s3.png",
+  "bin_s4.png",
+  "bin_s5.png",
+  "bin_s6.png",
+  "cargo_n_s1.png",
+  "cargo_n_s2.png",
+  "cargo_n_s3.png",
+  "cargo_n_s4.png",
+  "cargo_n_s5.png",
+  "cargo_n_s6.png",
+  "cargo_s1.png",
+  "cargo_s2.png",
+  "cargo_s3.png",
+  "cargo_s4.png",
+  "cargo_s5.png",
+  "cargo_s6.png",
+  "cart_n_s1.png",
+  "cart_n_s2.png",
+  "cart_n_s3.png",
+  "cart_n_s4.png",
+  "cart_n_s5.png",
+  "cart_n_s6.png",
+  "cart_s1.png",
+  "cart_s2.png",
+  "cart_s3.png",
+  "cart_s4.png",
+  "cart_s5.png",
+  "cart_s6.png",
+  "chair_s1.png",
+  "chair_s2.png",
+  "chair_s3.png",
+  "chair_s4.png",
+  "chair_s5.png",
+  "chair_s6.png",
+  "coffee_n_s1.png",
+  "coffee_n_s2.png",
+  "coffee_n_s3.png",
+  "coffee_n_s4.png",
+  "coffee_n_s5.png",
+  "coffee_n_s6.png",
+  "coffee_s1.png",
+  "coffee_s2.png",
+  "coffee_s3.png",
+  "coffee_s4.png",
+  "coffee_s5.png",
+  "coffee_s6.png",
+  "cot_n_s1.png",
+  "cot_n_s2.png",
+  "cot_n_s3.png",
+  "cot_n_s4.png",
+  "cot_n_s5.png",
+  "cot_n_s6.png",
+  "cot_s1.png",
+  "cot_s2.png",
+  "cot_s3.png",
+  "cot_s4.png",
+  "cot_s5.png",
+  "cot_s6.png",
+  "crack_n_s1.png",
+  "crack_n_s2.png",
+  "crack_n_s3.png",
+  "crack_n_s4.png",
+  "crack_n_s5.png",
+  "crack_n_s6.png",
+  "crack_s1.png",
+  "crack_s2.png",
+  "crack_s3.png",
+  "crack_s4.png",
+  "crack_s5.png",
+  "crack_s6.png",
+  "desk_s1.png",
+  "desk_s2.png",
+  "desk_s3.png",
+  "desk_s4.png",
+  "desk_s5.png",
+  "desk_s6.png",
+  "dish_n_s1.png",
+  "dish_n_s2.png",
+  "dish_n_s3.png",
+  "dish_n_s4.png",
+  "dish_n_s5.png",
+  "dish_n_s6.png",
+  "dish_s1.png",
+  "dish_s2.png",
+  "dish_s3.png",
+  "dish_s4.png",
+  "dish_s5.png",
+  "dish_s6.png",
+  "dock_s1.png",
+  "dock_s2.png",
+  "dock_s3.png",
+  "dock_s4.png",
+  "dock_s5.png",
+  "dock_s6.png",
+  "dome_n_s1.png",
+  "dome_n_s2.png",
+  "dome_n_s3.png",
+  "dome_n_s4.png",
+  "dome_n_s5.png",
+  "dome_n_s6.png",
+  "dome_s1.png",
+  "dome_s2.png",
+  "dome_s3.png",
+  "dome_s4.png",
+  "dome_s5.png",
+  "dome_s6.png",
+  "drone_n_s1.png",
+  "drone_n_s2.png",
+  "drone_n_s3.png",
+  "drone_n_s4.png",
+  "drone_n_s5.png",
+  "drone_n_s6.png",
+  "drone_s1.png",
+  "drone_s2.png",
+  "drone_s3.png",
+  "drone_s4.png",
+  "drone_s5.png",
+  "drone_s6.png",
+  "friday_s1.png",
+  "friday_s2.png",
+  "friday_s3.png",
+  "friday_s4.png",
+  "friday_s5.png",
+  "friday_s6.png",
+  "glow_door_s1.png",
+  "glow_door_s2.png",
+  "glow_door_s3.png",
+  "glow_door_s4.png",
+  "glow_door_s5.png",
+  "glow_door_s6.png",
+  "grate_h8_s1.png",
+  "grate_h8_s2.png",
+  "grate_h8_s3.png",
+  "grate_h8_s4.png",
+  "grate_h8_s5.png",
+  "grate_h8_s6.png",
+  "grate_h_s1.png",
+  "grate_h_s2.png",
+  "grate_h_s3.png",
+  "grate_h_s4.png",
+  "grate_h_s5.png",
+  "grate_h_s6.png",
+  "grate_v8_s1.png",
+  "grate_v8_s2.png",
+  "grate_v8_s3.png",
+  "grate_v8_s4.png",
+  "grate_v8_s5.png",
+  "grate_v8_s6.png",
+  "grate_v_s1.png",
+  "grate_v_s2.png",
+  "grate_v_s3.png",
+  "grate_v_s4.png",
+  "grate_v_s5.png",
+  "grate_v_s6.png",
+  "ground_night_s1.png",
+  "ground_night_s2.png",
+  "ground_night_s3.png",
+  "ground_night_s4.png",
+  "ground_night_s5.png",
+  "ground_night_s6.png",
+  "ground_s1.png",
+  "ground_s2.png",
+  "ground_s3.png",
+  "ground_s4.png",
+  "ground_s5.png",
+  "ground_s6.png",
+  "hull_bottom_1_s1.png",
+  "hull_bottom_1_s2.png",
+  "hull_bottom_1_s3.png",
+  "hull_bottom_1_s4.png",
+  "hull_bottom_1_s5.png",
+  "hull_bottom_1_s6.png",
+  "hull_bottom_8_s1.png",
+  "hull_bottom_8_s2.png",
+  "hull_bottom_8_s3.png",
+  "hull_bottom_8_s4.png",
+  "hull_bottom_8_s5.png",
+  "hull_bottom_8_s6.png",
+  "hull_bottom_night_1_s1.png",
+  "hull_bottom_night_1_s2.png",
+  "hull_bottom_night_1_s3.png",
+  "hull_bottom_night_1_s4.png",
+  "hull_bottom_night_1_s5.png",
+  "hull_bottom_night_1_s6.png",
+  "hull_bottom_night_8_s1.png",
+  "hull_bottom_night_8_s2.png",
+  "hull_bottom_night_8_s3.png",
+  "hull_bottom_night_8_s4.png",
+  "hull_bottom_night_8_s5.png",
+  "hull_bottom_night_8_s6.png",
+  "hull_side_1_s1.png",
+  "hull_side_1_s2.png",
+  "hull_side_1_s3.png",
+  "hull_side_1_s4.png",
+  "hull_side_1_s5.png",
+  "hull_side_1_s6.png",
+  "hull_side_8_s1.png",
+  "hull_side_8_s2.png",
+  "hull_side_8_s3.png",
+  "hull_side_8_s4.png",
+  "hull_side_8_s5.png",
+  "hull_side_8_s6.png",
+  "hull_side_night_1_s1.png",
+  "hull_side_night_1_s2.png",
+  "hull_side_night_1_s3.png",
+  "hull_side_night_1_s4.png",
+  "hull_side_night_1_s5.png",
+  "hull_side_night_1_s6.png",
+  "hull_side_night_8_s1.png",
+  "hull_side_night_8_s2.png",
+  "hull_side_night_8_s3.png",
+  "hull_side_night_8_s4.png",
+  "hull_side_night_8_s5.png",
+  "hull_side_night_8_s6.png",
+  "hull_top_1_s1.png",
+  "hull_top_1_s2.png",
+  "hull_top_1_s3.png",
+  "hull_top_1_s4.png",
+  "hull_top_1_s5.png",
+  "hull_top_1_s6.png",
+  "hull_top_8_s1.png",
+  "hull_top_8_s2.png",
+  "hull_top_8_s3.png",
+  "hull_top_8_s4.png",
+  "hull_top_8_s5.png",
+  "hull_top_8_s6.png",
+  "hull_top_night_1_s1.png",
+  "hull_top_night_1_s2.png",
+  "hull_top_night_1_s3.png",
+  "hull_top_night_1_s4.png",
+  "hull_top_night_1_s5.png",
+  "hull_top_night_1_s6.png",
+  "hull_top_night_8_s1.png",
+  "hull_top_night_8_s2.png",
+  "hull_top_night_8_s3.png",
+  "hull_top_night_8_s4.png",
+  "hull_top_night_8_s5.png",
+  "hull_top_night_8_s6.png",
+  "lamp_off_s1.png",
+  "lamp_off_s2.png",
+  "lamp_off_s3.png",
+  "lamp_off_s4.png",
+  "lamp_off_s5.png",
+  "lamp_off_s6.png",
+  "lamp_on_s1.png",
+  "lamp_on_s2.png",
+  "lamp_on_s3.png",
+  "lamp_on_s4.png",
+  "lamp_on_s5.png",
+  "lamp_on_s6.png",
+  "lamp_pool_s1.png",
+  "lamp_pool_s2.png",
+  "lamp_pool_s3.png",
+  "lamp_pool_s4.png",
+  "lamp_pool_s5.png",
+  "lamp_pool_s6.png",
+  "mark_bubble_s1.png",
+  "mark_bubble_s2.png",
+  "mark_bubble_s3.png",
+  "mark_bubble_s4.png",
+  "mark_bubble_s5.png",
+  "mark_bubble_s6.png",
+  "mark_mug2_s1.png",
+  "mark_mug2_s2.png",
+  "mark_mug2_s3.png",
+  "mark_mug2_s4.png",
+  "mark_mug2_s5.png",
+  "mark_mug2_s6.png",
+  "mark_tick_s1.png",
+  "mark_tick_s2.png",
+  "mark_tick_s3.png",
+  "mark_tick_s4.png",
+  "mark_tick_s5.png",
+  "mark_tick_s6.png",
+  "mark_zzz_s1.png",
+  "mark_zzz_s2.png",
+  "mark_zzz_s3.png",
+  "mark_zzz_s4.png",
+  "mark_zzz_s5.png",
+  "mark_zzz_s6.png",
+  "nofar_0_s1.png",
+  "nofar_0_s2.png",
+  "nofar_0_s3.png",
+  "nofar_0_s4.png",
+  "nofar_0_s5.png",
+  "nofar_0_s6.png",
+  "nofar_1_s1.png",
+  "nofar_1_s2.png",
+  "nofar_1_s3.png",
+  "nofar_1_s4.png",
+  "nofar_1_s5.png",
+  "nofar_1_s6.png",
+  "pipes_n_s1.png",
+  "pipes_n_s2.png",
+  "pipes_n_s3.png",
+  "pipes_n_s4.png",
+  "pipes_n_s5.png",
+  "pipes_n_s6.png",
+  "pipes_s1.png",
+  "pipes_s2.png",
+  "pipes_s3.png",
+  "pipes_s4.png",
+  "pipes_s5.png",
+  "pipes_s6.png",
+  "planet_s1.png",
+  "planet_s2.png",
+  "planet_s3.png",
+  "planet_s4.png",
+  "planet_s5.png",
+  "planet_s6.png",
+  "pod_n_s1.png",
+  "pod_n_s2.png",
+  "pod_n_s3.png",
+  "pod_n_s4.png",
+  "pod_n_s5.png",
+  "pod_n_s6.png",
+  "pod_s1.png",
+  "pod_s2.png",
+  "pod_s3.png",
+  "pod_s4.png",
+  "pod_s5.png",
+  "pod_s6.png",
+  "preview.png",
+  "rack_n_s1.png",
+  "rack_n_s2.png",
+  "rack_n_s3.png",
+  "rack_n_s4.png",
+  "rack_n_s5.png",
+  "rack_n_s6.png",
+  "rack_s1.png",
+  "rack_s2.png",
+  "rack_s3.png",
+  "rack_s4.png",
+  "rack_s5.png",
+  "rack_s6.png",
+  "reactor_n_s1.png",
+  "reactor_n_s2.png",
+  "reactor_n_s3.png",
+  "reactor_n_s4.png",
+  "reactor_n_s5.png",
+  "reactor_n_s6.png",
+  "reactor_s1.png",
+  "reactor_s2.png",
+  "reactor_s3.png",
+  "reactor_s4.png",
+  "reactor_s5.png",
+  "reactor_s6.png",
+  "reactor_vent_s1.png",
+  "reactor_vent_s2.png",
+  "reactor_vent_s3.png",
+  "reactor_vent_s4.png",
+  "reactor_vent_s5.png",
+  "reactor_vent_s6.png",
+  "ring_0_s1.png",
+  "ring_0_s2.png",
+  "ring_0_s3.png",
+  "ring_0_s4.png",
+  "ring_0_s5.png",
+  "ring_0_s6.png",
+  "ring_1_s1.png",
+  "ring_1_s2.png",
+  "ring_1_s3.png",
+  "ring_1_s4.png",
+  "ring_1_s5.png",
+  "ring_1_s6.png",
+  "room_R2_night_s1.png",
+  "room_R2_night_s2.png",
+  "room_R2_night_s3.png",
+  "room_R2_night_s4.png",
+  "room_R2_night_s5.png",
+  "room_R2_night_s6.png",
+  "room_R2_s1.png",
+  "room_R2_s2.png",
+  "room_R2_s3.png",
+  "room_R2_s4.png",
+  "room_R2_s5.png",
+  "room_R2_s6.png",
+  "room_R4_night_s1.png",
+  "room_R4_night_s2.png",
+  "room_R4_night_s3.png",
+  "room_R4_night_s4.png",
+  "room_R4_night_s5.png",
+  "room_R4_night_s6.png",
+  "room_R4_s1.png",
+  "room_R4_s2.png",
+  "room_R4_s3.png",
+  "room_R4_s4.png",
+  "room_R4_s5.png",
+  "room_R4_s6.png",
+  "screens_0_s1.png",
+  "screens_0_s2.png",
+  "screens_0_s3.png",
+  "screens_0_s4.png",
+  "screens_0_s5.png",
+  "screens_0_s6.png",
+  "screens_1_s1.png",
+  "screens_1_s2.png",
+  "screens_1_s3.png",
+  "screens_1_s4.png",
+  "screens_1_s5.png",
+  "screens_1_s6.png",
+  "screens_blue_s1.png",
+  "screens_blue_s2.png",
+  "screens_blue_s3.png",
+  "screens_blue_s4.png",
+  "screens_blue_s5.png",
+  "screens_blue_s6.png",
+  "screens_dim_s1.png",
+  "screens_dim_s2.png",
+  "screens_dim_s3.png",
+  "screens_dim_s4.png",
+  "screens_dim_s5.png",
+  "screens_dim_s6.png",
+  "screens_off_s1.png",
+  "screens_off_s2.png",
+  "screens_off_s3.png",
+  "screens_off_s4.png",
+  "screens_off_s5.png",
+  "screens_off_s6.png",
+  "screens_red_s1.png",
+  "screens_red_s2.png",
+  "screens_red_s3.png",
+  "screens_red_s4.png",
+  "screens_red_s5.png",
+  "screens_red_s6.png",
+  "seat_helmet_s1.png",
+  "seat_helmet_s2.png",
+  "seat_helmet_s3.png",
+  "seat_helmet_s4.png",
+  "seat_helmet_s5.png",
+  "seat_helmet_s6.png",
+  "sock_s1.png",
+  "sock_s2.png",
+  "sock_s3.png",
+  "sock_s4.png",
+  "sock_s5.png",
+  "sock_s6.png",
+  "space_night_s1.png",
+  "space_night_s2.png",
+  "space_night_s3.png",
+  "space_night_s4.png",
+  "space_night_s5.png",
+  "space_night_s6.png",
+  "space_s1.png",
+  "space_s2.png",
+  "space_s3.png",
+  "space_s4.png",
+  "space_s5.png",
+  "space_s6.png",
+  "supply_n_s1.png",
+  "supply_n_s2.png",
+  "supply_n_s3.png",
+  "supply_n_s4.png",
+  "supply_n_s5.png",
+  "supply_n_s6.png",
+  "supply_s1.png",
+  "supply_s2.png",
+  "supply_s3.png",
+  "supply_s4.png",
+  "supply_s5.png",
+  "supply_s6.png",
+  "tower_n_s1.png",
+  "tower_n_s2.png",
+  "tower_n_s3.png",
+  "tower_n_s4.png",
+  "tower_n_s5.png",
+  "tower_n_s6.png",
+  "tower_s1.png",
+  "tower_s2.png",
+  "tower_s3.png",
+  "tower_s4.png",
+  "tower_s5.png",
+  "tower_s6.png",
+  "worker_L0_done_s1.png",
+  "worker_L0_done_s2.png",
+  "worker_L0_done_s3.png",
+  "worker_L0_done_s4.png",
+  "worker_L0_done_s5.png",
+  "worker_L0_done_s6.png",
+  "worker_L0_float_s1.png",
+  "worker_L0_float_s2.png",
+  "worker_L0_float_s3.png",
+  "worker_L0_float_s4.png",
+  "worker_L0_float_s5.png",
+  "worker_L0_float_s6.png",
+  "worker_L0_sit_0_s1.png",
+  "worker_L0_sit_0_s2.png",
+  "worker_L0_sit_0_s3.png",
+  "worker_L0_sit_0_s4.png",
+  "worker_L0_sit_0_s5.png",
+  "worker_L0_sit_0_s6.png",
+  "worker_L0_sit_1_s1.png",
+  "worker_L0_sit_1_s2.png",
+  "worker_L0_sit_1_s3.png",
+  "worker_L0_sit_1_s4.png",
+  "worker_L0_sit_1_s5.png",
+  "worker_L0_sit_1_s6.png",
+  "worker_L0_wave_0_s1.png",
+  "worker_L0_wave_0_s2.png",
+  "worker_L0_wave_0_s3.png",
+  "worker_L0_wave_0_s4.png",
+  "worker_L0_wave_0_s5.png",
+  "worker_L0_wave_0_s6.png",
+  "worker_L0_wave_1_s1.png",
+  "worker_L0_wave_1_s2.png",
+  "worker_L0_wave_1_s3.png",
+  "worker_L0_wave_1_s4.png",
+  "worker_L0_wave_1_s5.png",
+  "worker_L0_wave_1_s6.png",
+  "worker_L1_done_s1.png",
+  "worker_L1_done_s2.png",
+  "worker_L1_done_s3.png",
+  "worker_L1_done_s4.png",
+  "worker_L1_done_s5.png",
+  "worker_L1_done_s6.png",
+  "worker_L1_float_s1.png",
+  "worker_L1_float_s2.png",
+  "worker_L1_float_s3.png",
+  "worker_L1_float_s4.png",
+  "worker_L1_float_s5.png",
+  "worker_L1_float_s6.png",
+  "worker_L1_sit_0_s1.png",
+  "worker_L1_sit_0_s2.png",
+  "worker_L1_sit_0_s3.png",
+  "worker_L1_sit_0_s4.png",
+  "worker_L1_sit_0_s5.png",
+  "worker_L1_sit_0_s6.png",
+  "worker_L1_sit_1_s1.png",
+  "worker_L1_sit_1_s2.png",
+  "worker_L1_sit_1_s3.png",
+  "worker_L1_sit_1_s4.png",
+  "worker_L1_sit_1_s5.png",
+  "worker_L1_sit_1_s6.png",
+  "worker_L1_wave_0_s1.png",
+  "worker_L1_wave_0_s2.png",
+  "worker_L1_wave_0_s3.png",
+  "worker_L1_wave_0_s4.png",
+  "worker_L1_wave_0_s5.png",
+  "worker_L1_wave_0_s6.png",
+  "worker_L1_wave_1_s1.png",
+  "worker_L1_wave_1_s2.png",
+  "worker_L1_wave_1_s3.png",
+  "worker_L1_wave_1_s4.png",
+  "worker_L1_wave_1_s5.png",
+  "worker_L1_wave_1_s6.png",
+  "worker_L2_done_s1.png",
+  "worker_L2_done_s2.png",
+  "worker_L2_done_s3.png",
+  "worker_L2_done_s4.png",
+  "worker_L2_done_s5.png",
+  "worker_L2_done_s6.png",
+  "worker_L2_float_s1.png",
+  "worker_L2_float_s2.png",
+  "worker_L2_float_s3.png",
+  "worker_L2_float_s4.png",
+  "worker_L2_float_s5.png",
+  "worker_L2_float_s6.png",
+  "worker_L2_sit_0_s1.png",
+  "worker_L2_sit_0_s2.png",
+  "worker_L2_sit_0_s3.png",
+  "worker_L2_sit_0_s4.png",
+  "worker_L2_sit_0_s5.png",
+  "worker_L2_sit_0_s6.png",
+  "worker_L2_sit_1_s1.png",
+  "worker_L2_sit_1_s2.png",
+  "worker_L2_sit_1_s3.png",
+  "worker_L2_sit_1_s4.png",
+  "worker_L2_sit_1_s5.png",
+  "worker_L2_sit_1_s6.png",
+  "worker_L2_wave_0_s1.png",
+  "worker_L2_wave_0_s2.png",
+  "worker_L2_wave_0_s3.png",
+  "worker_L2_wave_0_s4.png",
+  "worker_L2_wave_0_s5.png",
+  "worker_L2_wave_0_s6.png",
+  "worker_L2_wave_1_s1.png",
+  "worker_L2_wave_1_s2.png",
+  "worker_L2_wave_1_s3.png",
+  "worker_L2_wave_1_s4.png",
+  "worker_L2_wave_1_s5.png",
+  "worker_L2_wave_1_s6.png",
+  "worker_L3_done_s1.png",
+  "worker_L3_done_s2.png",
+  "worker_L3_done_s3.png",
+  "worker_L3_done_s4.png",
+  "worker_L3_done_s5.png",
+  "worker_L3_done_s6.png",
+  "worker_L3_float_s1.png",
+  "worker_L3_float_s2.png",
+  "worker_L3_float_s3.png",
+  "worker_L3_float_s4.png",
+  "worker_L3_float_s5.png",
+  "worker_L3_float_s6.png",
+  "worker_L3_sit_0_s1.png",
+  "worker_L3_sit_0_s2.png",
+  "worker_L3_sit_0_s3.png",
+  "worker_L3_sit_0_s4.png",
+  "worker_L3_sit_0_s5.png",
+  "worker_L3_sit_0_s6.png",
+  "worker_L3_sit_1_s1.png",
+  "worker_L3_sit_1_s2.png",
+  "worker_L3_sit_1_s3.png",
+  "worker_L3_sit_1_s4.png",
+  "worker_L3_sit_1_s5.png",
+  "worker_L3_sit_1_s6.png",
+  "worker_L3_wave_0_s1.png",
+  "worker_L3_wave_0_s2.png",
+  "worker_L3_wave_0_s3.png",
+  "worker_L3_wave_0_s4.png",
+  "worker_L3_wave_0_s5.png",
+  "worker_L3_wave_0_s6.png",
+  "worker_L3_wave_1_s1.png",
+  "worker_L3_wave_1_s2.png",
+  "worker_L3_wave_1_s3.png",
+  "worker_L3_wave_1_s4.png",
+  "worker_L3_wave_1_s5.png",
+  "worker_L3_wave_1_s6.png"
+ ]
+}

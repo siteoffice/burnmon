@@ -86,6 +86,17 @@ type stMock struct {
 	Dark       string   `json:"night_light"`
 	Floor      int      `json:"floor_things"`
 	Hull       []string `json:"hull_parts"`
+	SockH      int      `json:"sock_h"`
+	DroneW     int      `json:"drone_w"`
+	CrackOn    string   `json:"crack_on"`
+	ZoneLine   bool     `json:"zone_outline"`
+	Repeats    int      `json:"repeated_sprites"`
+	ArmMargin  int      `json:"arm_top_margin_px"`
+	ArmW       int      `json:"arm_w"`
+	FloatGap   int      `json:"float_gap_px"`
+	ModLight   bool     `json:"module_night_light"`
+	RingSpokes int      `json:"ring_spokes"`
+	Core       string   `json:"reactor_core"`
 }
 
 type stManifest struct {
@@ -341,5 +352,39 @@ func TestStationScriptSource(t *testing.T) {
 		if !strings.Contains(string(b), need) {
 			t.Errorf("place_station.py does not mention %q", need)
 		}
+	}
+}
+
+// NR.20 (step P.3): the repairs by the review of NR.19. The manifest records what the mock drew.
+func TestStationMockRepairs(t *testing.T) {
+	m := loadStation(t)
+	for i, mk := range m.Mocks {
+		if mk.SockH < 12 {
+			t.Errorf("mock %d: sock %d px high, want 12 or more", i, mk.SockH)
+		}
+		if mk.DroneW < 40 {
+			t.Errorf("mock %d: drone %d px wide, want 40 or more", i, mk.DroneW)
+		}
+		if mk.CrackOn != "hull" {
+			t.Errorf("mock %d: the crack is on %q, want the hull", i, mk.CrackOn)
+		}
+		if mk.ZoneLine {
+			t.Errorf("mock %d: groups still sit in thin outline boxes", i)
+		}
+		if mk.Repeats != 0 {
+			t.Errorf("mock %d: %d sprites repeat in the same bay, want 0", i, mk.Repeats)
+		}
+		if mk.ArmMargin < 8 || mk.ArmW < 12 {
+			t.Errorf("mock %d: arm %d tiles wide, %d px of margin above, want 12 and 8", i, mk.ArmW, mk.ArmMargin)
+		}
+		if mk.FloatGap < 4 {
+			t.Errorf("mock %d: floating crew %d px above the seat, want 4 or more", i, mk.FloatGap)
+		}
+		if mk.RingSpokes < 6 || mk.Core != "cylinder" {
+			t.Errorf("mock %d: ring spokes %d, reactor core %q", i, mk.RingSpokes, mk.Core)
+		}
+	}
+	if !m.Mocks[2].ModLight {
+		t.Errorf("night mock: the modules carry no light of their own")
 	}
 }

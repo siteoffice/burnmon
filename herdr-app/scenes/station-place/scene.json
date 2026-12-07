@@ -1,0 +1,14 @@
+{
+ "schema": 0,
+ "name": "station-place",
+ "kind": "place",
+ "title": "Station",
+ "preview": "preview.png",
+ "place": "place.json",
+ "credits": [
+  {
+   "source": "drawn for ZND by tools/station_atlas/place_station_kit.py (every part)",
+   "licence": "CC0"
+  }
+ ]
+}
