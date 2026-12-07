@@ -139,22 +139,22 @@ func TestPlaceNR03EngineSource(t *testing.T) {
 			t.Errorf("main.js lacks %s", need)
 		}
 	}
-	// the pick retries at a smaller scale until the crane is placed and the yard is a third
+	// the pick retries at a smaller scale until the main landmark is placed and a third is open
 	body := funcBody(t, src, "function placeBuild(")
-	for _, need := range []string{"placeBuildAt(", ".crane", "yard"} {
+	for _, need := range []string{"placeBuildAt(", ".main", ".open"} {
 		if !strings.Contains(body, need) {
 			t.Errorf("placeBuild does not retry on %s", need)
 		}
 	}
-	// F6: nothing is placed outside the fence box (props used to land under the bottom fence)
-	if !strings.Contains(src, "const inYard = ") {
-		t.Errorf("placeBuildAt has no inYard guard")
+	// F6: nothing is placed outside the edge ring (props used to land under the bottom fence)
+	if !strings.Contains(src, "const inside = ") {
+		t.Errorf("placeBuildAt has no inside guard")
 	}
-	props := src[strings.Index(src, "// props gather round the clusters"):strings.Index(src, "// floodlights at the corners")]
-	if !strings.Contains(props, "inYard(") {
-		t.Errorf("the props loop does not test inYard")
+	props := src[strings.Index(src, "// props gather round the landmarks"):strings.Index(src, "// lamps at the corners")]
+	if !strings.Contains(props, "inside(") {
+		t.Errorf("the props loop does not test inside")
 	}
-	if !strings.Contains(src, "placePickLayout(cabs.map((c) => ({ w: P.cabins[c.size].w })), zoneW, zoneH, cap)") {
+	if !strings.Contains(src, "placePickLayout(widths, zoneW, zoneH, cap, L)") {
 		t.Errorf("placeBuildAt does not hand its scale cap to placePickLayout")
 	}
 }

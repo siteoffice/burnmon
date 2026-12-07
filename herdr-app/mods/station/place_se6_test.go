@@ -167,8 +167,8 @@ func TestPlaceLifeFlags(t *testing.T) {
 func TestPlaceLifeSource(t *testing.T) {
 	src := readFile(t, "main.js")
 	for _, want := range []string{
-		"function placeWalkIndex(", "function placeNofarNodes(", "function placePigeonPost(", "function placeLife(",
-		`"ground_night"`, `"pole_on"`, `"_night"`, `"pigeon_" +`, `"nofar_" +`, `"place-nofar"`, `"place-pigeon"`,
+		"function placeWalkIndex(", "function placeNofarNodes(", "function placeMoverIndex(", "function placeLife(",
+		"P.ground.night", "LP.night", "rd.picture.night", "NF.frames[tick", "MV.frames[tick", `"place-nofar"`, `"place-mover"`,
 		"tick: this.tick",
 	} {
 		if !strings.Contains(src, want) {
@@ -181,17 +181,28 @@ func TestPlaceLifeSource(t *testing.T) {
 		t.Fatal("main.js has no placeBuild before the class")
 	}
 	build := src[i:j]
-	// the crane hook steps on the data tick (a second whole crane picture would show two hooks)
-	if !strings.Contains(build, `"crane_" + jib + "_" + `) || !strings.Contains(build, "life.any") {
-		t.Errorf("placeBuild must pick the crane frame from the tick while any agent works")
+	// a landmark frame steps on the data tick (a second whole picture would show two hooks)
+	if !strings.Contains(src, "e.frames[tick % e.frames.length]") || !strings.Contains(src, "life.any") {
+		t.Errorf("a life entry with frames must step on the data tick while its key is on")
 	}
-	// the mixer turns by a native loop while every agent works
-	if !strings.Contains(build, "life.all") || !strings.Contains(build, "mixer_1") || !strings.Contains(build, "loop:") {
-		t.Errorf("placeBuild must turn the mixer with a native loop while every agent works")
+	// a loop part turns by a native loop while its key is on
+	if !strings.Contains(src, "e.loop && on") || !strings.Contains(build, "loop: { from: 0, to: 1") {
+		t.Errorf("a life entry with a loop must fade its part by a native loop while its key is on")
+	}
+	// the site data: the crane hook steps on any_working, the mixer drum loops on all_working
+	pj := loadPlaceJSON(t)
+	seen := map[string]string{}
+	for _, l := range asList(pj["landmarks"]) {
+		for _, lf := range asList(asMap(l)["life"]) {
+			seen[asStr(asMap(l)["name"])] = asStr(asMap(lf)["key"])
+		}
+	}
+	if seen["crane"] != "any_working" || seen["mixer"] != "all_working" || seen["generator"] != "burn_high" {
+		t.Errorf("site life keys wrong: %v", seen)
 	}
 	// No.Far sweeps when every desk is idle, and is never an agent: no desk, no hit, no selection
-	if !strings.Contains(build, "life.idle") || strings.Contains(build, `act: "nofar"`) {
-		t.Errorf("No.Far sweeps on life.idle and has no click")
+	if !strings.Contains(build, "NF.sweep_key") || strings.Contains(build, `act: "nofar"`) {
+		t.Errorf("No.Far sweeps on its sweep key and has no click")
 	}
 	// the place does not jump: the layout is picked from the cabins before any life is read
 	if strings.Contains(funcBody(t, src, "function placePickLayout("), "life") {
@@ -216,9 +227,7 @@ func TestPlaceLifeSource(t *testing.T) {
 type se6Rules struct {
 	Place struct {
 		Nofar struct {
-			SayEvery   int               `json:"say_every"`
-			SweepLines []string          `json:"sweep_lines"`
-			KeyLines   map[string]string `json:"key_lines"`
+			SayEvery int `json:"say_every"`
 		} `json:"nofar"`
 	} `json:"place"`
 	Writes []string          `json:"writes"`
@@ -239,17 +248,19 @@ func TestPlaceNofarWords(t *testing.T) {
 	if r.Place.Nofar.SayEvery < 1 {
 		t.Errorf("rules.json place.nofar.say_every = %d, want 1 or more", r.Place.Nofar.SayEvery)
 	}
-	if len(r.Place.Nofar.SweepLines) < 2 {
-		t.Errorf("rules.json place.nofar.sweep_lines needs lines for the sweep")
+	nf := asMap(loadPlaceJSON(t)["nofar"])
+	sweep := asList(nf["sweep_lines"])
+	if len(sweep) < 2 {
+		t.Errorf("place.json nofar.sweep_lines needs lines for the sweep")
 	}
 	for _, k := range []string{"burn_high", "night", "friday_late"} {
-		if r.Place.Nofar.KeyLines[k] == "" {
-			t.Errorf("rules.json place.nofar.key_lines.%s missing (the gag its line is read from)", k)
+		if asStr(asMap(nf["key_lines"])[k]) == "" {
+			t.Errorf("place.json nofar.key_lines.%s missing (the gag its line is read from)", k)
 		}
 	}
-	for _, l := range r.Place.Nofar.SweepLines {
-		if strings.ContainsRune(l, 0x2014) {
-			t.Errorf("sweep line %q holds an em dash", l)
+	for _, l := range sweep {
+		if strings.ContainsRune(asStr(l), 0x2014) {
+			t.Errorf("sweep line %q holds an em dash", asStr(l))
 		}
 	}
 }

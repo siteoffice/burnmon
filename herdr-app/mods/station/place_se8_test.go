@@ -70,21 +70,32 @@ func TestCountLineDemoFirstAndSingular(t *testing.T) {
 // Finding 6: UI rule 17, an idle plate says how long it has been idle, like a blocked one.
 func TestIdlePlateCarriesTime(t *testing.T) {
 	src := readFile(t, "main.js")
-	body := funcBody(t, src, "\n  placeCabins(")
+	body := funcBody(t, src, "\n  placeRooms(")
 	if !strings.Contains(body, `"idle"`) {
-		t.Errorf("placeCabins must give an idle desk its age in the state word")
+		t.Errorf("placeRooms must give an idle desk its age in the state word")
 	}
 }
 
 // Finding 5: in a one-row yard the top band between the crane row and the cabin roofs was bare, so
 // the skip, the hole and the picnic table anchor up there (the rule still scans for a free place).
 func TestOneRowAnchorsFillTopBand(t *testing.T) {
-	src := readFile(t, "main.js")
-	body := src
-	for _, want := range []string{"skip: [1, 6]", "hole: [Math.floor(wt / 2) + 8, 3]", "picnic: [Math.floor(wt / 2) - 10, 2]"} {
-		if !strings.Contains(body, want) {
-			t.Errorf("placeBuild one-row anchors lack %q", want)
+	// the anchors are data now (TestPlaceAnchorsKeepTheSite proves every number); here the three
+	// that fill the top band
+	want := map[string][2]string{"skip": {"left+1", "top+6"}, "hole": {"centre+8", "top+3"}, "picnic": {"centre-10", "top+2"}}
+	for _, l := range asList(loadPlaceJSON(t)["landmarks"]) {
+		lm := asMap(l)
+		w, ok := want[asStr(lm["name"])]
+		if !ok {
+			continue
 		}
+		a := asList(asMap(lm["anchor"])["row"])
+		if asStr(a[0]) != w[0] || asStr(a[1]) != w[1] {
+			t.Errorf("%v one-row anchor is %v, want %v", lm["name"], a, w)
+		}
+		delete(want, asStr(lm["name"]))
+	}
+	if len(want) != 0 {
+		t.Errorf("landmarks missing: %v", want)
 	}
 }
 

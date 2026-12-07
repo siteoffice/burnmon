@@ -55,16 +55,13 @@
     "night_to": 6
   },
   "place": {
-    "note": "The numbers and words of the place engine (scene kind place). Ink is the text colour on the wooden name board of a cabin (a drawn part, so not a theme colour).",
+    "note": "The numbers and words of the place engine (scene kind place). What belongs to one place (its demo cast, inks, landmark order, No.Far lines) is in that place's place.json. engine_keys are the keys a life or when entry of a place.json may name.",
     "image_budget": 300,
     "drop_order": ["mark", "prop", "life", "landmark", "furniture"],
+    "engine_keys": ["no_agents", "all_idle", "all_working", "any_working", "done_just_now", "burn_high", "friday_late", "night", "working_count"],
     "nofar": {
-      "say_every": 4,
-      "sweep_lines": ["sweeping, as every day", "nothing here but dust"],
-      "key_lines": { "burn_high": "burn_high", "night": "night", "friday_late": "friday_crate" }
+      "say_every": 4
     },
-    "landmark_order": ["crane", "container", "pallets", "skip", "excavator", "hole", "mixer", "picnic", "toilet", "coffee", "generator", "gate_board", "crate", "puddle"],
-    "ink": { "board": "#2a1e10", "small": "#6a4a28", "keyboard": "#3a424e" },
     "text_px": { "board": 8, "small": 6 },
     "demo_slot": "znd.scene.demo",
     "words": {
@@ -75,22 +72,9 @@
       "no_agent": "no agent",
       "board_count": "{name}, {desks}",
       "draw_failed": "The place could not be drawn: {why}",
-      "open_cabin":"Open this space in Terminals",
+      "open_room": "Open this space in Terminals",
       "demo_hover": "A demo agent. It is not one of your sessions."
-    },
-    "demo": [
-      { "name": "burnmon", "desks": [
-        { "plate": "Claude Code", "agent": true, "status": "working", "mins": 0, "addr": "demo:1" },
-        { "plate": "Codex", "agent": true, "status": "working", "mins": 0, "addr": "demo:2" },
-        { "plate": "Copilot CLI", "agent": true, "status": "blocked", "mins": 4, "addr": "demo:3" },
-        { "plate": "Claude Code 2", "agent": true, "status": "done", "mins": 0, "addr": "demo:4" } ] },
-      { "name": "groundwork", "desks": [
-        { "plate": "Claude Code", "agent": true, "status": "idle", "mins": 14, "addr": "demo:5" },
-        { "plate": "Hermes", "agent": true, "status": "idle", "mins": 75, "addr": "demo:6" } ] },
-      { "name": "website", "desks": [
-        { "plate": "pwsh", "agent": false, "status": "", "mins": 0, "addr": "demo:7" },
-        { "plate": "Claude Code", "agent": true, "status": "blocked", "mins": 1, "addr": "demo:8" } ] }
-    ]
+    }
   },
   "scene_set_argv": ["settings", "set", "scene", "{name}", "--yes"],
   "skin_set_argv": ["settings", "set", "skin", "{name}", "--yes"],

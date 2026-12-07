@@ -17,7 +17,13 @@ func TestPlaceNR02EngineLines(t *testing.T) {
 			t.Errorf("main.js still draws %s (F2, F3)", gone)
 		}
 	}
+	// the parts are named by place.json now; the engine draws what the data names
 	for _, need := range []string{`"chair_empty"`, `"gate_open"`, `"gate_shut"`, `"pool"`, `"glow_door"`} {
+		if !strings.Contains(readFile(t, "../../scenes/site-place/place.json"), need) {
+			t.Errorf("place.json does not name %s (F3, F4, F5)", need)
+		}
+	}
+	for _, need := range []string{"W.no_agent.part", "G.open", "G.shut", "LP.pool.part", "rd.door_glow.part"} {
 		if !strings.Contains(src, need) {
 			t.Errorf("main.js does not draw %s (F3, F4, F5)", need)
 		}

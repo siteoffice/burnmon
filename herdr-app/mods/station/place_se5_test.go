@@ -38,19 +38,8 @@ type placeParts struct {
 
 type placeRules struct {
 	Place struct {
-		ImageBudget int `json:"image_budget"`
-		Demo        []struct {
-			Name  string `json:"name"`
-			Desks []struct {
-				Plate  string `json:"plate"`
-				Agent  bool   `json:"agent"`
-				Status string `json:"status"`
-				Mins   int    `json:"mins"`
-				Addr   string `json:"addr"`
-			} `json:"desks"`
-		} `json:"demo"`
-		Ink   map[string]string `json:"ink"`
-		Words map[string]string `json:"words"`
+		ImageBudget int               `json:"image_budget"`
+		Words       map[string]string `json:"words"`
 	} `json:"place"`
 }
 
@@ -114,26 +103,10 @@ func TestPlaceRulesBlock(t *testing.T) {
 	if r.Place.ImageBudget != 300 {
 		t.Errorf("image_budget = %d, want 300 (SE.1)", r.Place.ImageBudget)
 	}
-	if len(r.Place.Demo) != 3 {
-		t.Fatalf("demo cast has %d cabins, want 3", len(r.Place.Demo))
-	}
-	desks := 0
-	seen := map[string]bool{}
-	for _, c := range r.Place.Demo {
-		for _, d := range c.Desks {
-			desks++
-			if d.Agent {
-				seen[d.Status] = true
-			}
-		}
-	}
-	if desks != 8 {
-		t.Errorf("demo cast has %d desks, want 8", desks)
-	}
-	for _, st := range []string{"working", "blocked", "done", "idle"} {
-		if !seen[st] {
-			t.Errorf("demo cast shows no %s desk", st)
-		}
+	// the demo cast and the inks are in place.json (TestPlaceJsonShape reads the cast)
+	ink := asMap(loadPlaceJSON(t)["ink"])
+	if asStr(ink["board"]) == "" || asStr(ink["small"]) == "" {
+		t.Errorf("place.json ink needs board and small")
 	}
 	for _, k := range []string{"demo_line", "preview_demo", "back_to_agents", "plus_more", "no_agent", "board_count"} {
 		if r.Place.Words[k] == "" {
@@ -145,9 +118,6 @@ func TestPlaceRulesBlock(t *testing.T) {
 	}
 	if r.Place.Words["preview_demo"] != "Preview with demo agents" || r.Place.Words["back_to_agents"] != "Back to your agents" {
 		t.Errorf("button words wrong: %q / %q", r.Place.Words["preview_demo"], r.Place.Words["back_to_agents"])
-	}
-	if r.Place.Ink["board"] == "" || r.Place.Ink["small"] == "" {
-		t.Errorf("rules.json place.ink needs board and small")
 	}
 }
 
@@ -209,17 +179,38 @@ func TestPlaceLayoutPicksLargestScale(t *testing.T) {
 	}
 }
 
-func placeCabinSizeModel(desks int) string {
-	if desks <= 2 {
-		return "C2"
+// placeRoomForModel is placeRoomFor of main.js: the index of the smallest room with a slot for each
+// desk, else the largest.
+func placeRoomForModel(desksOf []int, desks int) int {
+	best := -1
+	for i, d := range desksOf {
+		if d >= desks && (best < 0 || d < desksOf[best]) {
+			best = i
+		}
 	}
-	return "C4"
+	if best >= 0 {
+		return best
+	}
+	best = 0
+	for i, d := range desksOf {
+		if d > desksOf[best] {
+			best = i
+		}
+	}
+	return best
 }
 
-func TestPlaceCabinSize(t *testing.T) {
-	for n, want := range map[int]string{0: "C2", 1: "C2", 2: "C2", 3: "C4", 4: "C4", 9: "C4"} {
-		if got := placeCabinSizeModel(n); got != want {
-			t.Errorf("%d desks: %s, want %s", n, got, want)
+func TestPlaceRoomFor(t *testing.T) {
+	var desksOf []int
+	for _, r := range asList(loadPlaceJSON(t)["rooms"]) {
+		desksOf = append(desksOf, asNum(asMap(r)["desks"]))
+	}
+	if len(desksOf) != 2 || desksOf[0] != 2 || desksOf[1] != 4 {
+		t.Fatalf("the site has rooms of 2 and 4 desks, got %v", desksOf)
+	}
+	for n, want := range map[int]int{0: 0, 1: 0, 2: 0, 3: 1, 4: 1, 9: 1} {
+		if got := placeRoomForModel(desksOf, n); got != want {
+			t.Errorf("%d desks: room %d, want %d", n, got, want)
 		}
 	}
 }
@@ -230,26 +221,28 @@ type deskPose struct {
 	Hat        bool
 }
 
-// placeDeskPoseModel is placeDeskPose of main.js (section 2 of the run file).
-func placeDeskPoseModel(agent bool, status string, ageS, idle10, idle60 int) deskPose {
+// placeDeskPoseModel is placeDeskPose of main.js read with the workers block of place.json: the
+// pose is the first part of the first pose (sit_0 is sit), a later idle step overrides the mark.
+func placeDeskPoseModel(t *testing.T, agent bool, status string, ageS int) deskPose {
+	W := asMap(loadPlaceJSON(t)["workers"])
 	if !agent {
-		return deskPose{Pose: "", Hat: true}
+		return deskPose{Hat: true}
 	}
-	switch status {
-	case "working":
-		return deskPose{Pose: "sit", Monitor: true}
-	case "blocked":
-		return deskPose{Pose: "wave", Mark: "bubble"}
-	case "done":
-		return deskPose{Pose: "done", Mark: "tick"}
+	st := asMap(asMap(W["state"])[status])
+	if st == nil {
+		st = asMap(asMap(W["state"])["idle"])
 	}
-	switch {
-	case ageS >= idle60:
-		return deskPose{Pose: "mug", Mark: "zzz"}
-	case ageS >= idle10:
-		return deskPose{Pose: "mug", Mark: "mug2"}
+	mark := asStr(st["mark"])
+	for _, s := range asList(st["steps"]) {
+		if ageS >= asNum(asMap(s)["after_s"]) {
+			mark = asStr(asMap(s)["mark"])
+		}
 	}
-	return deskPose{Pose: "mug"}
+	pose := asStr(asList(st["poses"])[0])
+	if i := strings.Index(pose, "_"); i > 0 {
+		pose = pose[:i]
+	}
+	return deskPose{Pose: pose, Mark: mark, Monitor: st["monitor"] == true}
 }
 
 func TestPlaceDeskPoseByState(t *testing.T) {
@@ -268,7 +261,7 @@ func TestPlaceDeskPoseByState(t *testing.T) {
 		{false, "", 0, deskPose{Hat: true}},
 	}
 	for _, c := range cases {
-		if got := placeDeskPoseModel(c.agent, c.status, c.age, 600, 3600); got != c.want {
+		if got := placeDeskPoseModel(t, c.agent, c.status, c.age); got != c.want {
 			t.Errorf("%v %s %ds: %+v, want %+v", c.agent, c.status, c.age, got, c.want)
 		}
 	}
@@ -292,7 +285,7 @@ func funcBody(t *testing.T, src, name string) string {
 func TestPlaceEngineSource(t *testing.T) {
 	src := readFile(t, "main.js")
 	for _, want := range []string{
-		"function placePickLayout(", "function placeCabinSize(", "function placeDeskPose(", "function placeBuild(",
+		"function placePickLayout(", "function placeRoomFor(", "function placeDeskPose(", "function placeBuild(",
 		"renderPlace(", `raw.kind === "place"`, `const DEMO_SLOT = "znd.scene.demo"`, "image_budget",
 		"place.json", "pickPlace", "toggleDemo(", "const DEMO_TTL_MS",
 	} {
@@ -310,7 +303,7 @@ func TestPlaceEngineSource(t *testing.T) {
 			t.Errorf("main.js holds the literal %q, it belongs in rules.json", lit)
 		}
 	}
-	// the place does not jump when a state changes: the plan is built from the cabins, not the states
+	// the place does not jump when a state changes: the plan is built from the rooms, not the states
 	if strings.Contains(funcBody(t, src, "function placePickLayout("), "status") {
 		t.Errorf("placePickLayout must not read a state (rule 6)")
 	}

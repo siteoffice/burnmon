@@ -7,7 +7,7 @@
  "place": "place.json",
  "credits": [
   {
-   "source": "drawn for ZND by tools/station_atlas/place_kit.py (every part)",
+   "source": "drawn for ZND by tools/station_atlas/place_site.py (every part)",
    "licence": "CC0"
   }
  ]

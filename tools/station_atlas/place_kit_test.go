@@ -23,21 +23,25 @@ type kitPart struct {
 	H    int    `json:"h"`
 }
 
-type kitCabin struct {
-	W     int      `json:"w"`
-	H     int      `json:"h"`
-	Wall  int      `json:"wall"`
-	Slots [][2]int `json:"slots"`
-	DoorX int      `json:"door_x"`
-	Board []int    `json:"board"`
+type kitRoom struct {
+	Desks   int      `json:"desks"`
+	W       int      `json:"w"`
+	H       int      `json:"h"`
+	Wall    int      `json:"wall"`
+	Slots   [][2]int `json:"slots"`
+	DoorX   int      `json:"door_x"`
+	Board   []int    `json:"board"`
+	Picture struct {
+		Day   string `json:"day"`
+		Night string `json:"night"`
+	} `json:"picture"`
 }
 
 type kitLandmark struct {
-	Name    string `json:"name"`
-	Part    string `json:"part"`
-	Tiles   [2]int `json:"tiles"`
-	Cluster string `json:"cluster"`
-	Rule    string `json:"rule"`
+	Name  string `json:"name"`
+	Part  string `json:"part"`
+	Tiles [2]int `json:"tiles"`
+	Rule  string `json:"rule"`
 }
 
 type kitPlace struct {
@@ -48,12 +52,10 @@ type kitPlace struct {
 	Preview   string             `json:"preview"`
 	Images    []string           `json:"images"`
 	Parts     map[string]kitPart `json:"parts"`
-	Cabins    map[string]kitCabin `json:"cabins"`
+	Rooms     []kitRoom          `json:"rooms"`
 	Landmarks []kitLandmark      `json:"landmarks"`
-	Layouts   map[string][2]int  `json:"layouts"`
 	Lines     []string           `json:"lines"`
 	Gags      map[string]string  `json:"gags"`
-	Demo      string             `json:"demo_line"`
 }
 
 func loadKit(t *testing.T) kitPlace {
@@ -178,17 +180,17 @@ func TestKitParts(t *testing.T) {
 
 func TestKitCabinsAndRules(t *testing.T) {
 	k := loadKit(t)
-	for _, size := range []string{"C2", "C4"} {
-		c, ok := k.Cabins[size]
-		if !ok {
-			t.Fatalf("cabin %s missing", size)
-		}
+	if len(k.Rooms) != 2 {
+		t.Fatalf("%d rooms, want 2 (one of two desks, one of four)", len(k.Rooms))
+	}
+	for i, size := range []string{"C2", "C4"} {
+		c := k.Rooms[i]
 		if c.H != 9 || c.Wall != 3 {
 			t.Errorf("%s: %d tiles high with a %d tile wall, want 9 and 3", size, c.H, c.Wall)
 		}
 		pairs := map[string]int{"C2": 2, "C4": 4}[size]
-		if len(c.Slots) != pairs {
-			t.Errorf("%s: %d desk slots, want %d", size, len(c.Slots), pairs)
+		if len(c.Slots) != pairs || c.Desks != pairs {
+			t.Errorf("%s: %d desk slots for %d desks, want %d", size, len(c.Slots), c.Desks, pairs)
 		}
 		for _, s := range c.Slots {
 			if s[0] < 16 || s[0]+48 > c.W*16-16+2 {
@@ -198,8 +200,11 @@ func TestKitCabinsAndRules(t *testing.T) {
 		if c.DoorX <= 0 || len(c.Board) != 4 {
 			t.Errorf("%s: door %d, board %v", size, c.DoorX, c.Board)
 		}
-		if p := k.Parts["cabin_"+size]; p.W != c.W*16 || p.H != c.H*16 {
+		if p := k.Parts[c.Picture.Day]; p.W != c.W*16 || p.H != c.H*16 {
 			t.Errorf("%s: part %dx%d does not match %d x %d tiles", size, p.W, p.H, c.W, c.H)
+		}
+		if p := k.Parts[c.Picture.Night]; p.W != c.W*16 || p.H != c.H*16 {
+			t.Errorf("%s night: part %dx%d does not match %d x %d tiles", size, p.W, p.H, c.W, c.H)
 		}
 	}
 	got := map[string]bool{}
@@ -218,9 +223,6 @@ func TestKitCabinsAndRules(t *testing.T) {
 			t.Errorf("landmark %s has no rule", n)
 		}
 	}
-	if len(k.Layouts) != 2 {
-		t.Errorf("layouts %v, want row and two", k.Layouts)
-	}
 	if len(k.Lines) < 4 {
 		t.Errorf("%d No.Far lines, want 4 or more", len(k.Lines))
 	}
@@ -229,28 +231,29 @@ func TestKitCabinsAndRules(t *testing.T) {
 			t.Errorf("gag %q missing", g)
 		}
 	}
-	if k.Demo != "demo agents, not your sessions" {
-		t.Errorf("demo line %q", k.Demo)
-	}
 }
 
 func TestKitScriptSource(t *testing.T) {
-	b, err := os.ReadFile("place_kit.py")
-	if err != nil {
-		t.Fatal(err)
-	}
-	s := string(b)
-	for i := 0; i < len(b); i++ {
-		if b[i] > 126 {
-			t.Fatalf("place_kit.py has a non-ASCII byte at %d", i)
+	all := ""
+	for _, name := range []string{"place_kit.py", "place_lib.py", "place_site.py"} {
+		b, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
 		}
+		s := string(b)
+		for i := 0; i < len(b); i++ {
+			if b[i] > 126 {
+				t.Fatalf("%s has a non-ASCII byte at %d", name, i)
+			}
+		}
+		if strings.Contains(s, "\r") || strings.Contains(s, "http") {
+			t.Errorf("%s has CR bytes or a web address", name)
+		}
+		all += s
 	}
-	if strings.Contains(s, "\r") || strings.Contains(s, "http") {
-		t.Errorf("place_kit.py has CR bytes or a web address")
-	}
-	for _, need := range []string{"place.json", "site-place", "NEAREST", "preview.png"} {
-		if !strings.Contains(s, need) {
-			t.Errorf("place_kit.py does not mention %q", need)
+	for _, need := range []string{"place.json", "site-place", "NEAREST", "preview.png", "--check"} {
+		if !strings.Contains(all, need) {
+			t.Errorf("the place scripts do not mention %q", need)
 		}
 	}
 }
