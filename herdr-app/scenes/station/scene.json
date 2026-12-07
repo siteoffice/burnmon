@@ -2,6 +2,7 @@
   "schema": 0,
   "name": "station",
   "title": "Station",
+  "blurb": "The first station: one room per space.",
   "author": "ZeroNonsense.dev",
   "licence": "CC0",
   "credits": [

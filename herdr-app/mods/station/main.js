@@ -27,7 +27,7 @@ const NOFAR_LINE_H = 20;
 const PICK_W = 272;
 const PICK_IMG_H = 144;
 // The button row of a place scene (the demo preview) is in every card, so all cards keep one size.
-const PICK_H = PICK_IMG_H + 2 * ROW_H + 2 + 4 * 2 + 12 + 4 + 28;
+const PICK_H = PICK_IMG_H + 3 * ROW_H + 2 + 4 * 2 + 12 + 4 + 28 + 4;
 // One card of the Skins section: a swatch (name line and five colour chips) and the label row.
 const SKIN_W = 176;
 const SKIN_CHIP_W = 24;
@@ -1222,7 +1222,7 @@ export default class Station extends View {
         const who = String(c.source || "").split(" (")[0];
         if (who && credit.indexOf(who) < 0) credit.push(who);
       }
-      out.push({ name: name, title: String(sc.title || name), credit: credit.join("; "), kind: sc.kind === "place" ? "place" : "rooms" });
+      out.push({ name: name, title: String(sc.title || name), blurb: String(sc.blurb || ""), credit: credit.join("; "), kind: sc.kind === "place" ? "place" : "rooms" });
     }
     this.themes = out;
   }
@@ -2221,6 +2221,7 @@ export default class Station extends View {
         .child(h_flex().h(ROW_H + 2).flex_none().items_center().gap(8)
           .child(div().flex_1().min_w(0).truncate().text_size(13).text_color(this.tok("text")).child(t.title))
           .when(c.current, (el) => el.child(div().flex_none().text_size(11).text_color(this.tok("accent")).child(w.scene_current))))
+        .child(div().h(ROW_H).flex_none().truncate().text_size(11).text_color(this.tok("text")).tooltip(t.blurb).child(t.blurb))
         .child(div().h(ROW_H).flex_none().truncate().text_size(11).text_color(this.tok("text_muted")).tooltip(t.credit).child(t.credit))
         .child(h_flex().h(24).flex_none().items_center()
           .when(t.kind === "place", (el) => el.child(this.button("demo-" + c.name, r.place.words.preview_demo, (e2, cx2) => { cx2.stop_propagation(); this.pickPlace(c.name, cx2); }))));

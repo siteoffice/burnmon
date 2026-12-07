@@ -3,6 +3,7 @@
  "name": "office",
  "kind": "place",
  "title": "Office",
+ "blurb": "A software office with a printer that has seen better quarters.",
  "preview": "preview.png",
  "place": "place.json",
  "credits": [

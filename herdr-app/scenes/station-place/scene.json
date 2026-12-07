@@ -3,6 +3,7 @@
  "name": "station-place",
  "kind": "place",
  "title": "Station",
+ "blurb": "A space station deck, one module per space, a sock adrift.",
  "preview": "preview.png",
  "place": "place.json",
  "credits": [

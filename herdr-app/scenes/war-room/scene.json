@@ -3,6 +3,7 @@
  "name": "war-room",
  "kind": "place",
  "title": "War room",
+ "blurb": "An operations room where incidents are fought with coffee.",
  "preview": "preview.png",
  "place": "place.json",
  "credits": [
