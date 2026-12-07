@@ -1066,6 +1066,15 @@ function normStageScene(raw) {
     wall: "", wall_h: 0, wall_tile_w: 32, min: { w: 0, h: 0 }, floor_seam: 0, props: [], gags: [], nofar: null, sprites: {}, figures: [] };
 }
 
+// stagePartFile: the file of a part inside the scene folder. A stage with sets reads it from the folder of
+// the light (an unknown light takes the day set); a stage with no sets keeps the path of the part.
+function stagePartFile(S, p, light) {
+  const sets = S && S.sets;
+  if (!sets || typeof sets !== "object") return String(p.file);
+  const dir = typeof sets[light] === "string" ? sets[light] : sets.day;
+  return dir ? String(dir) + "/" + String(p.file) : String(p.file);
+}
+
 // stageFit: one scale for the whole stage so its height fills the zone, centred; a zone narrower than the
 // stage crops both sides equally (ox is then negative).
 function stageFit(S, zoneW, zoneH) {
@@ -1416,6 +1425,9 @@ export default class Station extends View {
     // A layout block may pick the scene (props.scene), for a look at a scene that is not listed. The view
     // "parts" reads that prop itself and leaves the shared value znd.scene alone.
     this.propScene = typeof given.scene === "string" ? given.scene : "";
+    // A layout block may pick the look of a scene with part sets (props.light, day or night), for a look turn.
+    this.propLight = given.light === "night" ? "night" : "day";
+    this.stageLight = this.propLight;
     if (typeof given.scene === "string" && given.view !== "parts" && !checking()) {
       cx.spawn(async (cx2) => {
         await this.sceneFromProp(given.scene);
@@ -2167,7 +2179,7 @@ export default class Station extends View {
       }
       // A stage mask: a drawing that takes the colour of a token (the lamp glow, the card, the tick).
       case "mask": return div().absolute().left(it.x * s).top(it.y * s).w(it.w * s).h(it.h * s)
-        .child(svg("scenes/" + this.sceneName + "/" + this.scene.data.parts[it.part].file).w(it.w * s).h(it.h * s).text_color(this.tok(it.tint)));
+        .child(svg("scenes/" + this.sceneName + "/" + stagePartFile(this.scene.data, this.scene.data.parts[it.part], this.stageLight)).w(it.w * s).h(it.h * s).text_color(this.tok(it.tint)));
       // A stage bubble: what an agent does, in a rounded box; the box is filled for an agent that needs you.
       case "bubble": return div().absolute().left(it.x * s).top(it.y * s).w(it.w * s).h(it.h * s).px(4).flex().items_center().justify_center().rounded(Math.round(6 * s))
         .bg(this.tok(it.fill)).border_1().border_color(this.tok(it.line)).truncate().text_size(stageTextPx(it.txt, it.w - 8, it.px, s)).text_color(this.tok(it.text)).tooltip(it.tip || it.txt).child(it.txt);
@@ -2184,7 +2196,7 @@ export default class Station extends View {
   // SE.1), inside an absolute div (SE.1: a bare absolute image may not draw).
   placeImage(it, s) {
     const p = this.scene.data.parts[it.part];
-    const file = String(p.file).replace("{s}", String(s));
+    const file = (this.scene.data.sets ? stagePartFile(this.scene.data, p, this.stageLight) : String(p.file)).replace("{s}", String(s));
     // A life part (E6) may carry an id and a hover text, glide to its next left (No.Far), or fade in and
     // out by a native loop (the mixer). With motion off a looped part stays hidden.
     const pic = image("scenes/" + this.sceneName + "/" + file).w(it.w * s).h(it.h * s)
@@ -2674,7 +2686,7 @@ export default class Station extends View {
       const s = Math.min((cw - 8) / p.w, (ch - labelH - 6) / p.h, 4);
       const pw = Math.max(1, Math.round(p.w * s));
       const ph = Math.max(1, Math.round(p.h * s));
-      const path = "scenes/" + this.partsScene + "/" + p.file;
+      const path = "scenes/" + this.partsScene + "/" + stagePartFile(this.partsData, p, this.propLight);
       const tint = this.partsTint[name];
       const pic = p.mask ? svg(path).w(pw).h(ph).text_color(this.tok(tint || "text")) : image(path).w(pw).h(ph);
       return v_flex().id("part-" + name).w(cw).h(ch).flex_none().rounded(4).border_1().border_color(this.tok("line")).overflow_hidden()

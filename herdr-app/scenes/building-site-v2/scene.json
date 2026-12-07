@@ -1,0 +1,15 @@
+{
+ "schema": 0,
+ "name": "building-site-v2",
+ "kind": "stage",
+ "title": "Building site",
+ "blurb": "A building site by day and at night: a floor per unit, a hard hat per agent.",
+ "preview": "preview.svg",
+ "stage": "stage.json",
+ "credits": [
+  {
+   "source": "drawn for ZND by tools/station_atlas/site_art.py",
+   "licence": "CC0"
+  }
+ ]
+}
