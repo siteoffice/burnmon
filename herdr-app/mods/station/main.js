@@ -595,7 +595,8 @@ function placeLandmarkLife(lm, stem, keys, working, tick) {
   const loops = [];
   for (const e of lm.life || []) {
     // working_count is a number, not a flag: a count entry is always on
-    const on = e.key === "working_count" || keys.indexOf(e.key) >= 0;
+    // a count entry with no key is always on as well (the growing stack names no key)
+    const on = e.key === "working_count" || (e.count && !e.key) || keys.indexOf(e.key) >= 0;
     if (e.frames) part = stem + (on ? e.frames[tick % e.frames.length] : e.still || e.frames[0]);
     if (e.swap && on) part = e.swap;
     if (e.count) part = placeCountPart(e.count.stem, e.count.max, working);

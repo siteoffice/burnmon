@@ -25,7 +25,6 @@ ROOM_ITEMS = {'R2': ['status board', 'red telephone', 'headsets', 'paper map'],
 EMBLEM = {'R2': 'spade', 'R4': 'flame'}
 SIZES = {'R2': (10, W.ROOM_T, 1), 'R4': (17, W.ROOM_T, 2)}
 LOOKS = 4
-COUNT_KEY = 'working' + '_count'   # the engine key of a growing stack
 TEXTS = {}
 
 
@@ -223,7 +222,7 @@ def parts():
             for n in range(6):
                 out['%s%d' % (stem, n)] = LM.pizza(n)[0]
             entry['part'] = stem + '2'
-            life.append({'key': COUNT_KEY, 'count': {'stem': stem, 'max': 5}})
+            life.append({'count': {'stem': stem, 'max': 5}})
         else:
             if stem not in out:
                 im, tx = fn()

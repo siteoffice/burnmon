@@ -658,8 +658,8 @@ func TestPickerListsSceneFolders(t *testing.T) {
 	sort.Strings(folders)
 	// NR.03 (F9): a folder may stay in the repo unlisted (the rooms scene "site"); a listed name
 	// must be a folder.
-	// NR.10: the office is built and not listed until its listing gate (NR.12).
-	unlisted := map[string]bool{"site": true, "office": true}
+	// NR.10 and NR.15: the office and the war room are built and not listed until their listing gate (P.5).
+	unlisted := map[string]bool{"site": true, "office": true, "war-room": true}
 	have := map[string]bool{}
 	for _, f := range folders {
 		have[f] = true

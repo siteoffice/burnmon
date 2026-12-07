@@ -82,14 +82,25 @@ func TestWarRoomKitShapeAndParts(t *testing.T) {
 	keys := map[string]bool{}
 	for _, k := range lifeAndWhenKeys(pj) {
 		keys[k] = true
-		if !known[k] {
+		if k != "" && !known[k] {
 			t.Errorf("war room uses the key %q that the engine does not know", k)
 		}
 	}
-	for _, k := range []string{"any_working", "burn_high", "working_count", "friday_late", "night"} {
+	for _, k := range []string{"any_working", "burn_high", "friday_late", "night"} {
 		if !keys[k] {
-			t.Errorf("no landmark lives by %q (radar, siren, pizza stack, change freeze banner, night)", k)
+			t.Errorf("no landmark lives by %q (radar, siren, change freeze banner, night)", k)
 		}
+	}
+	counted := false
+	for _, l := range asList(pj["landmarks"]) {
+		for _, lf := range asList(asMap(l)["life"]) {
+			if asMap(lf)["count"] != nil {
+				counted = true
+			}
+		}
+	}
+	if !counted {
+		t.Errorf("no landmark grows with the working agents (the pizza stack)")
 	}
 	e := asMap(pj["edge"])
 	if asNum(asMap(e["top"])["rows"]) != 3 {

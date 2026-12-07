@@ -1,0 +1,14 @@
+{
+ "schema": 0,
+ "name": "war-room",
+ "kind": "place",
+ "title": "War room",
+ "preview": "preview.png",
+ "place": "place.json",
+ "credits": [
+  {
+   "source": "drawn for ZND by tools/station_atlas/place_war_room_kit.py (every part)",
+   "licence": "CC0"
+  }
+ ]
+}
