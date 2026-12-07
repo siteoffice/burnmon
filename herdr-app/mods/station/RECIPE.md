@@ -69,7 +69,9 @@ the largest at which it fits the zone. A desk selects, a name board shows that s
 cabin holds four desks; more become "plus n more". The picker card of a place scene has the button
 "Preview with demo agents" (the demo cast, not your sessions; desks and boards are off; the gate board
 says "Back to your agents"). The demo flag is a variable of the mod, so a Herdr restart or a reload
-puts it off; a layout block may start it with `props.demo` (`false` puts it off). Life (run SE, E6):
+puts it off; a layout block may start it with `props.demo` (`false` puts it off). `props.scene` sets the
+shared value `znd.scene` when that scene folder exists, listed in `scenes\index.json` or not; the saved
+scene setting stays as it is. Life (run SE, E6):
 from 20:00 to 06:00 the ground, the cabins and the floodlights use their night parts. While any agent
 works the crane hook steps through its frames on the data tick; while every agent works the mixer drum
 fades between two frames by a native loop. No.Far rolls along the main plank row, one stop (door or gate

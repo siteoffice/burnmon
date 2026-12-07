@@ -1016,6 +1016,13 @@ export default class Station extends View {
     // A layout block may start the demo (props.demo), for a look at the place with the demo cast.
     if (given.demo === true && !checking()) this.toggleDemo(true);
     else if (given.demo === false && !checking()) this.toggleDemo(false);
+    // A layout block may pick the scene (props.scene), for a look at a scene that is not listed.
+    if (typeof given.scene === "string" && !checking()) {
+      cx.spawn(async (cx2) => {
+        await this.sceneFromProp(given.scene);
+        cx2.notify();
+      });
+    }
     this.rules = null;
     this.tokens = {};
     this.tokensOk = false;
@@ -1627,6 +1634,13 @@ export default class Station extends View {
   toggleDemo(on) {
     demoStamp = Math.max(Date.now(), demoStamp + 1);
     setShared(DEMO_SLOT, (on ? "on " : "off ") + demoStamp);
+  }
+
+  // sceneFromProp: props.scene sets the shared value znd.scene when that scene folder exists (it has a
+  // scene.json), listed in index.json or not. The saved scene setting is not touched.
+  async sceneFromProp(name) {
+    if (!SCENE_NAME.test(name)) return;
+    if (await readJson(appHome() + "/scenes/" + name + "/scene.json")) setShared(SCENE_SLOT, name);
   }
 
   // pickPlace: the picker button of a place scene (the demo preview). It shows the place scene with the demo
