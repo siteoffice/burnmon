@@ -254,11 +254,16 @@ def emergency_lamp(on):
 
 
 def zone_patch(w, h):
-    # a painted zone on the concrete: a faint shade and yellow corners (groups a cluster of landmarks)
+    # a painted zone on the concrete: a faint shade and dashed yellow lane markings along the two long edges
+    # (groups a cluster of landmarks; no L corners, they read as selection boxes)
     im = Image.new('RGBA', (w, h), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
     d.rectangle([0, 0, w - 1, h - 1], fill=(20, 24, 32, 34))
-    for (x, y, sx, sy) in ((0, 0, 1, 1), (w - 1, 0, -1, 1), (0, h - 1, 1, -1), (w - 1, h - 1, -1, -1)):
-        d.line([(x, y), (x + sx * 7, y)], fill=W.HAZ_Y)
-        d.line([(x, y), (x, y + sy * 7)], fill=W.HAZ_Y)
+    long_x = w >= h
+    for off in (1, (h if long_x else w) - 2):
+        for p in range(4, (w if long_x else h) - 8, 14):
+            if long_x:
+                d.line([(p, off), (p + 7, off)], fill=W.HAZ_Y)
+            else:
+                d.line([(off, p), (off, p + 7)], fill=W.HAZ_Y)
     return im
