@@ -1,0 +1,903 @@
+{
+ "tile": 16,
+ "source": "place_station.py (own drawings, no pack)",
+ "mocks": [
+  {
+   "W": 1920,
+   "H": 1080,
+   "file": "C:/ZND/10_holding/04_assets/2026-12-06_station-place_mock_1920.png",
+   "scale": 2,
+   "worker_px": 44,
+   "zone_w": 1920,
+   "zone_h": 1080,
+   "rooms": [
+    {
+     "name": "burnmon",
+     "size": "R4",
+     "board": "burnmon, 4 desks, 1 needs you",
+     "desks": [
+      {
+       "plate": "Claude Code",
+       "state": "working",
+       "agent": true,
+       "mark": "",
+       "screens": "lit",
+       "helmet_on_seat": false,
+       "screens_off": false,
+       "floating": false,
+       "pouch": false,
+       "sleeping_bag": false,
+       "jumpsuit": true
+      },
+      {
+       "plate": "Codex",
+       "state": "working",
+       "agent": true,
+       "mark": "",
+       "screens": "lit",
+       "helmet_on_seat": false,
+       "screens_off": false,
+       "floating": false,
+       "pouch": false,
+       "sleeping_bag": false,
+       "jumpsuit": true
+      },
+      {
+       "plate": "Copilot CLI",
+       "state": "needs you",
+       "agent": true,
+       "mark": "bubble",
+       "screens": "red",
+       "helmet_on_seat": false,
+       "screens_off": false,
+       "floating": false,
+       "pouch": false,
+       "sleeping_bag": false,
+       "jumpsuit": true
+      },
+      {
+       "plate": "Claude Code 2",
+       "state": "done",
+       "agent": true,
+       "mark": "tick",
+       "screens": "blue",
+       "helmet_on_seat": false,
+       "screens_off": false,
+       "floating": false,
+       "pouch": false,
+       "sleeping_bag": false,
+       "jumpsuit": true
+      }
+     ],
+     "wall_things": [
+      "window",
+      "control panels",
+      "hydroponics rack",
+      "lockers",
+      "wall clock"
+     ],
+     "demo_line": true,
+     "hatch_gap": true,
+     "hatch_leaf": "standing",
+     "mat": true,
+     "rounded_bulkheads": true,
+     "window_to_stars": true,
+     "hydroponics_tower": true
+    },
+    {
+     "name": "groundwork",
+     "size": "R2",
+     "board": "groundwork, 2 desks",
+     "desks": [
+      {
+       "plate": "Claude Code",
+       "state": "idle",
+       "agent": true,
+       "mark": "pouch2",
+       "screens": "dim",
+       "helmet_on_seat": false,
+       "screens_off": false,
+       "floating": true,
+       "pouch": true,
+       "sleeping_bag": false,
+       "jumpsuit": true
+      },
+      {
+       "plate": "Hermes",
+       "state": "idle",
+       "agent": true,
+       "mark": "zzz",
+       "screens": "dim",
+       "helmet_on_seat": false,
+       "screens_off": false,
+       "floating": false,
+       "pouch": false,
+       "sleeping_bag": true,
+       "jumpsuit": true
+      }
+     ],
+     "wall_things": [
+      "window",
+      "control panels",
+      "hydroponics rack",
+      "wall clock"
+     ],
+     "demo_line": true,
+     "hatch_gap": true,
+     "hatch_leaf": "standing",
+     "mat": true,
+     "rounded_bulkheads": true,
+     "window_to_stars": true,
+     "hydroponics_tower": true
+    },
+    {
+     "name": "website",
+     "size": "R2",
+     "board": "website, 2 desks, 1 needs you",
+     "desks": [
+      {
+       "plate": "pwsh",
+       "state": "",
+       "agent": false,
+       "mark": "",
+       "screens": "off",
+       "helmet_on_seat": true,
+       "screens_off": true,
+       "floating": false,
+       "pouch": false,
+       "sleeping_bag": false,
+       "jumpsuit": false
+      },
+      {
+       "plate": "Claude Code",
+       "state": "needs you",
+       "agent": true,
+       "mark": "bubble",
+       "screens": "red",
+       "helmet_on_seat": false,
+       "screens_off": false,
+       "floating": false,
+       "pouch": false,
+       "sleeping_bag": false,
+       "jumpsuit": true
+      }
+     ],
+     "wall_things": [
+      "window",
+      "control panels",
+      "hydroponics rack",
+      "wall clock"
+     ],
+     "demo_line": true,
+     "hatch_gap": true,
+     "hatch_leaf": "standing",
+     "mat": true,
+     "rounded_bulkheads": true,
+     "window_to_stars": true,
+     "hydroponics_tower": true
+    }
+   ],
+   "landmarks": [
+    {
+     "name": "robot arm",
+     "placed": true,
+     "main": true
+    },
+    {
+     "name": "gravity ring",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "reactor",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "cargo boxes",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "escape pod",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "dish antenna",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "glass dome",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "coffee machine",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "legacy bin",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "hull crack",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "docking board",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "window drone",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "second airlock",
+     "placed": true,
+     "main": false
+    }
+   ],
+   "signs": [
+    "ARCHIVE",
+    "ARCHIVE",
+    "legacy",
+    "technical debt",
+    "out of order",
+    "do not open",
+    "(again)",
+    "days since the last",
+    "force push: 0",
+    "UTC",
+    "local"
+   ],
+   "images": 105,
+   "wall_tiles": 3,
+   "room_tiles": 9,
+   "plant_tiles": 2,
+   "text_classes": [
+    "board",
+    "small"
+   ],
+   "nofar": true,
+   "nofar_line": "orbit is clear",
+   "mover": "sock",
+   "top_edge": "hull with portholes",
+   "outside": "space",
+   "planet": true,
+   "gate": {
+    "state": "open",
+    "sign": "back in 5 min (since HH:MM)",
+    "shape": "airlock"
+   },
+   "gate_tiles": 8,
+   "gate_mat": true,
+   "ground_free": 0.448,
+   "night": false,
+   "portholes": 18,
+   "grating_tiles": 160,
+   "clusters": 6,
+   "arm_outside_hull": true,
+   "clock_hands": 2,
+   "city_lights": false,
+   "lit_screens": 0,
+   "porthole_glow": 0,
+   "night_light": "off",
+   "floor_things": 13,
+   "hull_parts": [
+    "top hull",
+    "side hull",
+    "bottom hull",
+    "airlock"
+   ],
+   "deck_tiles": [
+    54,
+    26
+   ]
+  },
+  {
+   "W": 3440,
+   "H": 1392,
+   "file": "C:/ZND/10_holding/04_assets/2026-12-06_station-place_mock_3440.png",
+   "scale": 3,
+   "worker_px": 66,
+   "zone_w": 2900,
+   "zone_h": 1220,
+   "rooms": [
+    {
+     "name": "burnmon",
+     "size": "R4",
+     "board": "burnmon, 4 desks, 1 needs you",
+     "desks": [
+      {
+       "plate": "Claude Code",
+       "state": "working",
+       "agent": true,
+       "mark": "",
+       "screens": "lit",
+       "helmet_on_seat": false,
+       "screens_off": false,
+       "floating": false,
+       "pouch": false,
+       "sleeping_bag": false,
+       "jumpsuit": true
+      },
+      {
+       "plate": "Codex",
+       "state": "working",
+       "agent": true,
+       "mark": "",
+       "screens": "lit",
+       "helmet_on_seat": false,
+       "screens_off": false,
+       "floating": false,
+       "pouch": false,
+       "sleeping_bag": false,
+       "jumpsuit": true
+      },
+      {
+       "plate": "Copilot CLI",
+       "state": "needs you",
+       "agent": true,
+       "mark": "bubble",
+       "screens": "red",
+       "helmet_on_seat": false,
+       "screens_off": false,
+       "floating": false,
+       "pouch": false,
+       "sleeping_bag": false,
+       "jumpsuit": true
+      },
+      {
+       "plate": "Claude Code 2",
+       "state": "done",
+       "agent": true,
+       "mark": "tick",
+       "screens": "blue",
+       "helmet_on_seat": false,
+       "screens_off": false,
+       "floating": false,
+       "pouch": false,
+       "sleeping_bag": false,
+       "jumpsuit": true
+      }
+     ],
+     "wall_things": [
+      "window",
+      "control panels",
+      "hydroponics rack",
+      "lockers",
+      "wall clock"
+     ],
+     "demo_line": true,
+     "hatch_gap": true,
+     "hatch_leaf": "standing",
+     "mat": true,
+     "rounded_bulkheads": true,
+     "window_to_stars": true,
+     "hydroponics_tower": true
+    },
+    {
+     "name": "groundwork",
+     "size": "R2",
+     "board": "groundwork, 2 desks",
+     "desks": [
+      {
+       "plate": "Claude Code",
+       "state": "idle",
+       "agent": true,
+       "mark": "pouch2",
+       "screens": "dim",
+       "helmet_on_seat": false,
+       "screens_off": false,
+       "floating": true,
+       "pouch": true,
+       "sleeping_bag": false,
+       "jumpsuit": true
+      },
+      {
+       "plate": "Hermes",
+       "state": "idle",
+       "agent": true,
+       "mark": "zzz",
+       "screens": "dim",
+       "helmet_on_seat": false,
+       "screens_off": false,
+       "floating": false,
+       "pouch": false,
+       "sleeping_bag": true,
+       "jumpsuit": true
+      }
+     ],
+     "wall_things": [
+      "window",
+      "control panels",
+      "hydroponics rack",
+      "wall clock"
+     ],
+     "demo_line": true,
+     "hatch_gap": true,
+     "hatch_leaf": "standing",
+     "mat": true,
+     "rounded_bulkheads": true,
+     "window_to_stars": true,
+     "hydroponics_tower": true
+    },
+    {
+     "name": "website",
+     "size": "R2",
+     "board": "website, 2 desks, 1 needs you",
+     "desks": [
+      {
+       "plate": "pwsh",
+       "state": "",
+       "agent": false,
+       "mark": "",
+       "screens": "off",
+       "helmet_on_seat": true,
+       "screens_off": true,
+       "floating": false,
+       "pouch": false,
+       "sleeping_bag": false,
+       "jumpsuit": false
+      },
+      {
+       "plate": "Claude Code",
+       "state": "needs you",
+       "agent": true,
+       "mark": "bubble",
+       "screens": "red",
+       "helmet_on_seat": false,
+       "screens_off": false,
+       "floating": false,
+       "pouch": false,
+       "sleeping_bag": false,
+       "jumpsuit": true
+      }
+     ],
+     "wall_things": [
+      "window",
+      "control panels",
+      "hydroponics rack",
+      "wall clock"
+     ],
+     "demo_line": true,
+     "hatch_gap": true,
+     "hatch_leaf": "standing",
+     "mat": true,
+     "rounded_bulkheads": true,
+     "window_to_stars": true,
+     "hydroponics_tower": true
+    }
+   ],
+   "landmarks": [
+    {
+     "name": "robot arm",
+     "placed": true,
+     "main": true
+    },
+    {
+     "name": "gravity ring",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "reactor",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "cargo boxes",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "escape pod",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "dish antenna",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "glass dome",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "coffee machine",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "legacy bin",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "hull crack",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "docking board",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "window drone",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "second airlock",
+     "placed": true,
+     "main": false
+    }
+   ],
+   "signs": [
+    "ARCHIVE",
+    "ARCHIVE",
+    "legacy",
+    "technical debt",
+    "out of order",
+    "do not open",
+    "(again)",
+    "days since the last",
+    "force push: 0",
+    "UTC",
+    "local"
+   ],
+   "images": 109,
+   "wall_tiles": 3,
+   "room_tiles": 9,
+   "plant_tiles": 2,
+   "text_classes": [
+    "board",
+    "small"
+   ],
+   "nofar": true,
+   "nofar_line": "orbit is clear",
+   "mover": "sock",
+   "top_edge": "hull with portholes",
+   "outside": "space",
+   "planet": true,
+   "gate": {
+    "state": "open",
+    "sign": "back in 5 min (since HH:MM)",
+    "shape": "airlock"
+   },
+   "gate_tiles": 8,
+   "gate_mat": true,
+   "ground_free": 0.409,
+   "night": false,
+   "portholes": 18,
+   "grating_tiles": 158,
+   "clusters": 6,
+   "arm_outside_hull": true,
+   "clock_hands": 2,
+   "city_lights": false,
+   "lit_screens": 0,
+   "porthole_glow": 0,
+   "night_light": "off",
+   "floor_things": 13,
+   "hull_parts": [
+    "top hull",
+    "side hull",
+    "bottom hull",
+    "airlock"
+   ],
+   "deck_tiles": [
+    55,
+    24
+   ]
+  },
+  {
+   "W": 3440,
+   "H": 1392,
+   "file": "C:/ZND/10_holding/04_assets/2026-12-06_station-place_mock_3440_night.png",
+   "scale": 3,
+   "worker_px": 66,
+   "zone_w": 2900,
+   "zone_h": 1220,
+   "rooms": [
+    {
+     "name": "burnmon",
+     "size": "R4",
+     "board": "burnmon, 4 desks, 1 needs you",
+     "desks": [
+      {
+       "plate": "Claude Code",
+       "state": "working",
+       "agent": true,
+       "mark": "",
+       "screens": "lit",
+       "helmet_on_seat": false,
+       "screens_off": false,
+       "floating": false,
+       "pouch": false,
+       "sleeping_bag": false,
+       "jumpsuit": true
+      },
+      {
+       "plate": "Codex",
+       "state": "working",
+       "agent": true,
+       "mark": "",
+       "screens": "lit",
+       "helmet_on_seat": false,
+       "screens_off": false,
+       "floating": false,
+       "pouch": false,
+       "sleeping_bag": false,
+       "jumpsuit": true
+      },
+      {
+       "plate": "Copilot CLI",
+       "state": "needs you",
+       "agent": true,
+       "mark": "bubble",
+       "screens": "red",
+       "helmet_on_seat": false,
+       "screens_off": false,
+       "floating": false,
+       "pouch": false,
+       "sleeping_bag": false,
+       "jumpsuit": true
+      },
+      {
+       "plate": "Claude Code 2",
+       "state": "done",
+       "agent": true,
+       "mark": "tick",
+       "screens": "blue",
+       "helmet_on_seat": false,
+       "screens_off": false,
+       "floating": false,
+       "pouch": false,
+       "sleeping_bag": false,
+       "jumpsuit": true
+      }
+     ],
+     "wall_things": [
+      "window",
+      "control panels",
+      "hydroponics rack",
+      "lockers",
+      "wall clock"
+     ],
+     "demo_line": true,
+     "hatch_gap": true,
+     "hatch_leaf": "standing",
+     "mat": true,
+     "rounded_bulkheads": true,
+     "window_to_stars": true,
+     "hydroponics_tower": true
+    },
+    {
+     "name": "groundwork",
+     "size": "R2",
+     "board": "groundwork, 2 desks",
+     "desks": [
+      {
+       "plate": "Claude Code",
+       "state": "idle",
+       "agent": true,
+       "mark": "pouch2",
+       "screens": "dim",
+       "helmet_on_seat": false,
+       "screens_off": false,
+       "floating": true,
+       "pouch": true,
+       "sleeping_bag": false,
+       "jumpsuit": true
+      },
+      {
+       "plate": "Hermes",
+       "state": "idle",
+       "agent": true,
+       "mark": "zzz",
+       "screens": "dim",
+       "helmet_on_seat": false,
+       "screens_off": false,
+       "floating": false,
+       "pouch": false,
+       "sleeping_bag": true,
+       "jumpsuit": true
+      }
+     ],
+     "wall_things": [
+      "window",
+      "control panels",
+      "hydroponics rack",
+      "wall clock"
+     ],
+     "demo_line": true,
+     "hatch_gap": true,
+     "hatch_leaf": "standing",
+     "mat": true,
+     "rounded_bulkheads": true,
+     "window_to_stars": true,
+     "hydroponics_tower": true
+    },
+    {
+     "name": "website",
+     "size": "R2",
+     "board": "website, 2 desks, 1 needs you",
+     "desks": [
+      {
+       "plate": "pwsh",
+       "state": "",
+       "agent": false,
+       "mark": "",
+       "screens": "off",
+       "helmet_on_seat": true,
+       "screens_off": true,
+       "floating": false,
+       "pouch": false,
+       "sleeping_bag": false,
+       "jumpsuit": false
+      },
+      {
+       "plate": "Claude Code",
+       "state": "needs you",
+       "agent": true,
+       "mark": "bubble",
+       "screens": "red",
+       "helmet_on_seat": false,
+       "screens_off": false,
+       "floating": false,
+       "pouch": false,
+       "sleeping_bag": false,
+       "jumpsuit": true
+      }
+     ],
+     "wall_things": [
+      "window",
+      "control panels",
+      "hydroponics rack",
+      "wall clock"
+     ],
+     "demo_line": true,
+     "hatch_gap": true,
+     "hatch_leaf": "standing",
+     "mat": true,
+     "rounded_bulkheads": true,
+     "window_to_stars": true,
+     "hydroponics_tower": true
+    }
+   ],
+   "landmarks": [
+    {
+     "name": "robot arm",
+     "placed": true,
+     "main": true
+    },
+    {
+     "name": "gravity ring",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "reactor",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "cargo boxes",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "escape pod",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "dish antenna",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "glass dome",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "coffee machine",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "legacy bin",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "hull crack",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "docking board",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "window drone",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "second airlock",
+     "placed": true,
+     "main": false
+    }
+   ],
+   "signs": [
+    "ARCHIVE",
+    "ARCHIVE",
+    "legacy",
+    "technical debt",
+    "out of order",
+    "do not open",
+    "(again)",
+    "days since the last",
+    "force push: 0",
+    "UTC",
+    "local"
+   ],
+   "images": 120,
+   "wall_tiles": 3,
+   "room_tiles": 9,
+   "plant_tiles": 2,
+   "text_classes": [
+    "board",
+    "small"
+   ],
+   "nofar": true,
+   "nofar_line": "orbit is clear",
+   "mover": "sock",
+   "top_edge": "hull with portholes",
+   "outside": "space",
+   "planet": true,
+   "gate": {
+    "state": "open",
+    "sign": "back in 5 min (since HH:MM)",
+    "shape": "airlock"
+   },
+   "gate_tiles": 8,
+   "gate_mat": true,
+   "ground_free": 0.409,
+   "night": true,
+   "portholes": 18,
+   "grating_tiles": 158,
+   "clusters": 6,
+   "arm_outside_hull": true,
+   "clock_hands": 2,
+   "city_lights": true,
+   "lit_screens": 5,
+   "porthole_glow": 18,
+   "night_light": "blue",
+   "floor_things": 13,
+   "hull_parts": [
+    "top hull",
+    "side hull",
+    "bottom hull",
+    "airlock"
+   ],
+   "deck_tiles": [
+    55,
+    24
+   ]
+  }
+ ]
+}
