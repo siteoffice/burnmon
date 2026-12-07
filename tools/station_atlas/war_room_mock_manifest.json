@@ -29,7 +29,10 @@
        "beacon": "working",
        "feet_on_desk": false,
        "two_screens": true,
-       "switches": true
+       "switches": true,
+       "screens": "lit",
+       "headset_px": 0,
+       "boots_on_edge": false
       },
       {
        "plate": "Codex",
@@ -43,7 +46,10 @@
        "beacon": "working",
        "feet_on_desk": false,
        "two_screens": true,
-       "switches": true
+       "switches": true,
+       "screens": "lit",
+       "headset_px": 0,
+       "boots_on_edge": false
       },
       {
        "plate": "Copilot CLI",
@@ -51,13 +57,16 @@
        "agent": true,
        "mark": "bubble",
        "headset_on_chair": false,
-       "screens_off": true,
+       "screens_off": false,
        "chair_pushed": false,
        "headset": true,
        "beacon": "needs you",
        "feet_on_desk": false,
        "two_screens": true,
-       "switches": true
+       "switches": true,
+       "screens": "red",
+       "headset_px": 0,
+       "boots_on_edge": false
       },
       {
        "plate": "Claude Code 2",
@@ -65,13 +74,16 @@
        "agent": true,
        "mark": "tick",
        "headset_on_chair": false,
-       "screens_off": true,
+       "screens_off": false,
        "chair_pushed": false,
        "headset": true,
        "beacon": "done",
        "feet_on_desk": false,
        "two_screens": true,
-       "switches": true
+       "switches": true,
+       "screens": "blue",
+       "headset_px": 0,
+       "boots_on_edge": false
       }
      ],
      "wall_things": [
@@ -86,7 +98,8 @@
      "door_leaf": "standing",
      "mat": true,
      "low_partitions": true,
-     "fern_morale": true
+     "fern_morale": true,
+     "variant": "flame"
     },
     {
      "name": "groundwork",
@@ -99,13 +112,16 @@
        "agent": true,
        "mark": "mug2",
        "headset_on_chair": false,
-       "screens_off": true,
+       "screens_off": false,
        "chair_pushed": false,
        "headset": true,
        "beacon": "idle",
        "feet_on_desk": true,
        "two_screens": true,
-       "switches": true
+       "switches": true,
+       "screens": "dim",
+       "headset_px": 0,
+       "boots_on_edge": true
       },
       {
        "plate": "Hermes",
@@ -113,13 +129,16 @@
        "agent": true,
        "mark": "zzz",
        "headset_on_chair": false,
-       "screens_off": true,
+       "screens_off": false,
        "chair_pushed": false,
        "headset": true,
        "beacon": "idle",
        "feet_on_desk": true,
        "two_screens": true,
-       "switches": true
+       "switches": true,
+       "screens": "dim",
+       "headset_px": 0,
+       "boots_on_edge": true
       }
      ],
      "wall_things": [
@@ -133,7 +152,8 @@
      "door_leaf": "standing",
      "mat": true,
      "low_partitions": true,
-     "fern_morale": true
+     "fern_morale": true,
+     "variant": "spade"
     },
     {
      "name": "website",
@@ -152,7 +172,10 @@
        "beacon": "off",
        "feet_on_desk": false,
        "two_screens": true,
-       "switches": true
+       "switches": true,
+       "screens": "off",
+       "headset_px": 16,
+       "boots_on_edge": false
       },
       {
        "plate": "Claude Code",
@@ -160,13 +183,16 @@
        "agent": true,
        "mark": "bubble",
        "headset_on_chair": false,
-       "screens_off": true,
+       "screens_off": false,
        "chair_pushed": false,
        "headset": true,
        "beacon": "needs you",
        "feet_on_desk": false,
        "two_screens": true,
-       "switches": true
+       "switches": true,
+       "screens": "red",
+       "headset_px": 0,
+       "boots_on_edge": false
       }
      ],
      "wall_things": [
@@ -180,7 +206,8 @@
      "door_leaf": "standing",
      "mat": true,
      "low_partitions": true,
-     "fern_morale": true
+     "fern_morale": true,
+     "variant": "globe"
     }
    ],
    "landmarks": [
@@ -251,39 +278,29 @@
     }
    ],
    "signs": [
-    "uptime",
-    "UTC",
-    "09:14",
-    "local",
-    "10:14",
-    "prod",
-    "99:99",
-    "uptime",
-    "UTC",
-    "09:14",
-    "local",
-    "10:14",
-    "prod",
-    "99:99",
-    "prod",
     "fuel",
+    "on call",
+    "escalations",
     "postmortems",
+    "do not",
+    "prod",
     "days since the last",
     "incident: 0",
-    "escalations",
-    "on call",
-    "do not",
     "break glass",
-    "for rollback",
+    "rollback",
     "morale",
     "break glass",
-    "for rollback",
+    "rollback",
     "morale",
     "break glass",
-    "for rollback",
-    "morale"
+    "rollback",
+    "morale",
+    "UTC",
+    "local",
+    "prod",
+    "uptime"
    ],
-   "images": 125,
+   "images": 157,
    "wall_tiles": 3,
    "room_tiles": 9,
    "plant_tiles": 2,
@@ -300,7 +317,7 @@
     "sign": "back in 5 min (since HH:MM)",
     "shape": "round vault door"
    },
-   "ground_free": 0.518,
+   "ground_free": 0.445,
    "night": false,
    "desk_lamps": 0,
    "screens_lit": 0,
@@ -312,10 +329,10 @@
    "prod_clock_wrong": true,
    "emergency_light": "off",
    "red_pools": 0,
-   "map_glow": false,
+   "map_glow": true,
    "pizza_boxes": 2,
    "pizza_max": 5,
-   "floor_things": 8,
+   "floor_things": 9,
    "cable_trays": 101,
    "lane_lines": true,
    "gate_tiles": 8,
@@ -323,7 +340,27 @@
     8,
     5
    ],
-   "hazard_mat": true
+   "hazard_mat": true,
+   "map_centre_dx": 0,
+   "mover_px": [
+    14,
+    9
+   ],
+   "mover_clear": true,
+   "wall_panels": [
+    "world map",
+    "uptime graph",
+    "clock UTC",
+    "clock local",
+    "clock prod",
+    "lamp panel"
+   ],
+   "wall_panel_cut": false,
+   "clusters": 6,
+   "emergency_lamps": 4,
+   "plants_green": true,
+   "wall_spill": false,
+   "columns": 0
   },
   {
    "W": 3440,
@@ -352,7 +389,10 @@
        "beacon": "working",
        "feet_on_desk": false,
        "two_screens": true,
-       "switches": true
+       "switches": true,
+       "screens": "lit",
+       "headset_px": 0,
+       "boots_on_edge": false
       },
       {
        "plate": "Codex",
@@ -366,7 +406,10 @@
        "beacon": "working",
        "feet_on_desk": false,
        "two_screens": true,
-       "switches": true
+       "switches": true,
+       "screens": "lit",
+       "headset_px": 0,
+       "boots_on_edge": false
       },
       {
        "plate": "Copilot CLI",
@@ -374,13 +417,16 @@
        "agent": true,
        "mark": "bubble",
        "headset_on_chair": false,
-       "screens_off": true,
+       "screens_off": false,
        "chair_pushed": false,
        "headset": true,
        "beacon": "needs you",
        "feet_on_desk": false,
        "two_screens": true,
-       "switches": true
+       "switches": true,
+       "screens": "red",
+       "headset_px": 0,
+       "boots_on_edge": false
       },
       {
        "plate": "Claude Code 2",
@@ -388,13 +434,16 @@
        "agent": true,
        "mark": "tick",
        "headset_on_chair": false,
-       "screens_off": true,
+       "screens_off": false,
        "chair_pushed": false,
        "headset": true,
        "beacon": "done",
        "feet_on_desk": false,
        "two_screens": true,
-       "switches": true
+       "switches": true,
+       "screens": "blue",
+       "headset_px": 0,
+       "boots_on_edge": false
       }
      ],
      "wall_things": [
@@ -409,7 +458,8 @@
      "door_leaf": "standing",
      "mat": true,
      "low_partitions": true,
-     "fern_morale": true
+     "fern_morale": true,
+     "variant": "flame"
     },
     {
      "name": "groundwork",
@@ -422,13 +472,16 @@
        "agent": true,
        "mark": "mug2",
        "headset_on_chair": false,
-       "screens_off": true,
+       "screens_off": false,
        "chair_pushed": false,
        "headset": true,
        "beacon": "idle",
        "feet_on_desk": true,
        "two_screens": true,
-       "switches": true
+       "switches": true,
+       "screens": "dim",
+       "headset_px": 0,
+       "boots_on_edge": true
       },
       {
        "plate": "Hermes",
@@ -436,13 +489,16 @@
        "agent": true,
        "mark": "zzz",
        "headset_on_chair": false,
-       "screens_off": true,
+       "screens_off": false,
        "chair_pushed": false,
        "headset": true,
        "beacon": "idle",
        "feet_on_desk": true,
        "two_screens": true,
-       "switches": true
+       "switches": true,
+       "screens": "dim",
+       "headset_px": 0,
+       "boots_on_edge": true
       }
      ],
      "wall_things": [
@@ -456,7 +512,8 @@
      "door_leaf": "standing",
      "mat": true,
      "low_partitions": true,
-     "fern_morale": true
+     "fern_morale": true,
+     "variant": "spade"
     },
     {
      "name": "website",
@@ -475,7 +532,10 @@
        "beacon": "off",
        "feet_on_desk": false,
        "two_screens": true,
-       "switches": true
+       "switches": true,
+       "screens": "off",
+       "headset_px": 16,
+       "boots_on_edge": false
       },
       {
        "plate": "Claude Code",
@@ -483,13 +543,16 @@
        "agent": true,
        "mark": "bubble",
        "headset_on_chair": false,
-       "screens_off": true,
+       "screens_off": false,
        "chair_pushed": false,
        "headset": true,
        "beacon": "needs you",
        "feet_on_desk": false,
        "two_screens": true,
-       "switches": true
+       "switches": true,
+       "screens": "red",
+       "headset_px": 0,
+       "boots_on_edge": false
       }
      ],
      "wall_things": [
@@ -503,7 +566,8 @@
      "door_leaf": "standing",
      "mat": true,
      "low_partitions": true,
-     "fern_morale": true
+     "fern_morale": true,
+     "variant": "globe"
     }
    ],
    "landmarks": [
@@ -574,42 +638,29 @@
     }
    ],
    "signs": [
-    "uptime",
-    "UTC",
-    "09:14",
-    "local",
-    "10:14",
-    "prod",
-    "99:99",
-    "uptime",
-    "UTC",
-    "09:14",
-    "local",
-    "10:14",
-    "prod",
-    "99:99",
-    "uptime",
-    "UTC",
-    "09:14",
-    "prod",
     "fuel",
+    "on call",
+    "escalations",
     "postmortems",
+    "do not",
+    "prod",
     "days since the last",
     "incident: 0",
-    "escalations",
-    "on call",
-    "do not",
     "break glass",
-    "for rollback",
+    "rollback",
     "morale",
     "break glass",
-    "for rollback",
+    "rollback",
     "morale",
     "break glass",
-    "for rollback",
-    "morale"
+    "rollback",
+    "morale",
+    "UTC",
+    "local",
+    "prod",
+    "uptime"
    ],
-   "images": 129,
+   "images": 164,
    "wall_tiles": 3,
    "room_tiles": 9,
    "plant_tiles": 2,
@@ -626,7 +677,7 @@
     "sign": "back in 5 min (since HH:MM)",
     "shape": "round vault door"
    },
-   "ground_free": 0.528,
+   "ground_free": 0.458,
    "night": false,
    "desk_lamps": 0,
    "screens_lit": 0,
@@ -638,10 +689,10 @@
    "prod_clock_wrong": true,
    "emergency_light": "off",
    "red_pools": 0,
-   "map_glow": false,
+   "map_glow": true,
    "pizza_boxes": 2,
    "pizza_max": 5,
-   "floor_things": 8,
+   "floor_things": 9,
    "cable_trays": 104,
    "lane_lines": true,
    "gate_tiles": 8,
@@ -649,7 +700,27 @@
     8,
     5
    ],
-   "hazard_mat": true
+   "hazard_mat": true,
+   "map_centre_dx": 0,
+   "mover_px": [
+    14,
+    9
+   ],
+   "mover_clear": true,
+   "wall_panels": [
+    "world map",
+    "uptime graph",
+    "clock UTC",
+    "clock local",
+    "clock prod",
+    "lamp panel"
+   ],
+   "wall_panel_cut": false,
+   "clusters": 6,
+   "emergency_lamps": 4,
+   "plants_green": true,
+   "wall_spill": false,
+   "columns": 0
   },
   {
    "W": 3440,
@@ -678,7 +749,10 @@
        "beacon": "working",
        "feet_on_desk": false,
        "two_screens": true,
-       "switches": true
+       "switches": true,
+       "screens": "lit",
+       "headset_px": 0,
+       "boots_on_edge": false
       },
       {
        "plate": "Codex",
@@ -692,7 +766,10 @@
        "beacon": "working",
        "feet_on_desk": false,
        "two_screens": true,
-       "switches": true
+       "switches": true,
+       "screens": "lit",
+       "headset_px": 0,
+       "boots_on_edge": false
       },
       {
        "plate": "Copilot CLI",
@@ -700,13 +777,16 @@
        "agent": true,
        "mark": "bubble",
        "headset_on_chair": false,
-       "screens_off": true,
+       "screens_off": false,
        "chair_pushed": false,
        "headset": true,
        "beacon": "needs you",
        "feet_on_desk": false,
        "two_screens": true,
-       "switches": true
+       "switches": true,
+       "screens": "red",
+       "headset_px": 0,
+       "boots_on_edge": false
       },
       {
        "plate": "Claude Code 2",
@@ -714,13 +794,16 @@
        "agent": true,
        "mark": "tick",
        "headset_on_chair": false,
-       "screens_off": true,
+       "screens_off": false,
        "chair_pushed": false,
        "headset": true,
        "beacon": "done",
        "feet_on_desk": false,
        "two_screens": true,
-       "switches": true
+       "switches": true,
+       "screens": "blue",
+       "headset_px": 0,
+       "boots_on_edge": false
       }
      ],
      "wall_things": [
@@ -735,7 +818,8 @@
      "door_leaf": "standing",
      "mat": true,
      "low_partitions": true,
-     "fern_morale": true
+     "fern_morale": true,
+     "variant": "flame"
     },
     {
      "name": "groundwork",
@@ -748,13 +832,16 @@
        "agent": true,
        "mark": "mug2",
        "headset_on_chair": false,
-       "screens_off": true,
+       "screens_off": false,
        "chair_pushed": false,
        "headset": true,
        "beacon": "idle",
        "feet_on_desk": true,
        "two_screens": true,
-       "switches": true
+       "switches": true,
+       "screens": "dim",
+       "headset_px": 0,
+       "boots_on_edge": true
       },
       {
        "plate": "Hermes",
@@ -762,13 +849,16 @@
        "agent": true,
        "mark": "zzz",
        "headset_on_chair": false,
-       "screens_off": true,
+       "screens_off": false,
        "chair_pushed": false,
        "headset": true,
        "beacon": "idle",
        "feet_on_desk": true,
        "two_screens": true,
-       "switches": true
+       "switches": true,
+       "screens": "dim",
+       "headset_px": 0,
+       "boots_on_edge": true
       }
      ],
      "wall_things": [
@@ -782,7 +872,8 @@
      "door_leaf": "standing",
      "mat": true,
      "low_partitions": true,
-     "fern_morale": true
+     "fern_morale": true,
+     "variant": "spade"
     },
     {
      "name": "website",
@@ -801,7 +892,10 @@
        "beacon": "off",
        "feet_on_desk": false,
        "two_screens": true,
-       "switches": true
+       "switches": true,
+       "screens": "off",
+       "headset_px": 16,
+       "boots_on_edge": false
       },
       {
        "plate": "Claude Code",
@@ -809,13 +903,16 @@
        "agent": true,
        "mark": "bubble",
        "headset_on_chair": false,
-       "screens_off": true,
+       "screens_off": false,
        "chair_pushed": false,
        "headset": true,
        "beacon": "needs you",
        "feet_on_desk": false,
        "two_screens": true,
-       "switches": true
+       "switches": true,
+       "screens": "red",
+       "headset_px": 0,
+       "boots_on_edge": false
       }
      ],
      "wall_things": [
@@ -829,7 +926,8 @@
      "door_leaf": "standing",
      "mat": true,
      "low_partitions": true,
-     "fern_morale": true
+     "fern_morale": true,
+     "variant": "globe"
     }
    ],
    "landmarks": [
@@ -900,42 +998,29 @@
     }
    ],
    "signs": [
-    "uptime",
-    "UTC",
-    "09:14",
-    "local",
-    "10:14",
-    "prod",
-    "99:99",
-    "uptime",
-    "UTC",
-    "09:14",
-    "local",
-    "10:14",
-    "prod",
-    "99:99",
-    "uptime",
-    "UTC",
-    "09:14",
-    "prod",
     "fuel",
+    "on call",
+    "escalations",
     "postmortems",
+    "do not",
+    "prod",
     "days since the last",
     "incident: 0",
-    "escalations",
-    "on call",
-    "do not",
     "break glass",
-    "for rollback",
+    "rollback",
     "morale",
     "break glass",
-    "for rollback",
+    "rollback",
     "morale",
     "break glass",
-    "for rollback",
-    "morale"
+    "rollback",
+    "morale",
+    "UTC",
+    "local",
+    "prod",
+    "uptime"
    ],
-   "images": 162,
+   "images": 199,
    "wall_tiles": 3,
    "room_tiles": 9,
    "plant_tiles": 2,
@@ -952,10 +1037,10 @@
     "sign": "back in 5 min (since HH:MM)",
     "shape": "round vault door"
    },
-   "ground_free": 0.528,
+   "ground_free": 0.458,
    "night": true,
    "desk_lamps": 8,
-   "screens_lit": 2,
+   "screens_lit": 5,
    "clocks": [
     "UTC",
     "local",
@@ -967,7 +1052,7 @@
    "map_glow": true,
    "pizza_boxes": 2,
    "pizza_max": 5,
-   "floor_things": 8,
+   "floor_things": 9,
    "cable_trays": 104,
    "lane_lines": true,
    "gate_tiles": 8,
@@ -975,7 +1060,27 @@
     8,
     5
    ],
-   "hazard_mat": true
+   "hazard_mat": true,
+   "map_centre_dx": 0,
+   "mover_px": [
+    14,
+    9
+   ],
+   "mover_clear": true,
+   "wall_panels": [
+    "world map",
+    "uptime graph",
+    "clock UTC",
+    "clock local",
+    "clock prod",
+    "lamp panel"
+   ],
+   "wall_panel_cut": false,
+   "clusters": 6,
+   "emergency_lamps": 4,
+   "plants_green": true,
+   "wall_spill": true,
+   "columns": 0
   }
  ]
 }

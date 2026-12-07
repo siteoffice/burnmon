@@ -86,6 +86,24 @@ type wrMock struct {
 	GateTiles  int      `json:"gate_tiles"`
 	MapTiles   [2]int   `json:"map_tiles"`
 	HazardMat  bool     `json:"hazard_mat"`
+	// NR.15 (step P.3): the fields of the repairs of the review of NR.14
+	MapDx       int      `json:"map_centre_dx"`
+	MoverPx     [2]int   `json:"mover_px"`
+	MoverClear  bool     `json:"mover_clear"`
+	WallPanels  []string `json:"wall_panels"`
+	WallCut     bool     `json:"wall_panel_cut"`
+	Clusters    int      `json:"clusters"`
+	EmgLamps    int      `json:"emergency_lamps"`
+	PlantsGreen bool     `json:"plants_green"`
+	WallSpill   bool     `json:"wall_spill"`
+	Columns     int      `json:"columns"`
+}
+
+// wrNR15 holds what the NR.15 fields add to a desk and a bay.
+type wrDeskNR15 struct {
+	Screens   string `json:"screens"`
+	HeadsetPx int    `json:"headset_px"`
+	FeetEdge  bool   `json:"boots_on_edge"`
 }
 
 type wrManifest struct {
@@ -248,7 +266,7 @@ func TestWarRoomMockLandmarks(t *testing.T) {
 
 func TestWarRoomMockJokes(t *testing.T) {
 	m := loadWarRoom(t)
-	signs := []string{"break glass", "for rollback", "fuel", "postmortems", "days since the last", "incident: 0", "do not",
+	signs := []string{"break glass", "rollback", "fuel", "postmortems", "days since the last", "incident: 0", "do not",
 		"prod", "on call", "escalations", "morale", "UTC", "local"}
 	for i, mk := range m.Mocks {
 		have := strings.Join(mk.Signs, "|")
@@ -321,6 +339,95 @@ func TestWarRoomMockNight(t *testing.T) {
 		if d.Night {
 			t.Errorf("a day mock is marked night")
 		}
+	}
+}
+
+// The repairs of the review of NR.14 (step P.3). Each test names the finding of
+// 2026-12-06_war-room_mock_review.md it holds.
+func TestWarRoomRepairsByReview(t *testing.T) {
+	m := loadWarRoom(t)
+	var raw struct {
+		Mocks []struct {
+			Rooms []struct {
+				Variant string       `json:"variant"`
+				Desks   []wrDeskNR15 `json:"desks"`
+			} `json:"rooms"`
+		} `json:"mocks"`
+	}
+	b, _ := os.ReadFile("war_room_mock_manifest.json")
+	if err := json.Unmarshal(b, &raw); err != nil {
+		t.Fatal(err)
+	}
+	for i, mk := range m.Mocks {
+		// 1: the floor is grouped into places, not stamps (a third to under half bare)
+		if mk.Clusters < 3 {
+			t.Errorf("mock %d: %d landmark clusters, want 3 or more (finding 1)", i, mk.Clusters)
+		}
+		if mk.GroundFree < 0.33 || mk.GroundFree > 0.46 {
+			t.Errorf("mock %d: free ground %.3f, want 0.33 to 0.46 (rule 7 and finding 1)", i, mk.GroundFree)
+		}
+		if mk.Columns != 0 {
+			t.Errorf("mock %d: %d lone columns, want none (smaller findings)", i, mk.Columns)
+		}
+		// 2: the map table is in the middle and glows by day too
+		if mk.MapDx < -3 || mk.MapDx > 3 || !mk.MapGlow {
+			t.Errorf("mock %d: map table %d tiles off the centre, glow %v (finding 2)", i, mk.MapDx, mk.MapGlow)
+		}
+		// 3: the mover is at least half a tile and clear of the bucket
+		if mk.MoverPx[0] < 14 || mk.MoverPx[1] < 8 || !mk.MoverClear {
+			t.Errorf("mock %d: mouse %v px, clear %v (finding 3)", i, mk.MoverPx, mk.MoverClear)
+		}
+		// 8: a varied screen wall, whole panels only
+		kinds := map[string]bool{}
+		for _, p := range mk.WallPanels {
+			kinds[p] = true
+		}
+		if len(kinds) < 5 || mk.WallCut {
+			t.Errorf("mock %d: %d panel kinds, cut %v (finding 8)", i, len(kinds), mk.WallCut)
+		}
+		// 6, 7: screens of every state, headset on the empty chair, boots on the console edge
+		got := map[string]string{}
+		for _, r := range raw.Mocks[i].Rooms {
+			for _, d := range r.Desks {
+				got[d.Screens] = "x"
+			}
+		}
+		for _, s := range []string{"lit", "red", "blue", "dim", "off"} {
+			if _, ok := got[s]; !ok {
+				t.Errorf("mock %d: no desk with screens %q (finding 6)", i, s)
+			}
+		}
+		for ri, r := range raw.Mocks[i].Rooms {
+			for di, d := range r.Desks {
+				dk := m.Mocks[i].Rooms[ri].Desks[di]
+				want := map[string]string{"working": "lit", "needs you": "red", "done": "blue", "idle": "dim"}[dk.State]
+				if !dk.Agent {
+					want = "off"
+				}
+				if d.Screens != want {
+					t.Errorf("mock %d bay %d desk %d: screens %q, want %q", i, ri, di, d.Screens, want)
+				}
+				if !dk.Agent && d.HeadsetPx < 12 {
+					t.Errorf("mock %d: headset on the empty chair %d px wide, want 12 or more (finding 6)", i, d.HeadsetPx)
+				}
+				if dk.State == "idle" && !d.FeetEdge {
+					t.Errorf("mock %d: idle boots are not on the console edge (finding 7)", i)
+				}
+			}
+		}
+		// 9: each bay carries one thing of its own
+		seen := map[string]bool{}
+		for _, r := range raw.Mocks[i].Rooms {
+			seen[r.Variant] = true
+		}
+		if len(seen) != 3 || seen[""] {
+			t.Errorf("mock %d: bay variants %v, want three different (finding 9)", i, seen)
+		}
+	}
+	// 10: night has a lamp over every red pool, green plants and the light of the screen wall
+	n := m.Mocks[2]
+	if n.EmgLamps != n.RedPools || n.RedPools < 2 || !n.PlantsGreen || !n.WallSpill {
+		t.Errorf("night: lamps %d pools %d plants green %v wall spill %v (finding 10)", n.EmgLamps, n.RedPools, n.PlantsGreen, n.WallSpill)
 	}
 }
 

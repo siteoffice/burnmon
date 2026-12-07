@@ -911,7 +911,8 @@ function placeBuildAt(P, pr, cabs, zoneW, zoneH, ctx, cap) {
       const da = at("desk");
       img(D.parts.desk, da[0], da[1], "core");
       const ma = at("monitor");
-      img(po.state && po.state.monitor ? D.parts.monitor_on[k % D.parts.monitor_on.length] : D.parts.monitor_off, ma[0], ma[1], "core");
+      // a state may name its own screen part (data key workers.state.<status>.screen), else the lit or the dark one
+      img(po.state && po.state.screen ? po.state.screen : po.state && po.state.monitor ? D.parts.monitor_on[k % D.parts.monitor_on.length] : D.parts.monitor_off, ma[0], ma[1], "core");
       // a terminal with no agent: its object stands where the data says, in front of the desk edge
       if (!po.state) {
         const na = at(W.no_agent.at);

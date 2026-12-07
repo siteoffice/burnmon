@@ -46,37 +46,50 @@ def map_table():
 
 
 def radar(frame=0):
-    # 2 by 3 tiles: a dish on a mast on a base, turned left or right in two frames, a sweep line
+    # 2 by 3 tiles: a satellite dish seen from above (a round bowl with rings), a feed arm with a horn in the
+    # middle, on a mast and a hazard base; the arm points left or right in two frames
     im, d = canvas(32, 48)
+    d.ellipse([3, 36, 28, 46], fill=(0, 0, 0, 60))
     d.rectangle([4, 38, 27, 47], fill=hexc('4a5260'), outline=INK)
     for x in range(4, 28, 8):
         d.polygon([(x, 47), (x + 4, 47), (x + 8, 43), (x + 4, 43)], fill=W.HAZ_Y)
-    d.rectangle([14, 20, 17, 38], fill=hexc('8a94a4'), outline=INK)
-    ox = -5 if frame == 0 else 5
-    d.ellipse([6 + ox // 2, 4, 25 + ox // 2, 22], fill=hexc('c4ccd8'), outline=INK)
-    d.ellipse([10 + ox // 2, 8, 22 + ox // 2, 19], fill=hexc('8a94a4'))
-    d.line([(16 + ox // 2, 12), (16 + ox, 2)], fill=hexc('5a6676'))
-    d.point((16 + ox, 1), fill=hexc('ff6b6b'))
-    d.arc([0, 0, 31, 24], 220 if frame == 0 else 300, 240 if frame == 0 else 320, fill=hexc('5ae070'))
+    d.rectangle([14, 26, 17, 38], fill=hexc('8a94a4'), outline=INK)
+    d.ellipse([2, 2, 29, 28], fill=hexc('c4ccd8'), outline=INK)
+    d.ellipse([5, 5, 26, 25], fill=hexc('9aa6b8'), outline=hexc('7a8698'))
+    d.ellipse([9, 9, 22, 21], fill=hexc('b4c0d0'))
+    d.ellipse([13, 13, 18, 17], fill=hexc('6a7688'))
+    ex = {0: 5, 1: 26, 2: 15}[frame]
+    d.line([(15, 15), (ex, 4)], fill=hexc('2a303a'), width=2)
+    d.rectangle([ex - 2, 1, ex + 2, 5], fill=hexc('f5b841'), outline=INK)
+    if frame < 2:
+        d.arc([0, 0, 31, 30], 200 if frame == 0 else 320, 250 if frame == 0 else 370, fill=hexc('5ae070'))
     return im, []
-
 
 def siren(on):
-    # 2 by 2 tiles: a rotating red lamp on a post; on (the burn is high) it throws a cone of light, off it is dark red
+    # 2 by 2 tiles: a rotating emergency beacon on a base with bolts: a red dome with a bright spot; on (the burn is
+    # high) a yellow reflector turns inside it and beams of light run out to both sides
     im, d = canvas(32, 32)
-    d.rectangle([13, 14, 18, 30], fill=hexc('4a5260'), outline=INK)
-    d.rectangle([8, 28, 23, 31], fill=hexc('2a303a'), outline=INK)
-    d.rectangle([9, 8, 22, 15], fill=hexc('ff4a3a') if on else hexc('7a1c1c'), outline=INK)
-    d.rectangle([11, 9, 14, 11], fill=hexc('ffc0b0') if on else hexc('a02c2c'))
-    d.rectangle([10, 5, 21, 7], fill=hexc('2a303a'), outline=INK)
+    d.ellipse([3, 26, 28, 31], fill=(0, 0, 0, 60))
     if on:
-        for i in range(4):
+        for k in range(4):
             layer = Image.new('RGBA', (32, 32), (0, 0, 0, 0))
-            ImageDraw.Draw(layer).polygon([(22, 11), (31, 2 + i * 2), (31, 20 - i * 2)], fill=(255, 90, 70, 40))
-            ImageDraw.Draw(layer).polygon([(9, 11), (0, 2 + i * 2), (0, 20 - i * 2)], fill=(255, 90, 70, 40))
+            ld = ImageDraw.Draw(layer)
+            ld.polygon([(21, 14), (31, 5 + k * 2), (31, 23 - k * 2)], fill=(255, 140, 70, 46))
+            ld.polygon([(10, 14), (0, 5 + k * 2), (0, 23 - k * 2)], fill=(255, 140, 70, 46))
             im.alpha_composite(layer)
+        d = ImageDraw.Draw(im)
+    d.rectangle([6, 22, 25, 29], fill=hexc('4a5260'), outline=INK)
+    for x in (8, 22):
+        d.point((x, 26), fill=hexc('c4ccd8'))
+    d.rectangle([8, 20, 23, 23], fill=W.HAZ_K, outline=INK)
+    for x in range(9, 22, 6):
+        d.polygon([(x, 23), (x + 3, 23), (x + 5, 20), (x + 2, 20)], fill=W.HAZ_Y)
+    d.pieslice([7, 5, 24, 24], 180, 360, fill=hexc('ff4a3a') if on else hexc('8a1c1c'), outline=INK)
+    d.rectangle([7, 14, 24, 21], fill=hexc('ff4a3a') if on else hexc('8a1c1c'), outline=INK)
+    d.rectangle([10, 9, 13, 13], fill=hexc('ffd0c0') if on else hexc('b03030'))
+    if on:
+        d.rectangle([14, 12, 20, 18], fill=hexc('f8d040'))
     return im, []
-
 
 def coffee_urn():
     # 2 by 2 tiles: a big steel urn on a counter with a tap and a row of cups, the sign "fuel"
@@ -97,18 +110,22 @@ def coffee_urn():
 
 
 def shredder():
-    # 3 by 2 tiles: a shredder and a bin that is full of paper, the label "postmortems"
+    # 3 by 2 tiles: an office shredder with a wide slot, strips of paper falling into a bin that is full of curls,
+    # the label "postmortems"
     im, d = canvas(48, 32)
-    d.rectangle([2, 2, 25, 17], fill=hexc('5a6676'), outline=INK)
-    d.rectangle([5, 5, 22, 8], fill=hexc('14181e'))
-    d.rectangle([6, 10, 12, 12], fill=hexc('5ae070'))
-    d.rectangle([4, 17, 23, 31], fill=hexc('3a424e'), outline=INK)
-    d.rectangle([28, 8, 45, 31], fill=hexc('4a5260'), outline=INK)
-    for (x, y) in ((29, 6), (33, 4), (38, 5), (42, 6), (31, 9), (36, 8), (40, 9)):
+    d.rectangle([1, 1, 26, 14], fill=hexc('6a7688'), outline=INK)
+    d.rectangle([4, 3, 23, 6], fill=hexc('14181e'))
+    d.rectangle([5, 8, 11, 10], fill=hexc('5ae070'))
+    for x in range(6, 22, 2):
+        d.line([(x, 6), (x, 15 + (x % 3))], fill=hexc('f4f0e0'))
+    d.rectangle([3, 15, 24, 31], fill=hexc('3a424e'), outline=INK)
+    for (x, y) in ((5, 16), (9, 18), (13, 16), (17, 18), (7, 21), (12, 21), (18, 21)):
+        d.arc([x, y, x + 5, y + 5], 0, 280, fill=hexc('f4f0e0'))
+    d.rectangle([26, 6, 47, 31], fill=hexc('4a5260'), outline=INK)
+    for (x, y) in ((30, 3), (34, 1), (39, 2), (43, 3), (32, 6), (37, 5), (41, 6)):
         d.rectangle([x, y, x + 4, y + 3], fill=hexc('e8e4d0'), outline=hexc('9a9a90'))
-    _plate(d, 29, 20, 16, 8)
-    return im, [(29, 20, 16, 8, 'postmortems', SIGN_INK)]
-
+    _plate(d, 26, 20, 22, 8)
+    return im, [(26, 20, 22, 8, 'postmortems', SIGN_INK)]
 
 def incident_board():
     # 6 by 2 tiles: a black board with a red lit zero, the days since the last incident
@@ -132,8 +149,8 @@ def red_button():
     d.rectangle([12, 4, 14, 7], fill=WHITE)
     d.ellipse([11, 8, 20, 14], fill=hexc('e03828'), outline=hexc('7a1c14'))
     d.rectangle([9, 14, 22, 15], fill=W.HAZ_Y)
-    _plate(d, 8, 18, 16, 7)
-    return im, [(8, 18, 16, 7, 'do not', SIGN_INK)]
+    _plate(d, 5, 18, 22, 7)
+    return im, [(5, 18, 22, 7, 'do not', SIGN_INK)]
 
 
 def server_rack():
@@ -189,17 +206,23 @@ def bunk():
 
 
 def pizza(n=2):
-    # 2 by 3 tiles: a stack of n pizza boxes (a box per working agent, five at most), the top one open on a slice
+    # 2 by 3 tiles: a stack of n pizza boxes (a box per working agent, five at most); the top box stands open on a
+    # round pizza with a slice missing and red slices of salami
     im, d = canvas(32, 48)
-    d.ellipse([3, 42, 28, 47], fill=(0, 0, 0, 60))
+    d.ellipse([2, 42, 29, 47], fill=(0, 0, 0, 60))
     for i in range(n):
-        y = 40 - i * 6
-        d.rectangle([4, y, 27, y + 5], fill=hexc('d4a860'), outline=hexc('7a5a30'))
-        d.line([(5, y + 1), (26, y + 1)], fill=hexc('e8c488'))
-        d.rectangle([12, y + 2, 19, y + 4], fill=hexc('c84a3c'))
-    d.rectangle([8, 40 - n * 6 + 1, 10, 40 - n * 6 + 2], fill=hexc('f5b841'))
+        y = 42 - i * 5
+        d.rectangle([3, y, 28, y + 4], fill=hexc('e4cfa0'), outline=hexc('7a5a30'))
+        d.line([(4, y + 1), (27, y + 1)], fill=hexc('f4e8c8'))
+        d.rectangle([12, y + 2, 19, y + 3], fill=hexc('c84a3c'))
+    top = 42 - n * 5
+    d.rectangle([3, top - 13, 28, top], fill=hexc('e4cfa0'), outline=hexc('7a5a30'))
+    d.rectangle([3, top - 17, 28, top - 13], fill=hexc('d4b880'), outline=hexc('7a5a30'))
+    d.ellipse([5, top - 12, 26, top - 1], fill=hexc('f0c860'), outline=hexc('a87830'))
+    d.polygon([(15, top - 7), (26, top - 12), (26, top - 3)], fill=hexc('e4cfa0'))
+    for (x, y) in ((9, 4), (14, 6), (18, 2), (11, 9), (20, 8)):
+        d.ellipse([x, top - 12 + y // 2 + 1, x + 3, top - 9 + y // 2 + 1], fill=hexc('c83c30'))
     return im, []
-
 
 def tube():
     # 3 by 3 tiles: a clear pneumatic tube from the ceiling into a station with a capsule, the plate "escalations"
@@ -231,17 +254,17 @@ def exit_sign():
 
 
 def cable_drum():
-    # 2 by 2 tiles: a big cable drum on its side with yellow cable wound on
+    # 2 by 2 tiles: a big cable drum seen from above, standing on its flange: wood rim, yellow cable wound in rings,
+    # a dark hub, the loose end of the cable running off to the right
     im, d = canvas(32, 32)
     d.ellipse([2, 24, 29, 31], fill=(0, 0, 0, 60))
-    d.rectangle([3, 4, 28, 26], fill=hexc('8a6a40'), outline=hexc('3a2810'))
-    d.rectangle([5, 7, 26, 23], fill=hexc('f0c020'), outline=hexc('a88a10'))
-    for y in range(9, 23, 3):
-        d.line([(5, y), (26, y)], fill=hexc('c89a10'))
-    d.rectangle([3, 4, 5, 26], fill=hexc('a8804c'))
-    d.rectangle([26, 4, 28, 26], fill=hexc('7a5a34'))
+    d.ellipse([2, 2, 27, 27], fill=hexc('a8804c'), outline=hexc('3a2810'))
+    d.ellipse([5, 5, 24, 24], fill=hexc('f0c020'), outline=hexc('a88a10'))
+    for r in (8, 6, 4):
+        d.ellipse([15 - r, 15 - r, 15 + r, 15 + r], outline=hexc('c89a10'))
+    d.ellipse([12, 12, 18, 18], fill=hexc('2a1a0a'), outline=hexc('3a2810'))
+    d.line([(24, 18), (31, 22)], fill=hexc('f0c020'), width=2)
     return im, []
-
 
 def lockers():
     # 5 by 2 tiles: a row of grey lockers, one ajar

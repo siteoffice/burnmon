@@ -296,12 +296,14 @@ def operator(lk, pose, frame=0):
 
 
 def boots_up():
-    # 11 by 6: two boots with soles up, resting on the desk top (the idle pose of the brief)
-    im, d = canvas(11, 6)
-    for x0 in (0, 6):
-        d.rectangle([x0, 0, x0 + 4, 3], fill=BOOTS, outline=INK)
-        d.rectangle([x0, 4, x0 + 4, 5], fill=hexc('5a6068'))
-        d.line([(x0 + 1, 1), (x0 + 3, 1)], fill=hexc('3a3e46'))
+    # 16 by 10: legs in dark trousers going down to two big boots with pale soles facing us, resting on the
+    # console edge (the idle pose of the brief)
+    im, d = canvas(16, 10)
+    for x0 in (1, 9):
+        d.rectangle([x0 + 1, 0, x0 + 4, 4], fill=TROUSERS, outline=INK)
+        d.rectangle([x0, 4, x0 + 6, 9], fill=BOOTS, outline=INK)
+        d.rectangle([x0 + 1, 7, x0 + 5, 8], fill=hexc('d4d8e0'))
+        d.line([(x0 + 2, 5), (x0 + 4, 5)], fill=hexc('3a3e46'))
     return im
 
 
@@ -322,7 +324,9 @@ def console():
 
 
 def screens(lit):
-    """12 by 20, two screens on one stand: lit None (off), 0 or 1 (two frames of a scrolling trace)."""
+    """12 by 20, two screens on one stand. lit None: off (the desk with no agent); 0 or 1: two frames of a
+    scrolling trace (working); 'red': an alert page (needs you); 'blue': a finished page (done); 'dim': a
+    low screen saver (idle)."""
     im, d = canvas(12, 20)
     for y0 in (0, 10):
         d.rectangle([0, y0, 11, y0 + 8], fill=hexc('2a303a'), outline=INK)
@@ -330,6 +334,19 @@ def screens(lit):
             d.rectangle([1, y0 + 1, 10, y0 + 7], fill=hexc('0c0e12'))
             d.line([(2, y0 + 6), (4, y0 + 2)], fill=hexc('3c4654'))
             d.point((9, y0 + 7), fill=hexc('a02c2c'))
+        elif lit == 'red':
+            d.rectangle([1, y0 + 1, 10, y0 + 7], fill=hexc('5a1410'))
+            d.rectangle([4, y0 + 2, 7, y0 + 5], fill=hexc('ff6b6b'))
+            d.point((5, y0 + 6), fill=hexc('ff6b6b'))
+            d.line([(5, y0 + 3), (5, y0 + 4)], fill=hexc('5a1410'))
+        elif lit == 'blue':
+            d.rectangle([1, y0 + 1, 10, y0 + 7], fill=hexc('1c3c78'))
+            d.line([(3, y0 + 4), (5, y0 + 6)], fill=hexc('e8f4ff'))
+            d.line([(5, y0 + 6), (9, y0 + 2)], fill=hexc('e8f4ff'))
+        elif lit == 'dim':
+            d.rectangle([1, y0 + 1, 10, y0 + 7], fill=hexc('2c5070'))
+            d.line([(2, y0 + 4), (9, y0 + 4)], fill=hexc('8ab4d8'))
+            d.rectangle([4, y0 + 2, 7, y0 + 3], fill=hexc('c8e0f4'))
         else:
             d.rectangle([1, y0 + 1, 10, y0 + 7], fill=hexc('0c2a2c') if y0 == 0 else hexc('1c2a4a'))
             if y0 == 0:
@@ -371,13 +388,16 @@ def beacon_glow(state):
 
 
 def chair_headset(w=22):
-    # the chair of a console with no agent: a headset hangs on the top of its back
+    # the chair of a console with no agent: a big light headset lies on the seat (band, two cups, a mic), 16 px wide
     im = A.chair(w)
     d = ImageDraw.Draw(im)
-    d.arc([w // 2 - 6, -3, w // 2 + 6, 7], 180, 360, fill=hexc('9aa4b4'), width=2)
-    for x0 in (w // 2 - 8, w // 2 + 5):
-        d.rectangle([x0, 2, x0 + 3, 7], fill=hexc('2a303a'), outline=hexc('9aa4b4'))
-    d.line([(w // 2 - 7, 8), (w // 2 - 5, 11)], fill=hexc('9aa4b4'))
+    x0 = (w - 16) // 2
+    d.arc([x0 + 2, 1, x0 + 13, 13], 180, 360, fill=hexc('e8eef8'), width=2)
+    for cx in (x0, x0 + 11):
+        d.rectangle([cx, 6, cx + 4, 14], fill=hexc('e8eef8'), outline=hexc('2a303a'))
+        d.rectangle([cx + 1, 8, cx + 3, 12], fill=hexc('5a6676'))
+    d.line([(x0 + 1, 14), (x0 + 4, 18)], fill=hexc('e8eef8'), width=1)
+    d.rectangle([x0 + 3, 18, x0 + 6, 19], fill=WHITE, outline=hexc('2a303a'))
     return im
 
 
