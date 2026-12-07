@@ -10,7 +10,7 @@
 // file, skin-current.json in the app home (the colours of the picked skin, for the apps),
 // and makes no network call. Sprites are PNG files in sprites/ (CC0, see
 // THIRD-PARTY.md of the repo).
-import { View, div, image } from "gpui-kit";
+import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { appHome, home, exec, readTextFile, writeTextFile, watchFolder, checking, theme, themes, settings, run, props, shared, setShared, agents, spaces, terminals, panes, focused } from "herdr";
 
@@ -1047,8 +1047,10 @@ export default class Station extends View {
     // A layout block may start the demo (props.demo), for a look at the place with the demo cast.
     if (given.demo === true && !checking()) this.toggleDemo(true);
     else if (given.demo === false && !checking()) this.toggleDemo(false);
-    // A layout block may pick the scene (props.scene), for a look at a scene that is not listed.
-    if (typeof given.scene === "string" && !checking()) {
+    // A layout block may pick the scene (props.scene), for a look at a scene that is not listed. The view
+    // "parts" reads that prop itself and leaves the shared value znd.scene alone.
+    this.propScene = typeof given.scene === "string" ? given.scene : "";
+    if (typeof given.scene === "string" && given.view !== "parts" && !checking()) {
       cx.spawn(async (cx2) => {
         await this.sceneFromProp(given.scene);
         cx2.notify();
@@ -1102,6 +1104,7 @@ export default class Station extends View {
       await this.loadStatic();
       await this.syncScene();
       if (this.kind === "inspector") await this.refresh(false);
+      if (this.kind === "parts") await this.loadParts();
       if (this.kind === "themes") {
         await this.loadThemes();
         await this.loadSkins();
@@ -1607,6 +1610,7 @@ export default class Station extends View {
     switch (this.kind) {
       case "inspector": return this.renderInspector(cx);
       case "themes": return this.renderThemes(cx);
+      case "parts": return this.renderParts(cx);
       default: return this.renderFloor(cx);
     }
   }
@@ -2203,6 +2207,84 @@ export default class Station extends View {
       .when(this.skinFollow === "opt_out", (el) => el.child(div().h(ROW_H).flex_none().truncate().text_size(12).text_color(this.tok("text_muted")).tooltip(w.skin_herdr_keeps).child(w.skin_herdr_keeps)))
       .child(div().h(ROW_H).flex_none().truncate().text_size(12).text_color(this.tok("text_muted")).tooltip(w.skin_light_note).child(w.skin_light_note))
       .child(h_flex().flex_wrap().gap(8).children(cards));
+  }
+
+  // loadParts: the data of the view "parts". It reads the stage file of the scene named by props.scene
+  // (else the saved scene) and the tint token of each mask part. A scene that is not a stage scene
+  // leaves partsNone set. Nothing is written.
+  async loadParts() {
+    const want = String(this.propScene || shared(SCENE_SLOT) || SCENE_DEFAULT);
+    this.partsScene = want;
+    this.partsData = null;
+    this.partsNone = true;
+    this.partsTint = {};
+    if (SCENE_NAME.test(want)) {
+      const sc = await readJson(appHome() + "/scenes/" + want + "/scene.json");
+      if (sc && sc.kind === "stage") {
+        const st = await readJson(appHome() + "/scenes/" + want + "/" + String(sc.stage || "stage.json"));
+        if (st && st.schema === 0 && st.kind === "stage" && st.parts) {
+          const walk = (v) => {
+            if (Array.isArray(v)) v.forEach(walk);
+            else if (v && typeof v === "object") {
+              if (typeof v.part === "string" && typeof v.tint === "string") this.partsTint[v.part] = v.tint;
+              Object.keys(v).forEach((k) => walk(v[k]));
+            }
+          };
+          walk(st);
+          this.partsData = st;
+          this.partsNone = false;
+        }
+      }
+    }
+    this.partsLoaded = true;
+  }
+
+  // renderParts: the view "parts", for look turns in a probe pane (never in the layout). It reads only
+  // stage.json (loadParts) and draws every part of the stage scene in one cell with its name, sorted
+  // by name, the masks tinted with their token. The cell size is the largest 4 by 3 cell that lets all
+  // cells fit the pane, so one shot shows every part.
+  renderParts(_cx) {
+    // Only the data loadParts took from stage.json is drawn here; no file is read or written.
+    const root = v_flex().id("parts-root").size_full().bg(this.tok("surface")).p(8).gap(6)
+      .on_size_change((size, cx) => {
+        if (Math.abs(size.width - this.zoneW) >= 1 || Math.abs(size.height - this.zoneH) >= 1) {
+          this.zoneW = size.width;
+          this.zoneH = size.height;
+          cx.notify();
+        }
+      });
+    if (!this.partsLoaded) return root.child(div().text_size(12).text_color(this.tok("text_muted")).child("Loading"));
+    if (this.partsNone || !this.partsData) {
+      return root.child(div().text_size(13).text_color(this.tok("text_muted")).child(this.rules.words.parts_not_stage));
+    }
+    const names = Object.keys(this.partsData.parts).sort();
+    const gap = 6;
+    const labelH = 16;
+    const zw = (this.zoneW > 0 ? this.zoneW : 1000) - 16;
+    const zh = (this.zoneH > 0 ? this.zoneH : 600) - 16 - 20 - 6;
+    let cw = 80;
+    for (let c = 200; c >= 80; c -= 8) {
+      const cols = Math.max(1, Math.floor((zw + gap) / (c + gap)));
+      const rows = Math.ceil(names.length / cols);
+      if (rows * (Math.round(c * 0.75) + labelH + gap) - gap <= zh) { cw = c; break; }
+    }
+    const ch = Math.round(cw * 0.75) + labelH;
+    const cells = names.map((name) => {
+      const p = this.partsData.parts[name];
+      const s = Math.min((cw - 8) / p.w, (ch - labelH - 6) / p.h, 4);
+      const pw = Math.max(1, Math.round(p.w * s));
+      const ph = Math.max(1, Math.round(p.h * s));
+      const path = "scenes/" + this.partsScene + "/" + p.file;
+      const tint = this.partsTint[name];
+      const pic = p.mask ? svg(path).w(pw).h(ph).text_color(this.tok(tint || "text")) : image(path).w(pw).h(ph);
+      return v_flex().id("part-" + name).w(cw).h(ch).flex_none().rounded(4).border_1().border_color(this.tok("line")).overflow_hidden()
+        .tooltip(name + ", " + p.w + " by " + p.h + (p.mask ? ", mask" + (tint ? " " + tint : "") : ""))
+        .child(div().w("100%").h(ch - labelH).flex().items_center().justify_center().child(pic))
+        .child(div().w("100%").h(labelH).px(4).truncate().text_size(10).text_color(this.tok("text_muted")).child(name));
+    });
+    return root
+      .child(div().h(20).flex_none().text_size(12).text_color(this.tok("text")).child(fill(this.rules.words.parts_count, { n: String(names.length) }) + ", " + String(this.partsData.title || this.partsScene)))
+      .child(h_flex().flex_wrap().gap(gap).children(cells));
   }
 
   // renderThemes: the view "themes", the picker. One card per scene (preview picture, title,

@@ -1,0 +1,819 @@
+{
+ "schema": 0,
+ "kind": "stage",
+ "name": "building-site",
+ "title": "Building site",
+ "design": {
+  "w": 1360,
+  "h": 700
+ },
+ "fit": {
+  "mode": "height",
+  "wing": [
+   {
+    "part": "wing_sky",
+    "x": 0,
+    "y": 0,
+    "w": 320,
+    "h": 600
+   },
+   {
+    "part": "wing_street",
+    "x": 0,
+    "y": 600,
+    "w": 320,
+    "h": 100
+   }
+  ]
+ },
+ "parts": {
+  "sky": {
+   "file": "parts/sky.svg",
+   "w": 1360,
+   "h": 600,
+   "mask": false
+  },
+  "wing_sky": {
+   "file": "parts/wing_sky.svg",
+   "w": 320,
+   "h": 600,
+   "mask": false
+  },
+  "wing_street": {
+   "file": "parts/wing_street.svg",
+   "w": 320,
+   "h": 100,
+   "mask": false
+  },
+  "moon": {
+   "file": "parts/moon.svg",
+   "w": 72,
+   "h": 68,
+   "mask": false
+  },
+  "skyline": {
+   "file": "parts/skyline.svg",
+   "w": 1360,
+   "h": 168,
+   "mask": false
+  },
+  "street": {
+   "file": "parts/street.svg",
+   "w": 1360,
+   "h": 100,
+   "mask": false
+  },
+  "crane": {
+   "file": "parts/crane.svg",
+   "w": 622,
+   "h": 584,
+   "mask": false
+  },
+  "floodlight": {
+   "file": "parts/floodlight.svg",
+   "w": 420,
+   "h": 350,
+   "mask": false
+  },
+  "truck": {
+   "file": "parts/truck.svg",
+   "w": 236,
+   "h": 92,
+   "mask": false
+  },
+  "mixer": {
+   "file": "parts/mixer.svg",
+   "w": 66,
+   "h": 73,
+   "mask": false
+  },
+  "bricks": {
+   "file": "parts/bricks.svg",
+   "w": 102,
+   "h": 35,
+   "mask": false
+  },
+  "cone": {
+   "file": "parts/cone.svg",
+   "w": 22,
+   "h": 22,
+   "mask": false
+  },
+  "girder_a": {
+   "file": "parts/girder_a.svg",
+   "w": 184,
+   "h": 98,
+   "mask": false
+  },
+  "girder_b": {
+   "file": "parts/girder_b.svg",
+   "w": 184,
+   "h": 98,
+   "mask": false
+  },
+  "girder_arcs": {
+   "file": "parts/girder_arcs.svg",
+   "w": 166,
+   "h": 28,
+   "mask": false
+  },
+  "floor": {
+   "file": "parts/floor.svg",
+   "w": 512,
+   "h": 111,
+   "mask": false
+  },
+  "frame": {
+   "file": "parts/frame.svg",
+   "w": 516,
+   "h": 114,
+   "mask": false
+  },
+  "ladder": {
+   "file": "parts/ladder.svg",
+   "w": 18,
+   "h": 100,
+   "mask": false
+  },
+  "site_box": {
+   "file": "parts/site_box.svg",
+   "w": 50,
+   "h": 40,
+   "mask": false
+  },
+  "hut": {
+   "file": "parts/hut.svg",
+   "w": 190,
+   "h": 100,
+   "mask": false
+  },
+  "fig_working_desk": {
+   "file": "parts/fig_working_desk.svg",
+   "w": 104,
+   "h": 64,
+   "mask": false
+  },
+  "fig_working_weld": {
+   "file": "parts/fig_working_weld.svg",
+   "w": 114,
+   "h": 60,
+   "mask": false
+  },
+  "fig_working_weld_b": {
+   "file": "parts/fig_working_weld_b.svg",
+   "w": 114,
+   "h": 60,
+   "mask": false
+  },
+  "fig_stand": {
+   "file": "parts/fig_stand.svg",
+   "w": 33,
+   "h": 55,
+   "mask": false
+  },
+  "fig_needs_you": {
+   "file": "parts/fig_needs_you.svg",
+   "w": 69,
+   "h": 89,
+   "mask": false
+  },
+  "mask_card": {
+   "file": "parts/mask_card.svg",
+   "w": 37,
+   "h": 30,
+   "mask": true
+  },
+  "fig_idle": {
+   "file": "parts/fig_idle.svg",
+   "w": 43,
+   "h": 88,
+   "mask": false
+  },
+  "fig_done": {
+   "file": "parts/fig_done.svg",
+   "w": 33,
+   "h": 60,
+   "mask": false
+  },
+  "mask_tick": {
+   "file": "parts/mask_tick.svg",
+   "w": 16,
+   "h": 16,
+   "mask": true
+  },
+  "fig_empty": {
+   "file": "parts/fig_empty.svg",
+   "w": 36,
+   "h": 40,
+   "mask": false
+  },
+  "signal_base": {
+   "file": "parts/signal_base.svg",
+   "w": 36,
+   "h": 77,
+   "mask": false
+  },
+  "signal_off": {
+   "file": "parts/signal_off.svg",
+   "w": 36,
+   "h": 36,
+   "mask": false
+  },
+  "mask_glow": {
+   "file": "parts/mask_glow.svg",
+   "w": 128,
+   "h": 128,
+   "mask": true
+  },
+  "meter": {
+   "file": "parts/meter.svg",
+   "w": 126,
+   "h": 170,
+   "mask": false
+  },
+  "nofar_a": {
+   "file": "parts/nofar_a.svg",
+   "w": 24,
+   "h": 36,
+   "mask": false
+  },
+  "nofar_b": {
+   "file": "parts/nofar_b.svg",
+   "w": 24,
+   "h": 36,
+   "mask": false
+  }
+ },
+ "layers": [
+  {
+   "part": "sky",
+   "x": 0,
+   "y": 0,
+   "w": 1360,
+   "h": 600
+  },
+  {
+   "part": "moon",
+   "x": 130,
+   "y": 64,
+   "w": 72,
+   "h": 68
+  },
+  {
+   "part": "skyline",
+   "x": 0,
+   "y": 432,
+   "w": 1360,
+   "h": 168
+  },
+  {
+   "part": "street",
+   "x": 0,
+   "y": 600,
+   "w": 1360,
+   "h": 100
+  },
+  {
+   "part": "crane",
+   "x": 700,
+   "y": 16,
+   "w": 622,
+   "h": 584
+  },
+  {
+   "part": "floodlight",
+   "x": 340,
+   "y": 250,
+   "w": 420,
+   "h": 350
+  },
+  {
+   "id": "truck",
+   "part": "truck",
+   "x": 20,
+   "y": 514,
+   "w": 236,
+   "h": 92
+  },
+  {
+   "id": "mixer",
+   "part": "mixer",
+   "x": 266,
+   "y": 527,
+   "w": 66,
+   "h": 73
+  },
+  {
+   "part": "hut",
+   "x": 430,
+   "y": 500,
+   "w": 190,
+   "h": 100
+  },
+  {
+   "part": "bricks",
+   "x": 960,
+   "y": 552,
+   "w": 102,
+   "h": 35
+  },
+  {
+   "part": "cone",
+   "x": 400,
+   "y": 578,
+   "w": 22,
+   "h": 22
+  },
+  {
+   "part": "cone",
+   "x": 632,
+   "y": 578,
+   "w": 22,
+   "h": 22
+  },
+  {
+   "part": "cone",
+   "x": 1290,
+   "y": 578,
+   "w": 22,
+   "h": 22
+  },
+  {
+   "part": "cone",
+   "x": 1326,
+   "y": 578,
+   "w": 22,
+   "h": 22
+  },
+  {
+   "part": "girder_a",
+   "x": 756,
+   "y": 80,
+   "w": 184,
+   "h": 98,
+   "when": "any_working",
+   "frames": [
+    "girder_a",
+    "girder_b"
+   ]
+  },
+  {
+   "part": "girder_arcs",
+   "x": 764,
+   "y": 164,
+   "w": 166,
+   "h": 28,
+   "when": "any_working"
+  }
+ ],
+ "units": {
+  "mode": "stack",
+  "order": "agents_first",
+  "origin": {
+   "x": 660,
+   "y": 600
+  },
+  "step": 110,
+  "max": 4,
+  "module": {
+   "part": "floor",
+   "dx": 0,
+   "dy": -110,
+   "w": 512,
+   "h": 111
+  },
+  "module_empty": {
+   "part": "frame",
+   "dx": -4,
+   "dy": -114,
+   "w": 516,
+   "h": 114
+  },
+  "label": {
+   "dx": 10,
+   "dy": 16,
+   "h": 20,
+   "pad": 8,
+   "px": 12,
+   "bold": true,
+   "tok": "text_muted",
+   "bg": "surface"
+  },
+  "label_empty": {
+   "dx": 134,
+   "dy": 40,
+   "w": 180,
+   "h": 24,
+   "words": "{name}, not built"
+  },
+  "extras": [
+   {
+    "unit": 0,
+    "part": "site_box",
+    "dx": 20,
+    "dy": -40,
+    "w": 50,
+    "h": 40
+   },
+   {
+    "unit": 1,
+    "part": "ladder",
+    "dx": 470,
+    "dy": -102,
+    "w": 18,
+    "h": 100
+   }
+  ],
+  "more": {
+   "mode": "spots",
+   "part": "hut",
+   "max": 3,
+   "label": {
+    "dx": 22,
+    "dy": 4,
+    "w": 146,
+    "h": 13,
+    "px": 11
+   },
+   "words_free": "the site hut",
+   "words_more": "+{n} more units",
+   "spots": [
+    {
+     "x": 430,
+     "y": 500,
+     "w": 190,
+     "h": 100,
+     "drawn": true
+    },
+    {
+     "x": 175,
+     "y": 515,
+     "w": 162,
+     "h": 85,
+     "clears": [
+      "truck",
+      "mixer"
+     ]
+    },
+    {
+     "x": 10,
+     "y": 515,
+     "w": 162,
+     "h": 85
+    }
+   ],
+   "slot": {
+    "dx": 86,
+    "dy": 0,
+    "bubble_dy": -22
+   },
+   "figure_working": "fig_stand"
+  }
+ },
+ "slots": {
+  "count": 4,
+  "w": 104,
+  "align": "center",
+  "foot_dy": 0,
+  "more_words": "+{n}",
+  "list": [
+   {
+    "dx": 4,
+    "bubble_dy": -14
+   },
+   {
+    "dx": 114,
+    "bubble_dy": 22
+   },
+   {
+    "dx": 224,
+    "bubble_dy": -14
+   },
+   {
+    "dx": 334,
+    "bubble_dy": 22
+   }
+  ]
+ },
+ "figures": {
+  "working": [
+   [
+    "fig_working_desk"
+   ],
+   [
+    "fig_working_weld",
+    "fig_working_weld_b"
+   ]
+  ],
+  "needs_you": "fig_needs_you",
+  "needs_you_mask": {
+   "part": "mask_card",
+   "dx": 32,
+   "dy": 0,
+   "tint": "state_needs_you"
+  },
+  "done": "fig_done",
+  "done_mask": {
+   "part": "mask_tick",
+   "dx": 22,
+   "dy": -6,
+   "tint": "state_done"
+  },
+  "idle": "fig_idle",
+  "empty": "fig_empty"
+ },
+ "bubble": {
+  "w": 150,
+  "h": 25,
+  "pointer": 10,
+  "px": 12,
+  "cut": 22,
+  "fill_needs_you": "state_needs_you",
+  "line_tok": {
+   "working": "state_working",
+   "done": "state_done",
+   "idle": "state_idle"
+  }
+ },
+ "signal": {
+  "base": {
+   "part": "signal_base",
+   "x": 1036,
+   "y": 84
+  },
+  "off": {
+   "part": "signal_off",
+   "x": 1038,
+   "y": 154
+  },
+  "on": {
+   "part": "mask_glow",
+   "x": 992,
+   "y": 108,
+   "tint": "state_needs_you"
+  },
+  "text": {
+   "x": 1086,
+   "y": 164,
+   "w": 130,
+   "h": 18,
+   "px": 15,
+   "tok": "state_needs_you",
+   "words": "{n} needs you"
+  }
+ },
+ "meter": {
+  "part": "meter",
+  "x": 1100,
+  "y": 430,
+  "label": "SITE METER",
+  "value": {
+   "dx": 0,
+   "dy": 26,
+   "w": 126,
+   "h": 19,
+   "px": 17
+  },
+  "sub": {
+   "dx": 0,
+   "dy": 47,
+   "w": 126,
+   "h": 10,
+   "px": 9
+  },
+  "none": "not measured"
+ },
+ "nofar": {
+  "frames": [
+   "nofar_a",
+   "nofar_b"
+  ],
+  "y": 596,
+  "x0": 30,
+  "x1": 1320,
+  "step": 40,
+  "w": 24,
+  "h": 36,
+  "say": {
+   "dy": -38,
+   "w": 142,
+   "h": 28
+  },
+  "lines": [
+   "please clean!!",
+   "can I help you?",
+   "mind the cones",
+   "hub pass",
+   "nothing to sweep"
+  ]
+ },
+ "topbar": {
+  "h": 44,
+  "title": "WORLD VIEW, SCENE: {title}",
+  "counts": "{working} working, {needs} needs you, {idle} idle",
+  "back": "Back to the terminals"
+ },
+ "legend": {
+  "x": 40,
+  "y": 684,
+  "w": 900,
+  "h": 13,
+  "px": 11,
+  "text": "floor = one unit, hard hat = one agent, the lamp on the crane lights up when something needs you"
+ },
+ "demo": {
+  "artboard": {
+   "order": "as_listed",
+   "meter": {
+    "value": "EUR 8.21/h",
+    "sub": "5h 49%, week 24%"
+   },
+   "units": [
+    {
+     "name": "GROUNDWORK",
+     "agents": [
+      {
+       "slot": 2,
+       "state": "idle",
+       "text": "idle, coffee"
+      }
+     ]
+    },
+    {
+     "name": "BURNMON",
+     "agents": [
+      {
+       "slot": 1,
+       "state": "needs_you",
+       "text": "needs your OK"
+      },
+      {
+       "slot": 3,
+       "state": "working",
+       "variant": 1,
+       "text": "cloud pull"
+      }
+     ]
+    },
+    {
+     "name": "WEBSITE",
+     "agents": [
+      {
+       "slot": 2,
+       "state": "working",
+       "variant": 0,
+       "text": "npm run verify"
+      }
+     ]
+    },
+    {
+     "name": "SITEOFFICE",
+     "agents": []
+    },
+    {
+     "name": "HOLDING",
+     "agents": [
+      {
+       "slot": 1,
+       "state": "working",
+       "text": "hub pass"
+      }
+     ]
+    }
+   ]
+  },
+  "one": {
+   "order": "agents_first",
+   "units": [
+    {
+     "name": "DEMO",
+     "agents": [
+      {
+       "slot": 1,
+       "state": "working",
+       "variant": 0,
+       "text": "go test ./..."
+      }
+     ]
+    }
+   ]
+  },
+  "seven": {
+   "order": "agents_first",
+   "units": [
+    {
+     "name": "A",
+     "agents": [
+      {
+       "slot": 1,
+       "state": "working",
+       "variant": 0,
+       "text": "go build"
+      },
+      {
+       "slot": 2,
+       "state": "needs_you",
+       "text": "needs your OK"
+      },
+      {
+       "slot": 3,
+       "state": "working",
+       "variant": 1,
+       "text": "cloud pull"
+      },
+      {
+       "slot": 4,
+       "state": "done",
+       "text": "all green"
+      },
+      {
+       "slot": 5,
+       "state": "idle",
+       "text": "idle, coffee"
+      }
+     ]
+    },
+    {
+     "name": "B",
+     "agents": [
+      {
+       "slot": 1,
+       "state": "working",
+       "variant": 0,
+       "text": "npm run verify"
+      },
+      {
+       "slot": 2,
+       "state": "needs_you",
+       "text": "merge or not?"
+      },
+      {
+       "slot": 3,
+       "state": "working",
+       "variant": 1,
+       "text": "go test"
+      }
+     ]
+    },
+    {
+     "name": "C",
+     "agents": [
+      {
+       "slot": 1,
+       "state": "needs_you",
+       "text": "pick a name"
+      },
+      {
+       "slot": 2,
+       "state": "done",
+       "text": "report ready"
+      }
+     ]
+    },
+    {
+     "name": "D",
+     "agents": [
+      {
+       "slot": 1,
+       "state": "working",
+       "variant": 0,
+       "text": "lint"
+      }
+     ]
+    },
+    {
+     "name": "E",
+     "agents": [
+      {
+       "slot": 1,
+       "state": "working",
+       "variant": 1,
+       "text": "hub pass"
+      }
+     ]
+    },
+    {
+     "name": "F",
+     "agents": [
+      {
+       "slot": 1,
+       "state": "idle",
+       "text": "idle, coffee"
+      }
+     ]
+    },
+    {
+     "name": "G",
+     "agents": [
+      {
+       "slot": 1,
+       "state": "working",
+       "variant": 0,
+       "text": "docs"
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

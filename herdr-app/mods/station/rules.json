@@ -173,6 +173,8 @@
     "znd_failed": "znd could not run",
     "slow_text": "znd is slow, {age}",
     "scene_unreadable": "scene {name} could not be read",
+    "parts_count": "{n} parts",
+    "parts_not_stage": "not a stage scene",
     "door_since": "since {time}",
     "themes_title": "Scenes",
     "skins_title": "Skins",
