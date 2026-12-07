@@ -94,9 +94,10 @@ func TestStageBubblesDrawnAfterFigures(t *testing.T) {
 	if figs < 0 || at < figs {
 		t.Error("the bubbles are drawn before the last figure")
 	}
-	// the lift of a neighbour: by the run of occupied slots, one value
-	if !strings.Contains(js, "neighbour_lift") || !strings.Contains(js, "run % 2") {
-		t.Error("the bubble lift does not follow the run of occupied slots")
+	// turn DA.25: no unconditional lift of every second neighbour; the resolver lifts a bubble only when
+	// it meets a figure, a label or another bubble
+	if strings.Contains(js, "run % 2") || !strings.Contains(js, "const cands = []") {
+		t.Error("the bubble lift is not left to the resolver")
 	}
 	if strings.Contains(js, "SL.list[k].bubble_dy") {
 		t.Error("the fixed lift per slot is still used")

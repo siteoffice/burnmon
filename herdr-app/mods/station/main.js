@@ -1227,6 +1227,7 @@ function stageBuild(S, cast, zoneW, zoneH, ctx) {
   // after every figure ("bubbles on top"), so no figure of the floor above covers it. lb is the box of the
   // unit label on this floor: a bubble that meets it moves right of it and its pointer stays inside it.
   const bubbles = [];
+  const figBoxes = [];
   const agent = (d, cx, base, lift, sc, stand, lb) => {
     const f = stageFigure(S, d, ctx.tick, stand);
     const p = S.parts[f.part];
@@ -1235,9 +1236,11 @@ function stageBuild(S, cast, zoneW, zoneH, ctx) {
     const x = cx - w / 2;
     const y = base - h;
     img(f.part, x, y, w, h);
+    figBoxes.push({ x: x, y: y, w: w, h: h, own: d.address });
     if (f.mask) {
       const m = S.parts[f.mask.part];
       mask(f.mask.part, x + f.mask.dx * sc, y + f.mask.dy * sc, m.w * sc, m.h * sc, f.mask.tint);
+      figBoxes.push({ x: x + f.mask.dx * sc, y: y + f.mask.dy * sc, w: m.w * sc, h: m.h * sc, own: "" });
     }
     const act = d.agent ? { act: "agent", ref: d.agent } : { act: "unit", ref: null };
     hit(Object.assign({ id: "stage-fig-" + d.address, x: x, y: y, w: w, h: h, tip: d.tip, address: d.address, space: d.space }, act));
@@ -1250,7 +1253,7 @@ function stageBuild(S, cast, zoneW, zoneH, ctx) {
     let bx = cx - bw / 2;
     const by = y - (B.pointer * sc) - bh + lift * sc;
     if (lb && by < lb.y + lb.h && by + bh > lb.y && bx < lb.x + lb.w + 4 && bx + bw > lb.x) bx = Math.max(bx, lb.x + lb.w + 4);
-    bubbles.push({ d: d, act: act, need: need, line: line, cx: cx, bx: bx, by: by, bw: bw, bh: bh, sc: sc });
+    bubbles.push({ d: d, act: act, need: need, line: line, cx: cx, bx: bx, by: by, bw: bw, bh: bh, sc: sc, by0: by - lift * sc });
   };
   // labelBox: the unit label of a floor, grown to its text; its chip, its text and its hit area share the box
   const label = (id, u, x, y, w, h, text, px, tok, bg) => {
@@ -1273,25 +1276,21 @@ function stageBuild(S, cast, zoneW, zoneH, ctx) {
     }
     const L = SU.label;
     const lb = label("stage-unit-" + u.id, u, mx + L.dx, my + L.dy, L.pad * 2 + name.length * L.px * 0.65, L.h, name, L.px, L.tok, L.bg);
+    figBoxes.push({ x: lb.x, y: lb.y, w: lb.w, h: lb.h, own: "" });
     const vis = pickVisible(u.desks, SL.count);
-    // the run of occupied slots: the second of two neighbours lifts its bubble, so two bubbles never share a height
     const slotOf = vis.shown.map((d, j) => Math.min(d.slot ? d.slot - 1 : j, SL.count - 1));
-    const runAt = {};
-    let streak = 0;
-    for (let k = 0; k < SL.count; k++) {
-      if (slotOf.indexOf(k) < 0) { streak = 0; continue; }
-      runAt[k] = streak;
-      streak++;
-    }
     vis.shown.forEach((d, j) => {
       const k = slotOf[j];
-      const run = runAt[k];
-      agent(d, mx + SL.list[k].dx + SL.w / 2, f.base - (SL.foot_dy || 0), run % 2 === 1 ? -SL.neighbour_lift : 0, 1, null, lb);
+      agent(d, mx + SL.list[k].dx + SL.w / 2, f.base - (SL.foot_dy || 0), 0, 1, null, lb);
     });
     if (vis.hidden.length) {
       const tail = SL.list[SL.count - 1];
       const names = vis.hidden.map((d) => d.tip).join(", ");
-      txt({ x: mx + tail.dx, y: f.base - 34, w: SL.w, h: 24, txt: fill(SL.more_words, { n: vis.hidden.length }), tok: "text", px: 18, bold: true, tip: names });
+      // the chip stays off the front layers (the brick pile) and is an obstacle for the bubbles
+      const chip = { x: mx + tail.dx, y: f.base - 34, w: SL.w, h: 24 };
+      for (const L of S.layers) if (L.front && chip.x < L.x + L.w && chip.x + chip.w > L.x && chip.y < L.y + L.h && chip.y + chip.h > L.y) chip.y = L.y - chip.h - 2;
+      figBoxes.push({ x: chip.x, y: chip.y, w: chip.w, h: chip.h, own: "" });
+      txt({ x: chip.x, y: chip.y, w: chip.w, h: chip.h, txt: fill(SL.more_words, { n: vis.hidden.length }), tok: "text", px: 18, bold: true, tip: names });
     }
   }
   // the huts: the unit in a hut shows one figure; the first spot is part of the layers and is always
@@ -1307,6 +1306,7 @@ function stageBuild(S, cast, zoneW, zoneH, ctx) {
     const by = sp.y + L.dy * hs;
     const hl = grow({ x: bx, y: by, w: L.w * hs, h: L.h * hs, txt: text, px: L.px * hs, bold: true, left: true });
     items.push({ t: "text", x: hl.x, y: hl.y, w: hl.w, h: hl.h, txt: text, tok: "text_muted", px: L.px * hs, bold: true, left: true });
+    figBoxes.push({ x: hl.x, y: hl.y, w: hl.w, h: hl.h, own: "" });
     if (h && h.unit) hit({ id: "stage-hut-" + h.unit.id, act: "unit", x: hl.x, y: hl.y, w: hl.w, h: hl.h, tip: text, space: h.unit.id, address: "" });
     if (h && h.unit && stageHasAgent(h.unit)) {
       const vis = pickVisible(h.unit.desks.filter((d) => d.agent), 1);
@@ -1319,6 +1319,7 @@ function stageBuild(S, cast, zoneW, zoneH, ctx) {
   // A bubble that still meets one placed before it moves right of it when its pointer stays inside the
   // bubble, else above it; the pointer follows the figure as far as the bubble reaches.
   const placed = [];
+  const meets = (b, q) => b.bx < q.x + q.w + 2 && b.bx + b.bw + 2 > q.x && b.by < q.y + q.h + 2 && b.by + b.bh + 2 > q.y;
   for (const b of bubbles) {
     for (let n = 0; n < 6; n++) {
       const p = placed.find((q) => b.bx < q.bx + q.bw + 2 && b.bx + b.bw + 2 > q.bx && b.by < q.by + q.bh + 2 && b.by + b.bh + 2 > q.by);
@@ -1326,6 +1327,26 @@ function stageBuild(S, cast, zoneW, zoneH, ctx) {
       const nx = p.bx + p.bw + 3;
       if (b.cx >= nx + 8 * b.sc && b.cx <= nx + b.bw - 8 * b.sc) b.bx = nx;
       else b.by = p.by - b.bh - 3;
+    }
+    // a bubble never covers a figure of another agent: cands are positions near the one found, sideways
+    // while the pointer stays inside the bubble, from the unlifted height up; the nearest
+    // one that meets no figure, no chip and no placed bubble wins, else the bubble stays where it is
+    const clash = (c) => {
+      const t = { bx: c.bx, by: c.by, bw: b.bw, bh: b.bh };
+      return figBoxes.some((q) => q.own !== b.d.address && meets(t, q)) || placed.some((q) => meets(t, { x: q.bx, y: q.by, w: q.bw, h: q.bh }));
+    };
+    if (clash(b)) {
+      const reach = Math.max(0, b.bw / 2 - 8 * b.sc);
+      const cands = [];
+      for (let dy = -64; dy <= 0; dy += 6) {
+        for (let dx = -reach; dx <= reach; dx += 6) {
+          const c = { bx: b.cx - b.bw / 2 + dx, by: b.by0 + dy };
+          cands.push({ bx: c.bx, by: c.by, cost: Math.abs(c.by - b.by) + Math.abs(c.bx - b.bx) * 0.5 });
+        }
+      }
+      cands.sort((u, v) => u.cost - v.cost);
+      const ok = cands.find((c) => !clash(c));
+      if (ok) { b.bx = ok.bx; b.by = ok.by; }
     }
     placed.push(b);
   }
