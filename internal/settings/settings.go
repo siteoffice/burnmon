@@ -47,6 +47,7 @@ const (
 	idCentre     = "theme_follow_control_centre"
 	idScene      = "scene"
 	idSkin       = "skin"
+	idAgentsList = "agents_list"
 )
 
 // sceneName is the name of a scene folder: 1 to 40 of a-z, 0-9 and a hyphen.
@@ -68,6 +69,9 @@ var table = []Setting{
 		Values: []Value{}, Pattern: sceneName, Default: "site-place", Help: "The room the Station draws: the name of a scene folder."},
 	{Key: idSkin, Title: "Skin", Group: "Theme",
 		Values: []Value{}, Pattern: sceneName, Default: "znd-dark", Help: "The colours of Herdr and the apps: the name of a Herdr theme file."},
+	{Key: idAgentsList, Title: "Agents list", Group: "Cockpit",
+		Values:  []Value{{"own", "Own list"}, {"herdr", "Herdr's list"}},
+		Default: "own", Help: "The list under the units: our own, or Herdr's own agents block."},
 }
 
 // Table returns a copy of the table, in screen order.

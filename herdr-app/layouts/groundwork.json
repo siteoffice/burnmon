@@ -22,12 +22,36 @@
           "divider": { "width": 1, "color": "border" },
           "children": [
             {
-              "id": "units",
-              "type": "block",
+              "id": "units-col",
+              "type": "column",
               "size": { "px": 232 },
               "background": "chrome",
               "resizable": false,
-              "content": { "mod": "next-move", "props": { "view": "units" } }
+              "children": [
+                {
+                  "id": "units",
+                  "type": "block",
+                  "content": { "mod": "next-move", "props": { "view": "units" } }
+                },
+                {
+                  "id": "unit-agents",
+                  "type": "stack",
+                  "active": "agents-own",
+                  "size": { "px": 224 },
+                  "children": [
+                    {
+                      "id": "agents-own",
+                      "type": "block",
+                      "content": { "mod": "next-move", "props": { "view": "agents" } }
+                    },
+                    {
+                      "id": "agents-stock",
+                      "type": "block",
+                      "content": { "mod": "agents" }
+                    }
+                  ]
+                }
+              ]
             },
             {
               "id": "work",

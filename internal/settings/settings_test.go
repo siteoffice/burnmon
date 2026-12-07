@@ -29,6 +29,7 @@ func TestTableRows(t *testing.T) {
 		"theme_follow_control_centre": {"Theme", "follow", "skin-packs"},
 		"scene":                       {"Theme", "site-place", ""},
 		"skin":                        {"Theme", "znd-dark", ""},
+		"agents_list":                 {"Cockpit", "own", ""},
 	}
 	rows := Table()
 	if len(rows) != len(want) {
@@ -53,6 +54,20 @@ func TestTableRows(t *testing.T) {
 	}
 	if g.Help != "Without a current snapshot: refuse, or ask Foreman first." {
 		t.Errorf("gate help = %q", g.Help)
+	}
+}
+
+// agents_list (run DA2, DA.18): the list under the units rail is our own or Herdr's own block.
+func TestAgentsListKey(t *testing.T) {
+	s, ok := Find("agents_list")
+	if !ok {
+		t.Fatal("no agents_list key")
+	}
+	if len(s.Values) != 2 || s.Values[0] != (Value{"own", "Own list"}) || s.Values[1] != (Value{"herdr", "Herdr's list"}) {
+		t.Errorf("values = %+v", s.Values)
+	}
+	if s.Default != "own" || !s.Allowed("herdr") || s.Allowed("stock") {
+		t.Errorf("default %q, herdr allowed %v, stock allowed %v", s.Default, s.Allowed("herdr"), s.Allowed("stock"))
 	}
 }
 

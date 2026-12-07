@@ -238,7 +238,7 @@ func TestDA05T11Recipe(t *testing.T) {
 			t.Errorf("RECIPE.md does not describe %q", need)
 		}
 	}
-	if !strings.Contains(rec, "runs: znd waits --json, znd answer") || !strings.Contains(rec, "acts: yes") {
+	if !strings.Contains(rec, "runs: znd waits --json, znd answer, znd settings show --json") || !strings.Contains(rec, "acts: yes") {
 		t.Error("the runs and acts lines of the recipe changed")
 	}
 	if strings.Contains(rec, "No unit state dot in this build") {

@@ -15,6 +15,7 @@
     "button_other": { "bg": "", "text": "text", "line_colour": "line" },
     "rail_entry": { "min_h": 44, "radius": 6, "size": 11, "mono": true }
   },
+  "agents_list": { "key": "agents_list", "stack": "unit-agents", "children": { "own": "agents-own", "herdr": "agents-stock" } },
   "title": "ZND settings (through znd)",
   "show_argv": ["settings", "show", "--json"],
   "dry_run_argv": ["settings", "set", "{key}", "{value}", "--dry-run"],

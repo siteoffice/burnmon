@@ -9,6 +9,14 @@ The layout is the cockpit of the design `Main.png` (run DA, 2026-12-07). Each zo
   and the button at the right end. A 2 px line under it is red while something waits. It is the one focus of the screen (rule 8).
 - **Units rail** (left, 232 px). One entry per Herdr space: its name and one state line ("working, 1 needs you", "idle",
   "no agents") in the colour of its strongest state. The active space is a card. A click selects the space; "+" adds one.
+  Two units with one name each get a second mark after it, in the muted colour: the last folder of the unit when that
+  tells them apart, else its number in the list ("#2").
+- **Agents list** (under the units rail, 224 px, fixed). The label "AGENTS", then one row per terminal of the selected
+  unit: the agent name (the words of the Burn panel, "Claude Code"), its state word in that state's colour, and its age.
+  A terminal with no agent reads "<name>, no agent"; a unit with none reads "no agents". At most five rows, then "+N more".
+  A click shows that terminal with the keyboard in it. The settings key `agents_list` (page Settings, group Cockpit) chooses
+  this list (`own`, the default) or Herdr's own agents block (`herdr`). A change selects the child of the stack
+  `unit-agents` at once; the value is read at the start of Herdr, through `znd settings show --json`.
 - **Head line** (28 px, over the terminals). "<program>, <space name>" of the focused terminal, and on the right the state
   word of its agent in that state's colour ("no agent" for a terminal with none).
 - **Centre stack.** Terminals by default, then the settings page, the Burn view and the theme picker.
@@ -22,8 +30,8 @@ The layout is the cockpit of the design `Main.png` (run DA, 2026-12-07). Each zo
   <M> needs you", the skin name and "World view".
 
 The cockpit demo. A split pane of this mod with the prop `cockpit_demo` set to true draws the cast of `Main.png` in the
-banner, the units rail, the Waits panel and the burn line, each with the word "demo": a banner "burnmon asks: land pull
-request 69", five units, three waits, the 5h and week bars. The cards and buttons of the demo are off with the hover "demo".
+banner, the units rail, the agents list, the Waits panel and the burn line, each with the word "demo": a banner "burnmon asks:
+land pull request 69", five units, three agent rows, three waits, the 5h and week bars. The cards and buttons of the demo are off with the hover "demo".
 The terminals and the head line stay real. The demo writes no file and runs no command. It is a shared value with a start
 time, so it ends after 30 minutes and after a restart. The prop set to false ends it.
 
@@ -100,7 +108,7 @@ Answer buttons show only on rows whose `id` has the form `gate:<flow id>:spec` (
 - **Fixed lines** (recipe format part 2, lane 6, E3). `RECIPE.md` holds these two lines, each on its own line:
 
 ```text
-runs: znd waits --json, znd answer
+runs: znd waits --json, znd answer, znd settings show --json
 acts: yes
 ```
 

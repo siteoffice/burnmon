@@ -76,6 +76,27 @@ function unitLine(rules, statuses) {
   return { text: parts.length ? parts.join(", ") : w.idle, token: token };
 }
 
+// lastFolder: the last folder of a path, with either slash and no trailing slash.
+function lastFolder(p) {
+  const s = String(p || "").replace(/\\/g, "/").replace(/\/+$/, "");
+  return s.slice(s.lastIndexOf("/") + 1);
+}
+
+// unitMarks: a second mark for each unit whose name another unit also has (finding U1): the last folder
+// of its folder when that differs from the name and no other unit of the group has the same one, else
+// its number in the list, from 1. Units with a name of their own get no mark. Keyed by space id.
+function unitMarks(list) {
+  const out = {};
+  list.forEach((sp, i) => {
+    const same = list.filter((x) => x.name === sp.name);
+    if (same.length < 2) return;
+    const f = lastFolder(sp.folder);
+    const clash = same.filter((x) => lastFolder(x.folder) === f).length;
+    out[sp.id] = f && f !== sp.name && clash === 1 ? f : "#" + (i + 1);
+  });
+  return out;
+}
+
 // agentName: the tab name when someone named the tab, else the pane name, else the program name.
 function agentName(a, fallback) {
   for (const sp of spaces() || []) {
@@ -172,6 +193,8 @@ export default class NextMove extends View {
     cx.spawn(async (cx2) => {
       await this.loadStatic();
       if (this.kind === "banner" || this.kind === "waits" || this.kind === "panel") await this.refresh();
+      // The agents list reads the key agents_list once at the start and shows Herdr's own block for herdr.
+      if (this.kind === "agents" && this.rules) await this.applyAgentsList();
       cx2.notify();
       if (checking()) return;
       if (this.kind === "banner" || this.kind === "waits" || this.kind === "panel") this.startWatching(cx2);
@@ -179,8 +202,8 @@ export default class NextMove extends View {
       // home reads them again until they load, else it draws blank for its life.
       // Once loaded, the tick does nothing.
       cx2.timer.every(this.rules ? this.rules.poll_ms : 3000, (cx3) => {
-        // The units, the head line, the rail and the soon panel read live Herdr state and shared values, so they draw again each tick.
-        if (this.kind === "units" || this.kind === "head" || this.kind === "rail" || this.kind === "soon") cx3.spawn(async (cx4) => cx4.notify());
+        // The units, the agents list, the head line, the rail and the soon panel read live Herdr state and shared values, so they draw again each tick.
+        if (this.kind === "units" || this.kind === "agents" || this.kind === "head" || this.kind === "rail" || this.kind === "soon") cx3.spawn(async (cx4) => cx4.notify());
         if (!this.staticMissing()) return;
         cx3.spawn(async (cx4) => {
           await this.loadStatic();
@@ -511,6 +534,7 @@ export default class NextMove extends View {
       case "dock": return this.renderDock(cx);
       case "burn": return this.renderBurn(cx);
       case "units": return this.renderUnits(cx);
+      case "agents": return this.renderAgents(cx);
       case "head": return this.renderHead(cx);
       case "rail": return this.renderRail(cx);
       case "panel": return this.renderPanel(cx);
@@ -704,7 +728,10 @@ export default class NextMove extends View {
     const all = demo ? this.rules.cockpit_demo.units : spaces() || [];
     const shown = all.slice(0, r.units_max);
     const rest = all.slice(r.units_max);
+    // Two units with one name get a second mark after the name (U1); the demo cast has unique names.
+    const marks = demo ? {} : unitMarks(all);
     const entries = shown.map((sp) => {
+      const mark = marks[sp.id] || "";
       const line = unitLine(r, demo ? sp.statuses : list.filter((a) => a.space === sp.id).map((a) => a.status));
       const id = "unit-" + (demo ? "demo-" + sp.name : sp.id);
       const go = () => {
@@ -721,7 +748,9 @@ export default class NextMove extends View {
             go();
           }
         })
-        .child(this.styled(div().truncate().tooltip(sp.name), Object.assign({}, this.rules.style.unit, { colour: "text" })).child(sp.name))
+        .child(h_flex().w_full().items_center().gap(6)
+          .child(this.styled(div().flex_1().truncate().tooltip(sp.name + (mark ? ", " + mark : "")), Object.assign({}, this.rules.style.unit, { colour: "text" })).child(sp.name))
+          .when(!!mark, (el) => el.child(this.styled(div().flex_none().tooltip(sp.folder || mark), { size: 12, mono: true, colour: "text_muted" }).child(mark))))
         .child(this.styled(div().truncate().tooltip(line.text), { size: 11, mono: true, colour: line.token }).child(line.text));
     });
     const more = rest.length
@@ -733,6 +762,90 @@ export default class NextMove extends View {
       .children(more)
       .child(div().flex_1())
       .child(h_flex().child(this.button("units-new", "+", () => run("space.new", {}), !demo, r.demo_tip, false).tooltip(demo ? r.demo_tip : r.new_space_tip)));
+  }
+
+  // openTerminal: the space and the tab of a terminal, then Terminals, then the focus, so the keyboard
+  // lands in that terminal (the same route as openAgent, for a terminal that may have no agent).
+  openTerminal(row) {
+    run("space.select", { id: row.space });
+    run("tab.select", { id: row.tab });
+    setShared("znd.view", "terminals");
+    run("layout.select", { stack: "centre", child: "terminals" });
+    run("pane.focus", { terminal: row.terminal });
+  }
+
+  // applyAgentsList: the value of the key agents_list is applied at the start. A value of herdr shows
+  // Herdr's own agents block in the stack under the units; own (the default) leaves our list. A change
+  // on the settings page selects the child at once (znd-settings). Nothing runs while herdr-app check loads.
+  async applyAgentsList() {
+    const res = await zndRun(this.rules, ["settings", "show", "--json"]);
+    if (!res || res.code !== 0) return;
+    let value = "";
+    try {
+      for (const e of JSON.parse(res.stdout).settings || []) {
+        if (e.key === this.rules.agents_list.key) value = String(e.current || "");
+      }
+    } catch (e) {
+      return;
+    }
+    const child = this.rules.agents_list.children[value];
+    if (child && value !== "own") run("layout.select", { stack: this.rules.agents_list.stack, child: child });
+  }
+
+  // renderAgents: the agents list under the units rail (decision D1). The label AGENTS, then one row per
+  // terminal of the selected unit: the agent name (the words of the Burn panel), its state word in the
+  // colour of that state and its age; a terminal with no agent reads "<name>, no agent". A unit with no
+  // terminal reads "no agents". The height is fixed: at most agents_max rows, then "+N more" (rule 6).
+  // A click shows that terminal with the keyboard in it. The cockpit demo lists the cast of the design.
+  renderAgents(cx) {
+    const r = this.rules;
+    const demo = this.demoOn();
+    const sp = (spaces() || []).find((x) => x.active);
+    const list = agents() || [];
+    let rows = [];
+    if (demo) {
+      rows = r.cockpit_demo.agents.map((d, i) => ({ id: "demo-" + i, name: d.name, status: d.no_agent ? "" : d.status, age: d.no_agent ? null : d.age_seconds, noAgent: !!d.no_agent }));
+    } else if (sp) {
+      const tabs = (sp.tabs || []).map((tb) => tb.id);
+      rows = (panes() || []).filter((p) => p.terminal && tabs.indexOf(p.tab) >= 0).map((p) => {
+        const a = list.find((x) => x.address === p.terminal);
+        const base = { id: p.terminal, space: sp.id, tab: p.tab, terminal: p.terminal };
+        if (!a) return Object.assign(base, { name: p.name || p.title || r.words.no_name, status: "", age: null, noAgent: true });
+        const name = r.agent_words[a.app] || (a.program && a.program.name) || r.words.no_name;
+        return Object.assign(base, { name: name, status: a.status, age: a.since == null ? null : (Date.now() - a.since) / 1000, noAgent: false });
+      });
+    }
+    const shown = rows.slice(0, r.agents_max);
+    const rest = rows.length - shown.length;
+    const entries = shown.map((row) => {
+      const id = "agent-row-" + row.id;
+      const hw = row.status ? r.head_words[row.status] : null;
+      const text = row.noAgent ? fill(r.agents_no_agent, { name: row.name }) : row.name;
+      const go = () => {
+        if (!demo) this.openTerminal(row);
+      };
+      return h_flex().id(id).w_full().flex_none().h(r.row_px).px(8).gap(8).items_center().rounded(6).track_focus(this.fh(id))
+        .when(!demo, (el) => el.hover((st) => st.bg(this.tok("surface_hover"))).active((st) => st.bg(this.tok("surface_selected"))))
+        .focus((st) => st.border_2().border_color(this.tok("text")))
+        .on_click(go)
+        .on_key_down((e, cx2) => {
+          if (e.keystroke === "enter" || e.keystroke === "space") {
+            cx2.stop_propagation();
+            go();
+          }
+        })
+        .child(this.styled(div().flex_1().truncate().tooltip(text), Object.assign({}, r.style.body, { colour: row.noAgent ? "text_muted" : "text" })).child(text))
+        .when(!row.noAgent, (el) => el
+          .child(this.styled(div().flex_none().tooltip(hw ? hw.word : row.status), Object.assign({}, r.style.label, { colour: hw ? hw.colour : "text_muted" })).child(String(hw ? hw.word : row.status).toUpperCase()))
+          .when(row.age != null, (e2) => e2.child(this.styled(div().flex_none(), r.style.meta).child(fmtAge(r, row.age)))));
+    });
+    const body = [];
+    if (rows.length === 0) body.push(this.styled(div().flex_none(), Object.assign({}, r.style.body, { colour: "text_muted" })).child(r.agents_none));
+    else body.push(...entries);
+    if (rest > 0) body.push(this.styled(div().flex_none().truncate().tooltip(rows.slice(r.agents_max).map((x) => x.name).join(", ")), Object.assign({}, r.style.meta, { size: 12 })).child(fill(r.agents_more, { n: rest })));
+    return v_flex().size_full().px(10).py(12).gap(4)
+      .child(h_flex().items_center().gap(8).child(this.label(r.agents_label)).child(div().flex_1()).when(demo, (el) => el.child(this.demoTag())))
+      .children(body);
   }
 
   // renderHead: the head line over the terminals (cockpit plan 4.3), 28 px in the layout. Left

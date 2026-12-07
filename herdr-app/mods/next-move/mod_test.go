@@ -410,7 +410,7 @@ func TestRecipeParts(t *testing.T) {
 		}
 		last = i
 	}
-	for _, line := range []string{"runs: znd waits --json, znd answer", "acts: yes"} {
+	for _, line := range []string{"runs: znd waits --json, znd answer, znd settings show --json", "acts: yes"} {
 		if !hasLine(recipe, line) {
 			t.Errorf("RECIPE.md lacks the line %q", line)
 		}

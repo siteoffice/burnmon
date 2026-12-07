@@ -89,7 +89,7 @@ func TestDA03T1LayoutTree(t *testing.T) {
 		px                 int
 	}{
 		{"banner", "block", "next-move", "banner", 64},
-		{"units", "block", "next-move", "units", 232},
+		{"units", "block", "next-move", "units", 0}, // inside the column units-col of 232 px (DA.18)
 		{"tabs", "block", "tabs", "", 30},
 		{"head", "block", "next-move", "head", 30},
 		{"rail", "block", "next-move", "rail", 72},
@@ -115,8 +115,8 @@ func TestDA03T1LayoutTree(t *testing.T) {
 	if b := by["body"]; b.Type != "stack" || b.Active != "cockpit" || daKids(b) != "cockpit,world" {
 		t.Errorf("body = %s active %s children %s, want a stack on cockpit with cockpit,world", b.Type, b.Active, daKids(b))
 	}
-	if c := by["cockpit"]; c.Type != "row" || daKids(c) != "units,work,rail,panels" || parent["cockpit"] != "body" {
-		t.Errorf("cockpit = %s children %s, want a row of units,work,rail,panels", c.Type, daKids(c))
+	if c := by["cockpit"]; c.Type != "row" || daKids(c) != "units-col,work,rail,panels" || parent["cockpit"] != "body" {
+		t.Errorf("cockpit = %s children %s, want a row of units-col,work,rail,panels", c.Type, daKids(c))
 	}
 	if w := by["work"]; w.Type != "column" || daKids(w) != "tabs,centre" {
 		t.Errorf("work = %s children %s, want a column of tabs,centre", w.Type, daKids(w))
@@ -133,7 +133,7 @@ func TestDA03T1LayoutTree(t *testing.T) {
 	if p := by["panels"]; p.Type != "stack" || p.Active != "panel-waits" || p.Size["px"] != 400 || daKids(p) != "panel-waits,panel-burn,panel-soon" {
 		t.Errorf("panels = %s active %s px %d children %s", p.Type, p.Active, p.Size["px"], daKids(p))
 	}
-	for _, id := range []string{"units", "rail", "panels"} {
+	for _, id := range []string{"units-col", "rail", "panels"} {
 		if by[id].Background != "chrome" {
 			t.Errorf("%s background = %q, want chrome", id, by[id].Background)
 		}
@@ -145,7 +145,8 @@ func TestDA03T1LayoutTree(t *testing.T) {
 		}
 	}
 	for id, x := range by {
-		if m, _ := x.Content["mod"].(string); m == "spaces" || m == "agents" {
+		// Herdr's stock agents block returns only as the child agents-stock of the stack unit-agents (DA.18).
+		if m, _ := x.Content["mod"].(string); m == "spaces" || (m == "agents" && id != "agents-stock") {
 			t.Errorf("node %q still shows Herdr's %s block", id, m)
 		}
 	}

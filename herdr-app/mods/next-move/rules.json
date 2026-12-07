@@ -25,6 +25,13 @@
   "new_space_tip": "New space",
   "unit_words": { "working": "working", "blocked": "{n} needs you", "done": "done", "idle": "idle", "none": "no agents" },
   "unit_tokens": { "blocked": "state_needs_you", "working": "state_working", "done": "state_done", "idle": "state_idle", "none": "text_muted" },
+  "agents_label": "AGENTS",
+  "agents_max": 5,
+  "agents_none": "no agents",
+  "agents_no_agent": "{name}, no agent",
+  "agents_more": "+{n} more",
+  "agent_words": { "claude-code": "Claude Code", "codex": "Codex", "copilot-cli": "Copilot CLI", "copilot-vscode": "Copilot in VS Code", "cowork": "Cowork", "hermes": "Hermes" },
+  "agents_list": { "key": "agents_list", "stack": "unit-agents", "children": { "own": "agents-own", "herdr": "agents-stock" } },
   "rail": [
     { "id": "waits", "label": "Waits", "child": "panel-waits", "mod": "next-move" },
     { "id": "run", "label": "Run" },
@@ -121,6 +128,11 @@
       { "name": "Groundwork", "statuses": ["idle"] },
       { "name": "Website", "statuses": ["working"] },
       { "name": "SiteOffice", "statuses": ["idle"] }
+    ],
+    "agents": [
+      { "name": "Claude Code", "status": "working", "age_seconds": 1380 },
+      { "name": "Claude Code", "status": "blocked", "age_seconds": 960 },
+      { "name": "zsh", "no_agent": true }
     ],
     "waits": [
       { "id": "gate:burnmon:spec", "group": "blocked", "kind": "gate", "kind_word": "accept gate", "project": "burnmon", "title": "Land pull request 69: cloud pull reasons and Git columns?", "detail": "answer with one word", "age_seconds": 960 },

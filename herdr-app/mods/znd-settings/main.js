@@ -215,6 +215,11 @@ export default class ZndSettings extends View {
       else if (r.rejected) text = rejectText(this.rules, r);
       else text = this.exitText(r);
       this.strip = { phase: "result", text: text, title: s.title, ok: r !== null && !r.rejected && r.code === 0 };
+      // The agents list under the units rail follows its key at once: the stack shows the child of the value.
+      if (r !== null && !r.rejected && r.code === 0 && s.key === this.rules.agents_list.key) {
+        const child = this.rules.agents_list.children[s.value];
+        if (child) run("layout.select", { stack: this.rules.agents_list.stack, child: child });
+      }
       await this.refresh();
       cx2.notify();
     });
