@@ -465,7 +465,7 @@
    "slot": {
     "dx": 86,
     "dy": 0,
-    "bubble_dy": -22
+    "bubble_dy": 0
    },
    "figure_working": "fig_stand"
   }
@@ -479,19 +479,19 @@
   "list": [
    {
     "dx": 4,
-    "bubble_dy": -14
+    "bubble_dy": -30
    },
    {
     "dx": 114,
-    "bubble_dy": 22
+    "bubble_dy": 0
    },
    {
     "dx": 224,
-    "bubble_dy": -14
+    "bubble_dy": -30
    },
    {
     "dx": 334,
-    "bubble_dy": 22
+    "bubble_dy": 0
    }
   ]
  },
@@ -528,6 +528,7 @@
   "pointer": 10,
   "px": 12,
   "cut": 22,
+  "generic": ["claude code", "claude", "codex", "copilot", "hermes"],
   "fill_needs_you": "state_needs_you",
   "line_tok": {
    "working": "state_working",
@@ -567,6 +568,8 @@
   "x": 1100,
   "y": 430,
   "label": "SITE METER",
+  "label_box": { "dy": 6, "h": 12, "px": 10 },
+  "sub_words": "5h, week: not measured",
   "value": {
    "dx": 0,
    "dy": 26,
@@ -611,7 +614,9 @@
   "h": 44,
   "title": "WORLD VIEW, SCENE: {title}",
   "counts": "{working} working, {needs} needs you, {idle} idle",
-  "back": "Back to the terminals"
+  "back": "Back to the terminals",
+  "demo_title": ", DEMO",
+  "demo_counts": ", demo"
  },
  "legend": {
   "x": 40,

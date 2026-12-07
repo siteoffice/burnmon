@@ -175,6 +175,8 @@
     "scene_unreadable": "scene {name} could not be read",
     "parts_count": "{n} parts",
     "parts_not_stage": "not a stage scene",
+    "build_line": "build {ms} ms, {images} images, {scene}",
+    "build_none": "build not measured yet",
     "door_since": "since {time}",
     "themes_title": "Scenes",
     "skins_title": "Skins",
