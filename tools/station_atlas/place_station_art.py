@@ -165,15 +165,20 @@ def airlock(state):
     d.rectangle([10, 3, w - 11, h - 5], fill=hexc('2a3444'), outline=INK)
     d.rectangle([14, 6, w - 15, h - 6], fill=hexc('14181e'))
     if state == 'open':
-        d.rectangle([16, 7, w - 17, h - 7], fill=hexc('1c2c3c'))
-        for k in range(5):
-            d.rectangle([22 + k * 2, 9 + k, w - 23 - k * 2, h - 8], fill=hexc(['3a6a8a', '5a9ab8', '8acae0', 'b8e8f4', 'e8fafc'][k]))
-        d.line([(w // 2, 9), (w // 2, h - 8)], fill=hexc('5a6678'))
-        d.rectangle([10, 3, 24, h - 5], fill=hexc('7a869a'), outline=INK)
-        d.rectangle([w - 25, 3, w - 11, h - 5], fill=hexc('7a869a'), outline=INK)
-        for x0 in (12, w - 23):
-            d.line([(x0, 5), (x0, h - 7)], fill=HULL_L)
-            d.line([(x0 + 6, 5), (x0 + 6, h - 7)], fill=hexc('5a6678'))
+        # a real gap: a dark chamber with stars, the deck floor and teal chevrons running through it, the two
+        # leaves standing slim beside the gap with hazard edges
+        d.rectangle([26, 6, w - 27, h - 5], fill=hexc('0a1226'))
+        for sx_, sy_ in ((34, 10), (50, 15), (70, 9), (88, 14), (104, 11), (60, 19)):
+            d.point((sx_, sy_), fill=hexc('c8d4ec'))
+        d.rectangle([26, h - 11, w - 27, h - 5], fill=hexc('3a4454'))
+        for x in range(26, w - 27, 8):
+            d.polygon([(x, h - 6), (x + 4, h - 6), (x + 8, h - 10), (x + 4, h - 10)], fill=TEAL)
+        for x0 in (10, w - 25):
+            d.rectangle([x0, 3, x0 + 14, h - 5], fill=hexc('7a869a'), outline=INK)
+            d.rectangle([x0 + 4, 5, x0 + 10, h - 7], fill=hexc('5a6678'))
+        for y in range(4, h - 6, 6):
+            d.rectangle([24, y, 25, y + 2], fill=hexc('f0d050'))
+            d.rectangle([w - 27, y, w - 26, y + 2], fill=hexc('f0d050'))
         d.rectangle([w // 2 - 3, 4, w // 2 + 3, 5], fill=hexc('5ae070'))
     else:
         d.rectangle([14, 6, w // 2 - 1, h - 6], fill=HULL_D, outline=INK)

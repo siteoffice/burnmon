@@ -158,8 +158,8 @@ def compose(W_, H_, zone, night):
     clusters = [
         ('galley', (dxl + 2, main_row + 3), [('coffee machine', 2, 2, MR.coffee(), 0, 0), ('glass dome', 4, 3, MR.dome(), 3, 0),
                                               ('supply crates', 2, 2, MR.supply_crates(), 0, 3), ('workbench', 3, 2, MR.workbench(), 3, 4)]),
-        ('stores', (dxl + 2, main_row + 9), [('cargo boxes', 3, 2, MR.cargo(), 0, 0), ('cargo cart', 3, 2, MR.cart(), 4, 0),
-                                             ('pipes', 3, 1, MR.pipes(), 0, 3)]),
+        ('stores', (dxl + 2, main_row + 9), [('cargo boxes', 3, 2, MR.cargo(), 0, 0), ('pipes', 3, 1, MR.pipes(), 0, 3)]),
+        ('freight', (dxr - 14, dye - 4), [('cargo cart', 3, 2, MR.cart(), 0, 0)]),
         ('ring deck', (gx - 10, main_row + 3), [('gravity ring', 5, 5, MR.gravity_ring(0), 0, 0)]),
         ('engineering', (gx + 5, main_row + 3), [('reactor', 3, 4, MR.reactor(False), 0, 0), ('legacy bin', 2, 2, MR.bin_legacy(), 4, 0),
                                                  ('pipes two', 3, 1, MR.pipes(), 0, 5)]),
