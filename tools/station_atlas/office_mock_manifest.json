@@ -1,0 +1,777 @@
+{
+ "tile": 16,
+ "source": "place_office.py (own drawings, no pack)",
+ "mocks": [
+  {
+   "W": 1920,
+   "H": 1080,
+   "file": "C:/ZND/10_holding/04_assets/2026-12-06_office_mock_1920.png",
+   "scale": 2,
+   "worker_px": 44,
+   "layout": "row",
+   "zone_w": 1920,
+   "zone_h": 1080,
+   "rooms": [
+    {
+     "name": "burnmon",
+     "size": "R4",
+     "board": "burnmon, 4 desks, 1 needs you",
+     "desks": [
+      {
+       "plate": "Claude Code",
+       "state": "working",
+       "agent": true,
+       "mark": "",
+       "jacket_on_chair": false,
+       "monitor_off": false,
+       "chair_pushed": false,
+       "lanyard": true,
+       "personal": "cactus"
+      },
+      {
+       "plate": "Codex",
+       "state": "working",
+       "agent": true,
+       "mark": "",
+       "jacket_on_chair": false,
+       "monitor_off": false,
+       "chair_pushed": false,
+       "lanyard": true,
+       "personal": "duck"
+      },
+      {
+       "plate": "Copilot CLI",
+       "state": "needs you",
+       "agent": true,
+       "mark": "bubble",
+       "jacket_on_chair": false,
+       "monitor_off": true,
+       "chair_pushed": false,
+       "lanyard": true,
+       "personal": "frame"
+      },
+      {
+       "plate": "Claude Code 2",
+       "state": "done",
+       "agent": true,
+       "mark": "tick",
+       "jacket_on_chair": false,
+       "monitor_off": true,
+       "chair_pushed": false,
+       "lanyard": true,
+       "personal": "cactus"
+      }
+     ],
+     "wall_things": [
+      "whiteboard",
+      "sticky notes",
+      "clock",
+      "coats",
+      "binders",
+      "poster"
+     ],
+     "demo_line": true,
+     "door_gap": true,
+     "door_leaf": "standing",
+     "mat": true,
+     "glass_sides": true,
+     "monstera": true
+    },
+    {
+     "name": "groundwork",
+     "size": "R2",
+     "board": "groundwork, 2 desks",
+     "desks": [
+      {
+       "plate": "Claude Code",
+       "state": "idle",
+       "agent": true,
+       "mark": "mug2",
+       "jacket_on_chair": false,
+       "monitor_off": true,
+       "chair_pushed": false,
+       "lanyard": true,
+       "personal": "frame"
+      },
+      {
+       "plate": "Hermes",
+       "state": "idle",
+       "agent": true,
+       "mark": "zzz",
+       "jacket_on_chair": false,
+       "monitor_off": true,
+       "chair_pushed": false,
+       "lanyard": true,
+       "personal": "cactus"
+      }
+     ],
+     "wall_things": [
+      "whiteboard",
+      "sticky notes",
+      "clock",
+      "coats"
+     ],
+     "demo_line": true,
+     "door_gap": true,
+     "door_leaf": "standing",
+     "mat": true,
+     "glass_sides": true,
+     "monstera": true
+    },
+    {
+     "name": "website",
+     "size": "R2",
+     "board": "website, 2 desks, 1 needs you",
+     "desks": [
+      {
+       "plate": "pwsh",
+       "state": "",
+       "agent": false,
+       "mark": "",
+       "jacket_on_chair": true,
+       "monitor_off": true,
+       "chair_pushed": true,
+       "lanyard": false,
+       "personal": "cactus"
+      },
+      {
+       "plate": "Claude Code",
+       "state": "needs you",
+       "agent": true,
+       "mark": "bubble",
+       "jacket_on_chair": false,
+       "monitor_off": true,
+       "chair_pushed": false,
+       "lanyard": true,
+       "personal": "cactus"
+      }
+     ],
+     "wall_things": [
+      "whiteboard",
+      "sticky notes",
+      "clock",
+      "coats"
+     ],
+     "demo_line": true,
+     "door_gap": true,
+     "door_leaf": "standing",
+     "mat": true,
+     "glass_sides": true,
+     "monstera": true
+    }
+   ],
+   "landmarks": [
+    {
+     "name": "coffee corner",
+     "placed": true,
+     "main": true
+    },
+    {
+     "name": "printer",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "water cooler",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "meeting room",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "server cupboard",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "table tennis",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "kanban wall",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "legacy plants",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "lost property",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "force push counter",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "vending machine",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "reception desk",
+     "placed": true,
+     "main": false
+    }
+   ],
+   "signs": [
+    "paper jam since 2019",
+    "todo",
+    "doing",
+    "done",
+    "it works, do not touch",
+    "booked: could have been an email",
+    "storage",
+    "storage",
+    "legacy",
+    "technical debt",
+    "days since the last force push: 0",
+    "record: 0 days"
+   ],
+   "images": 108,
+   "wall_tiles": 3,
+   "room_tiles": 9,
+   "plant_tiles": 2,
+   "text_classes": [
+    "board",
+    "small"
+   ],
+   "nofar": true,
+   "mover": "cat",
+   "top_edge": "windows and skyline",
+   "lift": {
+    "state": "open",
+    "sign": "back in 5 min (since HH:MM)"
+   },
+   "ground_free": 0.576,
+   "night": false,
+   "desk_lamps": 0,
+   "screens_lit": 0,
+   "skyline_lit": false,
+   "cart": false,
+   "ceiling_lights": "on"
+  },
+  {
+   "W": 3440,
+   "H": 1392,
+   "file": "C:/ZND/10_holding/04_assets/2026-12-06_office_mock_3440.png",
+   "scale": 3,
+   "worker_px": 66,
+   "layout": "row",
+   "zone_w": 2900,
+   "zone_h": 1220,
+   "rooms": [
+    {
+     "name": "burnmon",
+     "size": "R4",
+     "board": "burnmon, 4 desks, 1 needs you",
+     "desks": [
+      {
+       "plate": "Claude Code",
+       "state": "working",
+       "agent": true,
+       "mark": "",
+       "jacket_on_chair": false,
+       "monitor_off": false,
+       "chair_pushed": false,
+       "lanyard": true,
+       "personal": "cactus"
+      },
+      {
+       "plate": "Codex",
+       "state": "working",
+       "agent": true,
+       "mark": "",
+       "jacket_on_chair": false,
+       "monitor_off": false,
+       "chair_pushed": false,
+       "lanyard": true,
+       "personal": "duck"
+      },
+      {
+       "plate": "Copilot CLI",
+       "state": "needs you",
+       "agent": true,
+       "mark": "bubble",
+       "jacket_on_chair": false,
+       "monitor_off": true,
+       "chair_pushed": false,
+       "lanyard": true,
+       "personal": "frame"
+      },
+      {
+       "plate": "Claude Code 2",
+       "state": "done",
+       "agent": true,
+       "mark": "tick",
+       "jacket_on_chair": false,
+       "monitor_off": true,
+       "chair_pushed": false,
+       "lanyard": true,
+       "personal": "cactus"
+      }
+     ],
+     "wall_things": [
+      "whiteboard",
+      "sticky notes",
+      "clock",
+      "coats",
+      "binders",
+      "poster"
+     ],
+     "demo_line": true,
+     "door_gap": true,
+     "door_leaf": "standing",
+     "mat": true,
+     "glass_sides": true,
+     "monstera": true
+    },
+    {
+     "name": "groundwork",
+     "size": "R2",
+     "board": "groundwork, 2 desks",
+     "desks": [
+      {
+       "plate": "Claude Code",
+       "state": "idle",
+       "agent": true,
+       "mark": "mug2",
+       "jacket_on_chair": false,
+       "monitor_off": true,
+       "chair_pushed": false,
+       "lanyard": true,
+       "personal": "frame"
+      },
+      {
+       "plate": "Hermes",
+       "state": "idle",
+       "agent": true,
+       "mark": "zzz",
+       "jacket_on_chair": false,
+       "monitor_off": true,
+       "chair_pushed": false,
+       "lanyard": true,
+       "personal": "cactus"
+      }
+     ],
+     "wall_things": [
+      "whiteboard",
+      "sticky notes",
+      "clock",
+      "coats"
+     ],
+     "demo_line": true,
+     "door_gap": true,
+     "door_leaf": "standing",
+     "mat": true,
+     "glass_sides": true,
+     "monstera": true
+    },
+    {
+     "name": "website",
+     "size": "R2",
+     "board": "website, 2 desks, 1 needs you",
+     "desks": [
+      {
+       "plate": "pwsh",
+       "state": "",
+       "agent": false,
+       "mark": "",
+       "jacket_on_chair": true,
+       "monitor_off": true,
+       "chair_pushed": true,
+       "lanyard": false,
+       "personal": "cactus"
+      },
+      {
+       "plate": "Claude Code",
+       "state": "needs you",
+       "agent": true,
+       "mark": "bubble",
+       "jacket_on_chair": false,
+       "monitor_off": true,
+       "chair_pushed": false,
+       "lanyard": true,
+       "personal": "cactus"
+      }
+     ],
+     "wall_things": [
+      "whiteboard",
+      "sticky notes",
+      "clock",
+      "coats"
+     ],
+     "demo_line": true,
+     "door_gap": true,
+     "door_leaf": "standing",
+     "mat": true,
+     "glass_sides": true,
+     "monstera": true
+    }
+   ],
+   "landmarks": [
+    {
+     "name": "coffee corner",
+     "placed": true,
+     "main": true
+    },
+    {
+     "name": "printer",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "water cooler",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "meeting room",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "server cupboard",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "table tennis",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "kanban wall",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "legacy plants",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "lost property",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "force push counter",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "vending machine",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "reception desk",
+     "placed": true,
+     "main": false
+    }
+   ],
+   "signs": [
+    "paper jam since 2019",
+    "todo",
+    "doing",
+    "done",
+    "it works, do not touch",
+    "booked: could have been an email",
+    "storage",
+    "storage",
+    "legacy",
+    "technical debt",
+    "days since the last force push: 0",
+    "record: 0 days"
+   ],
+   "images": 112,
+   "wall_tiles": 3,
+   "room_tiles": 9,
+   "plant_tiles": 2,
+   "text_classes": [
+    "board",
+    "small"
+   ],
+   "nofar": true,
+   "mover": "cat",
+   "top_edge": "windows and skyline",
+   "lift": {
+    "state": "open",
+    "sign": "back in 5 min (since HH:MM)"
+   },
+   "ground_free": 0.586,
+   "night": false,
+   "desk_lamps": 0,
+   "screens_lit": 0,
+   "skyline_lit": false,
+   "cart": false,
+   "ceiling_lights": "on"
+  },
+  {
+   "W": 3440,
+   "H": 1392,
+   "file": "C:/ZND/10_holding/04_assets/2026-12-06_office_mock_3440_night.png",
+   "scale": 3,
+   "worker_px": 66,
+   "layout": "row",
+   "zone_w": 2900,
+   "zone_h": 1220,
+   "rooms": [
+    {
+     "name": "burnmon",
+     "size": "R4",
+     "board": "burnmon, 4 desks, 1 needs you",
+     "desks": [
+      {
+       "plate": "Claude Code",
+       "state": "working",
+       "agent": true,
+       "mark": "",
+       "jacket_on_chair": false,
+       "monitor_off": false,
+       "chair_pushed": false,
+       "lanyard": true,
+       "personal": "cactus"
+      },
+      {
+       "plate": "Codex",
+       "state": "working",
+       "agent": true,
+       "mark": "",
+       "jacket_on_chair": false,
+       "monitor_off": false,
+       "chair_pushed": false,
+       "lanyard": true,
+       "personal": "duck"
+      },
+      {
+       "plate": "Copilot CLI",
+       "state": "needs you",
+       "agent": true,
+       "mark": "bubble",
+       "jacket_on_chair": false,
+       "monitor_off": true,
+       "chair_pushed": false,
+       "lanyard": true,
+       "personal": "frame"
+      },
+      {
+       "plate": "Claude Code 2",
+       "state": "done",
+       "agent": true,
+       "mark": "tick",
+       "jacket_on_chair": false,
+       "monitor_off": true,
+       "chair_pushed": false,
+       "lanyard": true,
+       "personal": "cactus"
+      }
+     ],
+     "wall_things": [
+      "whiteboard",
+      "sticky notes",
+      "clock",
+      "coats",
+      "binders",
+      "poster"
+     ],
+     "demo_line": true,
+     "door_gap": true,
+     "door_leaf": "standing",
+     "mat": true,
+     "glass_sides": true,
+     "monstera": true
+    },
+    {
+     "name": "groundwork",
+     "size": "R2",
+     "board": "groundwork, 2 desks",
+     "desks": [
+      {
+       "plate": "Claude Code",
+       "state": "idle",
+       "agent": true,
+       "mark": "mug2",
+       "jacket_on_chair": false,
+       "monitor_off": true,
+       "chair_pushed": false,
+       "lanyard": true,
+       "personal": "frame"
+      },
+      {
+       "plate": "Hermes",
+       "state": "idle",
+       "agent": true,
+       "mark": "zzz",
+       "jacket_on_chair": false,
+       "monitor_off": true,
+       "chair_pushed": false,
+       "lanyard": true,
+       "personal": "cactus"
+      }
+     ],
+     "wall_things": [
+      "whiteboard",
+      "sticky notes",
+      "clock",
+      "coats"
+     ],
+     "demo_line": true,
+     "door_gap": true,
+     "door_leaf": "standing",
+     "mat": true,
+     "glass_sides": true,
+     "monstera": true
+    },
+    {
+     "name": "website",
+     "size": "R2",
+     "board": "website, 2 desks, 1 needs you",
+     "desks": [
+      {
+       "plate": "pwsh",
+       "state": "",
+       "agent": false,
+       "mark": "",
+       "jacket_on_chair": true,
+       "monitor_off": true,
+       "chair_pushed": true,
+       "lanyard": false,
+       "personal": "cactus"
+      },
+      {
+       "plate": "Claude Code",
+       "state": "needs you",
+       "agent": true,
+       "mark": "bubble",
+       "jacket_on_chair": false,
+       "monitor_off": true,
+       "chair_pushed": false,
+       "lanyard": true,
+       "personal": "cactus"
+      }
+     ],
+     "wall_things": [
+      "whiteboard",
+      "sticky notes",
+      "clock",
+      "coats"
+     ],
+     "demo_line": true,
+     "door_gap": true,
+     "door_leaf": "standing",
+     "mat": true,
+     "glass_sides": true,
+     "monstera": true
+    }
+   ],
+   "landmarks": [
+    {
+     "name": "coffee corner",
+     "placed": true,
+     "main": true
+    },
+    {
+     "name": "printer",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "water cooler",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "meeting room",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "server cupboard",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "table tennis",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "kanban wall",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "legacy plants",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "lost property",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "force push counter",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "vending machine",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "reception desk",
+     "placed": true,
+     "main": false
+    }
+   ],
+   "signs": [
+    "paper jam since 2019",
+    "todo",
+    "doing",
+    "done",
+    "it works, do not touch",
+    "booked: could have been an email",
+    "storage",
+    "storage",
+    "legacy",
+    "technical debt",
+    "days since the last force push: 0",
+    "record: 0 days"
+   ],
+   "images": 134,
+   "wall_tiles": 3,
+   "room_tiles": 9,
+   "plant_tiles": 2,
+   "text_classes": [
+    "board",
+    "small"
+   ],
+   "nofar": true,
+   "mover": "cat",
+   "top_edge": "windows and skyline",
+   "lift": {
+    "state": "open",
+    "sign": "back in 5 min (since HH:MM)"
+   },
+   "ground_free": 0.584,
+   "night": true,
+   "desk_lamps": 8,
+   "screens_lit": 2,
+   "skyline_lit": true,
+   "cart": true,
+   "ceiling_lights": "off"
+  }
+ ]
+}
