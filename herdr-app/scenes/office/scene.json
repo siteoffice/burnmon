@@ -1,0 +1,14 @@
+{
+ "schema": 0,
+ "name": "office",
+ "kind": "place",
+ "title": "Office",
+ "preview": "preview.png",
+ "place": "place.json",
+ "credits": [
+  {
+   "source": "drawn for ZND by tools/station_atlas/place_office_kit.py (every part)",
+   "licence": "CC0"
+  }
+ ]
+}

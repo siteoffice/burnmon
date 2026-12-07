@@ -14,8 +14,11 @@ import place_art as A
 import place_things as PT
 import place_office_art as O
 import build_place_site as B
+import place_office_more as M
+import place_office_kit as K
 
 T = L.T
+PICS, RD = K.room_pictures()
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT_DIR = B.OUT_DIR
 MOCKS = [(1920, 1080, None, False), (3440, 1392, (2900, 1220), False), (3440, 1392, (2900, 1220), True)]
@@ -90,7 +93,7 @@ def compose(W, H, zone, night):
         return None
 
     # edges: the outer wall with windows and the skyline at the top, side walls, the wall with the lift
-    band = O.wall_band(wt, night, random.Random(5))
+    band = M.wall_top(night, wt)
     im.alpha_composite(band, (0, 0))
     images += 2
     for x0 in (0, (wt - 1) * T):
@@ -139,22 +142,33 @@ def compose(W, H, zone, night):
         occ.add((tx, ty))
     images += math.ceil(len(paths) / 8)
     # the lift in the bottom wall, doors open because agents work; the mat in front of it
-    put(O.lift('open'), (gx - 1) * T, (ht - 2) * T, 'full' if False else None)
-    put(O.lift_mat(), (gx - 1) * T, (ht - 2) * T - 6, 'full')
-    block(gx - 1, ht - 3, 4, 1)
+    put(O.lift('open'), (gx - 4) * T, (ht - 2) * T, None)
+    if night:
+        put(M.lift_spill(), (gx - 4) * T, (ht - 4) * T)
+    put(O.lift_mat(), (gx - 4) * T, (ht - 2) * T - 6, 'full')
+    block(gx - 4, ht - 3, 8, 1)
     # landmarks
     anchors = {
         'coffee corner': (cx0, 3), 'printer': (cx0 + 7, 3), 'water cooler': (cx0 + 12, 3),
         'kanban wall': (cx0 + 15, 3), 'server cupboard': (cx1 - 10, 3), 'vending machine': (cx1 - 5, 3),
         'meeting room': (cx0 - 9, cy + 2), 'table tennis': (cx1 + 3, cy + 3), 'legacy plants': (cx0 + 2, ht - 6),
-        'lost property': (cx0 + 9, ht - 5), 'reception desk': (gx + 3, ht - 6),
+        'lost property': (cx0 + 9, ht - 5), 'reception desk': (gx + 6, ht - 5),
+        'sofa corner': (cx0 - 8, cy + 9), 'low drawers': (gx + 4, 3), 'low drawers two': (cx1 + 2, cy + 8),
+        'column left': (gx - 12, cy - 3), 'column right': (gx + 12, cy - 3), 'ficus one': (cx0 - 4, cy - 3),
+        'ficus two': (cx1 + 4, cy - 3), 'fern one': (cx1 - 2, ht - 5), 'fern two': (cx0 - 6, ht - 5),
     }
-    table = [('coffee corner', 5, 3, O.coffee_corner(1)), ('printer', 4, 2, O.printer()),
+    table = [('coffee corner', 8, 4, O.coffee_corner(1)), ('printer', 4, 2, O.printer()),
              ('water cooler', 1, 2, O.water_cooler(1)), ('kanban wall', 6, 4, O.kanban_wall()),
              ('server cupboard', 4, 3, O.server_cupboard(1)), ('vending machine', 2, 3, O.vending_machine()),
              ('meeting room', 7, 5, O.meeting_room()), ('table tennis', 5, 3, O.table_tennis()),
              ('legacy plants', 4, 2, O.legacy_plants()), ('lost property', 3, 2, O.lost_property()),
-             ('reception desk', 5, 2, O.reception_desk())]
+             ('reception desk', 5, 2, O.reception_desk()),
+             ('sofa corner', 5, 3, M.sofa_corner()), ('low drawers', 6, 2, M.low_cabinets()),
+             ('low drawers two', 6, 2, M.low_cabinets()), ('column left', 1, 3, M.column()),
+             ('column right', 1, 3, M.column()), ('ficus one', 2, 3, M.ficus()), ('ficus two', 2, 3, M.ficus()),
+             ('fern one', 2, 2, M.fern()), ('fern two', 2, 2, M.fern())]
+    FLOOR = ['sofa corner', 'low drawers', 'low drawers two', 'column left', 'column right', 'ficus one', 'ficus two',
+             'fern one', 'fern two']
     placed = {}
     for (nm, w, h, part) in table:
         pos = scan(anchors[nm], w, h)
@@ -170,7 +184,10 @@ def compose(W, H, zone, night):
             put(O.monstera(34), pos[0] * T, pos[1] * T + 14, 'full')
     for nm, (px, py, w, h, part) in placed.items():
         img, tx_ = part
-        put(img, px * T, py * T, 'full')
+        if night and nm == 'coffee corner':
+            put(M.coffee_pool(), px * T, py * T)
+        # the coffee corner and the water cooler stay lit at night, as in the kit (they animate, so no night part)
+        put(img, px * T, py * T, None if nm in ('coffee corner', 'water cooler') else 'full')
         for (a, b, c, e, t, col) in tx_:
             if night and col in (O.SIGN_INK, A.hexc('3a2810'), A.GREY_D):
                 col = ink_night
@@ -195,7 +212,8 @@ def compose(W, H, zone, night):
     board_col = A.hexc('10182a') if night else A.hexc('2a1e10')
     small_col = A.hexc('1c2a44') if night else A.hexc('6a4a28')
     for (rname, size, desks, rx, ry, cw, ch, pairs) in rooms:
-        cab, door, brd = O.room(cw, ch, ITEMS[size], night)
+        cab = PICS['room_%s%s' % (size, '_night' if night else '')]
+        door, brd = RD[size]['door_x'], RD[size]['board']
         ox, oy = rx * T, ry * T
         if night:
             put(PT.glow_door(), ox + door - 8, oy + ch * T)
@@ -206,11 +224,7 @@ def compose(W, H, zone, night):
         texts.append((ox + brd[0] + 3, oy + brd[1] + 3 + BOARD_H, brd[2] - 6, SMALL_H, B.DEMO, small_col, 'small'))
         fy = (ch - 1) * T
         slots = [(32 + p * 128 + k * 48, (1 + O.WALL_T) * T) for p in range(pairs) for k in range(2)]
-        # a monstera as tall as a worker by the door, a plant in the middle of a wide room, a filing cabinet
-        put(O.monstera(34), ox + 15, oy + fy - 31, 'full')
-        if pairs == 2:
-            put(O.monstera(34), ox + 133, oy + (1 + O.WALL_T) * T + 18, 'full')
-        put(A.cabinet(), ox + (128 if pairs == 1 else 240), oy + fy - 30, 'full')
+        # the monstera, the filing cabinet, the door rug and the bin are baked into the room picture
         cdesks = []
         for i, (plate, agent, state, mins, addr) in enumerate(desks):
             sx, sy = ox + slots[i][0], oy + slots[i][1]
@@ -273,7 +287,7 @@ def compose(W, H, zone, night):
         pos = scan((gx + 2, main_row + 3), 2, 2)
         if pos:
             block(pos[0], pos[1], 2, 2)
-            put(O.cleaning_cart()[0], pos[0] * T, pos[1] * T, 'full')
+            put(K.cart_part(), pos[0] * T - 16, pos[1] * T - 12)
             cart = True
     # No.Far vacuums the corridor and says a line
     nx = rooms[0][3] + rooms[0][5]
@@ -299,7 +313,10 @@ def compose(W, H, zone, night):
             'room_tiles': O.ROOM_T, 'plant_tiles': 34 // T, 'text_classes': ['board', 'small'], 'nofar': True,
             'mover': 'cat', 'top_edge': 'windows and skyline', 'lift': {'state': 'open', 'sign': LIFT_SIGN},
             'ground_free': ground_free, 'night': night, 'desk_lamps': lamps, 'screens_lit': lit_screens,
-            'skyline_lit': night, 'cart': cart, 'ceiling_lights': 'off' if night else 'on'}
+            'skyline_lit': night, 'cart': cart, 'ceiling_lights': 'off' if night else 'on',
+            'coffee_tiles': [placed['coffee corner'][2], placed['coffee corner'][3]] if 'coffee corner' in placed else [0, 0],
+            'lift_tiles': 8, 'floor_things': sum(1 for n in FLOOR if n in placed), 'rugs': len(rooms),
+            'cart_pool': cart}
 
 
 def main():

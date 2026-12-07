@@ -13,15 +13,15 @@ import (
 )
 
 type officeDesk struct {
-	Plate        string `json:"plate"`
-	State        string `json:"state"`
-	Agent        bool   `json:"agent"`
-	Mark         string `json:"mark"`
-	JacketOnChair bool  `json:"jacket_on_chair"`
-	MonitorOff   bool   `json:"monitor_off"`
-	ChairPushed  bool   `json:"chair_pushed"`
-	Lanyard      bool   `json:"lanyard"`
-	Personal     string `json:"personal"`
+	Plate         string `json:"plate"`
+	State         string `json:"state"`
+	Agent         bool   `json:"agent"`
+	Mark          string `json:"mark"`
+	JacketOnChair bool   `json:"jacket_on_chair"`
+	MonitorOff    bool   `json:"monitor_off"`
+	ChairPushed   bool   `json:"chair_pushed"`
+	Lanyard       bool   `json:"lanyard"`
+	Personal      string `json:"personal"`
 }
 
 type officeRoom struct {
@@ -45,33 +45,38 @@ type officeLandmark struct {
 }
 
 type officeMock struct {
-	W, H      int
-	File      string             `json:"file"`
-	Scale     int                `json:"scale"`
-	WorkerPx  int                `json:"worker_px"`
-	Layout    string             `json:"layout"`
-	Rooms     []officeRoom       `json:"rooms"`
-	Landmarks []officeLandmark   `json:"landmarks"`
-	Signs     []string           `json:"signs"`
-	Images    int                `json:"images"`
-	WallTiles int                `json:"wall_tiles"`
-	RoomTiles int                `json:"room_tiles"`
-	PlantTiles int               `json:"plant_tiles"`
-	TextSizes []string           `json:"text_classes"`
-	NoFar     bool               `json:"nofar"`
-	Mover     string             `json:"mover"`
-	TopEdge   string             `json:"top_edge"`
-	Lift      struct {
+	W, H       int
+	File       string           `json:"file"`
+	Scale      int              `json:"scale"`
+	WorkerPx   int              `json:"worker_px"`
+	Layout     string           `json:"layout"`
+	Rooms      []officeRoom     `json:"rooms"`
+	Landmarks  []officeLandmark `json:"landmarks"`
+	Signs      []string         `json:"signs"`
+	Images     int              `json:"images"`
+	WallTiles  int              `json:"wall_tiles"`
+	RoomTiles  int              `json:"room_tiles"`
+	PlantTiles int              `json:"plant_tiles"`
+	TextSizes  []string         `json:"text_classes"`
+	NoFar      bool             `json:"nofar"`
+	Mover      string           `json:"mover"`
+	TopEdge    string           `json:"top_edge"`
+	Lift       struct {
 		State string `json:"state"`
 		Sign  string `json:"sign"`
 	} `json:"lift"`
-	GroundFree float64 `json:"ground_free"`
-	Night      bool    `json:"night"`
-	DeskLamps  int     `json:"desk_lamps"`
-	ScreensLit int     `json:"screens_lit"`
-	SkylineLit bool    `json:"skyline_lit"`
-	Cart       bool    `json:"cart"`
-	Ceiling    string  `json:"ceiling_lights"`
+	GroundFree  float64 `json:"ground_free"`
+	Night       bool    `json:"night"`
+	DeskLamps   int     `json:"desk_lamps"`
+	ScreensLit  int     `json:"screens_lit"`
+	SkylineLit  bool    `json:"skyline_lit"`
+	Cart        bool    `json:"cart"`
+	Ceiling     string  `json:"ceiling_lights"`
+	CoffeeTiles [2]int  `json:"coffee_tiles"`
+	LiftTiles   int     `json:"lift_tiles"`
+	FloorThings int     `json:"floor_things"`
+	Rugs        int     `json:"rugs"`
+	CartPool    bool    `json:"cart_pool"`
 }
 
 type officeManifest struct {
@@ -311,5 +316,28 @@ func TestOfficeScriptSource(t *testing.T) {
 		if !strings.Contains(string(b), need) {
 			t.Errorf("place_office.py does not mention %q", need)
 		}
+	}
+}
+
+// NR.10 (step P.3, repairs by the review of NR.09): the mock shows the coffee corner at 8 by 4 tiles, a lift
+// 8 tiles wide, floor things that fill the ground, and a cleaning cart on a light pool at night.
+func TestOfficeMockRepairs(t *testing.T) {
+	m := loadOffice(t)
+	for i, mk := range m.Mocks {
+		if mk.CoffeeTiles != [2]int{8, 4} {
+			t.Errorf("mock %d: coffee corner %v tiles, want 8 by 4 (review 2)", i, mk.CoffeeTiles)
+		}
+		if mk.LiftTiles != 8 {
+			t.Errorf("mock %d: lift %d tiles wide, want 8 (review 8)", i, mk.LiftTiles)
+		}
+		if mk.FloorThings < 8 {
+			t.Errorf("mock %d: %d floor things, want 8 or more (review 1)", i, mk.FloorThings)
+		}
+		if mk.Rugs < 3 {
+			t.Errorf("mock %d: %d room rugs, want one per room (review 9)", i, mk.Rugs)
+		}
+	}
+	if !m.Mocks[2].CartPool {
+		t.Errorf("night mock: the cleaning cart has no light pool (review 6)")
 	}
 }

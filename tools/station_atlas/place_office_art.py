@@ -108,7 +108,28 @@ def wall_band(wt, night, rnd):
 
 
 def lift(state):
-    """4 by 2 tiles, the lift in the bottom wall. open: doors parted, warm car inside. shut: two steel doors."""
+    """8 by 2 tiles, the lift in the bottom wall: the 4 wide doors of _lift_doors in a wide steel frame, with
+    a floor number above, call buttons on both sides and a hand rail. Twice as wide as in NR.08 (review 8)."""
+    w, h = 8 * T, 2 * T
+    im, d = canvas(w, h)
+    d.rectangle([0, 0, w - 1, h - 1], fill=hexc('5a6478'))
+    d.rectangle([0, 0, w - 1, 3], fill=hexc('3e4658'))
+    d.rectangle([0, h - 3, w - 1, h - 1], fill=hexc('3e4658'))
+    d.rectangle([28, 2, w - 29, h - 1], fill=hexc('8a94a4'), outline=hexc('3e4658'))
+    for bx in (12, w - 20):
+        d.rectangle([bx, 8, bx + 7, 26], fill=hexc('14181e'), outline=hexc('8a94a4'))
+        d.point((bx + 3, 13), fill=hexc('f0c030'))
+        d.point((bx + 3, 19), fill=hexc('5ae070'))
+    d.rectangle([w // 2 - 24, 4, w // 2 - 17, 8], fill=hexc('14181e'), outline=hexc('8a94a4'))
+    d.point((w // 2 - 20, 6), fill=hexc('f0c030'))
+    d.line([(4, h - 8), (24, h - 8)], fill=hexc('c8d0dc'))
+    d.line([(w - 25, h - 8), (w - 5, h - 8)], fill=hexc('c8d0dc'))
+    im.alpha_composite(_lift_doors(state), (w // 2 - 32, 0))
+    return im
+
+
+def _lift_doors(state):
+    """4 by 2 tiles, the doors of the lift. open: doors parted, warm car inside. shut: two steel doors."""
     w, h = 4 * T, 2 * T
     im, d = canvas(w, h)
     d.rectangle([0, 0, w - 1, h - 1], fill=hexc('5a6478'))
@@ -139,9 +160,9 @@ def lift(state):
 
 
 def lift_mat():
-    im, d = canvas(4 * T, 6)
-    d.rectangle([2, 0, 4 * T - 3, 5], fill=hexc('3a424e'), outline=hexc('20262e'))
-    for x in range(4, 4 * T - 4, 4):
+    im, d = canvas(8 * T, 6)
+    d.rectangle([2, 0, 8 * T - 3, 5], fill=hexc('3a424e'), outline=hexc('20262e'))
+    for x in range(4, 8 * T - 4, 4):
         d.line([(x, 1), (x, 4)], fill=hexc('4c5666'))
     return im
 
@@ -337,17 +358,18 @@ def whiteboard():
 
 
 def notes():
-    # 24 by 22: a pinboard with sticky notes
+    # 24 by 22: loose sticky notes stuck straight on the wall (no board), a drop shadow and a curled corner
+    # on each, one pad of yellow ones in the corner
     im, d = canvas(24, 22)
-    d.rectangle([0, 0, 23, 21], fill=hexc('b8946a'), outline=hexc('5c4128'))
-    cols = ['f4e060', 'f08aa8', '8ad8a0', 'f4e060', '8ac0f0', 'f4a860']
+    cols = ['f4e060', 'f08aa8', '8ad8a0', 'f4e060', '8ac0f0', 'f4a860', 'f4e060', 'f08aa8']
     k = 0
-    for (x, y) in ((2, 2), (9, 3), (16, 2), (3, 10), (11, 11), (17, 10)):
+    for (x, y) in ((1, 1), (8, 2), (15, 1), (2, 8), (10, 9), (17, 8), (4, 15), (13, 15)):
+        d.rectangle([x + 1, y + 1, x + 6, y + 6], fill=hexc('8a9890'))
         d.rectangle([x, y, x + 5, y + 5], fill=hexc(cols[k]), outline=hexc('8a7a50'))
         d.line([(x + 1, y + 2), (x + 4, y + 2)], fill=hexc('6a6a50'))
         d.line([(x + 1, y + 4), (x + 3, y + 4)], fill=hexc('6a6a50'))
+        d.point((x + 5, y + 5), fill=hexc('fff8c0'))
         k += 1
-    d.rectangle([4, 17, 19, 19], fill=hexc('f4e060'), outline=hexc('8a7a50'))
     return im
 
 
@@ -363,14 +385,21 @@ def wall_clock():
 
 
 def coats():
-    # 26 by 30: a hook rail with three real coats: green parka, mustard mac, grey wool
+    # 26 by 30: a hook rail with three coats on hangers, each with shoulders, a collar and sleeves, the
+    # last one shorter (a jacket); a scarf on the end hook
     im, d = canvas(26, 30)
     d.rectangle([0, 0, 25, 2], fill=hexc('5c4128'), outline=hexc('2a1c10'))
-    for (x0, c, cd, ln) in ((1, '4a7a58', '2c4a36', 24), (9, 'd4a838', '98781c', 22), (17, '8a94a4', '5a6474', 26)):
-        d.rectangle([x0, 3, x0 + 6, 3 + ln], fill=hexc(c), outline=hexc(cd))
-        d.line([(x0 + 3, 4), (x0 + 3, 2 + ln)], fill=hexc(cd))
-        d.rectangle([x0 + 1, 8, x0 + 2, 10], fill=hexc(cd))
-        d.point((x0 + 3, 1), fill=GREY_L)
+    for (x0, c, cd, ln) in ((2, '4a7a58', '2c4a36', 24), (10, 'd4a838', '98781c', 22), (18, '8a94a4', '5a6474', 15)):
+        d.line([(x0 + 3, 3), (x0 + 3, 5)], fill=GREY_D)
+        d.polygon([(x0 + 1, 8), (x0 + 3, 5), (x0 + 5, 8)], fill=hexc(c), outline=hexc(cd))
+        d.rectangle([x0, 8, x0 + 6, 8 + ln - 4], fill=hexc(c), outline=hexc(cd))
+        d.rectangle([x0 - 2, 9, x0 - 1, 9 + ln - 6], fill=hexc(c), outline=hexc(cd))
+        d.rectangle([x0 + 7, 9, x0 + 8, 9 + ln - 6], fill=hexc(c), outline=hexc(cd))
+        d.polygon([(x0 + 1, 8), (x0 + 3, 11), (x0 + 5, 8)], fill=hexc(cd))
+        d.line([(x0 + 3, 12), (x0 + 3, 4 + ln)], fill=hexc(cd))
+        d.point((x0 + 2, 14), fill=hexc('f4f4f0'))
+        d.point((x0 + 4, 14), fill=hexc('f4f4f0'))
+    d.rectangle([22, 3, 23, 12], fill=hexc('c85a5a'), outline=hexc('7a2a2a'))
     return im
 
 
@@ -493,7 +522,30 @@ def _txt(x, y, w, h, t, col=SIGN_INK):
 
 
 def coffee_corner(frame=0):
-    # 5 by 3 tiles: a counter with a coffee machine that steams, cups, a jar, two stools
+    # 8 by 4 tiles, the main landmark: a rug, a long counter with a coffee machine that steams (a cloud of
+    # three puffs while any agent works), cups, a jar, a small round table with two stools in front
+    im, d = canvas(128, 64)
+    d.rectangle([84, 28, 127, 63], fill=hexc('8a4a3c'), outline=hexc('5a2a20'))
+    d.rectangle([87, 31, 124, 60], outline=hexc('d8b070'))
+    for x in range(90, 122, 8):
+        d.line([(x, 33), (x + 3, 58)], fill=hexc('a85a48'))
+    im.alpha_composite(_coffee_counter(frame)[0], (4, 10))
+    d = ImageDraw.Draw(im)
+    d.ellipse([92, 36, 120, 52], fill=hexc('c49a64'), outline=hexc('7a5834'))
+    d.ellipse([95, 38, 117, 49], fill=hexc('d4aa74'))
+    d.ellipse([102, 40, 110, 45], fill=WHITE, outline=GREY_D)
+    d.ellipse([88, 48, 98, 58], fill=hexc('c85a5a'), outline=hexc('7a2a2a'))
+    d.ellipse([114, 48, 124, 58], fill=hexc('c85a5a'), outline=hexc('7a2a2a'))
+    if frame:
+        # steam (frame 1 and 2; frame 0 is the machine at rest): a cloud of puffs that drifts with the frame
+        for k, (px, py) in enumerate(((16, 11), (22, 6), (18, 2), (26, 8))):
+            r = 3 + (k + frame) % 2
+            d.ellipse([px - r, py - r + frame - 1, px + r, py + r + frame - 1], fill=hexc('f0f4f8'), outline=hexc('c4ccd8'))
+    return im, []
+
+
+def _coffee_counter(frame=0):
+    # the counter part of the coffee corner, 80 by 48 (the older drawing of NR.08, kept as the counter)
     im, d = canvas(80, 48)
     d.rectangle([0, 24, 79, 31], fill=hexc('d8d4c8'), outline=hexc('8a8a86'))
     d.rectangle([0, 32, 79, 45], fill=hexc('8a6a48'), outline=hexc('4a3220'))
@@ -549,7 +601,8 @@ def water_cooler(frame=0):
     d.rectangle([4, 1, 11, 12], fill=hexc('8ac4f0'), outline=hexc('3a78c8'))
     d.rectangle([5, 2, 10, 4], fill=hexc('b8e0fa'))
     for k, (bx, by) in enumerate(((6, 9), (8, 6), (7, 3))):
-        d.point((bx + (frame if k % 2 else 0), by - frame * 2), fill=WHITE)
+        if frame:
+            d.point((bx + (frame if k % 2 else 0) - 1, by - frame * 2 + 2), fill=WHITE)
     return im, []
 
 
@@ -648,19 +701,28 @@ def meeting_room():
 
 
 def table_tennis():
-    # 5 by 3 tiles: a table tennis table buried under cardboard boxes marked storage
+    # 5 by 3 tiles: a table tennis table seen from above with a net across the middle and a white edge
+    # line; two stacks of boxes marked storage sit on the left half, the right half is free with two paddles
     im, d = canvas(80, 48)
-    d.rectangle([3, 28, 5, 44], fill=hexc('3a424e'))
-    d.rectangle([74, 28, 76, 44], fill=hexc('3a424e'))
-    d.rectangle([0, 18, 79, 30], fill=hexc('2c6a54'), outline=hexc('14382c'))
-    d.line([(0, 24), (79, 24)], fill=hexc('c8e8d8'))
-    d.line([(40, 18), (40, 30)], fill=hexc('c8e8d8'))
-    for (x, y, w, h) in ((6, 4, 26, 18), (30, 8, 22, 14), (50, 2, 24, 20), (16, 16, 20, 12), (46, 16, 18, 12)):
+    for (lx, ly) in ((4, 36), (70, 36), (4, 12), (70, 12)):
+        d.rectangle([lx, ly, lx + 3, ly + 9], fill=hexc('3a424e'))
+    d.rectangle([0, 14, 79, 42], fill=hexc('2c6a54'), outline=hexc('c8e8d8'))
+    d.rectangle([2, 16, 77, 40], outline=hexc('3a8a6e'))
+    d.line([(0, 28), (79, 28)], fill=hexc('c8e8d8'))
+    d.rectangle([38, 8, 41, 46], fill=hexc('f4f4f0'), outline=hexc('8a8a86'))
+    for yy in range(10, 46, 3):
+        d.line([(39, yy), (40, yy)], fill=hexc('c8c8c4'))
+    d.rectangle([36, 6, 43, 8], fill=hexc('3a424e'))
+    d.rectangle([36, 46, 43, 47], fill=hexc('3a424e'))
+    for (x, y, w, h) in ((4, 0, 26, 20), (8, 18, 22, 16), (14, 6, 18, 16)):
         d.rectangle([x, y, x + w, y + h], fill=hexc('c49a64'), outline=hexc('7a5834'))
         d.line([(x + 2, y + 3), (x + w - 2, y + 3)], fill=hexc('e0b884'))
         d.rectangle([x + w // 2 - 3, y + 5, x + w // 2 + 3, y + 6], fill=hexc('8a6a44'))
-    d.rectangle([22, 36, 30, 44], fill=hexc('c49a64'), outline=hexc('7a5834'))
-    return im, [_txt(8, 8, 22, 6, 'storage', hexc('3a2810')), _txt(52, 6, 20, 6, 'storage', hexc('3a2810'))]
+    for (px, py, c) in ((52, 22, 'c83a3a'), (62, 30, '3a6ac8')):
+        d.ellipse([px, py, px + 8, py + 8], fill=hexc(c), outline=INK)
+        d.rectangle([px + 3, py + 8, px + 5, py + 13], fill=hexc('c49a64'), outline=hexc('7a5834'))
+    d.ellipse([70, 20, 73, 23], fill=hexc('f4f4f0'), outline=GREY_D)
+    return im, [_txt(8, 5, 22, 6, 'storage', hexc('3a2810')), _txt(10, 23, 22, 6, 'storage', hexc('3a2810'))]
 
 
 def legacy_plants():
@@ -751,15 +813,23 @@ def cat():
 
 
 def cleaning_cart():
-    # 2 by 2 tiles: a yellow cleaning cart with a bucket, a mop and a bag (night only)
+    # 2 by 2 tiles: a yellow cleaning cart with a mop standing in a yellow bucket, a bin bag tied at the
+    # neck, a spray bottle and a folded cloth on the shelf (night only)
     im, d = canvas(32, 32)
-    d.rectangle([2, 12, 29, 25], fill=hexc('f0c030'), outline=hexc('8a6a10'))
-    d.rectangle([4, 14, 17, 22], fill=hexc('3a78c8'), outline=hexc('1c3a70'))
-    d.rectangle([20, 14, 27, 23], fill=hexc('3a424e'), outline=INK)
-    d.line([(24, 0), (20, 13)], fill=hexc('8a6a44'))
-    d.polygon([(17, 12), (23, 12), (21, 8), (19, 8)], fill=hexc('e8e4d8'))
+    d.rectangle([2, 15, 29, 26], fill=hexc('f0c030'), outline=hexc('8a6a10'))
+    d.line([(2, 20), (29, 20)], fill=hexc('8a6a10'))
+    d.rectangle([4, 10, 13, 15], fill=hexc('f4f4f0'), outline=GREY_D)
+    d.rectangle([5, 7, 8, 10], fill=hexc('3a78c8'), outline=hexc('1c3a70'))
+    d.rectangle([6, 5, 7, 7], fill=hexc('3a78c8'))
+    d.rectangle([14, 21, 27, 25], fill=hexc('3a424e'), outline=INK)
+    d.ellipse([16, 8, 28, 19], fill=hexc('2a2e38'), outline=INK)
+    d.line([(21, 6), (22, 9)], fill=INK)
+    d.polygon([(19, 8), (24, 8), (22, 5), (21, 5)], fill=hexc('2a2e38'))
+    d.line([(14, 0), (10, 15)], fill=hexc('8a6a44'))
+    d.polygon([(8, 15), (12, 15), (12, 12), (9, 12)], fill=hexc('e8e4d8'), outline=GREY_D)
+    d.rectangle([0, 14, 3, 14], fill=hexc('8a6a10'))
     for x in (4, 24):
-        d.ellipse([x, 25, x + 4, 29], fill=INK)
+        d.ellipse([x, 26, x + 4, 30], fill=INK)
     return im, []
 
 

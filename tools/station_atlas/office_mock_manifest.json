@@ -236,7 +236,7 @@
     "days since the last force push: 0",
     "record: 0 days"
    ],
-   "images": 108,
+   "images": 110,
    "wall_tiles": 3,
    "room_tiles": 9,
    "plant_tiles": 2,
@@ -251,13 +251,21 @@
     "state": "open",
     "sign": "back in 5 min (since HH:MM)"
    },
-   "ground_free": 0.576,
+   "ground_free": 0.523,
    "night": false,
    "desk_lamps": 0,
    "screens_lit": 0,
    "skyline_lit": false,
    "cart": false,
-   "ceiling_lights": "on"
+   "ceiling_lights": "on",
+   "coffee_tiles": [
+    8,
+    4
+   ],
+   "lift_tiles": 8,
+   "floor_things": 9,
+   "rugs": 3,
+   "cart_pool": false
   },
   {
    "W": 3440,
@@ -493,7 +501,7 @@
     "days since the last force push: 0",
     "record: 0 days"
    ],
-   "images": 112,
+   "images": 114,
    "wall_tiles": 3,
    "room_tiles": 9,
    "plant_tiles": 2,
@@ -508,13 +516,21 @@
     "state": "open",
     "sign": "back in 5 min (since HH:MM)"
    },
-   "ground_free": 0.586,
+   "ground_free": 0.534,
    "night": false,
    "desk_lamps": 0,
    "screens_lit": 0,
    "skyline_lit": false,
    "cart": false,
-   "ceiling_lights": "on"
+   "ceiling_lights": "on",
+   "coffee_tiles": [
+    8,
+    4
+   ],
+   "lift_tiles": 8,
+   "floor_things": 9,
+   "rugs": 3,
+   "cart_pool": false
   },
   {
    "W": 3440,
@@ -750,7 +766,7 @@
     "days since the last force push: 0",
     "record: 0 days"
    ],
-   "images": 134,
+   "images": 138,
    "wall_tiles": 3,
    "room_tiles": 9,
    "plant_tiles": 2,
@@ -765,13 +781,21 @@
     "state": "open",
     "sign": "back in 5 min (since HH:MM)"
    },
-   "ground_free": 0.584,
+   "ground_free": 0.532,
    "night": true,
    "desk_lamps": 8,
    "screens_lit": 2,
    "skyline_lit": true,
    "cart": true,
-   "ceiling_lights": "off"
+   "ceiling_lights": "off",
+   "coffee_tiles": [
+    8,
+    4
+   ],
+   "lift_tiles": 8,
+   "floor_things": 9,
+   "rugs": 3,
+   "cart_pool": true
   }
  ]
 }

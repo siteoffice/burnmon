@@ -520,7 +520,8 @@ function placeRowWidth(rooms, idx, gap) {
 function placePickLayout(rooms, zoneW, zoneH, cap, L) {
   const n = rooms.length;
   const edge2 = 2 * L.inset;
-  if (n === 0) return { scale: 1, rows: [[]], pw: L.margin + edge2, ph: L.h + L.one_row_extra + edge2 };
+  const topExtra = L.top_extra || 0;
+  if (n === 0) return { scale: 1, rows: [[]], pw: L.margin + edge2, ph: L.h + L.one_row_extra + edge2 + topExtra };
   let last = null;
   for (let s = Math.min(6, cap || 6); s >= 1; s--) {
     for (let r = 1; r <= n; r++) {
@@ -528,7 +529,7 @@ function placePickLayout(rooms, zoneW, zoneH, cap, L) {
       let maxW = 0;
       for (const idx of rows) maxW = Math.max(maxW, placeRowWidth(rooms, idx, L.room_gap));
       const pw = maxW + L.margin + edge2;
-      const ph = (rows.length > 1 ? (L.h + 1) * rows.length + L.rows_extra : L.h + L.one_row_extra) + edge2;
+      const ph = (rows.length > 1 ? (L.h + 1) * rows.length + L.rows_extra : L.h + L.one_row_extra) + edge2 + topExtra;
       last = { scale: 1, rows: rows, pw: pw, ph: ph };
       if (pw * L.tile * s <= zoneW && ph * L.tile * s <= zoneH) return { scale: s, rows: rows, pw: pw, ph: ph };
     }
@@ -663,9 +664,12 @@ function placeBuild(P, pr, cabs, zoneW, zoneH, ctx) {
 function placeBuildAt(P, pr, cabs, zoneW, zoneH, ctx, cap) {
   const T = P.tile;
   const ins = P.edge.inset || 0;
+  // E.top.rows: how many tiles high the top edge is (a wall of windows is more than one), default 1
+  const E = P.edge;
+  const topH = Math.max(1, Number(E.top.rows) || 1);
   const H = Math.max.apply(null, P.rooms.map((r) => r.h));
   const gap = P.layout.room_gap;
-  const L = Object.assign({}, P.layout, { h: H, inset: ins, tile: T });
+  const L = Object.assign({}, P.layout, { h: H, inset: ins, tile: T, top_extra: topH - 1 });
   const widths = cabs.map((c) => ({ w: P.rooms[c.room].w }));
   const lay = placePickLayout(widths, zoneW, zoneH, cap, L);
   const s = lay.scale;
@@ -718,14 +722,14 @@ function placeBuildAt(P, pr, cabs, zoneW, zoneH, ctx, cap) {
   const boxes = [];
   lay.rows.forEach((idx, r) => {
     let x = Math.floor((wt - placeRowWidth(widths, idx, gap)) / 2);
-    const y = nrows === 1 ? ht - ins - (H + P.layout.one_row_extra) : 1 + ins + (H + 1) * r;
+    const y = nrows === 1 ? ht - ins - (H + P.layout.one_row_extra) : 1 + ins + (topH - 1) + (H + 1) * r;
     for (const i of idx) {
       const rw = widths[i].w;
       boxes.push({ i: i, x: x, y: y, w: rw, h: H, row: r, door: x + Math.floor(rw / 2) - 1 });
       x += rw + gap;
     }
   });
-  for (let tx = lo; tx <= hx; tx++) { block(tx, lo, 1, 1); block(tx, hy, 1, 1); }
+  for (let tx = lo; tx <= hx; tx++) { block(tx, hy, 1, 1); for (let k = 0; k < topH; k++) block(tx, lo + k, 1, 1); }
   for (let ty = lo; ty <= hy; ty++) { block(lo, ty, 1, 1); block(hx, ty, 1, 1); }
   for (const b of boxes) block(b.x - 1, b.y - 1, b.w + 2, b.h + 1);
   // paths: along the door of each row, between rooms, and down to the gate
@@ -771,7 +775,6 @@ function placeBuildAt(P, pr, cabs, zoneW, zoneH, ctx, cap) {
   runs(ph, true);
   runs(pv, false);
   // the edge ring, with the gate gap at the bottom (shut when no agent exists)
-  const E = P.edge;
   const G = E.gate;
   const shut = keys.indexOf("no_agents") >= 0 && !demo;
   const strip = (e) => (night && e.night_one ? [e.night_eight, e.night_one] : [e.eight, e.one]);
@@ -780,18 +783,18 @@ function placeBuildAt(P, pr, cabs, zoneW, zoneH, ctx, cap) {
   run(strip(E.top)[0], strip(E.top)[1], lo, lo, wt - 2 * ins, true);
   if (shut) run(strip(E.bottom)[0], strip(E.bottom)[1], lo, hy, wt - 2 * ins, true);
   else { run(strip(E.bottom)[0], strip(E.bottom)[1], lo, hy, gapFrom - lo, true); run(strip(E.bottom)[0], strip(E.bottom)[1], gapTo + 1, hy, hx - gapTo, true); }
-  run(strip(E.side)[0], strip(E.side)[1], lo, lo + 1, hy - lo - 1, false);
-  run(strip(E.side)[0], strip(E.side)[1], hx, lo + 1, hy - lo - 1, false);
+  run(strip(E.side)[0], strip(E.side)[1], lo, lo + topH, hy - lo - topH, false);
+  run(strip(E.side)[0], strip(E.side)[1], hx, lo + topH, hy - lo - topH, false);
   if (E.corner) { img(E.corner.tl, lo * T, lo * T, "core"); img(E.corner.tr, hx * T, lo * T, "core"); img(E.corner.bl, lo * T, hy * T, "core"); img(E.corner.br, hx * T, hy * T, "core"); }
   img(shut ? G.shut : G.open, gapFrom * T, (hy - 1) * T, "core");
   // the open ground: the share of the inside still free of the edge, rooms and paths (read by placeBuild)
   const open = 1 - Object.keys(occ).length / ((wt - 2 * ins) * (ht - 2 * ins));
   // nothing is placed on or past the edge ring
-  const inside = (x, y) => x > lo && x < hx && y > lo && y < hy;
+  const inside = (x, y) => x > lo && x < hx && y >= lo + topH && y < hy;
   // landmarks, placed by rule in the first free rectangle near their anchor
   const scan = (ax, ay, w, h) => {
     const c = [];
-    for (let j = lo + 1; j <= hy - h; j++) for (let i = lo + 1; i <= hx - w; i++) c.push([Math.abs(i - ax) + Math.abs(j - ay), j, i]);
+    for (let j = lo + topH; j <= hy - h; j++) for (let i = lo + 1; i <= hx - w; i++) c.push([Math.abs(i - ax) + Math.abs(j - ay), j, i]);
     c.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
     for (const k of c) if (free(k[2], k[1], w, h)) return [k[2], k[1]];
     return null;
