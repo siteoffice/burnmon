@@ -17,7 +17,8 @@ func buttonLooks(t *testing.T, name, src string) {
 	lines := strings.Split(src, "\n")
 	n := 0
 	for i, l := range lines {
-		if !strings.Contains(l, ".h(24)") {
+		// A button is 24 px, or since DA.05 as high as the shared style block says (style.button.min_h).
+		if !strings.Contains(l, ".h(24)") && !strings.Contains(l, ".min_h(b.min_h)") {
 			continue
 		}
 		n++

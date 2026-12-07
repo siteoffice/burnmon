@@ -10,11 +10,26 @@
 // rules.json, which the Go tests check; this file only applies them.
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { appHome, home, exec, readTextFile, checking, theme, run, props, shared, setShared, terminals, window, spaces, panes, focused } from "herdr";
+import { appHome, home, exec, readTextFile, checking, theme, run, props, shared, setShared, terminals, window, spaces, panes, focused, agents, settings } from "herdr";
 
 // One slot holds the data of the whole mod, so the burn line and the Burn view
 // share one read and one collector run.
 const SLOT = "znd.burn.state";
+// The cockpit demo: the shared value "on <start ms>" that the next-move mod sets (prop cockpit_demo of a
+// split pane). The burn line reads it for the 5h and week bars of Main.png. Nothing is written to a file.
+const DEMO_SLOT = "znd.cockpit.demo";
+
+// skinName: the name of the skin that shows now, from Herdr's settings (the theme name).
+function skinName() {
+  return String((settings() || {}).theme || "");
+}
+
+// fill puts values into a words template: "{n} sessions, " with { n: 3 }.
+function fill(text, values) {
+  let out = String(text);
+  for (const k of Object.keys(values)) out = out.split("{" + k + "}").join(String(values[k]));
+  return out;
+}
 
 function fmtAge(rules, sec) {
   const s = Math.max(0, Math.floor(Number(sec) || 0));
@@ -355,6 +370,27 @@ export default class Burn extends View {
     focusTerminal();
   }
 
+  // showWorld: the Station floor over the whole body, as the rail entry World does (plan 4.8).
+  showWorld() {
+    setShared("znd.view", "world");
+    run("layout.select", { stack: "body", child: "world" });
+  }
+
+  // showThemes: the theme picker in the centre stack. Back there returns to the view that showed before it.
+  showThemes() {
+    const now = shared("znd.view");
+    setShared("znd.view.before", now && now !== "themes" ? now : "terminals");
+    run("layout.select", { stack: "body", child: "cockpit" });
+    setShared("znd.view", "themes");
+    run("layout.select", { stack: "centre", child: "themes" });
+  }
+
+  // demoOn: the cockpit demo is on while the shared value holds "on <ms>" less than demo_ttl_ms old.
+  demoOn() {
+    const m = String(shared(DEMO_SLOT) || "").match(/^on (\d+)$/);
+    return !!m && !!this.rules && Date.now() - Number(m[1]) < this.rules.demo_ttl_ms;
+  }
+
   // terminalCounts maps each unit key to the number of Herdr terminals whose
   // folder name equals it. A terminal with no unit counts for nobody.
   terminalCounts(units) {
@@ -478,14 +514,19 @@ export default class Burn extends View {
   // button has the five looks of UI rule 19: default, hover, pressed (active), a 2 px
   // focus ring, and off. An off button still takes the keyboard focus. Enter or Space
   // on a focused button presses it.
-  button(id, label, onClick, enabled) {
+  // other true draws the second look of the shared style: no fill and a 1 px line. An off button shows
+  // offTip on hover (the cockpit demo says "demo").
+  button(id, label, onClick, enabled, other, offTip) {
     const on = enabled !== false;
+    const o = this.rules.style.button_other;
     return div().id(id).h(24).px(10).flex().items_center().rounded(4).track_focus(this.fh(id))
-      .bg(on ? this.tok("button") : this.tok("surface_raised"))
-      .text_color(on ? this.tok("button_text") : this.tok("text_dim")).text_size(12)
+      .when(!other || !on, (el) => el.bg(on ? this.tok("button") : this.tok("surface_raised")))
+      .when(!!other && on, (el) => el.border_1().border_color(this.tok(o.line_colour)))
+      .text_color(on ? this.tok(other ? o.text : "button_text") : this.tok("text_dim")).text_size(12)
       .focus((s) => s.border_2().border_color(this.tok("text")))
+      .when(!on && !!offTip, (el) => el.tooltip(offTip))
       .when(on, (el) => el
-        .hover((s) => s.bg(this.tok("accent")))
+        .hover((s) => s.bg(this.tok(other ? "surface_hover" : "accent")))
         .active((s) => s.bg(this.tok("surface_selected")))
         .on_click((e, cx) => onClick(e, cx))
         .on_key_down((e, cx) => {
@@ -503,23 +544,52 @@ export default class Burn extends View {
     const r = this.rules;
     const w = r.words;
     const st = this.cur();
-    const bar = h_flex().size_full().items_center().gap(12).px(12).bg(this.tok("surface"));
-    if (!st.data || !st.data.burn) {
-      const text = isCollecting(r, st, Date.now()) ? w.collecting : w.no_burn_data;
-      return bar.child(div().flex_1().truncate().text_size(12).text_color(this.tok("warn")).tooltip(st.err || text).child(text));
-    }
-    const b = st.data.burn;
-    const label = costLabel(r, b.cost);
-    const costText = fmtCost(r, b.cost && b.cost.eur) + " " + w.last_5_min + " (" + label + ")";
+    const demo = this.demoOn();
+    const dm = r.cockpit_demo;
     const now = Date.now();
-    const exact = fmtExact(st.data.atMs);
-    // The rate, the strip and the source word keep their size; the cost text gives way first,
-    // so nothing overlaps at 60 percent width (R12).
+    const mono = (el, size, colour) => el.text_size(size).font_family(r.style.font_mono).text_color(this.tok(colour));
+    const bar = h_flex().size_full().items_center().gap(r.line.gap).px(r.line.pad).bg(this.tok("surface"))
+      .child(this.label(w.line_label));
+    // The 5h and week figure: BurnMon has no such field, so the words say it is not measured. The cockpit
+    // demo draws the two bars of Main.png in the accent colour.
+    const pct = (name, value) => h_flex().flex_none().items_center().gap(8)
+      .child(mono(div(), 12, "text_muted").child(name))
+      .child(h_flex().w(r.bar.w).h(r.bar.h).flex_none().rounded(r.bar.h / 2).bg(this.tok("line"))
+        .child(div().h(r.bar.h).w(Math.round((r.bar.w * value) / 100)).rounded(r.bar.h / 2).bg(this.tok("accent"))))
+      .child(mono(div(), 12, "text").child(value + "%"));
+    if (demo) {
+      bar.child(pct(w.five_hour_short, dm.five_hour_pct)).child(pct(w.week_short, dm.week_pct));
+    } else {
+      bar.child(mono(div().flex_none().tooltip(w.five_hour_week), 12, "text_muted").child(w.five_hour_week));
+    }
+    // The cost with its label, as before. With no data the line says so, in the warn colour. The cost text
+    // gives way first, so nothing overlaps at 60 percent width (R12).
+    let costText;
+    if (demo) {
+      costText = dm.cost;
+    } else if (st.data && st.data.burn) {
+      costText = fmtCost(r, st.data.burn.cost && st.data.burn.cost.eur) + " " + w.last_5_min + " (" + costLabel(r, st.data.burn.cost) + ")";
+    }
+    if (costText) {
+      bar.child(mono(div().min_w(0).truncate().tooltip(costText), 12, "text_muted").child(costText));
+    } else {
+      const text = isCollecting(r, st, now) ? w.collecting : w.no_burn_data;
+      bar.child(mono(div().min_w(0).truncate().tooltip(st.err || text), 12, "warn").child(text));
+    }
+    // "<N> sessions, <M> needs you" from Herdr's agents; the second part is red while M is above 0.
+    const list = agents() || [];
+    const n = demo ? dm.sessions : list.length;
+    const m = demo ? dm.needs_you : list.filter((a) => a.status === "blocked").length;
+    bar.child(h_flex().flex_none().items_center()
+      .child(mono(div(), 12, "text_muted").child(fill(n === 1 ? w.session_line : w.sessions_line, { n: n })))
+      .child(mono(div(), 12, m > 0 ? "state_needs_you" : "text_muted").child(fill(w.needs_you_line, { m: m }))));
+    const word = demo ? w.demo : headerWord(r, st, now);
+    bar.child(mono(div().flex_none().tooltip(hoverText(st, st.data ? fmtExact(st.data.atMs) : "")), 12, "text_dim").child(word));
+    // Right: the skin name opens the theme picker, "World view" shows the Station floor. Off in the demo.
     return bar
-      .child(div().flex_none().text_size(12).text_color(this.tok("text")).child(fmtTokens(r, b.tokens_per_minute) + " " + w.tokens_per_minute))
-      .child(this.renderStrip(st.data.chart))
-      .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(this.tok("text_muted")).tooltip(costText).child(costText))
-      .child(div().flex_none().text_size(12).text_color(this.tok("text_dim")).tooltip(hoverText(st, exact)).child(headerWord(r, st, now)));
+      .child(div().flex_1().min_w(0))
+      .child(this.button("line-skin", demo ? dm.skin : skinName(), () => this.showThemes(), !demo, true, w.demo).tooltip(demo ? w.demo : w.skin_tip))
+      .child(this.button("line-world", w.world_view, () => this.showWorld(), !demo, true, w.demo).tooltip(demo ? w.demo : w.world_tip));
   }
 
   // renderStrip is the 30 minute strip of the burn line: strip.bars bars drawn as

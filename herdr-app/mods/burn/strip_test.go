@@ -123,21 +123,21 @@ func TestStripReadsBurnChart(t *testing.T) {
 // that opens the Burn view.
 func TestStripPlaceAndShape(t *testing.T) {
 	src := readFile(t, "main.js")
-	at := strings.Index(src, "renderLine(cx) {")
+	// Since DA.05 the strip is in the Burn panel (cockpit plan 4.6), after the rate; the burn line has neither.
+	at := strings.Index(src, "renderPanel(cx) {")
 	if at < 0 {
-		t.Fatal("no renderLine")
+		t.Fatal("no renderPanel")
 	}
 	body := src[at:]
-	end := strings.Index(body, "\n  renderBurn(")
+	end := strings.Index(body, "\n  // renderNoTokens:")
 	if end < 0 {
-		t.Fatal("renderBurn not found after renderLine")
+		t.Fatal("renderNoTokens not found after renderPanel")
 	}
 	body = body[:end]
 	rate := strings.Index(body, "w.tokens_per_minute")
 	strip := strings.Index(body, "this.renderStrip(")
-	cost := strings.Index(body, "costText)")
-	if rate < 0 || strip < 0 || cost < 0 || !(rate < strip && strip < cost) {
-		t.Errorf("order in renderLine: rate %d, strip %d, cost %d; want rate < strip < cost", rate, strip, cost)
+	if rate < 0 || strip < 0 || !(rate < strip) {
+		t.Errorf("order in renderPanel: rate %d, strip %d; want rate < strip", rate, strip)
 	}
 	s := strings.Index(src, "\n  renderStrip(")
 	if s < 0 {

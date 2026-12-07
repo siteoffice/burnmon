@@ -12,6 +12,10 @@ const CMD_SLOT = "znd.next-move.command";
 const SEL_SLOT = "znd.next-move.selected";
 const OPEN_SETTINGS_SLOT = "znd.settings.open";
 const WAITS_SLOT = "znd.next-move.waits-read";
+// The cockpit demo: a shared value "on <start ms>" (or "off <ms>"), set by the prop cockpit_demo of a split
+// pane. The burn mod reads the same value for the burn line. It holds a time, so a restart finds it off.
+const DEMO_SLOT = "znd.cockpit.demo";
+let demoStamp = 0;
 // A run of znd waits that has not answered after this long is no run (the exec timeout of zndRun).
 const WAITS_PENDING_MS = 20000;
 
@@ -144,6 +148,8 @@ export default class NextMove extends View {
     // did not carry them in a layout block, so every zone drew the default view.
     const given = props() || initProps || {};
     this.kind = given.view || "waits";
+    // A split pane may start the cockpit demo (props.cockpit_demo), for a look beside the design.
+    if (typeof given.cockpit_demo === "boolean" && !checking()) this.toggleDemo(given.cockpit_demo);
     this.rules = null;
     this.tokens = {};
     this.tokensOk = false;
@@ -173,8 +179,8 @@ export default class NextMove extends View {
       // home reads them again until they load, else it draws blank for its life.
       // Once loaded, the tick does nothing.
       cx2.timer.every(this.rules ? this.rules.poll_ms : 3000, (cx3) => {
-        // The units, the rail and the soon panel read live Herdr state and shared values, so they draw again each tick.
-        if (this.kind === "units" || this.kind === "rail" || this.kind === "soon") cx3.spawn(async (cx4) => cx4.notify());
+        // The units, the head line, the rail and the soon panel read live Herdr state and shared values, so they draw again each tick.
+        if (this.kind === "units" || this.kind === "head" || this.kind === "rail" || this.kind === "soon") cx3.spawn(async (cx4) => cx4.notify());
         if (!this.staticMissing()) return;
         cx3.spawn(async (cx4) => {
           await this.loadStatic();
@@ -409,7 +415,8 @@ export default class NextMove extends View {
 
   // The answer buttons. The dry run text is the confirm; Confirm runs --yes.
   pressVerdict(item, verdictId, cx) {
-    const v = this.rules.verdicts.find((x) => x.id === verdictId);
+    if (this.demoOn()) return;
+    const v =this.rules.verdicts.find((x) => x.id === verdictId);
     if (!v) return;
     const seq = ++this.stripSeq;
     this.strip = { phase: "dry-running", text: "", title: fill(v.title, { title: item.title }), id: item.id, verdict: v.id, ok: true };
@@ -431,7 +438,7 @@ export default class NextMove extends View {
   }
 
   confirm(cx) {
-    if (this.strip.phase !== "dry") return;
+    if (this.demoOn() || this.strip.phase !== "dry") return;
     const s = this.strip;
     const seq = ++this.stripSeq;
     this.strip = { phase: "running", text: "", title: s.title, id: s.id, verdict: s.verdict, ok: true };
@@ -503,12 +510,11 @@ export default class NextMove extends View {
       case "views": return this.renderViews(cx);
       case "dock": return this.renderDock(cx);
       case "burn": return this.renderBurn(cx);
-      // The head line is built in DA.05; it draws its label only until then.
       case "units": return this.renderUnits(cx);
+      case "head": return this.renderHead(cx);
       case "rail": return this.renderRail(cx);
       case "panel": return this.renderPanel(cx);
       case "soon": return this.renderSoon(cx);
-      case "head": return this.renderPlaceholder();
       default: return this.renderWaits(cx);
     }
   }
@@ -555,15 +561,18 @@ export default class NextMove extends View {
   // focus ring, and off. An off button still takes the keyboard focus; offTip is its
   // hover text. Enter or Space on a focused button presses it.
   // main false draws a button of the second kind: no fill, a 1 px line (cockpit plan 5, button_other).
+  // The size, radius, weight and the two fills come from the shared style block (cockpit plan 5).
   button(id, label, onClick, enabled, offTip, main) {
     const on = enabled !== false;
     const other = main === false;
+    const b = this.rules.style.button;
     const o = this.rules.style.button_other;
-    return div().id(id).h(24).px(10).flex().items_center().rounded(4).track_focus(this.fh(id))
-      .when(!other || !on, (el) => el.bg(on ? this.tok("button") : this.tok("surface_raised")))
+    const m = this.rules.style.button_main;
+    return div().id(id).min_h(b.min_h).px(b.pad_x).flex().items_center().rounded(b.radius).track_focus(this.fh(id))
+      .when(!other || !on, (el) => el.bg(on ? this.tok(m.bg) : this.tok("surface_raised")))
       .when(other && on, (el) => el.border_1().border_color(this.tok(o.line_colour)))
-      .text_color(on ? this.tok(other ? o.text : "button_text") : this.tok("text_dim")).text_size(12)
-      .focus((s) => s.border_2().border_color(this.tok("text")))
+      .text_color(on ? this.tok(other ? o.text : m.text) : this.tok("text_dim")).text_size(b.size).font_weight(b.weight)
+      .focus((s) => s.border(b.focus_ring).border_color(this.tok("text")))
       .when(on, (el) => el
         .hover((s) => s.bg(this.tok(other ? "surface_hover" : "accent")))
         .active((s) => s.bg(this.tok("surface_selected")))
@@ -581,6 +590,7 @@ export default class NextMove extends View {
   // bannerLine: the colour of the 2 px line under the banner. state_needs_you while a wait or an
   // agent needs you, else line (cockpit plan 4.1). An error never hides a waiting agent.
   bannerLine() {
+    if (this.demoOn()) return this.tok("state_needs_you");
     const waiting = !this.state.err && this.state.items.length > 0;
     return this.tok(waiting || longestWaiting(agents() || []) ? "state_needs_you" : "line");
   }
@@ -593,10 +603,13 @@ export default class NextMove extends View {
   }
 
   renderBanner(cx) {
-    const st = this.state;
+    // The cockpit demo draws the banner of Main.png: the oldest wait of the cast, no error, no slow note.
+    const demo = this.demoOn();
+    const dm = this.rules.cockpit_demo;
+    const st = demo ? Object.assign({}, this.state, { err: null, slowNote: "", loaded: true }) : this.state;
     const s = this.rules.style;
     const bar = this.bannerBar().child(this.label(this.rules.banner_label));
-    const item = st.nextMove ? st.items.find((i) => i.id === st.nextMove) : null;
+    const item = demo ? Object.assign({ id: dm.waits[0].id, detail: "" }, dm.banner) : st.nextMove ? st.items.find((i) => i.id === st.nextMove) : null;
     if (!item) {
       // No Foreman item: an agent that needs you comes first, also when the list failed, so an
       // error never hides it (F7); the empty words only show when nobody waits (R11).
@@ -617,12 +630,14 @@ export default class NextMove extends View {
     // The sentence "<project> asks: <title>", or the title alone with no project; the kind word
     // and the age after it, muted (R3: a label, not a wait colour).
     const sentence = item.project ? fill(this.rules.sentence_form, { project: item.project, title: item.title }) : item.title;
-    const kindAge = this.wordFor(item) + ", " + fmtAge(this.rules, item.age_seconds);
+    const kindAge = (item.kind_word || this.wordFor(item)) + ", " + fmtAge(this.rules, item.age_seconds);
     return bar
       .child(this.styled(div().flex_1().truncate().tooltip(sentence + " | " + (item.detail || "")), Object.assign({}, s.sentence, { colour: "text" })).child(sentence))
       .child(this.styled(div().flex_none().tooltip(item.since || ""), Object.assign({}, s.meta, { size: 12 })).child(kindAge))
       .when(!!st.slowNote, (el) => el.child(this.slowChild()))
-      // Open is off, with its reason on hover, when the item has no file (Q4, rule 19 off look).
+      .when(demo, (el) => el.child(this.demoTag()))
+      // Open is off, with its reason on hover, when the item has no file (Q4, rule 19 off look). The demo
+      // turns it off with the hover "demo".
       .child(this.button("banner-act", specGate ? "Answer" : "Open", () => {
         if (specGate) {
           setShared(SEL_SLOT, item.id);
@@ -631,7 +646,27 @@ export default class NextMove extends View {
         } else {
           this.openItem(item);
         }
-      }, specGate || !!this.itemFile(item), this.rules.no_file_text));
+      }, !demo && (specGate || !!this.itemFile(item)), demo ? this.rules.demo_tip : this.rules.no_file_text));
+  }
+
+  // demoTag: the word "demo" in muted mono, drawn in each view that shows the cockpit demo cast (plan 7).
+  demoTag() {
+    return this.styled(div().flex_none().tooltip(this.rules.demo_tip), this.rules.style.meta).child(this.rules.demo_word);
+  }
+
+  // demoOn: the cockpit demo cast draws in place of the real one. It is a shared value, so it is gone
+  // after a Herdr restart; nothing of it is written to a file. It ends demo_ttl_ms after its start.
+  demoOn() {
+    if (!this.rules) return false;
+    const m = String(shared(DEMO_SLOT) || "").match(/^on (\d+)$/);
+    return !!m && Date.now() - Number(m[1]) < this.rules.demo_ttl_ms;
+  }
+
+  // The flag is the shared value, so every copy sees it change. Each call writes a new word, since an
+  // unchanged value does not wake the copies (SE.5). The words "off <ms>" end the demo.
+  toggleDemo(on) {
+    demoStamp = Math.max(Date.now(), demoStamp + 1);
+    setShared(DEMO_SLOT, (on ? "on " : "off ") + demoStamp);
   }
 
   // slowChild: "znd is slow, <age>" in the muted colour (C1), next to the last good banner.
@@ -662,23 +697,27 @@ export default class NextMove extends View {
   renderUnits(cx) {
     const r = this.rules;
     const s = r.style;
+    // The cockpit demo lists the cast of Main.png: entries that do nothing, a "+" that is off.
+    const demo = this.demoOn();
     const list = agents() || [];
-    const all = spaces() || [];
+    const all = demo ? this.rules.cockpit_demo.units : spaces() || [];
     const shown = all.slice(0, r.units_max);
     const rest = all.slice(r.units_max);
     const entries = shown.map((sp) => {
-      const line = unitLine(r, list.filter((a) => a.space === sp.id).map((a) => a.status));
-      const id = "unit-" + sp.id;
+      const line = unitLine(r, demo ? sp.statuses : list.filter((a) => a.space === sp.id).map((a) => a.status));
+      const id = "unit-" + (demo ? "demo-" + sp.name : sp.id);
+      const go = () => {
+        if (!demo) run("space.select", { id: sp.id });
+      };
       return v_flex().id(id).w_full().min_h(46).px(10).py(9).gap(2).rounded(s.card.radius).track_focus(this.fh(id))
         .when(sp.active, (el) => el.bg(this.tok("surface_raised")).border_1().border_color(this.tok(s.card.line_colour)))
-        .hover((st) => st.bg(this.tok("surface_hover")))
-        .active((st) => st.bg(this.tok("surface_selected")))
+        .when(!demo, (el) => el.hover((st) => st.bg(this.tok("surface_hover"))).active((st) => st.bg(this.tok("surface_selected"))))
         .focus((st) => st.border_2().border_color(this.tok("text")))
-        .on_click(() => run("space.select", { id: sp.id }))
+        .on_click(go)
         .on_key_down((e, cx2) => {
           if (e.keystroke === "enter" || e.keystroke === "space") {
             cx2.stop_propagation();
-            run("space.select", { id: sp.id });
+            go();
           }
         })
         .child(this.styled(div().truncate().tooltip(sp.name), Object.assign({}, this.rules.style.unit, { colour: "text" })).child(sp.name))
@@ -688,11 +727,33 @@ export default class NextMove extends View {
       ? [this.styled(div().truncate().tooltip(rest.map((sp) => sp.name).join(", ")), Object.assign({}, s.meta, { size: 12 })).child(fill(r.unit_more, { n: rest.length }))]
       : [];
     return v_flex().size_full().px(10).py(12).gap(6)
-      .child(this.label(this.rules.units_label))
+      .child(h_flex().items_center().gap(8).child(this.label(this.rules.units_label)).child(div().flex_1()).when(demo, (el) => el.child(this.demoTag())))
       .children(entries)
       .children(more)
       .child(div().flex_1())
-      .child(h_flex().child(this.button("units-new", "+", () => run("space.new", {})).tooltip(r.new_space_tip)));
+      .child(h_flex().child(this.button("units-new", "+", () => run("space.new", {}), !demo, r.demo_tip).tooltip(demo ? r.demo_tip : r.new_space_tip)));
+  }
+
+  // renderHead: the head line over the terminals (cockpit plan 4.3), 28 px in the layout. Left
+  // "<program>, <space name>" of the focused terminal in mono 12; right the state word of its agent in
+  // mono capitals in the colour of that state. A terminal with no agent shows its title and "no agent".
+  // It stays real in the cockpit demo (the terminals do).
+  renderHead(cx) {
+    const r = this.rules;
+    const s = r.style;
+    const f = focused();
+    const a = f && f.terminal ? (agents() || []).find((x) => x.address === f.terminal) : null;
+    const sp = f ? (spaces() || []).find((x) => x.id === f.space) : null;
+    const pane = !a && f && f.terminal ? (panes() || []).find((p) => p.terminal === f.terminal) : null;
+    const program = a ? agentName(a, r.words.no_name) : pane && pane.title ? pane.title : "";
+    const space = a ? a.space_name : sp ? sp.name : "";
+    const left = [program, space].filter((x) => x).join(", ");
+    const hw = a ? r.head_words[a.status] : null;
+    const word = a ? (hw ? hw.word : a.status) : r.head_no_agent;
+    const token = hw ? hw.colour : "text_muted";
+    return h_flex().size_full().items_center().gap(8).px(12).bg(this.tok("surface")).border_b(1).border_color(this.tok("line"))
+      .child(div().flex_1().truncate().text_size(12).font_family(s.font_mono).text_color(this.tok("text")).tooltip(left).child(left))
+      .child(this.styled(div().flex_none().tooltip(word), Object.assign({}, s.label, { colour: token })).child(String(word).toUpperCase()));
   }
 
   // renderPanelCard: one wait as a card (cockpit plan 4.5): the label line with the group mark, the
@@ -702,20 +763,23 @@ export default class NextMove extends View {
     const r = this.rules;
     const s = r.style;
     const c = s.card;
+    const demo = this.demoOn();
     const spec = this.isSpecGate(item);
-    const sel = shared(SEL_SLOT) === item.id;
-    const label = this.wordFor(item) + (item.project ? ", " + item.project : "");
+    const sel = !demo && shared(SEL_SLOT) === item.id;
+    const label = (item.kind_word || this.wordFor(item)) + (item.project ? ", " + item.project : "");
     const meta = "waits " + fmtAge(r, item.age_seconds) + (item.detail ? ", " + item.detail : "");
     const buttons = h_flex().gap(8).items_center();
+    // In the demo every button is off with the hover "demo" (the cast is not your waits).
     if (spec) {
       for (const v of r.verdicts) {
-        buttons.child(this.button("btn-" + v.id + "-" + item.id, v.label, (e, cx2) => this.pressVerdict(item, v.id, cx2), true, "", v.id === "approve" ? undefined : false));
+        buttons.child(this.button("btn-" + v.id + "-" + item.id, v.label, (e, cx2) => this.pressVerdict(item, v.id, cx2), !demo, demo ? r.demo_tip : "", v.id === "approve" ? undefined : false));
       }
     }
-    buttons.child(this.button("btn-open-" + item.id, "Open", () => this.openItem(item), !!this.itemFile(item), r.no_file_text, spec ? false : undefined));
+    buttons.child(this.button("btn-open-" + item.id, "Open", () => this.openItem(item), !demo && !!this.itemFile(item), demo ? r.demo_tip : r.no_file_text, spec ? false : undefined));
     return v_flex().id("card-" + item.id).w_full().flex_none().px(c.pad_x).py(c.pad_y).gap(c.gap).rounded(c.radius)
       .bg(this.tok(c.bg)).border_1().border_color(this.tok(sel ? "accent" : c.line_colour))
       .on_click(() => {
+        if (demo) return;
         setShared(SEL_SLOT, item.id);
         this.focus.focus();
       })
@@ -730,7 +794,9 @@ export default class NextMove extends View {
   // through the same waitsRead slot as the banner, so there is one run for every copy (rule 16).
   renderPanel(cx) {
     this.takeCommand(cx);
-    const st = this.state;
+    // The cockpit demo lists the three waits of Main.png, with no error and no strip text.
+    const demo = this.demoOn();
+    const st = demo ? Object.assign({}, this.state, { items: this.rules.cockpit_demo.waits, err: null, loaded: true }) : this.state;
     const r = this.rules;
     const s = r.style;
     const shown = st.items.slice(0, r.panel_max_cards);
@@ -755,6 +821,7 @@ export default class NextMove extends View {
       .child(v_flex().flex_1().p(12).gap(10)
         .child(h_flex().items_center().gap(8)
           .child(this.styled(div().flex_1(), Object.assign({}, s.label, { colour: "accent" })).child(r.panel_title))
+          .when(demo, (el) => el.child(this.demoTag()))
           .child(this.styled(div().flex_none(), s.meta).child(String(st.items.length))))
         .child(this.styled(div().truncate().tooltip(this.countLine()), Object.assign({}, s.meta, { colour: "text_dim" })).child(this.countLine()))
         .children(body))
@@ -881,6 +948,12 @@ export default class NextMove extends View {
   countLine() {
     const c = this.state.counts;
     const w = this.rules.source_words;
+    if (this.demoOn()) {
+      const g = {};
+      for (const i of this.rules.cockpit_demo.waits) g[i.group] = (g[i.group] || 0) + 1;
+      const k = this.rules.count_words;
+      return [k.blocked + " " + (g.blocked || 0), k.your_turn + " " + (g.your_turn || 0), k.done + " " + (g.done || 0), this.rules.demo_word].join("  |  ");
+    }
     // Until the first read has named its source the line says so, not a guess (H5).
     if (!this.state.loaded) return w.reading;
     const src = this.state.source === "snapshot" ? w.snapshot : this.state.staleNote ? w.stale_snapshot : w.foreman;

@@ -4,14 +4,28 @@ Source: the section "Recipe" of the spec C:\ZND\10_holding\05_docs\superpowers\s
 
 ### 1. What you see
 
-The layout has five zones. Each keeps its size when its content changes (rule 6).
-- **Banner** (top, one row). The next move: a group mark, the kind, the title, the project and the age.
-  One button at the right end. It is the one focus of the screen (rule 8).
-- **Units rail** (left). Herdr's own spaces list. No unit state dot in this build: row A15 failed, and the dot is its own run after B2 (Wilco, 2026-12-01).
-- **Centre stack.** Terminals by default. A click in the Views list shows that view here.
-- **Dock** (right). The Views list on top, then the dock buttons.
-  The Settings button opens the settings page in the centre stack; Back returns to Terminals.
-- **Burn line** (bottom, one row). In this step it says "Burn panel not installed".
+The layout is the cockpit of the design `Main.png` (run DA, 2026-12-07). Each zone keeps its size when its content changes (rule 6).
+- **Banner** (top, 64 px). The label "NEXT MOVE", the sentence "<project> asks: <title>" in 20 px, the kind and the age,
+  and the button at the right end. A 2 px line under it is red while something waits. It is the one focus of the screen (rule 8).
+- **Units rail** (left, 232 px). One entry per Herdr space: its name and one state line ("working, 1 needs you", "idle",
+  "no agents") in the colour of its strongest state. The active space is a card. A click selects the space; "+" adds one.
+- **Head line** (28 px, over the terminals). "<program>, <space name>" of the focused terminal, and on the right the state
+  word of its agent in that state's colour ("no agent" for a terminal with none).
+- **Centre stack.** Terminals by default, then the settings page, the Burn view and the theme picker.
+- **Panel rail** (72 px). Waits, Run, Review, Git, Burn, Files, Skills, Hooks, Pass; a divider; World, Theme, Settings.
+  The chosen entry is a card in the accent colour. The Settings button opens the settings page in the centre stack;
+  Back returns to Terminals. World shows the Station floor, Theme the theme picker.
+- **Waits panel** (400 px column). "WAITS ON YOU" with the count, one card per wait (kind and project, the question,
+  "waits <age>" and the detail, the buttons as built), at most four cards, then "+N more". The confirm strip stays at the bottom.
+  The panels that are not built show "Not built yet. It comes with run B<n>."
+- **Burn line** (bottom, 36 px). See the recipe of the burn mod: BURN, the 5h and week figure, the cost, "<N> sessions,
+  <M> needs you", the skin name and "World view".
+
+The cockpit demo. A split pane of this mod with the prop `cockpit_demo` set to true draws the cast of `Main.png` in the
+banner, the units rail, the Waits panel and the burn line, each with the word "demo": a banner "burnmon asks: land pull
+request 69", five units, three waits, the 5h and week bars. The cards and buttons of the demo are off with the hover "demo".
+The terminals and the head line stay real. The demo writes no file and runs no command. It is a shared value with a start
+time, so it ends after 30 minutes and after a restart. The prop set to false ends it.
 
 The view Waits on you fills the centre stack. It has three parts, each of fixed size:
 - **Count line** (one row): blocked, your turn and done, read from `wait_counts` (rule 16).

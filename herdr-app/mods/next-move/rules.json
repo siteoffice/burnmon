@@ -101,5 +101,30 @@
   "no_file_text": "no file for this item",
   "colour_map_missing": "The ZND token file is missing; reading it again:",
   "empty_strip": "Pick Approve or Send back on a spec gate row",
-  "burn_line_text": "Burn panel not installed"
+  "burn_line_text": "Burn panel not installed",
+  "head_no_agent": "no agent",
+  "head_words": {
+    "working": { "word": "working", "colour": "state_working" },
+    "blocked": { "word": "needs you", "colour": "state_needs_you" },
+    "done": { "word": "done", "colour": "state_done" },
+    "idle": { "word": "idle", "colour": "state_idle" }
+  },
+  "demo_word": "demo",
+  "demo_tip": "demo",
+  "demo_ttl_ms": 1800000,
+  "cockpit_demo": {
+    "banner": { "project": "burnmon", "title": "land pull request 69", "kind_word": "accept gate", "age_seconds": 960 },
+    "units": [
+      { "name": "Holding", "statuses": ["blocked"] },
+      { "name": "BurnMon", "statuses": ["working", "blocked"], "active": true },
+      { "name": "Groundwork", "statuses": ["idle"] },
+      { "name": "Website", "statuses": ["working"] },
+      { "name": "SiteOffice", "statuses": ["idle"] }
+    ],
+    "waits": [
+      { "id": "gate:burnmon:spec", "group": "blocked", "kind": "gate", "kind_word": "accept gate", "project": "burnmon", "title": "Land pull request 69: cloud pull reasons and Git columns?", "detail": "answer with one word", "age_seconds": 960 },
+      { "id": "ask:holding:1", "group": "blocked", "kind": "question", "kind_word": "ask", "project": "holding", "title": "Add /how-it-works/ to the website README?", "detail": "", "age_seconds": 780 },
+      { "id": "hand:website:1", "group": "your_turn", "kind": "your_turn", "kind_word": "hand", "project": "website", "title": "Commit the README live check to pull request 5.", "detail": "recipe: git save", "age_seconds": 420 }
+    ]
+  }
 }
