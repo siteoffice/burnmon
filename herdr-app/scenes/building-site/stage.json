@@ -312,6 +312,7 @@
   },
   {
    "part": "bricks",
+   "front": true,
    "x": 960,
    "y": 552,
    "w": 102,
@@ -391,8 +392,8 @@
   },
   "label": {
    "dx": 10,
-   "dy": 16,
-   "h": 20,
+   "dy": 1,
+   "h": 13,
    "pad": 8,
    "px": 12,
    "bold": true,
@@ -465,7 +466,7 @@
    "slot": {
     "dx": 86,
     "dy": 0,
-    "bubble_dy": 0
+    "bubble_dy": -43
    },
    "figure_working": "fig_stand"
   }
@@ -475,23 +476,20 @@
   "w": 104,
   "align": "center",
   "foot_dy": 0,
+  "neighbour_lift": 30,
   "more_words": "+{n}",
   "list": [
    {
-    "dx": 4,
-    "bubble_dy": -30
+    "dx": 4
    },
    {
-    "dx": 114,
-    "bubble_dy": 0
+    "dx": 114
    },
    {
-    "dx": 224,
-    "bubble_dy": -30
+    "dx": 224
    },
    {
-    "dx": 334,
-    "bubble_dy": 0
+    "dx": 334
    }
   ]
  },
@@ -525,7 +523,7 @@
  "bubble": {
   "w": 150,
   "h": 25,
-  "pointer": 10,
+  "pointer": 6,
   "px": 12,
   "cut": 22,
   "generic": ["claude code", "claude", "codex", "copilot", "hermes"],
@@ -554,7 +552,7 @@
    "tint": "state_needs_you"
   },
   "text": {
-   "x": 1086,
+   "x": 1096,
    "y": 164,
    "w": 130,
    "h": 18,
@@ -565,11 +563,12 @@
  },
  "meter": {
   "part": "meter",
+  "board_h": 64,
   "x": 1100,
   "y": 430,
   "label": "SITE METER",
   "label_box": { "dy": 6, "h": 12, "px": 10 },
-  "sub_words": "5h, week: not measured",
+  "sub_words": "5h and week: not measured",
   "value": {
    "dx": 0,
    "dy": 26,
@@ -624,6 +623,7 @@
   "w": 900,
   "h": 13,
   "px": 11,
+  "bg": "surface",
   "text": "floor = one unit, hard hat = one agent, the lamp on the crane lights up when something needs you"
  },
  "demo": {

@@ -51,11 +51,11 @@ type stageFile struct {
 		}
 	} `json:"units"`
 	Slots struct {
-		Count int
-		W     float64
-		List  []struct {
-			Dx       float64
-			BubbleDy float64 `json:"bubble_dy"`
+		Count         int
+		W             float64
+		NeighbourLift float64 `json:"neighbour_lift"`
+		List          []struct {
+			Dx float64
 		}
 	} `json:"slots"`
 	Bubble struct {
@@ -295,17 +295,15 @@ func TestStageUnitsSevenAndNine(t *testing.T) {
 	}
 }
 
-// S9: neighbour slots never share a bubble height: their lifts differ by at least a bubble's height.
+// S9: neighbour slots never share a bubble height: the second of two neighbours lifts its bubble by at
+// least a bubble's height (DA.23: the lift is one value, applied by the run of occupied slots).
 func TestStageBubbleHeightsDiffer(t *testing.T) {
 	S := loadStage(t)
 	if len(S.Slots.List) != S.Slots.Count {
 		t.Fatalf("slots list %d, count %d", len(S.Slots.List), S.Slots.Count)
 	}
-	for i := 1; i < len(S.Slots.List); i++ {
-		d := math.Abs(S.Slots.List[i].BubbleDy - S.Slots.List[i-1].BubbleDy)
-		if d < S.Bubble.H {
-			t.Errorf("slots %d and %d: bubble heights differ by %.0f, a bubble is %.0f high", i, i+1, d, S.Bubble.H)
-		}
+	if S.Slots.NeighbourLift < S.Bubble.H {
+		t.Errorf("neighbour_lift %.0f, a bubble is %.0f high", S.Slots.NeighbourLift, S.Bubble.H)
 	}
 }
 

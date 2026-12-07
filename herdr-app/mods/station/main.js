@@ -1153,6 +1153,14 @@ function stageCastSig(cast) {
   return cast.units.map((u) => u.id + ":" + u.name + ":" + u.desks.map((d) => d.address + "." + d.status + "." + d.text).join(",")).join(";");
 }
 
+// stageSplit: one line of words as two, cut at the space nearest the middle; a line with no space stays one.
+function stageSplit(text) {
+  const t = String(text);
+  let at = -1;
+  for (let i = t.indexOf(" "); i >= 0; i = t.indexOf(" ", i + 1)) if (at < 0 || Math.abs(i - t.length / 2) < Math.abs(at - t.length / 2)) at = i;
+  return at < 0 ? [t] : [t.slice(0, at), t.slice(at + 1)];
+}
+
 // stageBuild: the whole picture as a list of items in the design's pixels, in drawing order: the wing
 // strips, the layers, the floors and huts, then the live things (labels, figures, bubbles, signal, meter,
 // No.Far, legend). An item is an img, a mask (tinted by a token), a text, a rect, a bubble, a say or a hit.
@@ -1164,7 +1172,22 @@ function stageBuild(S, cast, zoneW, zoneH, ctx) {
   const items = [];
   const img = (part, x, y, w, h, extra) => items.push(Object.assign({ t: "img", part: part, x: x, y: y, w: w, h: h }, extra || {}));
   const mask = (part, x, y, w, h, tint) => items.push({ t: "mask", part: part, x: x, y: y, w: w, h: h, tint: tint });
-  const txt = (o) => items.push(Object.assign({ t: "text" }, o));
+  // grow: a live text never gets a box smaller than the text at the smallest size (a small zone scales the
+  // box down but not the type). The box grows to the right for a left text, to both sides for a centred
+  // one, and in height; o.pad is the padding of a chip, in design pixels.
+  const grow = (o) => {
+    const mpx = Math.max(STAGE_MIN_PX, Math.floor(o.px * s));
+    const need = (String(o.txt).length * mpx * (o.bold ? 0.7 : 0.56) + 2) / s + 2 * (o.pad || 0);
+    const w = Math.max(o.w, need);
+    const h = Math.max(o.h, (mpx * 1.4) / s);
+    return Object.assign({}, o, { x: o.x - (o.left ? 0 : (w - o.w) / 2), y: o.y - (h - o.h) / 2, w: w, h: h });
+  };
+  // bubbleW: a bubble is as wide as its text needs, never wider than the design width, in design pixels
+  const bubbleW = (text, sc) => {
+    const mpx = Math.max(STAGE_MIN_PX, Math.floor(S.bubble.px * sc * s));
+    return Math.min(S.bubble.w * sc, Math.max(40 * sc, (String(text).length * mpx * 0.56 + 14) / s));
+  };
+  const txt = (o) => items.push(grow(Object.assign({ t: "text" }, o)));
   const hit = (o) => items.push(Object.assign({ t: "hit" }, o));
   const U = stageUnits(S, cast);
   const SU = S.units;
@@ -1179,7 +1202,7 @@ function stageBuild(S, cast, zoneW, zoneH, ctx) {
   }
   // the fixed layers; a layer with a when key and frames shows its first frame while the key is off
   for (const L of S.layers) {
-    if (L.id && U.clears[L.id]) continue;
+    if (L.front || (L.id && U.clears[L.id])) continue;
     const on = !L.when || ctx.keys.indexOf(L.when) >= 0;
     if (!on && !L.frames) continue;
     const part = L.frames ? (on ? L.frames[ctx.tick % L.frames.length] : L.frames[0]) : L.part;
@@ -1191,6 +1214,8 @@ function stageBuild(S, cast, zoneW, zoneH, ctx) {
     img(M.part, SU.origin.x + M.dx, f.base + M.dy, M.w, M.h);
     for (const e of SU.extras || []) if (e.unit === f.i) img(e.part, SU.origin.x + e.dx, f.base + e.dy, e.w, e.h);
   }
+  // the front layers: pictures that stand on a floor (the brick pile), drawn after the floors
+  for (const L of S.layers) if (L.front) img(L.part, L.x, L.y, L.w, L.h);
   const hutPart = S.parts[SU.more.part];
   const hutAt = {};
   for (const h of U.huts) hutAt[h.k] = h;
@@ -1198,8 +1223,11 @@ function stageBuild(S, cast, zoneW, zoneH, ctx) {
     if (!hutAt[k] || sp.drawn) return;
     img(SU.more.part, sp.x, sp.y, sp.w, sp.h);
   });
-  // one agent: its figure, a hit area over it, and its bubble with a pointer
-  const agent = (d, cx, base, lift, sc, stand) => {
+  // one agent: its figure, a hit area over it, and its bubble with a pointer. The bubble is kept and drawn
+  // after every figure ("bubbles on top"), so no figure of the floor above covers it. lb is the box of the
+  // unit label on this floor: a bubble that meets it moves right of it and its pointer stays inside it.
+  const bubbles = [];
+  const agent = (d, cx, base, lift, sc, stand, lb) => {
     const f = stageFigure(S, d, ctx.tick, stand);
     const p = S.parts[f.part];
     const w = p.w * sc;
@@ -1217,18 +1245,20 @@ function stageBuild(S, cast, zoneW, zoneH, ctx) {
     const B = S.bubble;
     const need = d.status === "blocked";
     const line = need ? B.fill_needs_you : B.line_tok[d.status] || B.line_tok.idle;
-    const bw = B.w * sc;
+    const bw = bubbleW(d.text, sc);
     const bh = B.h * sc;
-    const bx = cx - bw / 2;
+    let bx = cx - bw / 2;
     const by = y - (B.pointer * sc) - bh + lift * sc;
-    items.push({ t: "bubble", x: bx, y: by, w: bw, h: bh, txt: d.text, fill: need ? B.fill_needs_you : "surface", line: line, text: need ? "surface" : "text", px: B.px * sc, tip: d.tip });
-    txt({ x: cx - 6 * sc, y: by + bh - 3 * sc, w: 12 * sc, h: B.pointer * sc, txt: String.fromCharCode(9660), tok: line, px: 9 * sc });
-    hit(Object.assign({ id: "stage-bub-" + d.address, x: bx, y: by, w: bw, h: bh, tip: d.tip, address: d.address, space: d.space }, act));
+    if (lb && by < lb.y + lb.h && by + bh > lb.y && bx < lb.x + lb.w + 4 && bx + bw > lb.x) bx = Math.max(bx, lb.x + lb.w + 4);
+    bubbles.push({ d: d, act: act, need: need, line: line, cx: cx, bx: bx, by: by, bw: bw, bh: bh, sc: sc });
   };
+  // labelBox: the unit label of a floor, grown to its text; its chip, its text and its hit area share the box
   const label = (id, u, x, y, w, h, text, px, tok, bg) => {
-    if (bg) items.push({ t: "rect", x: x, y: y, w: w, h: h, tok: bg });
-    txt({ x: x, y: y, w: w, h: h, txt: text, tok: tok, px: px, bold: true, left: true });
-    hit({ id: id, act: "unit", x: x, y: y, w: w, h: h, tip: text, space: u.id, address: "" });
+    const g = grow({ x: x, y: y, w: w, h: h, txt: text, px: px, bold: true, left: true, pad: bg ? SU.label.pad : 0 });
+    if (bg) items.push({ t: "rect", x: g.x, y: g.y, w: g.w, h: g.h, tok: bg });
+    items.push({ t: "text", x: g.x, y: g.y, w: g.w, h: g.h, txt: text, tok: tok, px: px, bold: true, left: true, pad: g.pad });
+    hit({ id: id, act: "unit", x: g.x, y: g.y, w: g.w, h: g.h, tip: text, space: u.id, address: "" });
+    return g;
   };
   const SL = S.slots;
   for (const f of U.floors) {
@@ -1242,11 +1272,21 @@ function stageBuild(S, cast, zoneW, zoneH, ctx) {
       continue;
     }
     const L = SU.label;
-    label("stage-unit-" + u.id, u, mx + L.dx, my + L.dy, L.pad * 2 + name.length * L.px * 0.65, L.h, name, L.px, L.tok, L.bg);
+    const lb = label("stage-unit-" + u.id, u, mx + L.dx, my + L.dy, L.pad * 2 + name.length * L.px * 0.65, L.h, name, L.px, L.tok, L.bg);
     const vis = pickVisible(u.desks, SL.count);
+    // the run of occupied slots: the second of two neighbours lifts its bubble, so two bubbles never share a height
+    const slotOf = vis.shown.map((d, j) => Math.min(d.slot ? d.slot - 1 : j, SL.count - 1));
+    const runAt = {};
+    let streak = 0;
+    for (let k = 0; k < SL.count; k++) {
+      if (slotOf.indexOf(k) < 0) { streak = 0; continue; }
+      runAt[k] = streak;
+      streak++;
+    }
     vis.shown.forEach((d, j) => {
-      const k = Math.min(d.slot ? d.slot - 1 : j, SL.count - 1);
-      agent(d, mx + SL.list[k].dx + SL.w / 2, f.base - (SL.foot_dy || 0), SL.list[k].bubble_dy, 1, null);
+      const k = slotOf[j];
+      const run = runAt[k];
+      agent(d, mx + SL.list[k].dx + SL.w / 2, f.base - (SL.foot_dy || 0), run % 2 === 1 ? -SL.neighbour_lift : 0, 1, null, lb);
     });
     if (vis.hidden.length) {
       const tail = SL.list[SL.count - 1];
@@ -1265,8 +1305,9 @@ function stageBuild(S, cast, zoneW, zoneH, ctx) {
     const text = h && h.more ? fill(SU.more.words_more, { n: h.more }) : name ? name + ", " + SU.more.words_free : SU.more.words_free;
     const bx = sp.x + L.dx * hs;
     const by = sp.y + L.dy * hs;
-    txt({ x: bx, y: by, w: L.w * hs, h: L.h * hs, txt: text, tok: "text_muted", px: L.px * hs, bold: true, left: true });
-    if (h && h.unit) hit({ id: "stage-hut-" + h.unit.id, act: "unit", x: bx, y: by, w: L.w * hs, h: L.h * hs, tip: text, space: h.unit.id, address: "" });
+    const hl = grow({ x: bx, y: by, w: L.w * hs, h: L.h * hs, txt: text, px: L.px * hs, bold: true, left: true });
+    items.push({ t: "text", x: hl.x, y: hl.y, w: hl.w, h: hl.h, txt: text, tok: "text_muted", px: L.px * hs, bold: true, left: true });
+    if (h && h.unit) hit({ id: "stage-hut-" + h.unit.id, act: "unit", x: hl.x, y: hl.y, w: hl.w, h: hl.h, tip: text, space: h.unit.id, address: "" });
     if (h && h.unit && stageHasAgent(h.unit)) {
       const vis = pickVisible(h.unit.desks.filter((d) => d.agent), 1);
       const d = vis.shown[0];
@@ -1274,6 +1315,27 @@ function stageBuild(S, cast, zoneW, zoneH, ctx) {
       if (vis.hidden.length) txt({ x: sp.x + 6, y: sp.y + sp.h - 24, w: 40 * hs, h: 18 * hs, txt: fill(SL.more_words, { n: vis.hidden.length }), tok: "text", px: 14 * hs, bold: true });
     }
   });
+  // bubbles on top: every bubble after every figure, then its pointer and its hit area
+  // A bubble that still meets one placed before it moves right of it when its pointer stays inside the
+  // bubble, else above it; the pointer follows the figure as far as the bubble reaches.
+  const placed = [];
+  for (const b of bubbles) {
+    for (let n = 0; n < 6; n++) {
+      const p = placed.find((q) => b.bx < q.bx + q.bw + 2 && b.bx + b.bw + 2 > q.bx && b.by < q.by + q.bh + 2 && b.by + b.bh + 2 > q.by);
+      if (!p) break;
+      const nx = p.bx + p.bw + 3;
+      if (b.cx >= nx + 8 * b.sc && b.cx <= nx + b.bw - 8 * b.sc) b.bx = nx;
+      else b.by = p.by - b.bh - 3;
+    }
+    placed.push(b);
+  }
+  for (const b of bubbles) {
+    const B = S.bubble;
+    const px = Math.min(Math.max(b.cx, b.bx + 8 * b.sc), b.bx + b.bw - 8 * b.sc);
+    items.push({ t: "bubble", x: b.bx, y: b.by, w: b.bw, h: b.bh, txt: b.d.text, fill: b.need ? B.fill_needs_you : "surface", line: b.line, text: b.need ? "surface" : "text", px: B.px * b.sc, tip: b.d.tip });
+    items.push({ t: "text", x: px - 6 * b.sc, y: b.by + b.bh - 3 * b.sc, w: 12 * b.sc, h: Math.max(B.pointer, 9) * b.sc, txt: String.fromCharCode(9660), tok: b.line, px: 9 * b.sc });
+    hit(Object.assign({ id: "stage-bub-" + b.d.address, x: b.bx, y: b.by, w: b.bw, h: b.bh, tip: b.d.tip, address: b.d.address, space: b.d.space }, b.act));
+  }
   // the signal: one light; dark while nothing waits on you
   const c = stageCounts(cast);
   const G = S.signal;
@@ -1290,8 +1352,18 @@ function stageBuild(S, cast, zoneW, zoneH, ctx) {
   const mp = part(M.part);
   img(M.part, M.x, M.y, mp.w, mp.h);
   txt({ x: M.x, y: M.y + M.label_box.dy, w: mp.w, h: M.label_box.h, txt: M.label, tok: "text_muted", px: M.label_box.px });
-  txt({ x: M.x + M.value.dx, y: M.y + M.value.dy, w: M.value.w, h: M.value.h, txt: (cast.meter && cast.meter.value) || M.none, tok: "text", px: M.value.px, bold: true });
-  txt({ x: M.x + M.sub.dx, y: M.y + M.sub.dy, w: M.sub.w, h: M.sub.h, txt: (cast.meter && cast.meter.sub) || M.sub_words, tok: "text_muted", px: M.sub.px });
+  // the line under the figure: one line when it fits the board, two when that fits its height, else none;
+  // the value then carries all the words as hover text (meterTip)
+  const subText = (cast.meter && cast.meter.sub) || M.sub_words;
+  const valueText = (cast.meter && cast.meter.value) || M.none;
+  const meterTip = valueText + ", " + subText;
+  const lineH = (px) => (Math.max(STAGE_MIN_PX, Math.floor(px * s)) * 1.3) / s;
+  const subPx = Math.max(STAGE_MIN_PX, Math.floor(M.sub.px * s));
+  const subLines = (subText.length * subPx * 0.56 + 2) / s > M.sub.w ? stageSplit(subText) : [subText];
+  const subTop = Math.max(M.sub.dy, M.value.dy + lineH(M.value.px));
+  const subFits = subTop + subLines.length * lineH(M.sub.px) <= M.board_h;
+  txt({ x: M.x + M.value.dx, y: M.y + M.value.dy, w: M.value.w, h: M.value.h, txt: valueText, tok: "text", px: M.value.px, bold: true, tip: meterTip });
+  if (subFits) subLines.forEach((ln, i) => txt({ x: M.x + M.sub.dx, y: M.y + subTop + i * lineH(M.sub.px), w: M.sub.w, h: M.sub.h, txt: ln, tok: "text_muted", px: M.sub.px, tip: subText }));
   // No.Far walks the street, one step on each data tick, there and back
   const N = S.nofar;
   const stops = Math.floor((N.x1 - N.x0) / N.step) + 1;
@@ -1300,7 +1372,10 @@ function stageBuild(S, cast, zoneW, zoneH, ctx) {
   const say = nofarSay(ctx.tick, ctx.say_every, ctx.nofar.say_ticks, N.lines);
   if (say) items.push({ t: "say", id: "stage-nofar-say", x: Math.max(4, nx + N.w / 2 - N.say.w / 2), y: N.y + N.say.dy, w: N.say.w, h: N.say.h, txt: say, glide: true });
   const LG = S.legend;
-  txt({ x: LG.x, y: LG.y, w: LG.w, h: LG.h, txt: LG.text, tok: "text_muted", px: LG.px, left: true });
+  // the legend on a clear band, so the fence posts do not run through the words
+  const lg = grow({ x: LG.x, y: LG.y, w: LG.w, h: LG.h, txt: LG.text, px: LG.px, left: true, pad: 6 });
+  if (LG.bg) items.push({ t: "rect", x: lg.x, y: lg.y, w: lg.w, h: lg.h, tok: LG.bg });
+  items.push({ t: "text", x: lg.x, y: lg.y, w: lg.w, h: lg.h, txt: LG.text, tok: "text_muted", px: LG.px, left: true, pad: lg.pad });
   for (const it of items) it.x += left;
   const images = items.filter((it) => it.t === "img" || it.t === "mask").length;
   return { items: items, scale: s, images: images };
@@ -2065,6 +2140,7 @@ export default class Station extends View {
         // A stage text names its design size (px); a place text is sized by its box.
         const px = it.px ? stageTextPx(it.txt, it.w, it.px, s) : placeTextPx(it.txt, it.w, it.h, s);
         const el = div().absolute().left(it.x * s).top(it.y * s).w(it.w * s).h(it.h * s).flex().items_center().when(!it.left, (e) => e.justify_center()).truncate()
+          .when(!!it.pad, (e) => e.px(Math.round(it.pad * s)))
           .text_size(px).text_color(it.tok ? this.tok(it.tok) : it.col).tooltip(it.tip || it.txt).child(it.txt);
         return it.bold ? el.font_bold() : el;
       }
