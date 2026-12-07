@@ -1,0 +1,981 @@
+{
+ "tile": 16,
+ "source": "place_war_room.py (own drawings, no pack)",
+ "mocks": [
+  {
+   "W": 1920,
+   "H": 1080,
+   "file": "C:/ZND/10_holding/04_assets/2026-12-06_war-room_mock_1920.png",
+   "scale": 2,
+   "worker_px": 44,
+   "layout": "row",
+   "zone_w": 1920,
+   "zone_h": 1080,
+   "rooms": [
+    {
+     "name": "burnmon",
+     "size": "R4",
+     "board": "burnmon, 4 desks, 1 needs you",
+     "desks": [
+      {
+       "plate": "Claude Code",
+       "state": "working",
+       "agent": true,
+       "mark": "",
+       "headset_on_chair": false,
+       "screens_off": false,
+       "chair_pushed": false,
+       "headset": true,
+       "beacon": "working",
+       "feet_on_desk": false,
+       "two_screens": true,
+       "switches": true
+      },
+      {
+       "plate": "Codex",
+       "state": "working",
+       "agent": true,
+       "mark": "",
+       "headset_on_chair": false,
+       "screens_off": false,
+       "chair_pushed": false,
+       "headset": true,
+       "beacon": "working",
+       "feet_on_desk": false,
+       "two_screens": true,
+       "switches": true
+      },
+      {
+       "plate": "Copilot CLI",
+       "state": "needs you",
+       "agent": true,
+       "mark": "bubble",
+       "headset_on_chair": false,
+       "screens_off": true,
+       "chair_pushed": false,
+       "headset": true,
+       "beacon": "needs you",
+       "feet_on_desk": false,
+       "two_screens": true,
+       "switches": true
+      },
+      {
+       "plate": "Claude Code 2",
+       "state": "done",
+       "agent": true,
+       "mark": "tick",
+       "headset_on_chair": false,
+       "screens_off": true,
+       "chair_pushed": false,
+       "headset": true,
+       "beacon": "done",
+       "feet_on_desk": false,
+       "two_screens": true,
+       "switches": true
+      }
+     ],
+     "wall_things": [
+      "status board",
+      "red telephone",
+      "key cabinet",
+      "headsets",
+      "paper map"
+     ],
+     "demo_line": true,
+     "door_gap": true,
+     "door_leaf": "standing",
+     "mat": true,
+     "low_partitions": true,
+     "fern_morale": true
+    },
+    {
+     "name": "groundwork",
+     "size": "R2",
+     "board": "groundwork, 2 desks",
+     "desks": [
+      {
+       "plate": "Claude Code",
+       "state": "idle",
+       "agent": true,
+       "mark": "mug2",
+       "headset_on_chair": false,
+       "screens_off": true,
+       "chair_pushed": false,
+       "headset": true,
+       "beacon": "idle",
+       "feet_on_desk": true,
+       "two_screens": true,
+       "switches": true
+      },
+      {
+       "plate": "Hermes",
+       "state": "idle",
+       "agent": true,
+       "mark": "zzz",
+       "headset_on_chair": false,
+       "screens_off": true,
+       "chair_pushed": false,
+       "headset": true,
+       "beacon": "idle",
+       "feet_on_desk": true,
+       "two_screens": true,
+       "switches": true
+      }
+     ],
+     "wall_things": [
+      "status board",
+      "red telephone",
+      "headsets",
+      "paper map"
+     ],
+     "demo_line": true,
+     "door_gap": true,
+     "door_leaf": "standing",
+     "mat": true,
+     "low_partitions": true,
+     "fern_morale": true
+    },
+    {
+     "name": "website",
+     "size": "R2",
+     "board": "website, 2 desks, 1 needs you",
+     "desks": [
+      {
+       "plate": "pwsh",
+       "state": "",
+       "agent": false,
+       "mark": "",
+       "headset_on_chair": true,
+       "screens_off": true,
+       "chair_pushed": true,
+       "headset": false,
+       "beacon": "off",
+       "feet_on_desk": false,
+       "two_screens": true,
+       "switches": true
+      },
+      {
+       "plate": "Claude Code",
+       "state": "needs you",
+       "agent": true,
+       "mark": "bubble",
+       "headset_on_chair": false,
+       "screens_off": true,
+       "chair_pushed": false,
+       "headset": true,
+       "beacon": "needs you",
+       "feet_on_desk": false,
+       "two_screens": true,
+       "switches": true
+      }
+     ],
+     "wall_things": [
+      "status board",
+      "red telephone",
+      "headsets",
+      "paper map"
+     ],
+     "demo_line": true,
+     "door_gap": true,
+     "door_leaf": "standing",
+     "mat": true,
+     "low_partitions": true,
+     "fern_morale": true
+    }
+   ],
+   "landmarks": [
+    {
+     "name": "map table",
+     "placed": true,
+     "main": true
+    },
+    {
+     "name": "radar dish",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "siren lamp",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "coffee urn",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "shredder",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "incident board",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "red button",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "server rack",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "blast door",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "bunk",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "pizza boxes",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "pneumatic tube",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "exit sign",
+     "placed": true,
+     "main": false
+    }
+   ],
+   "signs": [
+    "uptime",
+    "UTC",
+    "09:14",
+    "local",
+    "10:14",
+    "prod",
+    "99:99",
+    "uptime",
+    "UTC",
+    "09:14",
+    "local",
+    "10:14",
+    "prod",
+    "99:99",
+    "prod",
+    "fuel",
+    "postmortems",
+    "days since the last",
+    "incident: 0",
+    "escalations",
+    "on call",
+    "do not",
+    "break glass",
+    "for rollback",
+    "morale",
+    "break glass",
+    "for rollback",
+    "morale",
+    "break glass",
+    "for rollback",
+    "morale"
+   ],
+   "images": 125,
+   "wall_tiles": 3,
+   "room_tiles": 9,
+   "plant_tiles": 2,
+   "text_classes": [
+    "board",
+    "small"
+   ],
+   "nofar": true,
+   "nofar_clipboard": true,
+   "mover": "mouse",
+   "top_edge": "wall of screens",
+   "gate": {
+    "state": "open",
+    "sign": "back in 5 min (since HH:MM)",
+    "shape": "round vault door"
+   },
+   "ground_free": 0.518,
+   "night": false,
+   "desk_lamps": 0,
+   "screens_lit": 0,
+   "clocks": [
+    "UTC",
+    "local",
+    "prod"
+   ],
+   "prod_clock_wrong": true,
+   "emergency_light": "off",
+   "red_pools": 0,
+   "map_glow": false,
+   "pizza_boxes": 2,
+   "pizza_max": 5,
+   "floor_things": 8,
+   "cable_trays": 101,
+   "lane_lines": true,
+   "gate_tiles": 8,
+   "map_tiles": [
+    8,
+    5
+   ],
+   "hazard_mat": true
+  },
+  {
+   "W": 3440,
+   "H": 1392,
+   "file": "C:/ZND/10_holding/04_assets/2026-12-06_war-room_mock_3440.png",
+   "scale": 3,
+   "worker_px": 66,
+   "layout": "row",
+   "zone_w": 2900,
+   "zone_h": 1220,
+   "rooms": [
+    {
+     "name": "burnmon",
+     "size": "R4",
+     "board": "burnmon, 4 desks, 1 needs you",
+     "desks": [
+      {
+       "plate": "Claude Code",
+       "state": "working",
+       "agent": true,
+       "mark": "",
+       "headset_on_chair": false,
+       "screens_off": false,
+       "chair_pushed": false,
+       "headset": true,
+       "beacon": "working",
+       "feet_on_desk": false,
+       "two_screens": true,
+       "switches": true
+      },
+      {
+       "plate": "Codex",
+       "state": "working",
+       "agent": true,
+       "mark": "",
+       "headset_on_chair": false,
+       "screens_off": false,
+       "chair_pushed": false,
+       "headset": true,
+       "beacon": "working",
+       "feet_on_desk": false,
+       "two_screens": true,
+       "switches": true
+      },
+      {
+       "plate": "Copilot CLI",
+       "state": "needs you",
+       "agent": true,
+       "mark": "bubble",
+       "headset_on_chair": false,
+       "screens_off": true,
+       "chair_pushed": false,
+       "headset": true,
+       "beacon": "needs you",
+       "feet_on_desk": false,
+       "two_screens": true,
+       "switches": true
+      },
+      {
+       "plate": "Claude Code 2",
+       "state": "done",
+       "agent": true,
+       "mark": "tick",
+       "headset_on_chair": false,
+       "screens_off": true,
+       "chair_pushed": false,
+       "headset": true,
+       "beacon": "done",
+       "feet_on_desk": false,
+       "two_screens": true,
+       "switches": true
+      }
+     ],
+     "wall_things": [
+      "status board",
+      "red telephone",
+      "key cabinet",
+      "headsets",
+      "paper map"
+     ],
+     "demo_line": true,
+     "door_gap": true,
+     "door_leaf": "standing",
+     "mat": true,
+     "low_partitions": true,
+     "fern_morale": true
+    },
+    {
+     "name": "groundwork",
+     "size": "R2",
+     "board": "groundwork, 2 desks",
+     "desks": [
+      {
+       "plate": "Claude Code",
+       "state": "idle",
+       "agent": true,
+       "mark": "mug2",
+       "headset_on_chair": false,
+       "screens_off": true,
+       "chair_pushed": false,
+       "headset": true,
+       "beacon": "idle",
+       "feet_on_desk": true,
+       "two_screens": true,
+       "switches": true
+      },
+      {
+       "plate": "Hermes",
+       "state": "idle",
+       "agent": true,
+       "mark": "zzz",
+       "headset_on_chair": false,
+       "screens_off": true,
+       "chair_pushed": false,
+       "headset": true,
+       "beacon": "idle",
+       "feet_on_desk": true,
+       "two_screens": true,
+       "switches": true
+      }
+     ],
+     "wall_things": [
+      "status board",
+      "red telephone",
+      "headsets",
+      "paper map"
+     ],
+     "demo_line": true,
+     "door_gap": true,
+     "door_leaf": "standing",
+     "mat": true,
+     "low_partitions": true,
+     "fern_morale": true
+    },
+    {
+     "name": "website",
+     "size": "R2",
+     "board": "website, 2 desks, 1 needs you",
+     "desks": [
+      {
+       "plate": "pwsh",
+       "state": "",
+       "agent": false,
+       "mark": "",
+       "headset_on_chair": true,
+       "screens_off": true,
+       "chair_pushed": true,
+       "headset": false,
+       "beacon": "off",
+       "feet_on_desk": false,
+       "two_screens": true,
+       "switches": true
+      },
+      {
+       "plate": "Claude Code",
+       "state": "needs you",
+       "agent": true,
+       "mark": "bubble",
+       "headset_on_chair": false,
+       "screens_off": true,
+       "chair_pushed": false,
+       "headset": true,
+       "beacon": "needs you",
+       "feet_on_desk": false,
+       "two_screens": true,
+       "switches": true
+      }
+     ],
+     "wall_things": [
+      "status board",
+      "red telephone",
+      "headsets",
+      "paper map"
+     ],
+     "demo_line": true,
+     "door_gap": true,
+     "door_leaf": "standing",
+     "mat": true,
+     "low_partitions": true,
+     "fern_morale": true
+    }
+   ],
+   "landmarks": [
+    {
+     "name": "map table",
+     "placed": true,
+     "main": true
+    },
+    {
+     "name": "radar dish",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "siren lamp",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "coffee urn",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "shredder",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "incident board",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "red button",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "server rack",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "blast door",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "bunk",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "pizza boxes",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "pneumatic tube",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "exit sign",
+     "placed": true,
+     "main": false
+    }
+   ],
+   "signs": [
+    "uptime",
+    "UTC",
+    "09:14",
+    "local",
+    "10:14",
+    "prod",
+    "99:99",
+    "uptime",
+    "UTC",
+    "09:14",
+    "local",
+    "10:14",
+    "prod",
+    "99:99",
+    "uptime",
+    "UTC",
+    "09:14",
+    "prod",
+    "fuel",
+    "postmortems",
+    "days since the last",
+    "incident: 0",
+    "escalations",
+    "on call",
+    "do not",
+    "break glass",
+    "for rollback",
+    "morale",
+    "break glass",
+    "for rollback",
+    "morale",
+    "break glass",
+    "for rollback",
+    "morale"
+   ],
+   "images": 129,
+   "wall_tiles": 3,
+   "room_tiles": 9,
+   "plant_tiles": 2,
+   "text_classes": [
+    "board",
+    "small"
+   ],
+   "nofar": true,
+   "nofar_clipboard": true,
+   "mover": "mouse",
+   "top_edge": "wall of screens",
+   "gate": {
+    "state": "open",
+    "sign": "back in 5 min (since HH:MM)",
+    "shape": "round vault door"
+   },
+   "ground_free": 0.528,
+   "night": false,
+   "desk_lamps": 0,
+   "screens_lit": 0,
+   "clocks": [
+    "UTC",
+    "local",
+    "prod"
+   ],
+   "prod_clock_wrong": true,
+   "emergency_light": "off",
+   "red_pools": 0,
+   "map_glow": false,
+   "pizza_boxes": 2,
+   "pizza_max": 5,
+   "floor_things": 8,
+   "cable_trays": 104,
+   "lane_lines": true,
+   "gate_tiles": 8,
+   "map_tiles": [
+    8,
+    5
+   ],
+   "hazard_mat": true
+  },
+  {
+   "W": 3440,
+   "H": 1392,
+   "file": "C:/ZND/10_holding/04_assets/2026-12-06_war-room_mock_3440_night.png",
+   "scale": 3,
+   "worker_px": 66,
+   "layout": "row",
+   "zone_w": 2900,
+   "zone_h": 1220,
+   "rooms": [
+    {
+     "name": "burnmon",
+     "size": "R4",
+     "board": "burnmon, 4 desks, 1 needs you",
+     "desks": [
+      {
+       "plate": "Claude Code",
+       "state": "working",
+       "agent": true,
+       "mark": "",
+       "headset_on_chair": false,
+       "screens_off": false,
+       "chair_pushed": false,
+       "headset": true,
+       "beacon": "working",
+       "feet_on_desk": false,
+       "two_screens": true,
+       "switches": true
+      },
+      {
+       "plate": "Codex",
+       "state": "working",
+       "agent": true,
+       "mark": "",
+       "headset_on_chair": false,
+       "screens_off": false,
+       "chair_pushed": false,
+       "headset": true,
+       "beacon": "working",
+       "feet_on_desk": false,
+       "two_screens": true,
+       "switches": true
+      },
+      {
+       "plate": "Copilot CLI",
+       "state": "needs you",
+       "agent": true,
+       "mark": "bubble",
+       "headset_on_chair": false,
+       "screens_off": true,
+       "chair_pushed": false,
+       "headset": true,
+       "beacon": "needs you",
+       "feet_on_desk": false,
+       "two_screens": true,
+       "switches": true
+      },
+      {
+       "plate": "Claude Code 2",
+       "state": "done",
+       "agent": true,
+       "mark": "tick",
+       "headset_on_chair": false,
+       "screens_off": true,
+       "chair_pushed": false,
+       "headset": true,
+       "beacon": "done",
+       "feet_on_desk": false,
+       "two_screens": true,
+       "switches": true
+      }
+     ],
+     "wall_things": [
+      "status board",
+      "red telephone",
+      "key cabinet",
+      "headsets",
+      "paper map"
+     ],
+     "demo_line": true,
+     "door_gap": true,
+     "door_leaf": "standing",
+     "mat": true,
+     "low_partitions": true,
+     "fern_morale": true
+    },
+    {
+     "name": "groundwork",
+     "size": "R2",
+     "board": "groundwork, 2 desks",
+     "desks": [
+      {
+       "plate": "Claude Code",
+       "state": "idle",
+       "agent": true,
+       "mark": "mug2",
+       "headset_on_chair": false,
+       "screens_off": true,
+       "chair_pushed": false,
+       "headset": true,
+       "beacon": "idle",
+       "feet_on_desk": true,
+       "two_screens": true,
+       "switches": true
+      },
+      {
+       "plate": "Hermes",
+       "state": "idle",
+       "agent": true,
+       "mark": "zzz",
+       "headset_on_chair": false,
+       "screens_off": true,
+       "chair_pushed": false,
+       "headset": true,
+       "beacon": "idle",
+       "feet_on_desk": true,
+       "two_screens": true,
+       "switches": true
+      }
+     ],
+     "wall_things": [
+      "status board",
+      "red telephone",
+      "headsets",
+      "paper map"
+     ],
+     "demo_line": true,
+     "door_gap": true,
+     "door_leaf": "standing",
+     "mat": true,
+     "low_partitions": true,
+     "fern_morale": true
+    },
+    {
+     "name": "website",
+     "size": "R2",
+     "board": "website, 2 desks, 1 needs you",
+     "desks": [
+      {
+       "plate": "pwsh",
+       "state": "",
+       "agent": false,
+       "mark": "",
+       "headset_on_chair": true,
+       "screens_off": true,
+       "chair_pushed": true,
+       "headset": false,
+       "beacon": "off",
+       "feet_on_desk": false,
+       "two_screens": true,
+       "switches": true
+      },
+      {
+       "plate": "Claude Code",
+       "state": "needs you",
+       "agent": true,
+       "mark": "bubble",
+       "headset_on_chair": false,
+       "screens_off": true,
+       "chair_pushed": false,
+       "headset": true,
+       "beacon": "needs you",
+       "feet_on_desk": false,
+       "two_screens": true,
+       "switches": true
+      }
+     ],
+     "wall_things": [
+      "status board",
+      "red telephone",
+      "headsets",
+      "paper map"
+     ],
+     "demo_line": true,
+     "door_gap": true,
+     "door_leaf": "standing",
+     "mat": true,
+     "low_partitions": true,
+     "fern_morale": true
+    }
+   ],
+   "landmarks": [
+    {
+     "name": "map table",
+     "placed": true,
+     "main": true
+    },
+    {
+     "name": "radar dish",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "siren lamp",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "coffee urn",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "shredder",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "incident board",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "red button",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "server rack",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "blast door",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "bunk",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "pizza boxes",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "pneumatic tube",
+     "placed": true,
+     "main": false
+    },
+    {
+     "name": "exit sign",
+     "placed": true,
+     "main": false
+    }
+   ],
+   "signs": [
+    "uptime",
+    "UTC",
+    "09:14",
+    "local",
+    "10:14",
+    "prod",
+    "99:99",
+    "uptime",
+    "UTC",
+    "09:14",
+    "local",
+    "10:14",
+    "prod",
+    "99:99",
+    "uptime",
+    "UTC",
+    "09:14",
+    "prod",
+    "fuel",
+    "postmortems",
+    "days since the last",
+    "incident: 0",
+    "escalations",
+    "on call",
+    "do not",
+    "break glass",
+    "for rollback",
+    "morale",
+    "break glass",
+    "for rollback",
+    "morale",
+    "break glass",
+    "for rollback",
+    "morale"
+   ],
+   "images": 162,
+   "wall_tiles": 3,
+   "room_tiles": 9,
+   "plant_tiles": 2,
+   "text_classes": [
+    "board",
+    "small"
+   ],
+   "nofar": true,
+   "nofar_clipboard": true,
+   "mover": "mouse",
+   "top_edge": "wall of screens",
+   "gate": {
+    "state": "open",
+    "sign": "back in 5 min (since HH:MM)",
+    "shape": "round vault door"
+   },
+   "ground_free": 0.528,
+   "night": true,
+   "desk_lamps": 8,
+   "screens_lit": 2,
+   "clocks": [
+    "UTC",
+    "local",
+    "prod"
+   ],
+   "prod_clock_wrong": true,
+   "emergency_light": "red",
+   "red_pools": 4,
+   "map_glow": true,
+   "pizza_boxes": 2,
+   "pizza_max": 5,
+   "floor_things": 8,
+   "cable_trays": 104,
+   "lane_lines": true,
+   "gate_tiles": 8,
+   "map_tiles": [
+    8,
+    5
+   ],
+   "hazard_mat": true
+  }
+ ]
+}
