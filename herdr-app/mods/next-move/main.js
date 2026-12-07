@@ -465,8 +465,35 @@ export default class NextMove extends View {
       case "views": return this.renderViews(cx);
       case "dock": return this.renderDock(cx);
       case "burn": return this.renderBurn(cx);
+      // The views of the cockpit that DA.04 and DA.05 build draw their label only until then.
+      case "units":
+      case "head":
+      case "rail":
+      case "panel":
+      case "soon": return this.renderPlaceholder();
       default: return this.renderWaits(cx);
     }
+  }
+
+  // styled applies one entry of the shared style block (rules.json "style") to an element: the
+  // size, the weight, the mono or UI face and the colour token. font_ui "" means Herdr's own face.
+  styled(el, spec) {
+    const s = this.rules.style;
+    let out = el.text_size(spec.size);
+    if (spec.weight) out = out.font_weight(spec.weight);
+    if (spec.mono && s.font_mono) out = out.font_family(s.font_mono);
+    else if (!spec.mono && s.font_ui) out = out.font_family(s.font_ui);
+    if (spec.colour) out = out.text_color(this.tok(spec.colour));
+    return out;
+  }
+
+  // label draws a group label: the shared "label" style, in capitals.
+  label(text) {
+    return this.styled(div().flex_none(), this.rules.style.label).child(String(text).toUpperCase());
+  }
+
+  renderPlaceholder() {
+    return v_flex().size_full().p(12).bg(this.tok("surface_raised")).child(this.label(this.rules.placeholder_labels[this.kind]));
   }
 
   // renderNoTokens: without the token file every tok() is the theme foreground,
@@ -509,9 +536,24 @@ export default class NextMove extends View {
       .child(label);
   }
 
+  // bannerLine: the colour of the 2 px line under the banner. state_needs_you while a wait or an
+  // agent needs you, else line (cockpit plan 4.1). An error never hides a waiting agent.
+  bannerLine() {
+    const waiting = !this.state.err && this.state.items.length > 0;
+    return this.tok(waiting || longestWaiting(agents() || []) ? "state_needs_you" : "line");
+  }
+
+  // bannerBar: the 64 px banner (the layout sets the height): padding 16, gap 16, the line as a
+  // bottom border inside the block.
+  bannerBar() {
+    return h_flex().size_full().items_center().gap(16).px(16).bg(this.tok("surface"))
+      .border_b(2).border_color(this.bannerLine());
+  }
+
   renderBanner(cx) {
     const st = this.state;
-    const bar = h_flex().size_full().items_center().gap(8).px(12).bg(this.tok("surface"));
+    const s = this.rules.style;
+    const bar = this.bannerBar().child(this.label(this.rules.banner_label));
     const item = st.nextMove ? st.items.find((i) => i.id === st.nextMove) : null;
     if (!item) {
       // No Foreman item: an agent that needs you comes first, also when the list failed, so an
@@ -522,19 +564,21 @@ export default class NextMove extends View {
     if (st.err) {
       // The words and the first error line (UI rule 20); the hover holds the same.
       const msg = st.err.text + (st.err.detail ? ": " + st.err.detail : "");
-      return bar.child(div().flex_1().truncate().text_size(13).text_color(this.tok("warn")).tooltip(msg).child(msg));
+      return bar.child(this.styled(div().flex_1().truncate().tooltip(msg), Object.assign({}, s.body, { colour: "warn" })).child(msg));
     }
     if (!item) {
-      return bar.child(div().flex_1().text_size(13).text_color(this.tok("text_muted")).child(st.loaded ? this.rules.empty_banner : "Loading"))
+      const words = st.loaded ? this.rules.empty_banner : "Loading";
+      return bar.child(this.styled(div().flex_1().truncate().tooltip(words), Object.assign({}, s.sentence, { colour: "text_muted" })).child(words))
         .when(!!st.slowNote, (el) => el.child(this.slowChild()));
     }
     const specGate = this.isSpecGate(item);
+    // The sentence "<project> asks: <title>", or the title alone with no project; the kind word
+    // and the age after it, muted (R3: a label, not a wait colour).
+    const sentence = item.project ? fill(this.rules.sentence_form, { project: item.project, title: item.title }) : item.title;
+    const kindAge = this.wordFor(item) + ", " + fmtAge(this.rules, item.age_seconds);
     return bar
-      .child(this.groupMark(item))
-      .child(div().text_size(12).text_color(this.tok("text_muted")).child(this.wordFor(item)))
-      .child(div().flex_1().truncate().text_size(13).text_color(this.tok("text")).tooltip(item.title + " | " + (item.detail || "")).child(item.title))
-      .child(div().text_size(12).text_color(this.tok("text_muted")).truncate().tooltip(item.project || "").child(item.project || ""))
-      .child(div().text_size(12).text_color(this.tok("text_dim")).tooltip(item.since || "").child(fmtAge(this.rules, item.age_seconds)))
+      .child(this.styled(div().flex_1().truncate().tooltip(sentence + " | " + (item.detail || "")), Object.assign({}, s.sentence, { colour: "text" })).child(sentence))
+      .child(this.styled(div().flex_none().tooltip(item.since || ""), Object.assign({}, s.meta, { size: 12 })).child(kindAge))
       .when(!!st.slowNote, (el) => el.child(this.slowChild()))
       // Open is off, with its reason on hover, when the item has no file (Q4, rule 19 off look).
       .child(this.button("banner-act", specGate ? "Answer" : "Open", () => {

@@ -237,6 +237,11 @@ export default class Burn extends View {
     for (let i = 0; i < 48; i++) this.fhPool.push(cx.focus_handle());
     cx.spawn(async (cx2) => {
       await this.loadStatic();
+      // The panel view is a label only until its data lands (cockpit plan 4.6); it reads nothing.
+      if (this.kind === "panel") {
+        cx2.notify();
+        return;
+      }
       await this.refresh(cx2);
       cx2.notify();
       if (checking()) return;
@@ -401,7 +406,19 @@ export default class Burn extends View {
     if (!this.rules) {
       return v_flex().size_full().bg(this.tok("surface")).p(8).child(div().text_size(13).text_color(this.tok("text_dim")).child("Loading"));
     }
-    return this.kind === "line" ? this.renderLine(cx) : this.renderBurn(cx);
+    switch (this.kind) {
+      case "line": return this.renderLine(cx);
+      case "panel": return this.renderPanelLabel();
+      default: return this.renderBurn(cx);
+    }
+  }
+
+  // renderPanelLabel: the compact Burn panel of the cockpit, label only for now. The label is
+  // the shared "label" style (rules.json style): mono capitals, muted.
+  renderPanelLabel() {
+    const s = this.rules.style;
+    return v_flex().size_full().p(12).bg(this.tok("surface_raised"))
+      .child(div().text_size(s.label.size).font_family(s.font_mono).text_color(this.tok(s.label.colour)).child(this.rules.words.panel_label));
   }
 
   // renderNoTokens: without the token file every tok() is the theme foreground,

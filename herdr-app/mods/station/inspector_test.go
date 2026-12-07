@@ -378,31 +378,26 @@ func TestLayoutHasStationAndInspector(t *testing.T) {
 		byID[x.ID] = x
 		parent[x.ID] = p
 	})
-	st := byID["station"]
+	// DA.03: the floor is the body child "world", the inspector left the layout (its view stays in
+	// main.js, because the probe pane of every look turn shows it with the props demo and scene).
+	st := byID["world"]
 	props, _ := st.Content["props"].(map[string]any)
-	if st.Content["mod"] != "station" || props["view"] != "floor" || parent["station"] != "centre" {
-		t.Errorf("station block = %+v, want mod station, view floor, inside centre", st)
+	if st.Content["mod"] != "station" || props["view"] != "floor" || parent["world"] != "body" {
+		t.Errorf("world block = %+v, want mod station, view floor, inside body", st)
+	}
+	body := byID["body"]
+	if body.Type != "stack" || body.Active != "cockpit" || len(body.Children) != 2 || body.Children[0].ID != "cockpit" || body.Children[1].ID != "world" {
+		t.Errorf("body must be a stack on cockpit with cockpit, world: %+v", body)
 	}
 	centre := byID["centre"]
-	if centre.Active != "terminals" || centre.Children[0].ID != "terminals" || centre.Children[1].ID != "waits" {
-		t.Errorf("centre must start on terminals and keep terminals, waits first: %+v", centre)
+	if centre.Active != "terminals" || centre.Children[0].ID != "terminals" || centre.Children[1].ID != "settings" {
+		t.Errorf("centre must start on terminals and keep terminals, settings first: %+v", centre)
 	}
-	in := byID["inspector"]
-	ip, _ := in.Content["props"].(map[string]any)
-	if in.Content["mod"] != "station" || ip["view"] != "inspector" || parent["inspector"] != "dock" {
-		t.Errorf("inspector block = %+v, want mod station, view inspector, inside dock", in)
+	if _, ok := byID["inspector"]; ok {
+		t.Error("the inspector block is still in the layout")
 	}
-	r := loadInspector(t)
-	if in.Size["px"] != r.InspectorHeight {
-		t.Errorf("inspector size %d px, rules inspector_height_px %d: one number", in.Size["px"], r.InspectorHeight)
-	}
-	dock := byID["dock"]
-	if len(dock.Children) != 3 || dock.Children[0].ID != "inspector" || dock.Children[1].ID != "views" || dock.Children[2].ID != "dock-buttons" {
-		t.Errorf("dock children = %+v, want inspector, views, dock-buttons", dock.Children)
-	}
-	shipped := map[int]bool{268: true, 46: true, 69: true, 42: true, 368: true, 28: true}
-	if shipped[in.Size["px"]] {
-		t.Errorf("inspector size %d is a size Herdr's own layout uses (A-L8)", in.Size["px"])
+	if !strings.Contains(readFile(t, "main.js"), `view === "inspector"`) && !strings.Contains(readFile(t, "main.js"), `case "inspector"`) {
+		t.Error("main.js lost the view inspector, which the probe pane needs")
 	}
 }
 

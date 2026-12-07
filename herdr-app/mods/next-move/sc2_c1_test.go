@@ -46,7 +46,9 @@ func TestC1SlowRunKeepsLastGood(t *testing.T) {
 func TestC1SlowNoteIsMutedAndShown(t *testing.T) {
 	src := readFile(t, "main.js")
 	banner := methodBody(t, src, "  renderBanner(")
-	if !strings.Contains(banner, "slowNote") || !strings.Contains(banner, `tok("text_muted")`) {
+	// DA.03: the banner draws the note through slowChild, which holds the muted colour.
+	if !strings.Contains(banner, "slowNote") || !strings.Contains(banner, "this.slowChild()") ||
+		!strings.Contains(methodBody(t, src, "  slowChild("), `tok("text_muted")`) {
 		t.Error("renderBanner does not show the slow note in the muted colour (C1)")
 	}
 	if !strings.Contains(methodBody(t, src, "  countLine("), "slowNote") {
