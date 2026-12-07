@@ -276,6 +276,14 @@
    "part": "chair_jacket",
    "at": "empty",
    "chair": false
+  },
+  "long_run": {
+   "after_s": 3600,
+   "part": "takeaway",
+   "at": "desk",
+   "dx": 20,
+   "dy": -6,
+   "hover": "long_run"
   }
  },
  "marks": {
@@ -354,6 +362,33 @@
      ],
      "still": "_0",
      "hover": "coffee_steam"
+    },
+    {
+     "key": "monday_am",
+     "overlay": {
+      "part": "queue_sign",
+      "dx": 90,
+      "dy": 44
+     },
+     "hover": "monday_am"
+    },
+    {
+     "key": "lunch",
+     "overlay": {
+      "part": "lunch_food",
+      "dx": 44,
+      "dy": 30
+     },
+     "hover": "lunch"
+    },
+    {
+     "key": "all_done",
+     "overlay": {
+      "part": "done_sign",
+      "dx": 90,
+      "dy": 8
+     },
+     "hover": "all_done"
     }
    ]
   },
@@ -385,6 +420,15 @@
      "key": "burn_high",
      "swap": "printer_smoke",
      "hover": "printer_smoke"
+    },
+    {
+     "key": "december",
+     "overlay": {
+      "part": "december",
+      "dx": 4,
+      "dy": 5
+     },
+     "hover": "december"
     }
    ]
   },
@@ -964,7 +1008,8 @@
     ]
    },
    "when": "night",
-   "hover": "cart"
+   "hover": "cart",
+   "life": []
   },
   {
    "name": "deploy sign",
@@ -1019,6 +1064,28 @@
      "swap": "bottles_n"
     }
    ]
+  },
+  {
+   "name": "xmas tree",
+   "part": "xmas_tree",
+   "tiles": [
+    2,
+    2
+   ],
+   "order": 27,
+   "when": "december",
+   "hover": "xmas_tree",
+   "anchor": {
+    "row": [
+     "gate+3",
+     "bottom-9"
+    ],
+    "rows": [
+     "gate+3",
+     "bottom-9"
+    ]
+   },
+   "rule": "by the gate, only in December"
   }
  ],
  "props": {
@@ -1116,7 +1183,7 @@
       "plate": "Codex",
       "agent": true,
       "status": "working",
-      "mins": 0,
+      "mins": 75,
       "addr": "demo:2"
      },
      {
@@ -1203,7 +1270,13 @@
   "reception": "ring for the lift",
   "cart": "the cleaner works nights",
   "night": "ceiling lights off, desk lamps on",
-  "cat": "the office cat moves now and then"
+  "cat": "the office cat moves now and then",
+  "december": "tinsel on the printer. The printer did not ask",
+  "xmas_tree": "a tree built from monitor boxes. Nobody returned them",
+  "monday_am": "queue starts here, behind the coffee machine",
+  "lunch": "lunch: a tray, a sandwich, a cup",
+  "all_done": "nothing is on fire. Do not tell the printer",
+  "long_run": "a takeaway box by the desk: this agent has worked for over an hour"
  },
  "retired_files": [
   "cabinets_n_s1.png",
@@ -2143,6 +2216,72 @@
    "file": "worker_L7_wave_1_s{s}.png",
    "w": 16,
    "h": 24
+  },
+  "december": {
+   "file": "december_s{s}.png",
+   "w": 56,
+   "h": 5
+  },
+  "done_sign": {
+   "file": "done_sign_s{s}.png",
+   "w": 32,
+   "h": 16,
+   "texts": [
+    [
+     2,
+     2,
+     28,
+     6,
+     "nothing is",
+     "#2c6a34"
+    ],
+    [
+     2,
+     8,
+     28,
+     6,
+     "on fire",
+     "#2c6a34"
+    ]
+   ]
+  },
+  "lunch_food": {
+   "file": "lunch_food_s{s}.png",
+   "w": 20,
+   "h": 8
+  },
+  "queue_sign": {
+   "file": "queue_sign_s{s}.png",
+   "w": 32,
+   "h": 16,
+   "texts": [
+    [
+     2,
+     2,
+     28,
+     6,
+     "queue starts",
+     "#2a3c58"
+    ],
+    [
+     2,
+     8,
+     28,
+     6,
+     "here",
+     "#2a3c58"
+    ]
+   ]
+  },
+  "takeaway": {
+   "file": "takeaway_s{s}.png",
+   "w": 9,
+   "h": 9
+  },
+  "xmas_tree": {
+   "file": "xmas_tree_s{s}.png",
+   "w": 22,
+   "h": 28
   }
  },
  "images": [
@@ -2242,6 +2381,12 @@
   "counter_s4.png",
   "counter_s5.png",
   "counter_s6.png",
+  "december_s1.png",
+  "december_s2.png",
+  "december_s3.png",
+  "december_s4.png",
+  "december_s5.png",
+  "december_s6.png",
   "deploy_n_s1.png",
   "deploy_n_s2.png",
   "deploy_n_s3.png",
@@ -2260,6 +2405,12 @@
   "desk_s4.png",
   "desk_s5.png",
   "desk_s6.png",
+  "done_sign_s1.png",
+  "done_sign_s2.png",
+  "done_sign_s3.png",
+  "done_sign_s4.png",
+  "done_sign_s5.png",
+  "done_sign_s6.png",
   "drawers_n_s1.png",
   "drawers_n_s2.png",
   "drawers_n_s3.png",
@@ -2398,6 +2549,12 @@
   "lost_s4.png",
   "lost_s5.png",
   "lost_s6.png",
+  "lunch_food_s1.png",
+  "lunch_food_s2.png",
+  "lunch_food_s3.png",
+  "lunch_food_s4.png",
+  "lunch_food_s5.png",
+  "lunch_food_s6.png",
   "mark_bubble_s1.png",
   "mark_bubble_s2.png",
   "mark_bubble_s3.png",
@@ -2501,6 +2658,12 @@
   "printer_smoke_s4.png",
   "printer_smoke_s5.png",
   "printer_smoke_s6.png",
+  "queue_sign_s1.png",
+  "queue_sign_s2.png",
+  "queue_sign_s3.png",
+  "queue_sign_s4.png",
+  "queue_sign_s5.png",
+  "queue_sign_s6.png",
   "reception_n_s1.png",
   "reception_n_s2.png",
   "reception_n_s3.png",
@@ -2573,6 +2736,12 @@
   "tabletennis_s4.png",
   "tabletennis_s5.png",
   "tabletennis_s6.png",
+  "takeaway_s1.png",
+  "takeaway_s2.png",
+  "takeaway_s3.png",
+  "takeaway_s4.png",
+  "takeaway_s5.png",
+  "takeaway_s6.png",
   "vending_n_s1.png",
   "vending_n_s2.png",
   "vending_n_s3.png",
@@ -2962,6 +3131,12 @@
   "worker_L7_wave_1_s3.png",
   "worker_L7_wave_1_s4.png",
   "worker_L7_wave_1_s5.png",
-  "worker_L7_wave_1_s6.png"
+  "worker_L7_wave_1_s6.png",
+  "xmas_tree_s1.png",
+  "xmas_tree_s2.png",
+  "xmas_tree_s3.png",
+  "xmas_tree_s4.png",
+  "xmas_tree_s5.png",
+  "xmas_tree_s6.png"
  ]
 }

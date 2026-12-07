@@ -296,6 +296,14 @@
    "part": "chair_empty",
    "at": "empty",
    "chair": false
+  },
+  "long_run": {
+   "after_s": 3600,
+   "part": "thermos",
+   "at": "desk",
+   "dx": 24,
+   "dy": -7,
+   "hover": "long_run"
   }
  },
  "marks": {
@@ -374,6 +382,24 @@
       "_1"
      ],
      "still": "_0"
+    },
+    {
+     "key": "december",
+     "overlay": {
+      "part": "december",
+      "dx": 31,
+      "dy": 12
+     },
+     "hover": "december"
+    },
+    {
+     "key": "all_done",
+     "overlay": {
+      "part": "done_sign",
+      "dx": 36,
+      "dy": 44
+     },
+     "hover": "all_done"
     }
    ],
    "rule": "top left corner of the inside; jib 8 tiles when the plan is two rows; the hook swings while any agent works"
@@ -396,7 +422,8 @@
      "top+1"
     ]
    },
-   "rule": "top right corner"
+   "rule": "top right corner",
+   "life": []
   },
   {
    "name": "pallets",
@@ -416,7 +443,8 @@
      "top+4"
     ]
    },
-   "rule": "beside the container"
+   "rule": "beside the container",
+   "life": []
   },
   {
    "name": "skip",
@@ -436,7 +464,8 @@
      "top+9"
     ]
    },
-   "rule": "left side, away from the rooms"
+   "rule": "left side, away from the rooms",
+   "life": []
   },
   {
    "name": "excavator",
@@ -456,7 +485,8 @@
      "bottom-4"
     ]
    },
-   "rule": "bottom right corner"
+   "rule": "bottom right corner",
+   "life": []
   },
   {
    "name": "hole",
@@ -476,7 +506,8 @@
      "bottom-9"
     ]
    },
-   "rule": "right of the middle, three cones round it"
+   "rule": "right of the middle, three cones round it",
+   "life": []
   },
   {
    "name": "mixer",
@@ -525,7 +556,27 @@
      "bottom-4"
     ]
    },
-   "rule": "a break spot"
+   "rule": "a break spot",
+   "life": [
+    {
+     "key": "monday_am",
+     "overlay": {
+      "part": "queue_sign",
+      "dx": 8,
+      "dy": 16
+     },
+     "hover": "monday_am"
+    },
+    {
+     "key": "lunch",
+     "overlay": {
+      "part": "lunch_food",
+      "dx": 6,
+      "dy": 9
+     },
+     "hover": "lunch"
+    }
+   ]
   },
   {
    "name": "toilet",
@@ -545,7 +596,8 @@
      "bottom-8"
     ]
    },
-   "rule": "beside the picnic table"
+   "rule": "beside the picnic table",
+   "life": []
   },
   {
    "name": "coffee",
@@ -565,7 +617,8 @@
      "bottom-3"
     ]
    },
-   "rule": "beside the toilet"
+   "rule": "beside the toilet",
+   "life": []
   },
   {
    "name": "generator",
@@ -613,7 +666,8 @@
      "bottom-3"
     ]
    },
-   "rule": "near the gate"
+   "rule": "near the gate",
+   "life": []
   },
   {
    "name": "crate",
@@ -635,7 +689,8 @@
      "bottom-3"
     ]
    },
-   "rule": "by the gate, only on a Friday after 16:00"
+   "rule": "by the gate, only on a Friday after 16:00",
+   "life": []
   },
   {
    "name": "puddle",
@@ -656,7 +711,30 @@
      "top+7"
     ]
    },
-   "rule": "on the way to the gate"
+   "rule": "on the way to the gate",
+   "life": []
+  },
+  {
+   "name": "xmas tree",
+   "part": "xmas_tree",
+   "tiles": [
+    1,
+    2
+   ],
+   "order": 15,
+   "when": "december",
+   "hover": "xmas_tree",
+   "anchor": {
+    "row": [
+     "gate-6",
+     "bottom-3"
+    ],
+    "rows": [
+     "gate-6",
+     "bottom-3"
+    ]
+   },
+   "rule": "by the gate, only in December"
   }
  ],
  "props": {
@@ -773,7 +851,7 @@
       "plate": "Codex",
       "agent": true,
       "status": "working",
-      "mins": 0,
+      "mins": 75,
       "addr": "demo:2"
      },
      {
@@ -849,7 +927,13 @@
   "gate_board": "days since the last force push: 0",
   "burn_high": "the generator smokes",
   "night": "floodlights on and the cabin windows glow",
-  "pigeon": "moves to another post now and then"
+  "pigeon": "moves to another post now and then",
+  "december": "a string of lights on the crane. Safety has signed off",
+  "xmas_tree": "a small tree by the gate. It is also on the site plan",
+  "monday_am": "queue starts here, it is Monday",
+  "lunch": "lunch, until 13:00. The picnic table is open",
+  "all_done": "nothing is on fire",
+  "long_run": "a thermos by the desk: this agent has worked for over an hour"
  },
  "retired_files": [
   "hat_item_s1.png",
@@ -1502,6 +1586,72 @@
    "file": "worker_L7_wave_1_s{s}.png",
    "w": 16,
    "h": 24
+  },
+  "december": {
+   "file": "december_s{s}.png",
+   "w": 160,
+   "h": 7
+  },
+  "done_sign": {
+   "file": "done_sign_s{s}.png",
+   "w": 32,
+   "h": 16,
+   "texts": [
+    [
+     2,
+     2,
+     28,
+     6,
+     "nothing is",
+     "#2c6a34"
+    ],
+    [
+     2,
+     8,
+     28,
+     6,
+     "on fire",
+     "#2c6a34"
+    ]
+   ]
+  },
+  "lunch_food": {
+   "file": "lunch_food_s{s}.png",
+   "w": 20,
+   "h": 8
+  },
+  "queue_sign": {
+   "file": "queue_sign_s{s}.png",
+   "w": 32,
+   "h": 16,
+   "texts": [
+    [
+     2,
+     2,
+     28,
+     6,
+     "queue starts",
+     "#2a3c58"
+    ],
+    [
+     2,
+     8,
+     28,
+     6,
+     "here",
+     "#2a3c58"
+    ]
+   ]
+  },
+  "thermos": {
+   "file": "thermos_s{s}.png",
+   "w": 5,
+   "h": 10
+  },
+  "xmas_tree": {
+   "file": "xmas_tree_s{s}.png",
+   "w": 14,
+   "h": 26
   }
  },
  "images": [
@@ -1601,12 +1751,24 @@
   "crate_s4.png",
   "crate_s5.png",
   "crate_s6.png",
+  "december_s1.png",
+  "december_s2.png",
+  "december_s3.png",
+  "december_s4.png",
+  "december_s5.png",
+  "december_s6.png",
   "desk_s1.png",
   "desk_s2.png",
   "desk_s3.png",
   "desk_s4.png",
   "desk_s5.png",
   "desk_s6.png",
+  "done_sign_s1.png",
+  "done_sign_s2.png",
+  "done_sign_s3.png",
+  "done_sign_s4.png",
+  "done_sign_s5.png",
+  "done_sign_s6.png",
   "excavator_s1.png",
   "excavator_s2.png",
   "excavator_s3.png",
@@ -1697,6 +1859,12 @@
   "hole_s4.png",
   "hole_s5.png",
   "hole_s6.png",
+  "lunch_food_s1.png",
+  "lunch_food_s2.png",
+  "lunch_food_s3.png",
+  "lunch_food_s4.png",
+  "lunch_food_s5.png",
+  "lunch_food_s6.png",
   "mark_bubble_s1.png",
   "mark_bubble_s2.png",
   "mark_bubble_s3.png",
@@ -1884,6 +2052,12 @@
   "puddle_s4.png",
   "puddle_s5.png",
   "puddle_s6.png",
+  "queue_sign_s1.png",
+  "queue_sign_s2.png",
+  "queue_sign_s3.png",
+  "queue_sign_s4.png",
+  "queue_sign_s5.png",
+  "queue_sign_s6.png",
   "rack_s1.png",
   "rack_s2.png",
   "rack_s3.png",
@@ -1896,6 +2070,12 @@
   "skip_s4.png",
   "skip_s5.png",
   "skip_s6.png",
+  "thermos_s1.png",
+  "thermos_s2.png",
+  "thermos_s3.png",
+  "thermos_s4.png",
+  "thermos_s5.png",
+  "thermos_s6.png",
   "toilet_s1.png",
   "toilet_s2.png",
   "toilet_s3.png",
@@ -2189,6 +2369,12 @@
   "worker_L7_wave_1_s3.png",
   "worker_L7_wave_1_s4.png",
   "worker_L7_wave_1_s5.png",
-  "worker_L7_wave_1_s6.png"
+  "worker_L7_wave_1_s6.png",
+  "xmas_tree_s1.png",
+  "xmas_tree_s2.png",
+  "xmas_tree_s3.png",
+  "xmas_tree_s4.png",
+  "xmas_tree_s5.png",
+  "xmas_tree_s6.png"
  ]
 }

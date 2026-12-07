@@ -408,6 +408,21 @@ function stateGagKeys(g, list, tpm, weekday, hour) {
   return out;
 }
 
+// placeClockKeys: the keys of life by the clock (block L). list is [{status, ageS}], g the gags block
+// of rules.json, d is {month 0 to 11, weekday 0 to 6 (1 is Monday), hour 0 to 23} in local time.
+// december: the month. monday_am: Monday before g.monday_before. lunch: from g.lunch_from up to
+// g.lunch_to. long_run: an agent has worked g.long_run_s seconds or more. all_done: no agent works and
+// at least one is done.
+function placeClockKeys(g, list, d) {
+  const out = [];
+  if (d.month === 11) out.push("december");
+  if (d.weekday === 1 && d.hour < g.monday_before) out.push("monday_am");
+  if (d.hour >= g.lunch_from && d.hour < g.lunch_to) out.push("lunch");
+  if (list.some((a) => a.status === "working" && a.ageS >= g.long_run_s)) out.push("long_run");
+  if (list.length > 0 && !list.some((a) => a.status === "working") && list.some((a) => a.status === "done")) out.push("all_done");
+  return out;
+}
+
 // gagPos: where a gag picture of height h sits when it is attached to a prop. dx moves right
 // and dy moves down from the prop's top left corner; the answer uses the same edges as the
 // prop (placeProp), so the gag follows its prop in every zone.
@@ -587,12 +602,14 @@ function placeCountPart(stem, max, n) {
 // placeLandmarkLife: the part a landmark shows now and what moves. stem is the part (or the variant
 // stem) frames are added to. A life entry has a key and one of frames (suffixes stepped on the data
 // tick, still when the key is off), swap (another part while the key is on), loop (a second part
-// that fades by a native loop while the key is on) or count (the part grows with working_count),
-// and may have hover (the gag key of the hover text while it is on).
+// that fades by a native loop while the key is on), overlay (a part drawn over the landmark at dx, dy
+// from the landmark picture's top left corner while the key is on; its texts are drawn too) or count
+// (the part grows with working_count), and may have hover (the gag key of the hover text while it is on).
 function placeLandmarkLife(lm, stem, keys, working, tick) {
   let part = lm.variants ? stem + "_0" : lm.part;
   let tip = "";
   const loops = [];
+  const overlays = [];
   for (const e of lm.life || []) {
     // working_count is a number, not a flag: a count entry is always on
     // a count entry with no key is always on as well (the growing stack names no key)
@@ -601,9 +618,10 @@ function placeLandmarkLife(lm, stem, keys, working, tick) {
     if (e.swap && on) part = e.swap;
     if (e.count) part = placeCountPart(e.count.stem, e.count.max, working);
     if (e.loop && on) loops.push(e.loop);
+    if (e.overlay && on) overlays.push(e.overlay);
     if (e.hover && on) tip = e.hover;
   }
-  return { part: part, tip: tip, loops: loops };
+  return { part: part, tip: tip, loops: loops, overlays: overlays };
 }
 
 // placeWalkIndex: the stop No.Far is at after `tick` data ticks, a ping-pong over n stops.
@@ -822,6 +840,12 @@ function placeBuildAt(P, pr, cabs, zoneW, zoneH, ctx, cap) {
     const tipped = lf.tip ? P.gags[lf.tip] : lm.hover ? P.gags[lm.hover] : "";
     img(lf.part, pos[0] * T, oy, cls, tipped ? { id: "place-lm-" + lm.name, tip: tipped } : null);
     for (const lp of lf.loops) img(lp.part, pos[0] * T, oy, "life", { loop: { from: 0, to: 1, period: lp.period } });
+    for (const ov of lf.overlays) {
+      const op = P.parts[ov.part];
+      if (!op) continue;
+      img(ov.part, pos[0] * T + ov.dx, oy + ov.dy, "life");
+      for (const t of op.texts || []) text(pos[0] * T + ov.dx + t[0], oy + ov.dy + t[1] + t[3] / 2 - pr.text_px.small / 2, t[2], pr.text_px.small, t[4], t[5], "", false, "life");
+    }
     let texts = p.texts || [];
     let gate = null;
     if (lm.role === "gate_sign") {
@@ -911,6 +935,11 @@ function placeBuildAt(P, pr, cabs, zoneW, zoneH, ctx, cap) {
       }
       const da = at("desk");
       img(D.parts.desk, da[0], da[1], "core");
+      // long_run: an agent that has worked an hour or more has one small thing by its desk (workers.long_run:
+      // after_s, part, at (a spot of desk.at), dx, dy, hover), and the desk's hover text says why
+      const LR = W.long_run;
+      const longRun = !!(LR && d.agent && d.status === "working" && d.ageS >= LR.after_s);
+      if (longRun) img(LR.part, at(LR.at)[0] + LR.dx, at(LR.at)[1] + LR.dy, "core");
       const ma = at("monitor");
       // a state may name its own screen part (data key workers.state.<status>.screen), else the lit or the dark one
       img(po.state && po.state.screen ? po.state.screen : po.state && po.state.monitor ? D.parts.monitor_on[k % D.parts.monitor_on.length] : D.parts.monitor_off, ma[0], ma[1], "core");
@@ -926,7 +955,7 @@ function placeBuildAt(P, pr, cabs, zoneW, zoneH, ctx, cap) {
       items.push({ t: "rect", x: sx + pl.x, y: sy + pl.y, w: pl.w, h: pl.h, col: "", tok: "surface", cls: "core" });
       text(sx + pl.x + 1, sy + pl.y, pl.w - 2, pr.text_px.small, d.plate, "", "text_muted", false, "core");
       text(sx + pl.x + 1, sy + pl.y + pr.text_px.small, pl.w - 2, pr.text_px.small, d.word, "", d.tok, false, "core");
-      items.push({ t: "hit", act: "desk", id: "place-desk-" + d.address, address: d.address, ref: d, x: sx + D.hit.x, y: sy + D.hit.y, w: D.hit.w, h: D.hit.h, tip: d.tip, cls: "core" });
+      items.push({ t: "hit", act: "desk", id: "place-desk-" + d.address, address: d.address, ref: d, x: sx + D.hit.x, y: sy + D.hit.y, w: D.hit.w, h: D.hit.h, tip: longRun ? d.tip + " / " + P.gags[LR.hover] : d.tip, cls: "core" });
     });
     if (c.hidden.length) {
       const k = rd.slots.length - 1;
@@ -1702,7 +1731,7 @@ export default class Station extends View {
     try {
       // The demo sets the keys of place.json (demo.keys); night follows the real clock in both.
       const real = this.readStateKeys();
-      this.stateKeys = demo ? this.scene.data.demo.keys.concat(real.filter((k) => k === "night")) : real;
+      this.stateKeys = demo ? this.scene.data.demo.keys.concat(real.filter((k) => pr.clock_keys.indexOf(k) >= 0)) : real;
       const t = new Date(this.lastAgentMs > 0 ? this.lastAgentMs : Date.now());
       const hhmm = String(t.getHours()).padStart(2, "0") + ":" + String(t.getMinutes()).padStart(2, "0");
       const built = placeBuild(this.scene.data, pr, this.placeRooms(), this.zoneW, bodyH, { keys: this.stateKeys, demo: demo, hhmm: hhmm,
@@ -1798,7 +1827,8 @@ export default class Station extends View {
     const burn = shared("znd.burn.state");
     const tpm = burn && burn.data && burn.data.burn ? Number(burn.data.burn.tokens_per_minute) || 0 : 0;
     const d = new Date(now);
-    return stateGagKeys(this.rules.gags, list, tpm, d.getDay(), d.getHours());
+    return stateGagKeys(this.rules.gags, list, tpm, d.getDay(), d.getHours())
+      .concat(placeClockKeys(this.rules.gags, list, { month: d.getMonth(), weekday: d.getDay(), hour: d.getHours() }));
   }
 
   // activeGags: the gags of the scene whose key is on, from the keys of the Station and of one desk.

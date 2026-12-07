@@ -52,13 +52,19 @@
     "burn_high_tpm": 500000,
     "friday_from": 16,
     "night_from": 20,
-    "night_to": 6
+    "night_to": 6,
+    "monday_before": 10,
+    "lunch_from": 12,
+    "lunch_to": 13,
+    "long_run_s": 3600
   },
   "place": {
     "note": "The numbers and words of the place engine (scene kind place). What belongs to one place (its demo cast, inks, landmark order, No.Far lines) is in that place's place.json. engine_keys are the keys a life or when entry of a place.json may name.",
     "image_budget": 300,
     "drop_order": ["mark", "prop", "life", "landmark", "furniture"],
-    "engine_keys": ["no_agents", "all_idle", "all_working", "any_working", "done_just_now", "burn_high", "friday_late", "night", "working_count"],
+    "engine_keys": ["no_agents", "all_idle", "all_working", "any_working", "done_just_now", "burn_high", "friday_late", "night", "working_count",
+      "december", "monday_am", "lunch", "long_run", "all_done"],
+    "clock_keys": ["night", "december", "monday_am", "lunch"],
     "nofar": {
       "say_every": 4
     },

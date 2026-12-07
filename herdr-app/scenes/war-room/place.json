@@ -279,6 +279,14 @@
    "part": "chair_headset",
    "at": "empty",
    "chair": false
+  },
+  "long_run": {
+   "after_s": 3600,
+   "part": "pizza_box",
+   "at": "desk",
+   "dx": 17,
+   "dy": -2,
+   "hover": "long_run"
   }
  },
  "marks": {
@@ -331,7 +339,18 @@
     ]
    },
    "main": true,
-   "hover": "map"
+   "hover": "map",
+   "life": [
+    {
+     "key": "all_done",
+     "overlay": {
+      "part": "done_sign",
+      "dx": 48,
+      "dy": 50
+     },
+     "hover": "all_done"
+    }
+   ]
   },
   {
    "name": "coffee urn",
@@ -356,6 +375,24 @@
     {
      "key": "night",
      "swap": "urn_n"
+    },
+    {
+     "key": "monday_am",
+     "overlay": {
+      "part": "queue_sign",
+      "dx": 0,
+      "dy": 16
+     },
+     "hover": "monday_am"
+    },
+    {
+     "key": "lunch",
+     "overlay": {
+      "part": "lunch_food",
+      "dx": 5,
+      "dy": 16
+     },
+     "hover": "lunch"
     }
    ]
   },
@@ -617,6 +654,15 @@
     {
      "key": "night",
      "swap": "button_n"
+    },
+    {
+     "key": "december",
+     "overlay": {
+      "part": "december",
+      "dx": 9,
+      "dy": 10
+     },
+     "hover": "december"
     }
    ]
   },
@@ -1118,7 +1164,8 @@
     ]
    },
    "role": "gate_sign",
-   "hover": "incident"
+   "hover": "incident",
+   "life": []
   },
   {
    "name": "change freeze",
@@ -1139,7 +1186,8 @@
     ]
    },
    "when": "friday_late",
-   "hover": "friday_deploy"
+   "hover": "friday_deploy",
+   "life": []
   }
  ],
  "props": {
@@ -1239,7 +1287,7 @@
       "plate": "Codex",
       "agent": true,
       "status": "working",
-      "mins": 0,
+      "mins": 75,
       "addr": "demo:2"
      },
      {
@@ -1325,7 +1373,12 @@
   "exit": "the exit sign points at a wall",
   "drum": "cable, wound on",
   "night": "emergency light is on",
-  "mouse": "the bunker mouse moves now and then"
+  "mouse": "the bunker mouse moves now and then",
+  "december": "tinsel on the cover. The button is still not to be pressed",
+  "monday_am": "queue starts here, at the fuel",
+  "lunch": "lunch is on the fuel counter",
+  "all_done": "nothing is on fire. Check again in a minute",
+  "long_run": "a pizza box by the desk: this agent has worked for over an hour"
  },
  "retired_files": [],
  "parts": {
@@ -2036,6 +2089,67 @@
    "file": "worktable_n_s{s}.png",
    "w": 48,
    "h": 32
+  },
+  "december": {
+   "file": "december_s{s}.png",
+   "w": 14,
+   "h": 5
+  },
+  "done_sign": {
+   "file": "done_sign_s{s}.png",
+   "w": 32,
+   "h": 16,
+   "texts": [
+    [
+     2,
+     2,
+     28,
+     6,
+     "nothing is",
+     "#2c6a34"
+    ],
+    [
+     2,
+     8,
+     28,
+     6,
+     "on fire",
+     "#2c6a34"
+    ]
+   ]
+  },
+  "lunch_food": {
+   "file": "lunch_food_s{s}.png",
+   "w": 20,
+   "h": 8
+  },
+  "pizza_box": {
+   "file": "pizza_box_s{s}.png",
+   "w": 12,
+   "h": 5
+  },
+  "queue_sign": {
+   "file": "queue_sign_s{s}.png",
+   "w": 32,
+   "h": 16,
+   "texts": [
+    [
+     2,
+     2,
+     28,
+     6,
+     "queue starts",
+     "#2a3c58"
+    ],
+    [
+     2,
+     8,
+     28,
+     6,
+     "here",
+     "#2a3c58"
+    ]
+   ]
   }
  },
  "images": [
@@ -2099,12 +2213,24 @@
   "chair_s4.png",
   "chair_s5.png",
   "chair_s6.png",
+  "december_s1.png",
+  "december_s2.png",
+  "december_s3.png",
+  "december_s4.png",
+  "december_s5.png",
+  "december_s6.png",
   "desk_s1.png",
   "desk_s2.png",
   "desk_s3.png",
   "desk_s4.png",
   "desk_s5.png",
   "desk_s6.png",
+  "done_sign_s1.png",
+  "done_sign_s2.png",
+  "done_sign_s3.png",
+  "done_sign_s4.png",
+  "done_sign_s5.png",
+  "done_sign_s6.png",
   "drum_n_s1.png",
   "drum_n_s2.png",
   "drum_n_s3.png",
@@ -2231,6 +2357,12 @@
   "lockers_s4.png",
   "lockers_s5.png",
   "lockers_s6.png",
+  "lunch_food_s1.png",
+  "lunch_food_s2.png",
+  "lunch_food_s3.png",
+  "lunch_food_s4.png",
+  "lunch_food_s5.png",
+  "lunch_food_s6.png",
   "map_table_s1.png",
   "map_table_s2.png",
   "map_table_s3.png",
@@ -2321,7 +2453,19 @@
   "pizza5_s4.png",
   "pizza5_s5.png",
   "pizza5_s6.png",
+  "pizza_box_s1.png",
+  "pizza_box_s2.png",
+  "pizza_box_s3.png",
+  "pizza_box_s4.png",
+  "pizza_box_s5.png",
+  "pizza_box_s6.png",
   "preview.png",
+  "queue_sign_s1.png",
+  "queue_sign_s2.png",
+  "queue_sign_s3.png",
+  "queue_sign_s4.png",
+  "queue_sign_s5.png",
+  "queue_sign_s6.png",
   "rack_n_s1.png",
   "rack_n_s2.png",
   "rack_n_s3.png",

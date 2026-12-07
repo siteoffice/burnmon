@@ -194,6 +194,9 @@ func TestPlaceLifeSource(t *testing.T) {
 	seen := map[string]string{}
 	for _, l := range asList(pj["landmarks"]) {
 		for _, lf := range asList(asMap(l)["life"]) {
+			if asMap(lf)["overlay"] != nil {
+				continue // the overlays of block L (NR.23) are tested in place_nr23_test.go
+			}
 			seen[asStr(asMap(l)["name"])] = asStr(asMap(lf)["key"])
 		}
 	}

@@ -288,6 +288,14 @@
    "part": "seat_helmet",
    "at": "empty",
    "chair": false
+  },
+  "long_run": {
+   "after_s": 3600,
+   "part": "drink_pouch",
+   "at": "desk",
+   "dx": 24,
+   "dy": -6,
+   "hover": "long_run"
   }
  },
  "marks": {
@@ -366,6 +374,15 @@
      ],
      "still": "_0",
      "hover": "arm"
+    },
+    {
+     "key": "all_done",
+     "overlay": {
+      "part": "done_sign",
+      "dx": 70,
+      "dy": 60
+     },
+     "hover": "all_done"
     }
    ]
   },
@@ -470,6 +487,24 @@
     {
      "key": "night",
      "swap": "coffee_n"
+    },
+    {
+     "key": "monday_am",
+     "overlay": {
+      "part": "queue_sign",
+      "dx": 0,
+      "dy": 16
+     },
+     "hover": "monday_am"
+    },
+    {
+     "key": "lunch",
+     "overlay": {
+      "part": "lunch_food",
+      "dx": 6,
+      "dy": 17
+     },
+     "hover": "lunch"
     }
    ]
   },
@@ -574,6 +609,15 @@
     {
      "key": "night",
      "swap": "airlock2_n"
+    },
+    {
+     "key": "december",
+     "overlay": {
+      "part": "december",
+      "dx": 10,
+      "dy": 29
+     },
+     "hover": "december"
     }
    ]
   },
@@ -902,7 +946,8 @@
     ]
    },
    "role": "gate_sign",
-   "hover": "dock"
+   "hover": "dock",
+   "life": []
   },
   {
    "name": "deploy box",
@@ -923,7 +968,8 @@
     ]
    },
    "when": "friday_late",
-   "hover": "friday_deploy"
+   "hover": "friday_deploy",
+   "life": []
   }
  ],
  "props": {
@@ -1022,7 +1068,7 @@
       "plate": "Codex",
       "agent": true,
       "status": "working",
-      "mins": 0,
+      "mins": 75,
       "addr": "demo:2"
      },
      {
@@ -1109,7 +1155,12 @@
   "coffee": "a blob of coffee floats above the cup",
   "cot": "med bay",
   "rack": "spare suits",
-  "night": "the dark side: blue low light"
+  "night": "the dark side: blue low light",
+  "december": "a paper star on the airlock. Do not open it (again)",
+  "monday_am": "queue starts here, in zero gravity",
+  "lunch": "lunch is on the coffee machine",
+  "all_done": "nothing is on fire. Nothing has air either",
+  "long_run": "a drink pouch by the desk: this agent has worked for over an hour"
  },
  "retired_files": [],
  "parts": {
@@ -1824,6 +1875,67 @@
    "file": "worker_L3_wave_1_s{s}.png",
    "w": 16,
    "h": 24
+  },
+  "december": {
+   "file": "december_s{s}.png",
+   "w": 12,
+   "h": 12
+  },
+  "done_sign": {
+   "file": "done_sign_s{s}.png",
+   "w": 32,
+   "h": 16,
+   "texts": [
+    [
+     2,
+     2,
+     28,
+     6,
+     "nothing is",
+     "#2c6a34"
+    ],
+    [
+     2,
+     8,
+     28,
+     6,
+     "on fire",
+     "#2c6a34"
+    ]
+   ]
+  },
+  "drink_pouch": {
+   "file": "drink_pouch_s{s}.png",
+   "w": 5,
+   "h": 9
+  },
+  "lunch_food": {
+   "file": "lunch_food_s{s}.png",
+   "w": 20,
+   "h": 8
+  },
+  "queue_sign": {
+   "file": "queue_sign_s{s}.png",
+   "w": 32,
+   "h": 16,
+   "texts": [
+    [
+     2,
+     2,
+     28,
+     6,
+     "queue starts",
+     "#2a3c58"
+    ],
+    [
+     2,
+     8,
+     28,
+     6,
+     "here",
+     "#2a3c58"
+    ]
+   ]
   }
  },
  "images": [
@@ -1953,6 +2065,12 @@
   "crack_s4.png",
   "crack_s5.png",
   "crack_s6.png",
+  "december_s1.png",
+  "december_s2.png",
+  "december_s3.png",
+  "december_s4.png",
+  "december_s5.png",
+  "december_s6.png",
   "desk_s1.png",
   "desk_s2.png",
   "desk_s3.png",
@@ -1989,6 +2107,18 @@
   "dome_s4.png",
   "dome_s5.png",
   "dome_s6.png",
+  "done_sign_s1.png",
+  "done_sign_s2.png",
+  "done_sign_s3.png",
+  "done_sign_s4.png",
+  "done_sign_s5.png",
+  "done_sign_s6.png",
+  "drink_pouch_s1.png",
+  "drink_pouch_s2.png",
+  "drink_pouch_s3.png",
+  "drink_pouch_s4.png",
+  "drink_pouch_s5.png",
+  "drink_pouch_s6.png",
   "drone_n_s1.png",
   "drone_n_s2.png",
   "drone_n_s3.png",
@@ -2139,6 +2269,12 @@
   "lamp_pool_s4.png",
   "lamp_pool_s5.png",
   "lamp_pool_s6.png",
+  "lunch_food_s1.png",
+  "lunch_food_s2.png",
+  "lunch_food_s3.png",
+  "lunch_food_s4.png",
+  "lunch_food_s5.png",
+  "lunch_food_s6.png",
   "mark_bubble_s1.png",
   "mark_bubble_s2.png",
   "mark_bubble_s3.png",
@@ -2206,6 +2342,12 @@
   "pod_s5.png",
   "pod_s6.png",
   "preview.png",
+  "queue_sign_s1.png",
+  "queue_sign_s2.png",
+  "queue_sign_s3.png",
+  "queue_sign_s4.png",
+  "queue_sign_s5.png",
+  "queue_sign_s6.png",
   "rack_n_s1.png",
   "rack_n_s2.png",
   "rack_n_s3.png",

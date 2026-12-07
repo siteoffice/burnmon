@@ -363,11 +363,13 @@ func TestPlaceAnchorsKeepTheSite(t *testing.T) {
 		if !rows {
 			return map[string][2]int{"crane": {1, 1}, "container": {wt - 8, 1}, "pallets": {wt - 7, 4}, "skip": {1, 6}, "excavator": {wt - 9, ht - 4},
 				"hole": {wt/2 + 8, 3}, "mixer": {wt/2 - 1, 1}, "picnic": {wt/2 - 10, 2}, "toilet": {7, ht - 4}, "coffee": {11, ht - 3},
-				"generator": {gx - 6, ht - 4}, "crate": {gx + 5, ht - 3}, "puddle": {gx + 8, ht - 5}, "gate_board": {gx + 7, ht - 3}}
+				"generator": {gx - 6, ht - 4}, "crate": {gx + 5, ht - 3}, "puddle": {gx + 8, ht - 5}, "gate_board": {gx + 7, ht - 3},
+				"xmas tree": {gx - 6, ht - 3}}
 		}
 		return map[string][2]int{"crane": {1, 1}, "container": {wt - 7, 1}, "pallets": {wt - 6, 4}, "skip": {1, 9}, "excavator": {wt - 8, ht - 4},
 			"hole": {wt - 6, ht - 9}, "mixer": {wt - 5, ht - 13}, "picnic": {1, ht - 4}, "toilet": {1, ht - 8}, "coffee": {5, ht - 3},
-			"generator": {1, ht - 12}, "crate": {wt - 9, ht - 3}, "puddle": {wt - 8, 7}, "gate_board": {gx + 7, ht - 3}}
+			"generator": {1, ht - 12}, "crate": {wt - 9, ht - 3}, "puddle": {wt - 8, 7}, "gate_board": {gx + 7, ht - 3},
+			"xmas tree": {gx - 6, ht - 3}}
 	}
 	for _, c := range []struct {
 		key    string
@@ -479,7 +481,8 @@ func TestPlaceLifeKeys(t *testing.T) {
 		got = append(got, asStr(k))
 	}
 	sort.Strings(got)
-	want := []string{"all_idle", "all_working", "any_working", "burn_high", "done_just_now", "friday_late", "night", "no_agents", "working_count"}
+	want := []string{"all_done", "all_idle", "all_working", "any_working", "burn_high", "december", "done_just_now", "friday_late", "long_run", "lunch",
+		"monday_am", "night", "no_agents", "working_count"}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Errorf("engine_keys = %v, want %v", got, want)
 	}
