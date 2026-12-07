@@ -285,7 +285,7 @@ def cabin(wt, ht, items, night=False):
     d.line([(0, fy), (w - 1, fy)], fill=WOOD_L)
     # the door is a gap in the front wall (F1): the floor shows through it, a doormat lies just inside, a
     # metal step closes the bottom edge, two door posts stand at the sides, and the leaf stands open
-    # beside the gap on the left, upright, one worker (22 px) high, with a window and a handle
+    # beside the gap on the left, upright, one worker (about 30 px) high, with a window and a handle
     gl, gr = dx, dx + 2 * T - 1
     d.rectangle([gl, fy, gr, h - 5], fill=hexc('e0c088') if night else FLOOR)
     for y in range(fy + 3, h - 4, 8):
@@ -298,12 +298,12 @@ def cabin(wt, ht, items, night=False):
         d.line([(x, h - 3), (x + 1, h - 2)], fill=GREY_D)
     for x0 in (gl - 3, gr + 1):
         d.rectangle([x0, fy - 3, x0 + 2, h - 1], fill=WOOD_D, outline=INK)
-    lx0, ly0 = gl - 17, h - 22
+    lx0, ly0 = gl - 17, h - 30
     d.rectangle([lx0, ly0, lx0 + 11, h - 1], fill=hexc('3c78c8'), outline=hexc('1c3a70'))
-    d.rectangle([lx0 + 2, ly0 + 2, lx0 + 9, ly0 + 8], fill=hexc('8ab4e8'), outline=hexc('1c3a70'))
+    d.rectangle([lx0 + 2, ly0 + 2, lx0 + 9, ly0 + 12], fill=hexc('8ab4e8'), outline=hexc('1c3a70'))
     d.line([(lx0 + 3, ly0 + 3), (lx0 + 5, ly0 + 3)], fill=WHITE)
-    d.rectangle([lx0 + 2, ly0 + 11, lx0 + 9, h - 4], outline=hexc('1c3a70'))
-    d.rectangle([lx0 + 9, ly0 + 9, lx0 + 10, ly0 + 11], fill=YEL, outline=INK)
+    d.rectangle([lx0 + 2, ly0 + 15, lx0 + 9, h - 4], outline=hexc('1c3a70'))
+    d.rectangle([lx0 + 9, ly0 + 14, lx0 + 10, ly0 + 16], fill=YEL, outline=INK)
     for y in (ly0 + 3, h - 6):
         d.point((lx0, y), fill=INK)
     # name board on the roof: dark plate, light face, two text lines are set by the composer

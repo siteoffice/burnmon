@@ -152,9 +152,6 @@
      "pallets",
      "skip",
      "barrel",
-     "planks",
-     "planks",
-     "barrel",
      "barrel",
      "planks"
     ],
@@ -163,10 +160,7 @@
      "toilet",
      "coffee",
      "barrel",
-     "barrel",
-     "barrel",
-     "barrel",
-     "barrel",
+     "sandbags",
      "barrel"
     ],
     "works": [
@@ -174,11 +168,8 @@
      "excavator",
      "mixer",
      "cones",
-     "bricks",
-     "bricks",
-     "bricks",
-     "bricks",
-     "wheelbarrow"
+     "wheelbarrow",
+     "bricks"
     ]
    },
    "landmarks": [
@@ -258,7 +249,7 @@
      "why": ""
     }
    ],
-   "images": 114,
+   "images": 105,
    "nofar": true,
    "text_classes": [
     "board",
@@ -426,9 +417,6 @@
      "pallets",
      "skip",
      "barrel",
-     "planks",
-     "planks",
-     "barrel",
      "barrel",
      "planks"
     ],
@@ -437,10 +425,7 @@
      "toilet",
      "coffee",
      "barrel",
-     "barrel",
-     "barrel",
-     "barrel",
-     "barrel",
+     "sandbags",
      "barrel"
     ],
     "works": [
@@ -448,11 +433,8 @@
      "excavator",
      "mixer",
      "cones",
-     "bricks",
-     "bricks",
-     "bricks",
-     "bricks",
-     "wheelbarrow"
+     "wheelbarrow",
+     "bricks"
     ]
    },
    "landmarks": [
@@ -532,7 +514,7 @@
      "why": ""
     }
    ],
-   "images": 128,
+   "images": 119,
    "nofar": true,
    "text_classes": [
     "board",

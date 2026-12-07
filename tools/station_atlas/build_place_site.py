@@ -298,7 +298,8 @@ def compose(W, H, zone, name, night=False):
             kinds = CLUSTER_PROPS[cl]
             put = 0
             for (_, j, i) in tiles:
-                if put >= 2 or not free(i - 1, j, 3, 1):
+                # one prop per landmark, standing against it (the same rule as placeBuild in main.js)
+                if put >= 1 or _ > max(w, h) / 2 + 1 or not free(i - 1, j, 3, 1):
                     continue
                 kind = kinds[(len(clusters.get(cl, [])) + put) % len(kinds)]
                 block(i, j, 1, 1)
@@ -362,8 +363,6 @@ def compose(W, H, zone, name, night=False):
             lk = A.look(addr)
             if agent:
                 im.alpha_composite(A.chair(22), (sx + 9, sy + 6))
-            else:
-                im.alpha_composite(A.chair_empty(22), (sx + 9, sy))
             mk, hat_on_chair = '', False
             if agent:
                 if state == 'working':
@@ -378,6 +377,8 @@ def compose(W, H, zone, name, night=False):
             lit = (i % 2) if state == 'working' else None
             im.alpha_composite(A.desk(), (sx + 2, sy + 18))
             im.alpha_composite(A.monitor(lit), (sx + 4, sy + 10))
+            if not agent:
+                im.alpha_composite(A.chair_empty(22), (sx + 26, sy + 14))
             dd.rectangle([sx + 16, sy + 22, sx + 27, sy + 24], fill=A.hexc('3a424e'), outline=A.INK)
             images += 3
             if state == 'needs you':

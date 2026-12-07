@@ -199,9 +199,11 @@ def hole():
     for (x, y) in ((3, 12), (4, 34), (40, 24)):
         d.polygon([(x, y + 8), (x + 8, y + 8), (x + 4, y)], fill=CONE, outline=hexc('a0500c'))
         d.line([(x + 2, y + 4), (x + 6, y + 4)], fill=WHITE)
-    d.rectangle([22, 0, 23, 7], fill=WOOD_D)
-    d.rectangle([8, 0, 42, 5], fill=PAPER, outline=INK)
-    return im, [(10, 0, 31, 5, 'technical debt', hexc('7a1e1a'))]
+    # a board on a post like the force push board: two short lines, each wide enough to read at scale 3
+    d.rectangle([22, 10, 23, 20], fill=WOOD_D)
+    d.rectangle([4, 0, 43, 15], fill=hexc('2a303a'), outline=INK)
+    d.rectangle([6, 2, 41, 13], fill=PAPER)
+    return im, [(8, 2, 32, 6, 'technical', hexc('2a303a')), (8, 8, 32, 6, 'debt', hexc('b02818'))]
 
 
 def pallets():

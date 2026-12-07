@@ -767,7 +767,8 @@ function placeBuildAt(P, pr, cabs, zoneW, zoneH, ctx, cap) {
       cands.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
       let put = 0;
       for (const k of cands) {
-        if (put >= 2 || !free(k[2] - 1, k[1], 3, 1)) continue;
+        // one prop per landmark, standing against it (no lone barrel out in the yard)
+        if (put >= 1 || k[0] > Math.max(pl.w, pl.h) / 2 + 1 || !free(k[2] - 1, k[1], 3, 1)) continue;
         block(k[2], k[1], 1, 1);
         img("prop_" + kindsOf[(list.length + put) % kindsOf.length], k[2] * T, k[1] * T, "prop");
         list.push(1);
@@ -806,14 +807,15 @@ function placeBuildAt(P, pr, cabs, zoneW, zoneH, ctx, cap) {
       const sx = ox + cd.slots[k][0];
       const sy = oy + cd.slots[k][1];
       const po = placeDeskPose(d.agent, d.status, d.ageS, ctx.gags);
-      if (po.hat) img("chair_empty", sx + 9, sy, "core");
-      else img("chair", sx + 9, sy + 6, "core");
+      if (!po.hat) img("chair", sx + 9, sy + 6, "core");
       if (po.hat) { /* the hat hangs on the chair back */ }
       else if (po.pose === "sit") img("worker_L" + d.look + "_sit_" + (k % 2), sx + 12, sy + 2, "core");
       else if (po.pose === "mug") img("worker_L" + d.look + "_mug", sx + 12, sy + 1, "core");
       else img("worker_L" + d.look + "_" + po.pose + (po.pose === "wave" ? "_" + (k % 2) : ""), sx + 31, sy + 15, "core");
       img("desk", sx + 2, sy + 18, "core");
       img(po.monitor ? "monitor_" + (k % 2) : "monitor_off", sx + 4, sy + 10, "core");
+      // a desk with no agent: the chair stands pushed back at the right of the desk, in front of its edge
+      if (po.hat) img("chair_empty", sx + 26, sy + 14, "core");
       items.push({ t: "rect", x: sx + 16, y: sy + 22, w: 12, h: 3, col: pr.ink.keyboard, tok: "", cls: "core" });
       if (po.mark === "bubble" || po.mark === "tick") marks.push(["mark_" + po.mark, sx + 31, sy - 1]);
       else if (po.mark === "zzz") marks.push(["mark_zzz", sx + 12, sy - 14]);
