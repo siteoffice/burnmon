@@ -1,5 +1,6 @@
 {
   "schema": 1,
+  "button_off_opacity": 0.45,
   "style": {
     "font_mono": "JetBrains Mono",
     "font_ui": "",

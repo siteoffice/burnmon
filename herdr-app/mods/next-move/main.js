@@ -569,9 +569,10 @@ export default class NextMove extends View {
     const o = this.rules.style.button_other;
     const m = this.rules.style.button_main;
     return div().id(id).min_h(b.min_h).px(b.pad_x).flex().items_center().rounded(b.radius).track_focus(this.fh(id))
-      .when(!other || !on, (el) => el.bg(on ? this.tok(m.bg) : this.tok("surface_raised")))
-      .when(other && on, (el) => el.border_1().border_color(this.tok(o.line_colour)))
-      .text_color(on ? this.tok(other ? o.text : m.text) : this.tok("text_dim")).text_size(b.size).font_weight(b.weight)
+      .when(!other, (el) => el.bg(this.tok(m.bg)))
+      .when(other, (el) => el.border_1().border_color(this.tok(o.line_colour)))
+      .when(!on, (el) => el.opacity(this.rules.button_off_opacity))
+      .text_color(this.tok(other ? o.text : m.text)).text_size(b.size).font_weight(b.weight)
       .focus((s) => s.border(b.focus_ring).border_color(this.tok("text")))
       .when(on, (el) => el
         .hover((s) => s.bg(this.tok(other ? "surface_hover" : "accent")))
@@ -731,7 +732,7 @@ export default class NextMove extends View {
       .children(entries)
       .children(more)
       .child(div().flex_1())
-      .child(h_flex().child(this.button("units-new", "+", () => run("space.new", {}), !demo, r.demo_tip).tooltip(demo ? r.demo_tip : r.new_space_tip)));
+      .child(h_flex().child(this.button("units-new", "+", () => run("space.new", {}), !demo, r.demo_tip, false).tooltip(demo ? r.demo_tip : r.new_space_tip)));
   }
 
   // renderHead: the head line over the terminals (cockpit plan 4.3), 28 px in the layout. Left
@@ -1021,7 +1022,7 @@ export default class NextMove extends View {
   renderStrip(cx) {
     const r = this.rules;
     const s = this.strip;
-    const box = v_flex().h(r.row_px * r.strip_rows).px(10).py(4).gap(2).bg(this.tok("surface_raised"));
+    const box = v_flex().h(r.row_px * r.strip_rows).px(10).py(4).gap(2).border_t_1().border_color(this.tok(r.style.card.line_colour));
     if (s.phase === "empty") {
       return box.child(div().text_size(12).text_color(this.tok("text_dim")).child(r.empty_strip));
     }

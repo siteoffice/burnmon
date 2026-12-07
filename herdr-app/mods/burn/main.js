@@ -467,7 +467,8 @@ export default class Burn extends View {
     const shown = units.slice(0, r.panel_rows);
     const rows = shown.map((u) => {
       const sess = st.data.sessions.find((x) => x.folder === u.project);
-      const who = sess ? sess.agent || sess.vendor : "";
+      const raw = sess ? sess.agent || sess.vendor : "";
+      const who = (r.agent_words && r.agent_words[raw]) || raw;
       const name = u.project + (who ? ", " + who : "");
       const cost = fmtCost(r, u.cost && u.cost.eur, u.no_price);
       return h_flex().id("unit-row-" + u.project).h(r.row_px).gap(8).items_center()
@@ -520,9 +521,10 @@ export default class Burn extends View {
     const on = enabled !== false;
     const o = this.rules.style.button_other;
     return div().id(id).h(24).px(10).flex().items_center().rounded(4).track_focus(this.fh(id))
-      .when(!other || !on, (el) => el.bg(on ? this.tok("button") : this.tok("surface_raised")))
-      .when(!!other && on, (el) => el.border_1().border_color(this.tok(o.line_colour)))
-      .text_color(on ? this.tok(other ? o.text : "button_text") : this.tok("text_dim")).text_size(12)
+      .when(!other, (el) => el.bg(this.tok("button")))
+      .when(!!other, (el) => el.border_1().border_color(this.tok(o.line_colour)))
+      .when(!on, (el) => el.opacity(this.rules.button_off_opacity))
+      .text_color(this.tok(other ? o.text : "button_text")).text_size(12)
       .focus((s) => s.border_2().border_color(this.tok("text")))
       .when(!on && !!offTip, (el) => el.tooltip(offTip))
       .when(on, (el) => el
