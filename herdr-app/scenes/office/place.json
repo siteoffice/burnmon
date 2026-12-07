@@ -1052,8 +1052,8 @@
   "spots": [
    {
     "landmark": "printer",
-    "dx": 38,
-    "dy": -3
+    "dx": 34,
+    "dy": -7
    },
    {
     "edge": "top",
@@ -1237,13 +1237,13 @@
   },
   "cat_0": {
    "file": "cat_0_s{s}.png",
-   "w": 12,
-   "h": 8
+   "w": 24,
+   "h": 14
   },
   "cat_1": {
    "file": "cat_1_s{s}.png",
-   "w": 12,
-   "h": 8
+   "w": 24,
+   "h": 14
   },
   "chair": {
    "file": "chair_s{s}.png",
@@ -1288,15 +1288,15 @@
     [
      5,
      6,
-     80,
+     74,
      8,
      "days since the last force push: 0",
      "#f0c860"
     ],
     [
      5,
-     17,
-     78,
+     16,
+     70,
      6,
      "record: 0 days",
      "#8a94a4"
@@ -1311,15 +1311,15 @@
     [
      5,
      6,
-     80,
+     74,
      8,
      "days since the last force push: 0",
      "#f0c860"
     ],
     [
      5,
-     17,
-     78,
+     16,
+     70,
      6,
      "record: 0 days",
      "#8a94a4"
@@ -1333,9 +1333,9 @@
    "texts": [
     [
      2,
-     4,
+     6,
      44,
-     8,
+     6,
      "do not deploy",
      "#5a1c1c"
     ]
@@ -1348,9 +1348,9 @@
    "texts": [
     [
      2,
-     4,
+     6,
      44,
-     8,
+     6,
      "do not deploy",
      "#e8ecf4"
     ]

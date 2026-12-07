@@ -638,7 +638,13 @@ def vending_machine():
         d.line([(5, y + 5), (20, y + 5)], fill=hexc('5a6274'))
         for k in range(4):
             if r == 2 and k == 1:
-                d.rectangle([5 + k * 4, y - 1, 5 + k * 4 + 2, y + 2], fill=hexc(cols[(k + r) % 5]))
+                # the stuck bag: tilted, one corner caught on the coil, a gap under it
+                d.polygon([(5 + k * 4 - 1, y - 2), (5 + k * 4 + 4, y - 1), (5 + k * 4 + 3, y + 5), (5 + k * 4 - 2, y + 3)], fill=hexc('f08a1c'), outline=hexc('7a3a20'))
+                d.line([(5 + k * 4 - 1, y - 2), (5 + k * 4 + 4, y - 1)], fill=hexc('e8ecf4'))
+                d.point((5 + k * 4 + 1, y + 1), fill=WHITE)
+                d.point((5 + k * 4 + 4, y - 2), fill=INK)
+                continue
+            if r == 3 and k == 1:
                 continue
             d.rectangle([5 + k * 4, y, 5 + k * 4 + 2, y + 4], fill=hexc(cols[(k + r) % 5]))
     d.rectangle([24, 5, 28, 20], fill=hexc('14181e'))
@@ -757,14 +763,20 @@ def lost_property():
 
 
 def force_push_counter():
-    # 6 by 2 tiles: a wall counter board
+    # 6 by 2 tiles: a counter board on two posts with a brass frame, a lit zero tile and a pull cord
     im, d = canvas(96, 32)
     d.rectangle([0, 0, 95, 31], fill=hexc('202a40'), outline=INK)
-    d.rectangle([3, 3, 92, 28], fill=hexc('14181e'))
+    d.rectangle([2, 2, 93, 25], outline=hexc('c8a050'))
+    d.rectangle([3, 3, 92, 24], fill=hexc('14181e'))
     d.rectangle([3, 3, 92, 4], fill=hexc('f0a030'))
-    d.rectangle([84, 8, 89, 23], fill=hexc('2a303a'))
-    return im, [_txt(5, 6, 80, 8, 'days since the last force push: 0', hexc('f0c860')),
-                _txt(5, 17, 78, 6, 'record: 0 days', hexc('8a94a4'))]
+    d.rectangle([80, 7, 90, 22], fill=hexc('2a303a'), outline=hexc('c8a050'))
+    d.rectangle([83, 10, 87, 19], outline=hexc('f0c860'))
+    d.rectangle([6, 26, 9, 31], fill=hexc('6a727e'))
+    d.rectangle([86, 26, 89, 31], fill=hexc('6a727e'))
+    d.line([(46, 25), (46, 30)], fill=hexc('c8a050'))
+    d.ellipse([44, 29, 48, 31], fill=hexc('c8a050'))
+    return im, [_txt(5, 6, 74, 8, 'days since the last force push: 0', hexc('f0c860')),
+                _txt(5, 16, 70, 6, 'record: 0 days', hexc('8a94a4'))]
 
 
 def reception_desk():
@@ -784,11 +796,14 @@ def reception_desk():
 
 
 def sign_deploy():
-    # 3 by 1: the Friday sign for the server cupboard (not on the day mocks)
+    # 3 by 1: the Friday sign for the server cupboard (not on the day mocks): a hazard frame, red header
     im, d = canvas(48, 16)
     d.rectangle([0, 0, 47, 15], fill=hexc('f4e060'), outline=hexc('8a6a10'))
-    d.rectangle([0, 0, 47, 2], fill=RED)
-    return im, [_txt(2, 4, 44, 8, 'do not deploy', hexc('5a1c1c'))]
+    for x in range(0, 48, 6):
+        d.polygon([(x, 15), (x + 3, 15), (x + 6, 12), (x + 3, 12)], fill=INK)
+        d.polygon([(x, 0), (x + 3, 0), (x + 6, 3), (x + 3, 3)], fill=INK)
+    d.rectangle([0, 3, 47, 5], fill=RED)
+    return im, [_txt(2, 6, 44, 6, 'do not deploy', hexc('5a1c1c'))]
 
 
 def crate_bottles():
@@ -801,14 +816,27 @@ def crate_bottles():
 
 
 def cat():
-    # 12 by 8: the office cat asleep as a loaf
-    im, d = canvas(12, 8)
-    d.ellipse([0, 2, 11, 7], fill=hexc('e08a3c'), outline=hexc('8a4a1c'))
-    d.polygon([(8, 2), (9, 0), (10, 2)], fill=hexc('e08a3c'), outline=hexc('8a4a1c'))
-    d.polygon([(10, 3), (11, 1), (12, 3)], fill=hexc('e08a3c'))
-    d.line([(2, 4), (5, 4)], fill=hexc('b4601c'))
-    d.line([(2, 6), (6, 6)], fill=hexc('b4601c'))
-    d.line([(9, 5), (10, 5)], fill=INK)
+    # 24 by 14: the office cat asleep, curled, with ears, closed eyes, whiskers, a white tail tip and paws
+    im, d = canvas(24, 14)
+    OR, DK, LT = hexc('e08a3c'), hexc('8a4a1c'), hexc('f4b46c')
+    d.ellipse([0, 5, 17, 13], fill=OR, outline=DK)
+    for x in (5, 8, 11):
+        d.line([(x, 6), (x - 1, 11)], fill=hexc('b4601c'))
+    d.line([(1, 10), (0, 7)], fill=hexc('b4601c'))
+    d.point((0, 6), fill=WHITE)
+    d.polygon([(14, 4), (15, 0), (18, 3)], fill=OR, outline=DK)
+    d.polygon([(19, 3), (22, 0), (23, 4)], fill=OR, outline=DK)
+    d.point((16, 2), fill=hexc('f09aa8'))
+    d.point((22, 2), fill=hexc('f09aa8'))
+    d.ellipse([13, 3, 23, 12], fill=OR, outline=DK)
+    d.ellipse([15, 8, 21, 12], fill=LT)
+    d.line([(16, 6), (18, 6)], fill=INK)
+    d.line([(20, 6), (22, 6)], fill=INK)
+    d.point((19, 8), fill=hexc('e8607a'))
+    d.line([(12, 9), (14, 9)], fill=hexc('f4e8d0'))
+    d.line([(12, 11), (14, 10)], fill=hexc('f4e8d0'))
+    d.rectangle([14, 12, 16, 13], fill=WHITE, outline=GREY)
+    d.rectangle([20, 12, 22, 13], fill=WHITE, outline=GREY)
     return im
 
 

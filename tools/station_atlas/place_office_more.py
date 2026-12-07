@@ -196,12 +196,14 @@ def coffee_pool():
 
 
 def cat_frame(f):
-    # the office cat asleep as a loaf; frame 1 flicks the tail
+    # the office cat asleep, curled; frame 1 flicks the tail up
     im = O.cat()
     d = ImageDraw.Draw(im)
     if f:
-        d.line([(0, 4), (0, 6)], fill=hexc('b4601c'))
-        d.point((1, 3), fill=hexc('b4601c'))
+        d.line([(1, 10), (0, 7)], fill=hexc('e08a3c'))
+        d.line([(0, 7), (1, 3)], fill=hexc('b4601c'))
+        d.point((1, 2), fill=WHITE)
+        d.point((0, 6), fill=hexc('e08a3c'))
     return im
 
 

@@ -251,7 +251,7 @@
     "state": "open",
     "sign": "back in 5 min (since HH:MM)"
    },
-   "ground_free": 0.523,
+   "ground_free": 0.515,
    "night": false,
    "desk_lamps": 0,
    "screens_lit": 0,
@@ -516,7 +516,7 @@
     "state": "open",
     "sign": "back in 5 min (since HH:MM)"
    },
-   "ground_free": 0.534,
+   "ground_free": 0.527,
    "night": false,
    "desk_lamps": 0,
    "screens_lit": 0,
@@ -781,7 +781,7 @@
     "state": "open",
     "sign": "back in 5 min (since HH:MM)"
    },
-   "ground_free": 0.532,
+   "ground_free": 0.525,
    "night": true,
    "desk_lamps": 8,
    "screens_lit": 2,

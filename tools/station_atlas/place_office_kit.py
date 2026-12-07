@@ -273,7 +273,7 @@ def place_dict(lms, rdata):
         'lamps': {'day': 'floor_lamp_off', 'night': 'floor_lamp_on', 'tiles': [1, 2],
                   'pool': {'part': 'pool', 'dx': -32, 'dy': 6}, 'spots': 'block_corners', 'hover': 'night'},
         'mover': {'frames': ['cat_0', 'cat_1'], 'stay_ticks': 10, 'hover': 'cat',
-                  'spots': [{'landmark': 'printer', 'dx': 38, 'dy': -3},
+                  'spots': [{'landmark': 'printer', 'dx': 34, 'dy': -7},
                             {'edge': 'top', 'from': 6, 'every': 15, 'to': 'right-6', 'dx': 2, 'dy': 34},
                             {'free_desk': True, 'dx': 5, 'dy': -3},
                             {'landmark': 'lost property', 'dx': 18, 'dy': 3}]},

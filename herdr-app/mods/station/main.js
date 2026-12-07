@@ -2216,7 +2216,8 @@ export default class Station extends View {
     // The demo cast is not your sessions: its counts carry the demo line (rule 20).
     if (this.demoOn()) {
       const demoList = [];
-      for (const c of this.rules.place.demo) for (const d of c.desks) if (d.agent) demoList.push({ status: d.status });
+      const cast = this.scene && this.scene.data && this.scene.data.demo ? this.scene.data.demo.rooms : [];
+      for (const c of cast) for (const d of c.desks) if (d.agent) demoList.push({ status: d.status });
       // The demo line leads: a cut at the edge takes the counts, never the warning.
       // Two rows, each short enough for the pane: the warning, then the counts (NR.03, F8).
       return [this.rules.place.words.demo_line, [demoList.length + " " + (demoList.length === 1 ? w.agent : w.agents), demoList.filter((x) => x.status === "working").length + " " + w.working,

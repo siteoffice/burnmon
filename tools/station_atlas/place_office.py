@@ -169,6 +169,11 @@ def compose(W, H, zone, night):
              ('fern one', 2, 2, M.fern()), ('fern two', 2, 2, M.fern())]
     FLOOR = ['sofa corner', 'low drawers', 'low drawers two', 'column left', 'column right', 'ficus one', 'ficus two',
              'fern one', 'fern two']
+    # the force push counter stands at the foot of the floor, left of the lift: the spot of place.json
+    # (anchor gate-11, bottom-4), so the mock and the engine agree
+    cimg, ctx = O.force_push_counter()
+    cxp, cyp = gx - 11, ht - 5
+    block(cxp, cyp, 6, 2)
     placed = {}
     for (nm, w, h, part) in table:
         pos = scan(anchors[nm], w, h)
@@ -193,19 +198,18 @@ def compose(W, H, zone, night):
                 col = ink_night
             texts.append((px * T + a, py * T + b + e / 2 - SMALL_H / 2, c, SMALL_H, t, col, 'small'))
             signs.append(t)
-    # the force push counter hangs on the outer wall, between two windows
-    cimg, ctx = O.force_push_counter()
-    cxp = wt // 2 - 3
-    put(cimg, cxp * T, T, 'full' if False else None)
+    put(cimg, cxp * T, cyp * T, 'full' if night else None)
     for (a, b, c, e, t, col) in ctx:
-        texts.append((cxp * T + a, T + b + e / 2 - (BOARD_H if c > 70 else SMALL_H) / 2, c, BOARD_H if c > 70 else SMALL_H, t, col,
+        if night and col in (O.SIGN_INK, A.hexc('3a2810'), A.GREY_D):
+            col = ink_night
+        texts.append((cxp * T + a, cyp * T + b + e / 2 - (BOARD_H if c > 70 else SMALL_H) / 2, c, BOARD_H if c > 70 else SMALL_H, t, col,
                       'board' if c > 70 else 'small'))
         signs.append(t)
     lm_ok = set(placed) | {'force push counter'}
     # the office cat sleeps on the printer
     if 'printer' in placed:
         px, py = placed['printer'][0], placed['printer'][1]
-        put(O.cat(), px * T + 38, py * T - 3, 'full')
+        put(O.cat(), px * T + 34, py * T - 7, 'full')
     # a dying plant and a healthy one are one landmark; the monstera is also in every room
     # rooms, desks, workers
     room_out, marks_pos, lit_screens, lamps = [], [], 0, 0
