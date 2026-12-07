@@ -54,6 +54,24 @@ function longestWaiting(list) {
   return best;
 }
 
+// unitLine: the state line of one unit and the token of its colour, from the statuses of its
+// agents (cockpit plan 4.2). Parts in the order working, "<n> needs you", done, each only above 0;
+// all idle reads idle, no agent reads no agents. The colour is the strongest state: needs you
+// (Herdr's blocked), then working, then done, then idle. Words and tokens come from rules.json.
+function unitLine(rules, statuses) {
+  const w = rules.unit_words;
+  const k = rules.unit_tokens;
+  if (statuses.length === 0) return { text: w.none, token: k.none };
+  const n = { working: 0, blocked: 0, done: 0, idle: 0 };
+  for (const s of statuses) n[s] = (n[s] || 0) + 1;
+  const parts = [];
+  if (n.working > 0) parts.push(w.working);
+  if (n.blocked > 0) parts.push(fill(w.blocked, { n: n.blocked }));
+  if (n.done > 0) parts.push(w.done);
+  const token = n.blocked > 0 ? k.blocked : n.working > 0 ? k.working : n.done > 0 ? k.done : k.idle;
+  return { text: parts.length ? parts.join(", ") : w.idle, token: token };
+}
+
 // agentName: the tab name when someone named the tab, else the pane name, else the program name.
 function agentName(a, fallback) {
   for (const sp of spaces() || []) {
@@ -147,14 +165,16 @@ export default class NextMove extends View {
     for (let i = 0; i < 48; i++) this.fhPool.push(cx.focus_handle());
     cx.spawn(async (cx2) => {
       await this.loadStatic();
-      if (this.kind === "banner" || this.kind === "waits") await this.refresh();
+      if (this.kind === "banner" || this.kind === "waits" || this.kind === "panel") await this.refresh();
       cx2.notify();
       if (checking()) return;
-      if (this.kind === "banner" || this.kind === "waits") this.startWatching(cx2);
+      if (this.kind === "banner" || this.kind === "waits" || this.kind === "panel") this.startWatching(cx2);
       // A copy that started before the token file or the catalog was in the app
       // home reads them again until they load, else it draws blank for its life.
       // Once loaded, the tick does nothing.
       cx2.timer.every(this.rules ? this.rules.poll_ms : 3000, (cx3) => {
+        // The units, the rail and the soon panel read live Herdr state and shared values, so they draw again each tick.
+        if (this.kind === "units" || this.kind === "rail" || this.kind === "soon") cx3.spawn(async (cx4) => cx4.notify());
         if (!this.staticMissing()) return;
         cx3.spawn(async (cx4) => {
           await this.loadStatic();
@@ -175,6 +195,24 @@ export default class NextMove extends View {
     this.tokensOk = !!(tf && tf.tokens);
     this.tokensRead = true;
     if (this.kind === "views") await this.loadViews();
+    if (this.kind === "rail" && this.rules) await this.loadInstalled();
+  }
+
+  // loadInstalled: which mods of the rail entries are in the app home (their mod.json reads back).
+  // A mod that is not there makes its entry off, with the words "<mod> not installed" (rule 20).
+  async loadInstalled() {
+    const out = {};
+    for (const e of this.rules.rail) {
+      if (!e.mod || out[e.mod] !== undefined) continue;
+      let text = null;
+      try {
+        text = await readTextFile(appHome() + "/mods/" + e.mod + "/mod.json");
+      } catch (err) {
+        text = null;
+      }
+      out[e.mod] = text != null;
+    }
+    this.installed = out;
   }
 
   // The Views list: a catalog row with a view whose mod.json reads back.
@@ -428,7 +466,7 @@ export default class NextMove extends View {
     const cmd = shared(CMD_SLOT);
     if (!cmd || cmd.n === this.seenCmd) return;
     this.seenCmd = cmd.n;
-    if (this.kind !== "waits" || !this.rules) return;
+    if (this.kind !== "panel" || !this.rules) return;
     const item = this.state.items.find((i) => i.id === cmd.id);
     if (item && this.isSpecGate(item)) this.pressVerdict(item, "approve", cx);
   }
@@ -465,12 +503,12 @@ export default class NextMove extends View {
       case "views": return this.renderViews(cx);
       case "dock": return this.renderDock(cx);
       case "burn": return this.renderBurn(cx);
-      // The views of the cockpit that DA.04 and DA.05 build draw their label only until then.
-      case "units":
-      case "head":
-      case "rail":
-      case "panel":
-      case "soon": return this.renderPlaceholder();
+      // The head line is built in DA.05; it draws its label only until then.
+      case "units": return this.renderUnits(cx);
+      case "rail": return this.renderRail(cx);
+      case "panel": return this.renderPanel(cx);
+      case "soon": return this.renderSoon(cx);
+      case "head": return this.renderPlaceholder();
       default: return this.renderWaits(cx);
     }
   }
@@ -516,14 +554,18 @@ export default class NextMove extends View {
   // button has the five looks of UI rule 19: default, hover, pressed (active), a 2 px
   // focus ring, and off. An off button still takes the keyboard focus; offTip is its
   // hover text. Enter or Space on a focused button presses it.
-  button(id, label, onClick, enabled, offTip) {
+  // main false draws a button of the second kind: no fill, a 1 px line (cockpit plan 5, button_other).
+  button(id, label, onClick, enabled, offTip, main) {
     const on = enabled !== false;
+    const other = main === false;
+    const o = this.rules.style.button_other;
     return div().id(id).h(24).px(10).flex().items_center().rounded(4).track_focus(this.fh(id))
-      .bg(on ? this.tok("button") : this.tok("surface_raised"))
-      .text_color(on ? this.tok("button_text") : this.tok("text_dim")).text_size(12)
+      .when(!other || !on, (el) => el.bg(on ? this.tok("button") : this.tok("surface_raised")))
+      .when(other && on, (el) => el.border_1().border_color(this.tok(o.line_colour)))
+      .text_color(on ? this.tok(other ? o.text : "button_text") : this.tok("text_dim")).text_size(12)
       .focus((s) => s.border_2().border_color(this.tok("text")))
       .when(on, (el) => el
-        .hover((s) => s.bg(this.tok("accent")))
+        .hover((s) => s.bg(this.tok(other ? "surface_hover" : "accent")))
         .active((s) => s.bg(this.tok("surface_selected")))
         .on_click((e, cx) => onClick(e, cx))
         .on_key_down((e, cx) => {
@@ -585,7 +627,7 @@ export default class NextMove extends View {
         if (specGate) {
           setShared(SEL_SLOT, item.id);
           setShared(CMD_SLOT, { n: Date.now(), id: item.id });
-          this.showCentre("waits");
+          this.showPanel("waits", "panel-waits");
         } else {
           this.openItem(item);
         }
@@ -611,6 +653,193 @@ export default class NextMove extends View {
       .child(div().flex_1().truncate().text_size(13).text_color(this.tok("text")).tooltip(text).child(text))
       .when(!!this.state.slowNote, (el) => el.child(this.slowChild()))
       .child(this.button("banner-open-agent", r.words.open_terminal, () => this.openAgent(a)));
+  }
+
+  // renderUnits: the units rail (cockpit plan 4.2). One entry per Herdr space: the name, and under it
+  // the state line in the colour of its strongest state. The active space is a card. A click runs
+  // space.select, the "+" at the bottom runs space.new. More spaces than units_max end in "+N more"
+  // with the names on hover (no scroll, rule 11).
+  renderUnits(cx) {
+    const r = this.rules;
+    const s = r.style;
+    const list = agents() || [];
+    const all = spaces() || [];
+    const shown = all.slice(0, r.units_max);
+    const rest = all.slice(r.units_max);
+    const entries = shown.map((sp) => {
+      const line = unitLine(r, list.filter((a) => a.space === sp.id).map((a) => a.status));
+      const id = "unit-" + sp.id;
+      return v_flex().id(id).w_full().min_h(46).px(10).py(9).gap(2).rounded(s.card.radius).track_focus(this.fh(id))
+        .when(sp.active, (el) => el.bg(this.tok("surface_raised")).border_1().border_color(this.tok(s.card.line_colour)))
+        .hover((st) => st.bg(this.tok("surface_hover")))
+        .active((st) => st.bg(this.tok("surface_selected")))
+        .focus((st) => st.border_2().border_color(this.tok("text")))
+        .on_click(() => run("space.select", { id: sp.id }))
+        .on_key_down((e, cx2) => {
+          if (e.keystroke === "enter" || e.keystroke === "space") {
+            cx2.stop_propagation();
+            run("space.select", { id: sp.id });
+          }
+        })
+        .child(this.styled(div().truncate().tooltip(sp.name), Object.assign({}, this.rules.style.unit, { colour: "text" })).child(sp.name))
+        .child(this.styled(div().truncate().tooltip(line.text), { size: 11, mono: true, colour: line.token }).child(line.text));
+    });
+    const more = rest.length
+      ? [this.styled(div().truncate().tooltip(rest.map((sp) => sp.name).join(", ")), Object.assign({}, s.meta, { size: 12 })).child(fill(r.unit_more, { n: rest.length }))]
+      : [];
+    return v_flex().size_full().px(10).py(12).gap(6)
+      .child(this.label(this.rules.units_label))
+      .children(entries)
+      .children(more)
+      .child(div().flex_1())
+      .child(h_flex().child(this.button("units-new", "+", () => run("space.new", {})).tooltip(r.new_space_tip)));
+  }
+
+  // renderPanelCard: one wait as a card (cockpit plan 4.5): the label line with the group mark, the
+  // question on two lines at most, the meta line, and the buttons as built (Approve and Send back on a
+  // spec gate, Open on a row with a file). A click selects the card (rule 13 exception).
+  renderPanelCard(item) {
+    const r = this.rules;
+    const s = r.style;
+    const c = s.card;
+    const spec = this.isSpecGate(item);
+    const sel = shared(SEL_SLOT) === item.id;
+    const label = this.wordFor(item) + (item.project ? ", " + item.project : "");
+    const meta = "waits " + fmtAge(r, item.age_seconds) + (item.detail ? ", " + item.detail : "");
+    const buttons = h_flex().gap(8).items_center();
+    if (spec) {
+      for (const v of r.verdicts) {
+        buttons.child(this.button("btn-" + v.id + "-" + item.id, v.label, (e, cx2) => this.pressVerdict(item, v.id, cx2), true, "", v.id === "approve" ? undefined : false));
+      }
+    }
+    buttons.child(this.button("btn-open-" + item.id, "Open", () => this.openItem(item), !!this.itemFile(item), r.no_file_text, spec ? false : undefined));
+    return v_flex().id("card-" + item.id).w_full().flex_none().px(c.pad_x).py(c.pad_y).gap(c.gap).rounded(c.radius)
+      .bg(this.tok(c.bg)).border_1().border_color(this.tok(sel ? "accent" : c.line_colour))
+      .on_click(() => {
+        setShared(SEL_SLOT, item.id);
+        this.focus.focus();
+      })
+      .child(h_flex().gap(6).items_center().child(this.groupMark(item)).child(this.label(label)))
+      .child(this.styled(div().max_h(40).overflow_hidden().tooltip(item.title + " | " + (item.detail || "")), Object.assign({}, s.question, { colour: "text" })).child(item.title))
+      .child(this.styled(div().truncate().tooltip(meta), s.meta).child(meta))
+      .child(buttons);
+  }
+
+  // renderPanel: the Waits panel (cockpit plan 4.5): "WAITS ON YOU" with the count, the source words,
+  // at most panel_max_cards cards then "+N more", and the confirm strip fixed at the bottom. It reads
+  // through the same waitsRead slot as the banner, so there is one run for every copy (rule 16).
+  renderPanel(cx) {
+    this.takeCommand(cx);
+    const st = this.state;
+    const r = this.rules;
+    const s = r.style;
+    const shown = st.items.slice(0, r.panel_max_cards);
+    const rest = st.items.slice(r.panel_max_cards);
+    let body;
+    if (st.err) {
+      body = [this.styled(div().tooltip(st.err.text + ": " + (st.err.detail || "")), Object.assign({}, s.body, { colour: "warn" })).child(st.err.text),
+        this.styled(div().truncate().tooltip(st.err.detail || ""), s.meta).child("znd waits --json: " + (st.err.detail || ""))];
+    } else if (shown.length === 0) {
+      body = [this.styled(div(), Object.assign({}, s.body, { colour: "text_muted" })).child(st.loaded ? r.empty_banner : "Loading")];
+    } else {
+      body = shown.map((item) => this.renderPanelCard(item));
+      if (rest.length) {
+        body.push(this.styled(div().truncate().tooltip(rest.map((i) => i.title).join(" | ")), Object.assign({}, s.meta, { size: 12 })).child(fill(r.panel_more, { n: rest.length })));
+      }
+    }
+    return v_flex().id("panel-root").size_full().track_focus(this.focus)
+      .on_key_down((e, cx2) => {
+        if (e.keystroke === "escape") this.cancel(cx2);
+        else if (e.keystroke === "enter") this.confirm(cx2);
+      })
+      .child(v_flex().flex_1().p(12).gap(10)
+        .child(h_flex().items_center().gap(8)
+          .child(this.styled(div().flex_1(), Object.assign({}, s.label, { colour: "accent" })).child(r.panel_title))
+          .child(this.styled(div().flex_none(), s.meta).child(String(st.items.length))))
+        .child(this.styled(div().truncate().tooltip(this.countLine()), Object.assign({}, s.meta, { colour: "text_dim" })).child(this.countLine()))
+        .children(body))
+      .child(this.renderStrip(cx));
+  }
+
+  // renderRail: the panel rail (cockpit plan 4.4). Nine panel entries, a divider, then World, Theme and
+  // Settings. The chosen entry is a card in the accent colour. An entry whose mod is not installed is
+  // off, with its reason on hover (rule 20).
+  renderRail(cx) {
+    const r = this.rules;
+    const re = r.style.rail_entry;
+    const panel = String(shared("znd.panel") || "waits");
+    const view = String(shared("znd.view") || "terminals");
+    const views = { world: "world", theme: "themes", settings: "settings" };
+    const rows = this.rules.rail.map((e) => {
+      if (e.id === "divider") return div().w_full().h(1).flex_none().bg(this.tok("line"));
+      const on = this.railOn(e);
+      const chosen = e.act ? views[e.act] === view : panel === e.id;
+      const id = "rail-" + e.id;
+      return div().id(id).w_full().min_h(re.min_h).flex_none().flex().items_center().justify_center().rounded(re.radius).track_focus(this.fh(id))
+        .when(chosen, (el) => el.bg(this.tok("surface_raised")).border_1().border_color(this.tok("line")))
+        .focus((st) => st.border_2().border_color(this.tok("text")))
+        .when(on, (el) => el
+          .hover((st) => st.bg(this.tok("surface_hover")))
+          .active((st) => st.bg(this.tok("surface_selected")))
+          .on_click((ev, cx2) => this.pressRail(e, cx2))
+          .on_key_down((ev, cx2) => {
+            if (ev.keystroke === "enter" || ev.keystroke === "space") {
+              cx2.stop_propagation();
+              this.pressRail(e, cx2);
+            }
+          }))
+        .when(!on, (el) => el.tooltip(fill(r.not_installed, { mod: e.mod })))
+        .child(this.styled(div(), Object.assign({}, re, { colour: !on ? "text_dim" : chosen ? "accent" : "text_muted" })).child(e.label));
+    });
+    return v_flex().size_full().px(6).py(10).gap(4).children(rows);
+  }
+
+  // renderSoon: the panel of an entry that is not built: its name and the run it comes with.
+  renderSoon(cx) {
+    const r = this.rules;
+    const id = String(shared("znd.panel") || "");
+    const entry = r.rail.find((e) => e.id === id);
+    const name = entry ? entry.label : r.placeholder_labels.soon;
+    const runId = this.rules.soon[id];
+    return v_flex().size_full().p(12).gap(8)
+      .child(this.styled(div().tooltip(name), Object.assign({}, this.rules.style.unit, { colour: "text" })).child(name))
+      .when(!!runId, (el) => el.child(this.styled(div(), Object.assign({}, r.style.body, { colour: "text_muted" })).child(fill(r.soon_text, { run: runId }))));
+  }
+
+  // showPanel: the panel column shows one child and remembers it in znd.panel. It shows the cockpit
+  // first, so the banner button also works while the world view covers the body.
+  showPanel(panel, child) {
+    setShared("znd.panel", panel);
+    run("layout.select", { stack: "body", child: "cockpit" });
+    run("layout.select", { stack: "panels", child: child });
+  }
+
+  railOn(e) {
+    return !e.mod || !this.installed || this.installed[e.mod] !== false;
+  }
+
+  // pressRail: a panel entry shows its panel (the Soon panel for the ones not built). Burn pressed a
+  // second time opens the full Burn view. World shows the body child world; Theme and Settings show
+  // their centre child, as the dock buttons did.
+  pressRail(e, cx) {
+    if (e.act === "world") {
+      setShared("znd.view", "world");
+      run("layout.select", { stack: "body", child: "world" });
+    } else if (e.act === "theme") {
+      const now = shared("znd.view");
+      setShared("znd.view.before", now && now !== "themes" ? now : "terminals");
+      run("layout.select", { stack: "body", child: "cockpit" });
+      this.showCentre("themes");
+    } else if (e.act === "settings") {
+      setShared(OPEN_SETTINGS_SLOT, Date.now());
+      run("layout.select", { stack: "body", child: "cockpit" });
+      this.showCentre("settings");
+    } else if (e.id === "burn" && shared("znd.panel") === "burn") {
+      this.showCentre("burn");
+    } else {
+      this.showPanel(e.id, e.child || "panel-soon");
+    }
+    cx.notify();
   }
 
   renderViews(cx) {

@@ -237,11 +237,6 @@ export default class Burn extends View {
     for (let i = 0; i < 48; i++) this.fhPool.push(cx.focus_handle());
     cx.spawn(async (cx2) => {
       await this.loadStatic();
-      // The panel view is a label only until its data lands (cockpit plan 4.6); it reads nothing.
-      if (this.kind === "panel") {
-        cx2.notify();
-        return;
-      }
       await this.refresh(cx2);
       cx2.notify();
       if (checking()) return;
@@ -408,17 +403,64 @@ export default class Burn extends View {
     }
     switch (this.kind) {
       case "line": return this.renderLine(cx);
-      case "panel": return this.renderPanelLabel();
+      case "panel": return this.renderPanel(cx);
       default: return this.renderBurn(cx);
     }
   }
 
-  // renderPanelLabel: the compact Burn panel of the cockpit, label only for now. The label is
-  // the shared "label" style (rules.json style): mono capitals, muted.
-  renderPanelLabel() {
+  // label: a group label in the shared "label" style (rules.json style): mono capitals, 11 px.
+  label(text, colour) {
     const s = this.rules.style;
-    return v_flex().size_full().p(12).bg(this.tok("surface_raised"))
-      .child(div().text_size(s.label.size).font_family(s.font_mono).text_color(this.tok(s.label.colour)).child(this.rules.words.panel_label));
+    return div().flex_none().text_size(s.label.size).font_family(s.font_mono).text_color(this.tok(colour || s.label.colour)).child(String(text).toUpperCase());
+  }
+
+  // renderPanel: the compact Burn panel of the cockpit (cockpit plan 4.6). Head "BURN" with the source
+  // word and age of the data. Card 1: one row per unit with its cost, at most panel_rows rows then
+  // "+N more". Card 2: "5h and week: not measured" (BurnMon has no such field) and the 30 minute strip,
+  // which opens the full Burn view. It reads the same shared slot as the burn line; it never scrolls.
+  renderPanel(cx) {
+    const r = this.rules;
+    const w = r.words;
+    const s = r.style;
+    const st = this.cur();
+    const now = Date.now();
+    const card = () => v_flex().w_full().flex_none().px(s.card.pad_x).py(s.card.pad_y).gap(s.card.gap).rounded(s.card.radius)
+      .bg(this.tok(s.card.bg)).border_1().border_color(this.tok(s.card.line_colour));
+    const mono = (el, size, colour) => el.text_size(size).font_family(s.font_mono).text_color(this.tok(colour));
+    const units = st.data ? st.data.units : [];
+    const shown = units.slice(0, r.panel_rows);
+    const rows = shown.map((u) => {
+      const sess = st.data.sessions.find((x) => x.folder === u.project);
+      const who = sess ? sess.agent || sess.vendor : "";
+      const name = u.project + (who ? ", " + who : "");
+      const cost = fmtCost(r, u.cost && u.cost.eur, u.no_price);
+      return h_flex().id("unit-row-" + u.project).h(r.row_px).gap(8).items_center()
+        .child(mono(div().flex_1().truncate().tooltip(name), 12, "text").child(name))
+        .child(mono(div().flex_none().tooltip(cost + " (" + costLabel(r, u.cost) + ")"), 12, "text").child(cost));
+    });
+    let unitsBody;
+    if (!st.data) {
+      unitsBody = [mono(div().tooltip(st.err || ""), 12, "text_muted").child(isCollecting(r, st, now) ? w.collecting : w.no_burn_data)];
+    } else if (units.length === 0) {
+      unitsBody = [mono(div(), 12, "text_muted").child(w.no_sessions)];
+    } else {
+      unitsBody = rows;
+      if (units.length > shown.length) {
+        unitsBody = rows.concat([mono(div().h(r.row_px).flex().items_center(), 12, "text_muted").child("+" + (units.length - shown.length) + " more")]);
+      }
+    }
+    const word = headerWord(r, st, now);
+    return v_flex().id("burn-panel").size_full().p(12).gap(10)
+      .child(h_flex().items_center().gap(8)
+        .child(this.label(w.panel_label, "accent"))
+        .child(div().flex_1())
+        .child(mono(div().flex_none().truncate().tooltip(hoverText(st, st.data ? fmtExact(st.data.atMs) : "")), 11, "text_muted").child(word)))
+      .child(card().children(unitsBody))
+      .child(card()
+        .child(mono(div().truncate().tooltip(w.five_hour_week), 12, "text_muted").child(w.five_hour_week))
+        .child(h_flex().items_center().gap(8)
+          .child(mono(div().flex_none(), 12, "text").child(st.data && st.data.burn ? fmtTokens(r, st.data.burn.tokens_per_minute) + " " + w.tokens_per_minute : ""))
+          .child(this.renderStrip(st.data ? st.data.chart : null))));
   }
 
   // renderNoTokens: without the token file every tok() is the theme foreground,

@@ -54,7 +54,9 @@ func TestC2InspectorIgnoresSelectionOffStation(t *testing.T) {
 	}
 	for _, mod := range []string{"station", "next-move", "burn", "znd-settings"} {
 		js := readSibling(t, mod)
-		calls := strings.Count(js, `run("layout.select"`)
+		// DA.04: only a switch of the centre stack changes the shown view. The body and panels
+		// stacks (the world view, the cockpit, the panel column) are not centre children.
+		calls := strings.Count(js, `run("layout.select", { stack: "centre"`)
 		marks := strings.Count(js, `setShared("znd.view"`) + strings.Count(js, `setShared(VIEW_SLOT`)
 		if calls == 0 {
 			t.Errorf("%s has no layout.select call, test is stale", mod)

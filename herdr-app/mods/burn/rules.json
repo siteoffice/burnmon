@@ -38,9 +38,11 @@
   ],
   "strip": { "bars": 30, "bar_px": 3, "gap_px": 1, "max_px": 20, "button_px": 24, "min_points": 5 },
   "row_px": 28,
+  "panel_rows": 6,
   "detail_rows": 8,
   "words": {
     "panel_label": "BURN",
+    "five_hour_week": "5h and week: not measured",
     "file": "from BurnMon Dev's snapshot",
     "collector": "BurnMon Dev closed, collector every minute",
     "collecting": "collecting",

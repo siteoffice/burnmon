@@ -1466,9 +1466,16 @@ export default class Station extends View {
   // goBack shows Terminals and puts the keyboard in a terminal. It never touches the
   // selection, so Back keeps the desk.
   goBack() {
+    this.showCockpit();
     setShared(VIEW_SLOT, "terminals");
     run("layout.select", { stack: "centre", child: "terminals" });
     focusTerminal();
+  }
+
+  // showCockpit: the body stack shows its child cockpit (the world view covers it). Every way out of
+  // the world view goes through it, so Back and a click on a figure land in the terminals.
+  showCockpit() {
+    run("layout.select", { stack: "body", child: "cockpit" });
   }
 
   selectDesk(d) {
@@ -1483,6 +1490,7 @@ export default class Station extends View {
   openTerminal(a) {
     run("space.select", { id: a.space });
     run("tab.select", { id: a.tab });
+    this.showCockpit();
     setShared(VIEW_SLOT, "terminals");
     run("layout.select", { stack: "centre", child: "terminals" });
     run("pane.focus", { terminal: a.address });
@@ -1679,8 +1687,8 @@ export default class Station extends View {
   pickPlace(name, cx) {
     setShared(SCENE_SLOT, name);
     this.toggleDemo(true);
-    setShared(VIEW_SLOT, "station");
-    run("layout.select", { stack: "centre", child: "station" });
+    setShared(VIEW_SLOT, "world");
+    run("layout.select", { stack: "body", child: "world" });
     cx.notify();
   }
 
@@ -1800,6 +1808,7 @@ export default class Station extends View {
       else if (it.act === "gate") this.toggleDemo(false);
       else {
         run("space.select", { id: it.space });
+        this.showCockpit();
         setShared(VIEW_SLOT, "terminals");
         run("layout.select", { stack: "centre", child: "terminals" });
         focusTerminal();
@@ -2090,6 +2099,12 @@ export default class Station extends View {
     let child = String(shared("znd.view.before") || "terminals");
     if (child === "themes") child = "terminals";
     setShared(VIEW_SLOT, child);
+    // The value "world" is the body child; every other value is a centre child of the cockpit.
+    if (child === "world") {
+      run("layout.select", { stack: "body", child: "world" });
+      return;
+    }
+    this.showCockpit();
     run("layout.select", { stack: "centre", child: child });
     if (child === "terminals") focusTerminal();
   }
