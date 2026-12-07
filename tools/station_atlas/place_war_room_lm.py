@@ -172,21 +172,20 @@ def server_rack():
 
 
 def blast_door():
-    # 4 by 3 tiles: a heavy grey door with a wheel and hazard edges, the plate "prod"
+    # 4 by 3 tiles: a square sliding door with a red frame, a slot window and a rail on top, the plate "prod"
     im, d = canvas(64, 48)
-    d.rectangle([0, 0, 63, 47], fill=hexc('4a5260'), outline=INK)
-    d.rectangle([4, 4, 59, 47], fill=hexc('6a7688'), outline=INK)
+    d.rectangle([0, 0, 63, 47], fill=hexc('a02828'), outline=INK)
+    d.rectangle([4, 6, 59, 47], fill=hexc('6a7688'), outline=INK)
+    d.rectangle([4, 2, 59, 5], fill=hexc('3a424e'), outline=INK)
+    d.line([(32, 6), (32, 47)], fill=hexc('2a303a'))
+    d.rectangle([12, 16, 25, 21], fill=hexc('1a2230'), outline=INK)
+    d.rectangle([39, 16, 52, 21], fill=hexc('1a2230'), outline=INK)
+    d.rectangle([28, 28, 29, 38], fill=hexc('c4ccd8'), outline=INK)
+    d.rectangle([34, 28, 35, 38], fill=hexc('c4ccd8'), outline=INK)
     for x in range(4, 56, 8):
-        d.polygon([(x, 47), (x + 4, 47), (x + 8, 40), (x + 4, 40)], fill=W.HAZ_Y)
-    for y in (10, 24):
-        for x in (8, 54):
-            d.point((x, y), fill=hexc('2a303a'))
-    d.ellipse([22, 14, 41, 33], outline=hexc('2a303a'), width=2)
-    d.line([(22, 24), (41, 24)], fill=hexc('2a303a'))
-    d.line([(32, 14), (32, 33)], fill=hexc('2a303a'))
-    d.rectangle([29, 21, 34, 27], fill=hexc('c4ccd8'), outline=INK)
-    _plate(d, 20, 4, 24, 7)
-    return im, [(20, 4, 24, 7, 'prod', SIGN_INK)]
+        d.polygon([(x, 47), (x + 4, 47), (x + 8, 42), (x + 4, 42)], fill=W.HAZ_Y)
+    _plate(d, 20, 6, 24, 7)
+    return im, [(20, 6, 24, 7, 'prod', SIGN_INK)]
 
 
 def bunk():

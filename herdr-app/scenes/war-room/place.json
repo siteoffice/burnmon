@@ -323,11 +323,11 @@
    "anchor": {
     "row": [
      "centre-4",
-     "top+6"
+     "centre-14"
     ],
     "rows": [
      "centre-4",
-     "top+6"
+     "centre-14"
     ]
    },
    "main": true,
@@ -1346,7 +1346,7 @@
    "texts": [
     [
      20,
-     4,
+     6,
      24,
      7,
      "prod",
@@ -1361,7 +1361,7 @@
    "texts": [
     [
      20,
-     4,
+     6,
      24,
      7,
      "prod",

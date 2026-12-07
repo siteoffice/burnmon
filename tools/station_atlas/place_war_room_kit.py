@@ -111,7 +111,7 @@ def landmark_defs():
         return {'row': [x, y], 'rows': [x, y]}
     pz = lambda: LM.pizza(2)
     return [
-        ('map table', 'map_table', LM.map_table, (8, 5), 1, a('centre-4', 'top+6'),
+        ('map table', 'map_table', LM.map_table, (8, 5), 1, a('centre-4', 'centre-14'),
          {'main': True, 'hover': 'map', 'night': False}),
         ('coffee urn', 'urn', LM.coffee_urn, (2, 2), 2, a('left+3', 'top+4'), {'hover': 'fuel'}),
         ('pizza boxes', 'pizza', pz, (2, 3), 3, a('left+6', 'top+4'),
