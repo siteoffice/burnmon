@@ -55,7 +55,7 @@ func TestDA07PlusIsLined(t *testing.T) {
 // P3: the confirm strip reads as part of the panel: the column background and a 1 px line on top.
 func TestDA07StripIsPartOfPanel(t *testing.T) {
 	src := readFile(t, "main.js")
-	i := strings.Index(src, "  renderStrip(cx) {")
+	i := strings.Index(src, "  renderStrip(cx, items) {")
 	if i < 0 {
 		t.Fatal("renderStrip not found")
 	}

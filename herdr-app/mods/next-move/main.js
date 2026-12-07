@@ -826,7 +826,7 @@ export default class NextMove extends View {
           .child(this.styled(div().flex_none(), s.meta).child(String(st.items.length))))
         .child(this.styled(div().truncate().tooltip(this.countLine()), Object.assign({}, s.meta, { colour: "text_dim" })).child(this.countLine()))
         .children(body))
-      .child(this.renderStrip(cx));
+      .child(this.renderStrip(cx, st.items));
   }
 
   // renderRail: the panel rail (cockpit plan 4.4). Nine panel entries, a divider, then World, Theme and
@@ -1016,14 +1016,17 @@ export default class NextMove extends View {
         .child(this.button("back", "Back", () => this.showCentre("terminals")))
         .child(div().flex_1().truncate().text_size(12).text_color(this.tok("text_muted")).tooltip(this.countLine()).child(this.countLine())))
       .child(v_flex().flex_1().overflow_y_scrollbar().children(body))
-      .child(this.renderStrip(cx));
+      .child(this.renderStrip(cx, st.items));
   }
 
-  renderStrip(cx) {
+  // renderStrip: the confirm strip, fixed height (rule 6). Empty, it shows its hint only while a spec
+  // gate row is listed, so a panel with nothing to pick shows no instruction (rule 8).
+  renderStrip(cx, items) {
     const r = this.rules;
     const s = this.strip;
     const box = v_flex().h(r.row_px * r.strip_rows).px(10).py(4).gap(2).border_t_1().border_color(this.tok(r.style.card.line_colour));
     if (s.phase === "empty") {
+      if (!(items || []).some((i) => this.isSpecGate(i))) return box;
       return box.child(div().text_size(12).text_color(this.tok("text_dim")).child(r.empty_strip));
     }
     box.child(div().truncate().text_size(13).text_color(this.tok("text")).tooltip(s.title).child(s.title));

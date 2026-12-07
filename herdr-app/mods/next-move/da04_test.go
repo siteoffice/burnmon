@@ -209,7 +209,7 @@ func TestDA04T8Panel(t *testing.T) {
 	body := fnBody(t, src, "  renderPanel(cx) {", "\n  // renderRail")
 	for _, need := range []string{
 		"this.takeCommand(cx)", "panel_title", "this.countLine()", "panel_max_cards", "panel_more", "this.renderPanelCard(",
-		"this.renderStrip(cx)", "empty_banner", "st.err", `"accent"`,
+		"this.renderStrip(cx, st.items)", "empty_banner", "st.err", `"accent"`,
 	} {
 		if !strings.Contains(body, need) {
 			t.Errorf("renderPanel lacks %q", need)
