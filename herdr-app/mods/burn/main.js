@@ -630,6 +630,9 @@ export default class Burn extends View {
     const hover = r.words.strip_hover + ", " + points + " " + r.words.points;
     const on = chart !== null;
     const open = () => {
+      // Keep the view before the full Burn view, so the next press on Burn in the rail goes back to it.
+      const now = String(shared("znd.view") || "terminals");
+      if (now !== "burn") setShared("znd.view.before", now);
       setShared("znd.view", "burn");
       run("layout.select", { stack: "centre", child: "burn" });
     };

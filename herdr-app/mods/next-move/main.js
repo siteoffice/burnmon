@@ -1027,6 +1027,8 @@ export default class NextMove extends View {
   // first, so the banner button also works while the world view covers the body.
   showPanel(panel, child) {
     setShared("znd.panel", panel);
+    // Showing the cockpit ends the world view, so znd.view names the centre child that shows again.
+    if (shared("znd.view") === "world") setShared("znd.view", this.keptView("world"));
     run("layout.select", { stack: "body", child: "cockpit" });
     run("layout.select", { stack: "panels", child: child });
   }
@@ -1077,11 +1079,17 @@ export default class NextMove extends View {
     open();
   }
 
-  // backView: show the view kept before an entry's view, else Terminals. A kept view that is the
-  // entry's own view or the scene picker would loop, so it reads Terminals.
+  // keptView: the view kept in znd.view.before, as a view that exists. A kept view that is the entry's
+  // own view, the scene picker (it would loop) or one the layout lacks (Station's own "station") reads
+  // Terminals.
+  keptView(own) {
+    const v = String(shared("znd.view.before") || "terminals");
+    return v !== own && ["terminals", "settings", "burn", "world"].indexOf(v) >= 0 ? v : "terminals";
+  }
+
+  // backView: show the view kept before an entry's view, else Terminals.
   backView(own) {
-    let child = String(shared("znd.view.before") || "terminals");
-    if (child === own || child === "themes") child = "terminals";
+    const child = this.keptView(own);
     setShared("znd.view", child);
     // The value "world" is the body child; every other value is a centre child of the cockpit.
     if (child === "world") {
