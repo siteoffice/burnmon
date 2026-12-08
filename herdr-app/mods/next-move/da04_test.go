@@ -189,7 +189,7 @@ func TestDA04T5Rail(t *testing.T) {
 		}
 	}
 	press := fnBody(t, src, "  pressRail(e, cx) {", "\n  }\n")
-	for _, need := range []string{`"znd.panel"`, `stack: "body"`, `"world"`, `"themes"`, `"settings"`, "OPEN_SETTINGS_SLOT", "znd.view.before", "e.centre"} {
+	for _, need := range []string{`"znd.panel"`, `stack: "body"`, `"world"`, `"themes"`, `"settings"`, "OPEN_SETTINGS_SLOT", "this.toggleView(", "e.centre"} {
 		if !strings.Contains(press, need) {
 			t.Errorf("pressRail lacks %q", need)
 		}
