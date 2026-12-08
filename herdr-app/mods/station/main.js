@@ -1089,6 +1089,12 @@ function stagePickLight(S, slot, setting, keys) {
   return keys.indexOf((S.light && S.light.by) || "night") >= 0 ? "night" : "day";
 }
 
+// stageFilmHasCounts: true when the stage's own texts draw the counts for this light (a text with the source
+// counts, for that light or for every light). The world bar then leaves them out, so they stand once (F8).
+function stageFilmHasCounts(S, light) {
+  return !!S && Array.isArray(S.texts) && S.texts.some((x) => x.source === "counts" && (!x.set || x.set === light));
+}
+
 // stageElId: the id of an image or mask box, from its part and place. Pure, so a rebuild after a switch of
 // cast or light gives the same element the same id and the host can keep it.
 function stageElId(it) {
@@ -1627,14 +1633,18 @@ function stageBuild(S, cast, zoneW, zoneH, ctx) {
   const lineH = (px) => (Math.max(STAGE_MIN_PX, Math.floor(px * s)) * 1.3) / s;
   if (ST && ST.meter) {
     const PM = ST.meter;
-    const subLines = (subText.length * Math.max(STAGE_MIN_PX, Math.floor(PM.sub_px * s)) * 0.56 + 2) / s > PM.w ? stageSplit(subText) : [subText];
+    // three texts, each on one line: the title, the value and one sub line. The sub line is the cast's own
+    // 5h and week figures, else the short window of the cost figure (F6); like the value it shrinks to the
+    // board and never wraps.
+    const subOne = (cast.meter && cast.meter.sub) || M.sub_short || subText;
+    const subPx = Math.min(PM.sub_px, Math.floor((PM.w - 4) / (subOne.length * 0.56)));
     const subTop = Math.max(PM.sub_y, PM.value_y + lineH(PM.value_px));
     txt({ x: PM.x, y: PM.label_y, w: PM.w, h: lineH(PM.label_px), txt: M.label, col: PM.label_col, px: PM.label_px, bold: true });
     // the value shrinks to fit the board ("not measured" is wider than "EUR 8.21/h" at full size)
     const valuePx = Math.min(PM.value_px, Math.floor((PM.w - 4) / (valueText.length * 0.6)));
     txt({ x: PM.x, y: PM.value_y, w: PM.w, h: lineH(PM.value_px), txt: valueText, col: PM.value_col, px: valuePx, bold: true, tip: meterTip });
-    if (subTop + subLines.length * lineH(PM.sub_px) <= ST.meter.board.y + ST.meter.board.h) {
-      subLines.forEach((ln, i) => txt({ x: PM.x, y: subTop + i * lineH(PM.sub_px), w: PM.w, h: lineH(PM.sub_px), txt: ln, col: PM.sub_col, px: PM.sub_px, tip: subText }));
+    if (subTop + lineH(subPx) <= ST.meter.board.y + ST.meter.board.h) {
+      txt({ x: PM.x, y: subTop, w: PM.w, h: lineH(subPx), txt: subOne, col: PM.sub_col, px: subPx, tip: subText });
     }
   } else {
     txt({ x: M.x, y: M.y + M.label_box.dy, w: mp.w, h: M.label_box.h, txt: M.label, tok: "text_muted", px: M.label_box.px });
@@ -1930,7 +1940,15 @@ export default class Station extends View {
         const who = String(c.source || "").split(" (")[0];
         if (who && credit.indexOf(who) < 0) credit.push(who);
       }
-      out.push({ name: name, title: String(sc.title || name), blurb: String(sc.blurb || ""), credit: credit.join("; "), kind: sc.kind === "place" ? "place" : "rooms" });
+      // demo: the card shows the demo preview button when the scene has a demo cast: a place scene, or a
+      // stage scene whose stage file holds the cast artboard (F7)
+      let demo = sc.kind === "place";
+      if (sc.kind === "stage") {
+        const file = /^[a-z0-9._-]{1,40}$/.test(String(sc.stage || "stage.json")) ? String(sc.stage || "stage.json") : "";
+        const st = file ? await readJson(appHome() + "/scenes/" + name + "/" + file) : null;
+        demo = !!(st && st.demo && st.demo.artboard);
+      }
+      out.push({ name: name, title: String(sc.title || name), blurb: String(sc.blurb || ""), credit: credit.join("; "), kind: sc.kind === "place" ? "place" : "rooms", demo: demo });
     }
     this.themes = out;
   }
@@ -2403,8 +2421,8 @@ export default class Station extends View {
     if (await readJson(appHome() + "/scenes/" + name + "/scene.json")) setShared(SCENE_SLOT, name);
   }
 
-  // pickPlace: the picker button of a place scene (the demo preview). It shows the place scene with the demo
-  // cast in the Station view; the saved scene setting is not touched.
+  // pickPlace: the picker button of a scene with a demo cast (the demo preview). It shows the scene with the
+  // demo cast (the artboard cast of a stage scene) in the Station view; the saved scene setting is not touched.
   pickPlace(name, cx) {
     setShared(SCENE_SLOT, name);
     this.toggleDemo(true);
@@ -3062,7 +3080,7 @@ export default class Station extends View {
         .child(div().h(ROW_H).flex_none().truncate().text_size(11).text_color(this.tok("text")).tooltip(t.blurb).child(t.blurb))
         .child(div().h(ROW_H).flex_none().truncate().text_size(11).text_color(this.tok("text_muted")).tooltip(t.credit).child(t.credit))
         .child(h_flex().h(24).flex_none().items_center()
-          .when(t.kind === "place", (el) => el.child(this.button("demo-" + c.name, r.place.words.preview_demo, (e2, cx2) => { cx2.stop_propagation(); this.pickPlace(c.name, cx2); }))));
+          .when(t.demo, (el) => el.child(this.button("demo-" + c.name, r.place.words.preview_demo, (e2, cx2) => { cx2.stop_propagation(); this.pickPlace(c.name, cx2); }))));
     });
     const heading = (text) => div().h(ROW_H + 8).flex_none().flex().items_center().text_size(12).text_color(this.tok("text_muted")).child(text);
     return v_flex().id("themes-root").size_full().bg(this.tok("surface")).track_focus(this.focus)
@@ -3183,7 +3201,7 @@ export default class Station extends View {
     return v_flex().h(T.h).flex_none()
       .child(h_flex().flex_1().min_h(0).px(12).items_center().gap(12)
         .child(div().flex_1().min_w(0).truncate().text_size(11).text_color(this.tok("text_muted")).tooltip(title).child(title))
-        .child(div().flex_none().text_size(12).text_color(this.tok("text_muted")).child(counts))
+        .when(!stageFilmHasCounts(this.scene.data, this.stageLight), (el) => el.child(div().flex_none().text_size(12).text_color(this.tok("text_muted")).child(counts)))
         .child(this.button("back", T.back, () => this.goBack())))
       .child(div().w("100%").h(1).flex_none().bg(this.tok("line")));
   }

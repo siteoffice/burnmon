@@ -20,6 +20,7 @@
           "id": "cockpit",
           "type": "row",
           "divider": { "width": 1, "color": "border" },
+          "resizable": false,
           "children": [
             {
               "id": "units-col",
@@ -54,85 +55,101 @@
               ]
             },
             {
-              "id": "work",
-              "type": "column",
+              "id": "main",
+              "type": "row",
+              "divider": { "width": 1, "color": "border" },
+              "resizable": true,
               "children": [
                 {
-                  "id": "tabs",
-                  "type": "block",
-                  "size": { "px": 30 },
-                  "content": { "mod": "tabs" }
-                },
-                {
-                  "id": "centre",
-                  "type": "stack",
-                  "active": "terminals",
+                  "id": "work",
+                  "type": "column",
                   "children": [
                     {
-                      "id": "terminals",
-                      "type": "column",
+                      "id": "tabs",
+                      "type": "block",
+                      "size": { "px": 30 },
+                      "content": { "mod": "tabs" }
+                    },
+                    {
+                      "id": "centre",
+                      "type": "stack",
+                      "active": "terminals",
                       "children": [
                         {
-                          "id": "head",
-                          "type": "block",
-                          "size": { "px": 30 },
-                          "content": { "mod": "next-move", "props": { "view": "head" } }
+                          "id": "terminals",
+                          "type": "column",
+                          "children": [
+                            {
+                              "id": "head",
+                              "type": "block",
+                              "size": { "px": 30 },
+                              "content": { "mod": "next-move", "props": { "view": "head" } }
+                            },
+                            {
+                              "id": "term",
+                              "type": "block",
+                              "content": { "tab": "active" }
+                            }
+                          ]
                         },
                         {
-                          "id": "term",
+                          "id": "settings",
                           "type": "block",
-                          "content": { "tab": "active" }
+                          "content": { "mod": "znd-settings" }
+                        },
+                        {
+                          "id": "burn",
+                          "type": "block",
+                          "content": { "mod": "burn", "props": { "view": "burn" } }
+                        },
+                        {
+                          "id": "themes",
+                          "type": "block",
+                          "content": { "mod": "station", "props": { "view": "themes" } }
                         }
                       ]
-                    },
-                    {
-                      "id": "settings",
-                      "type": "block",
-                      "content": { "mod": "znd-settings" }
-                    },
-                    {
-                      "id": "burn",
-                      "type": "block",
-                      "content": { "mod": "burn", "props": { "view": "burn" } }
-                    },
-                    {
-                      "id": "themes",
-                      "type": "block",
-                      "content": { "mod": "station", "props": { "view": "themes" } }
                     }
                   ]
-                }
-              ]
-            },
-            {
-              "id": "rail",
-              "type": "block",
-              "size": { "px": 72 },
-              "background": "chrome",
-              "resizable": false,
-              "content": { "mod": "next-move", "props": { "view": "rail" } }
-            },
-            {
-              "id": "panels",
-              "type": "stack",
-              "active": "panel-waits",
-              "size": { "px": 400 },
-              "background": "chrome",
-              "children": [
-                {
-                  "id": "panel-waits",
-                  "type": "block",
-                  "content": { "mod": "next-move", "props": { "view": "panel" } }
                 },
                 {
-                  "id": "panel-burn",
-                  "type": "block",
-                  "content": { "mod": "burn", "props": { "view": "panel" } }
-                },
-                {
-                  "id": "panel-soon",
-                  "type": "block",
-                  "content": { "mod": "next-move", "props": { "view": "soon" } }
+                  "id": "side",
+                  "type": "row",
+                  "size": { "px": 472 },
+                  "divider": { "width": 1, "color": "border" },
+                  "resizable": false,
+                  "children": [
+                    {
+                      "id": "rail",
+                      "type": "block",
+                      "size": { "px": 72 },
+                      "background": "chrome",
+                      "resizable": false,
+                      "content": { "mod": "next-move", "props": { "view": "rail" } }
+                    },
+                    {
+                      "id": "panels",
+                      "type": "stack",
+                      "active": "panel-waits",
+                      "background": "chrome",
+                      "children": [
+                        {
+                          "id": "panel-waits",
+                          "type": "block",
+                          "content": { "mod": "next-move", "props": { "view": "panel" } }
+                        },
+                        {
+                          "id": "panel-burn",
+                          "type": "block",
+                          "content": { "mod": "burn", "props": { "view": "panel" } }
+                        },
+                        {
+                          "id": "panel-soon",
+                          "type": "block",
+                          "content": { "mod": "next-move", "props": { "view": "soon" } }
+                        }
+                      ]
+                    }
+                  ]
                 }
               ]
             }

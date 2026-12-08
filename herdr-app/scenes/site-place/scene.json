@@ -2,7 +2,7 @@
  "schema": 0,
  "name": "site-place",
  "kind": "place",
- "title": "Site",
+ "title": "Site yard",
  "blurb": "A building site: cabins, a crane and a pigeon.",
  "preview": "preview.png",
  "place": "place.json",

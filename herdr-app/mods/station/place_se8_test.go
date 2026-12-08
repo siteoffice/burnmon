@@ -101,7 +101,7 @@ func TestOneRowAnchorsFillTopBand(t *testing.T) {
 
 // Finding 10: two scenes, two names. The rooms scene and the one-place scene must not both be "Site".
 func TestSceneTitlesDiffer(t *testing.T) {
-	want := map[string]string{"../../scenes/site/scene.json": "Site, rooms", "../../scenes/site-place/scene.json": "Site"}
+	want := map[string]string{"../../scenes/site/scene.json": "Site, rooms", "../../scenes/site-place/scene.json": "Site yard"}
 	for path, title := range want {
 		var sc struct {
 			Title string `json:"title"`

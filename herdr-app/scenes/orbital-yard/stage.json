@@ -143,7 +143,7 @@
   },
   "text": { "words": "{n} needs you", "tok": "state_needs_you", "plate_tok": "state_needs_you", "plate_text": "surface", "plate_text_col": "#ffffff" }
  },
- "meter": { "part": "meter", "x": 1078, "y": 508, "label": "YARD METER", "sub_words": "5h and week: not measured", "window": "last 5 min", "none": "not measured" },
+ "meter": { "part": "meter", "x": 1078, "y": 508, "label": "YARD METER", "sub_words": "5h and week: not measured", "window": "last 5 min", "sub_short": "last 5 min", "none": "not measured" },
  "nofar": {
   "frames": ["nofar_a", "nofar_b"],
   "y": 226, "x0": 12, "x1": 252, "step": 40, "w": 240, "h": 80,

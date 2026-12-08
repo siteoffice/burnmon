@@ -16,8 +16,8 @@ import (
 // with our own list first and Herdr's own block agents as the second child.
 func TestDA18LayoutAgentsStack(t *testing.T) {
 	_, by, parent, _ := loadDA(t)
-	if c := by["cockpit"]; daKids(c) != "units-col,work,rail,panels" {
-		t.Errorf("cockpit children = %s, want units-col,work,rail,panels", daKids(c))
+	if c := by["cockpit"]; daKids(c) != "units-col,main" {
+		t.Errorf("cockpit children = %s, want units-col,main", daKids(c))
 	}
 	col := by["units-col"]
 	if col.Type != "column" || col.Size["px"] != 232 || col.Background != "chrome" || daKids(col) != "units,unit-agents" {

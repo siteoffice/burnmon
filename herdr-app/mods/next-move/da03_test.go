@@ -115,8 +115,12 @@ func TestDA03T1LayoutTree(t *testing.T) {
 	if b := by["body"]; b.Type != "stack" || b.Active != "cockpit" || daKids(b) != "cockpit,world" {
 		t.Errorf("body = %s active %s children %s, want a stack on cockpit with cockpit,world", b.Type, b.Active, daKids(b))
 	}
-	if c := by["cockpit"]; c.Type != "row" || daKids(c) != "units-col,work,rail,panels" || parent["cockpit"] != "body" {
-		t.Errorf("cockpit = %s children %s, want a row of units-col,work,rail,panels", c.Type, daKids(c))
+	// DR.03 (F12): work and the right side sit in the row main, so one line is left to drag
+	if c := by["cockpit"]; c.Type != "row" || daKids(c) != "units-col,main" || parent["cockpit"] != "body" {
+		t.Errorf("cockpit = %s children %s, want a row of units-col,main", c.Type, daKids(c))
+	}
+	if m := by["main"]; daKids(m) != "work,side" || parent["work"] != "main" || parent["rail"] != "side" || parent["panels"] != "side" {
+		t.Errorf("main children %s, want work,side with rail and panels inside side", daKids(m))
 	}
 	if w := by["work"]; w.Type != "column" || daKids(w) != "tabs,centre" {
 		t.Errorf("work = %s children %s, want a column of tabs,centre", w.Type, daKids(w))
@@ -130,7 +134,7 @@ func TestDA03T1LayoutTree(t *testing.T) {
 	if x := by["term"]; x.Content["tab"] != "active" {
 		t.Errorf("term content = %v, want the active tab", x.Content)
 	}
-	if p := by["panels"]; p.Type != "stack" || p.Active != "panel-waits" || p.Size["px"] != 400 || daKids(p) != "panel-waits,panel-burn,panel-soon" {
+	if p := by["panels"]; p.Type != "stack" || p.Active != "panel-waits" || p.Size["px"] != 0 || daKids(p) != "panel-waits,panel-burn,panel-soon" {
 		t.Errorf("panels = %s active %s px %d children %s", p.Type, p.Active, p.Size["px"], daKids(p))
 	}
 	for _, id := range []string{"units-col", "rail", "panels"} {

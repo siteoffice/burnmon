@@ -206,7 +206,8 @@ func TestPlaceNR03PickerAndDefault(t *testing.T) {
 	if _, err := os.Stat("../../scenes/site/scene.json"); err != nil {
 		t.Errorf("the rooms folder must stay in the repo: %v", err)
 	}
-	for _, f := range []string{"../../scenes/site-place/scene.json", "../../scenes/site-place/place.json"} {
+	// DR.03 (F9): the card of the place reads "Site yard" (scene.json); its place.json keeps "Site"
+	for f, title := range map[string]string{"../../scenes/site-place/scene.json": "Site yard", "../../scenes/site-place/place.json": "Site"} {
 		var sc struct {
 			Title string `json:"title"`
 		}
@@ -217,8 +218,8 @@ func TestPlaceNR03PickerAndDefault(t *testing.T) {
 		if err := json.Unmarshal(b, &sc); err != nil {
 			t.Fatal(err)
 		}
-		if sc.Title != "Site" {
-			t.Errorf("%s title = %q, want Site", f, sc.Title)
+		if sc.Title != title {
+			t.Errorf("%s title = %q, want %q", f, sc.Title, title)
 		}
 	}
 	src := readFile(t, "main.js")
