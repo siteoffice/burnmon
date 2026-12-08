@@ -660,8 +660,8 @@ func TestPickerListsSceneFolders(t *testing.T) {
 	// must be a folder.
 	// NR.10, NR.15 and NR.20: the office, the war room and the station place are built and not listed until their listing gate (P.5).
 	// DA.20: the building site (a stage scene) is built and not listed until its listing gate (DA.25).
-	// DN.02: building-site-v2 (parts only so far) is built and not listed until its listing gate (DN.09).
-	unlisted := map[string]bool{"site": true, "office": true, "war-room": true, "station-place": true, "building-site": true, "building-site-v2": true}
+	// DN.09: building-site-v2 passed its listing gate and is listed first.
+	unlisted := map[string]bool{"site": true, "office": true, "war-room": true, "station-place": true, "building-site": true}
 	have := map[string]bool{}
 	for _, f := range folders {
 		have[f] = true
@@ -692,7 +692,7 @@ func TestPickerListsSceneFolders(t *testing.T) {
 			t.Errorf("%s preview.png must be a 16:9 PNG (%v)", n, err)
 		}
 	}
-	cards := pickerCards(idx.Scenes, "site-place")
+	cards := pickerCards(idx.Scenes, "building-site-v2")
 	marked := 0
 	for _, c := range cards {
 		if strings.HasSuffix(c, "*") {

@@ -180,7 +180,8 @@ func dn5Segments(words []string, join, needsTok string, working, needs, done, id
 				key, n = k, v
 			}
 		}
-		if key == "{done}" && n == 0 {
+		// DN.09 (P14): one zero rule, every zero count is left out except the working count
+		if key != "{working}" && n == 0 {
 			continue
 		}
 		seg := dn5Seg{Txt: strings.Replace(w, key, itoa5(n), 1)}

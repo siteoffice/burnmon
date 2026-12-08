@@ -13,7 +13,7 @@ import (
 
 // pickerRank is the order of the run file (section 9, block K): Site, Office, War room, Station.
 // The old rooms scene "station" comes last, after the place of the same title.
-var pickerRank = []string{"site-place", "office", "war-room", "station-place", "station"}
+var pickerRank = []string{"building-site-v2", "site-place", "office", "war-room", "station-place", "station"}
 
 func nr26Listed(t *testing.T) []string {
 	var idx struct {
@@ -27,8 +27,8 @@ func nr26Listed(t *testing.T) []string {
 
 func TestNR26PickerOrder(t *testing.T) {
 	listed := nr26Listed(t)
-	if len(listed) == 0 || listed[0] != "site-place" {
-		t.Fatalf("the picker starts with Site (site-place), got %v", listed)
+	if len(listed) == 0 || listed[0] != "building-site-v2" {
+		t.Fatalf("the picker starts with Building site (building-site-v2), got %v", listed)
 	}
 	last := -1
 	for _, n := range listed {

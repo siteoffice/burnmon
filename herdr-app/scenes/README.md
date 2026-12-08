@@ -7,14 +7,14 @@ Station opens the picker: one card per scene listed in `index.json`.
 
 ## The folder and the picker
 
-- `index.json` lists the scene folders the picker shows, in this order: Site, Office, War room,
+- `index.json` lists the scene folders the picker shows, in this order: Building site, Site, Office, War room,
   Station. A folder that is not listed stays in the repo and can be shown through the prop `scene`.
 - `scene.json` names the scene: `name`, `kind` (`place`), `title`, `blurb` (one line of text for the
   card, 70 characters at most, plain ASCII), `preview` (`preview.png`, 16:9), `place` (`place.json`)
   and `credits` (source and licence of each part).
 - Each card shows the preview, the title, the blurb, the credit line and the button
   "Preview with demo agents". One click on the card applies the scene and saves the settings key
-  `scene`. The default of that key is `site-place`.
+  `scene`. The default of that key is `building-site-v2` (the site yard is `site-place`).
 - A place is listed only when it passes the listing gate: the naming test (nine of ten sprites named
   right), read shots with the demo cast and the real cast, and vet, tests and `herdr-app check`.
   "Station" (the place) replaces the old scene `station` in the list only when it is listed.

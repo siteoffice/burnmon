@@ -15,7 +15,7 @@ func TestSceneKey(t *testing.T) {
 	if !ok {
 		t.Fatal("the table has no key scene")
 	}
-	if s.Group != "Theme" || s.Default != "site-place" || s.Title == "" || s.Help == "" {
+	if s.Group != "Theme" || s.Default != "building-site-v2" || s.Title == "" || s.Help == "" {
 		t.Errorf("scene = %+v", s)
 	}
 	if len(s.Help) > 80 {
@@ -132,7 +132,7 @@ func TestSceneShowReadsFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if e := r.Entry("scene"); e.Current != "site-place" || e.Valid || e.Raw != "No Good" {
-		t.Errorf("bad scene entry = %+v, want default site-place, not valid, raw kept", e)
+	if e := r.Entry("scene"); e.Current != "building-site-v2" || e.Valid || e.Raw != "No Good" {
+		t.Errorf("bad scene entry = %+v, want default building-site-v2, not valid, raw kept", e)
 	}
 }

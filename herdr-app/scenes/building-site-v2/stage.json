@@ -155,7 +155,7 @@
   "night": {
    "sign": { "fill": "#04080c", "line": "#eadcc8", "text": "#eadcc8", "line_w": 1, "line_needs_tok": "state_needs_you", "radius": 0, "h": 20, "px": 10.5, "per": 8.1, "pad": 16, "min_w": 54, "upper": true, "hang": "one", "hang_col": "#eadcc8" },
    "label": { "plate": "", "text": "#ffb066", "px": 11, "radius": 0, "per": 8.4, "upper": true },
-   "label_empty": { "plate": "", "text": "#ffb066", "px": 13, "radius": 0, "per": 10, "pad": 20, "upper": true },
+   "label_empty": { "plate": "#04080c", "text": "#ffb066", "px": 13, "radius": 0, "per": 10, "pad": 20, "upper": true },
    "chip": { "plate": "#04080c", "line": "#ffb066", "line_w": 1, "text": "#ffb066", "px": 12, "radius": 0 },
    "hut_label": { "plate": "", "text": "#ffb066", "px": 10.5, "radius": 0, "per": 8.4, "y": 508 },
    "lamp_text": { "x": 1147, "y": 196, "w": 180, "h": 18, "px": 14, "plate": false, "upper": true },

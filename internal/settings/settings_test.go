@@ -27,7 +27,7 @@ func TestTableRows(t *testing.T) {
 		"theme_follow_herdr":          {"Theme", "follow", "skin-packs"},
 		"theme_follow_burnmon_dev":    {"Theme", "follow", "skin-packs"},
 		"theme_follow_control_centre": {"Theme", "follow", "skin-packs"},
-		"scene":                       {"Theme", "site-place", ""},
+		"scene":                       {"Theme", "building-site-v2", ""},
 		"skin":                        {"Theme", "znd-dark", ""},
 		"agents_list":                 {"Cockpit", "own", ""},
 		"scene_light":                 {"Theme", "auto", ""},

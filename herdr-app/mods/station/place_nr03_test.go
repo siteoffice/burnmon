@@ -200,8 +200,8 @@ func TestPlaceNR03PickerAndDefault(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := strings.Join(idx.Scenes, ",")
-	if got != "site-place,station" {
-		t.Errorf("index.json lists %q, want site-place,station", got)
+	if got != "building-site-v2,site-place,station" {
+		t.Errorf("index.json lists %q, want building-site-v2,site-place,station", got)
 	}
 	if _, err := os.Stat("../../scenes/site/scene.json"); err != nil {
 		t.Errorf("the rooms folder must stay in the repo: %v", err)

@@ -267,9 +267,5 @@ func TestDN02SceneFolder(t *testing.T) {
 	if err := json.Unmarshal([]byte(readFile(t, "../../scenes/index.json")), &idx); err != nil {
 		t.Fatal(err)
 	}
-	for _, n := range idx.Scenes {
-		if n == "building-site-v2" {
-			t.Error("index.json lists building-site-v2 before its listing gate (turn DN.09)")
-		}
-	}
+	// DN.09: the gate holds, the scene is listed (TestDN09ListedFirstAndDefault).
 }

@@ -1250,7 +1250,7 @@ function stageCountSegments(T, c) {
   const out = [];
   for (const w of T.words || T.counts_words) {
     const n = w.indexOf("{done}") >= 0 ? c.done : w.indexOf("{needs}") >= 0 ? c.needs : w.indexOf("{idle}") >= 0 ? c.idle : c.working;
-    if (w.indexOf("{done}") >= 0 && n === 0) continue;
+    if (w.indexOf("{working}") < 0 && n === 0) continue;
     if (out.length) out[out.length - 1].txt += T.join || ", ";
     out.push({ txt: fill(w, { working: c.working, needs: c.needs, done: c.done, idle: c.idle }), tok: w.indexOf("{needs}") >= 0 && n > 0 ? T.needs_tok || "" : "" });
   }
@@ -1639,17 +1639,19 @@ function stageBuild(S, cast, zoneW, zoneH, ctx) {
   const stops = Math.floor((N.x1 - N.x0) / N.step) + 1;
   const nx = N.x0 + placeWalkIndex(ctx.tick, stops) * N.step;
   img(N.frames[ctx.tick % N.frames.length], nx, N.y, N.w, N.h, { id: "stage-nofar", glide: true, tip: ctx.words.nofar_hover });
+  const robot = items[items.length - 1];
   const say = nofarSay(ctx.tick, ctx.say_every, ctx.nofar.say_ticks, N.lines);
   const NS = ST && ST.nofar_say;
   if (say && NS) {
     // his line in the paint of the look: a white box with a dark line by day, bare upper case text at night.
-    // It sits at fixed offsets from the robot's box and glides with him.
+    // It is a child of the robot's item at fixed offsets inside his box, so it has his left: a new line
+    // cannot land one step ahead of a robot that still glides, and the two never part (B2 of run DN).
     const words = NS.upper ? say.toUpperCase() : say;
     const lw = Math.min(NS.w, words.length * (NS.per || 7.3) + (NS.pad || 0));
-    const at = { id: "stage-nofar-say", x: Math.max(4, nx + NS.dx), y: N.y + NS.dy, w: lw, h: NS.h, txt: words, px: NS.px, glide: true };
-    if (NS.box) items.push(Object.assign({ t: "plate", fill_col: NS.fill, text_col: NS.text, line_col: NS.line, line_w: 2, radius: 12, bold: false, tip: say }, at));
-    else items.push(Object.assign({ t: "text", col: NS.text, left: true, tip: say }, at));
-  } else if (say) items.push({ t: "say", id: "stage-nofar-say", x: Math.max(4, nx + N.w / 2 - N.say.w / 2), y: N.y + N.say.dy, w: N.say.w, h: N.say.h, txt: say, glide: true });
+    const at = { id: "stage-nofar-say", x: NS.dx, y: NS.dy, w: lw, h: NS.h, txt: words, px: NS.px };
+    if (NS.box) robot.kid = Object.assign({ t: "plate", fill_col: NS.fill, text_col: NS.text, line_col: NS.line, line_w: 2, radius: 12, bold: false, tip: say }, at);
+    else robot.kid = Object.assign({ t: "text", col: NS.text, left: true, tip: say }, at);
+  } else if (say) robot.kid = { t: "say", id: "stage-nofar-say", x: N.w / 2 - N.say.w / 2, y: N.say.dy, w: N.say.w, h: N.say.h, txt: say };
   const LG = S.legend;
   if (S.texts) {
     // live texts at fixed places, each for one look: a source gives the words (legend, scene_title, counts,
@@ -2519,7 +2521,9 @@ export default class Station extends View {
       .when(!!it.id, (e) => e.id(it.id))
       .when(!!it.tip, (e) => e.tooltip(it.tip))
       .when(!!it.glide, (e) => e.when(this.motion, (e2) => e2.transition("left", { duration: this.rules.nofar.glide_ms, easing: "linear" })))
-      .child(pic);
+      .child(pic)
+      // a kid (No.Far's line) sits inside this box at its own offsets, so it moves with the box
+      .when(!!it.kid, (e) => e.child(this.placeItem(it.kid, s)));
   }
 
   // placeHit: the click area of a desk (selects it), a name board or "plus n more" (shows that
