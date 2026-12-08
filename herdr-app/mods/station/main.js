@@ -1381,7 +1381,11 @@ function stageBuild(S, cast, zoneW, zoneH, ctx) {
     const need = d.status === "blocked";
     if (!pointer) {
       const two = P.hang === "two";
-      for (const tx of two ? [g.x + 12, g.x + g.w - 12] : [cx]) items.push({ t: "rect", x: tx - (two ? 1.25 : 0.5), y: top, w: two ? 2.5 : 1, h: two ? 2 : 3, col: P.hang_col });
+      // sign.cord_dy: the cord starts that far under the beam line and ends at the sign top (a sign that
+      // hangs inside a cabin); with no key it is the short tick at the beam line
+      const cy = G.cord_dy != null ? top + G.cord_dy : top;
+      const ch = G.cord_dy != null ? Math.max(1, g.y - cy) : two ? 2 : 3;
+      for (const tx of two ? [g.x + 12, g.x + g.w - 12] : [cx]) items.push({ t: "rect", x: tx - (two ? 1.25 : 0.5), y: cy, w: two ? 2.5 : 1, h: ch, col: P.hang_col });
     }
     items.push(Object.assign({ t: "plate", x: g.x, y: g.y, w: g.w, h: g.h, txt: g.txt, line_w: P.line_w, radius: P.radius, px: P.px, bold: need, tip: d.tip },
       need ? { fill_tok: G.fill_needs_you, text_tok: G.text_needs_you } : { fill_col: P.fill, text_col: P.text },

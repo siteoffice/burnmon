@@ -134,7 +134,11 @@ def p_back():
 
 
 def p_wing_space():
-    return '<rect width="320" height="700" fill="#04060f"/>' + stars([(40, 60, 1), (120, 210, 1.5), (230, 120, 1), (280, 330, 1), (60, 470, 1.5), (200, 560, 1), (290, 640, 1)])
+    # the sun glow and its ray of `back` carry on into the left wing (the wing lies at back x -320 to 0, so
+    # its x is back x + 320), so the left edge of `back` shows no seam; the right wing copy shows only its
+    # first part, where this glow is empty
+    return ('<rect width="320" height="700" fill="#04060f"/><circle cx="430" cy="100" r="300" fill="url(#d-sun)"/>'
+            '<path d="M260 100 H680" stroke="#fff3c4" stroke-linecap="round" stroke-width="3" opacity=".5"/>') + stars([(40, 60, 1), (120, 210, 1.5), (230, 120, 1), (280, 330, 1), (60, 470, 1.5), (200, 560, 1), (290, 640, 1)])
 
 
 def p_mast():
