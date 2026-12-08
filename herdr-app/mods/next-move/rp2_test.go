@@ -17,7 +17,8 @@ func buttonLooks(t *testing.T, name, src string) {
 	lines := strings.Split(src, "\n")
 	n := 0
 	for i, l := range lines {
-		if !strings.Contains(l, ".h(24)") {
+		// A button is 24 px, or since DA.05 as high as the shared style block says (style.button.min_h).
+		if !strings.Contains(l, ".h(24)") && !strings.Contains(l, ".min_h(b.min_h)") {
 			continue
 		}
 		n++
@@ -53,7 +54,7 @@ func TestRP2SingleClickOpens(t *testing.T) {
 	if !strings.Contains(views, "this.showCentre(v.child)") {
 		t.Error("a click on a Views row does not open the view")
 	}
-	waits := src[strings.Index(src, "renderWaits(cx) {"):strings.Index(src, "renderStrip(cx) {")]
+	waits := src[strings.Index(src, "renderWaits(cx) {"):strings.Index(src, "renderStrip(cx, items) {")]
 	row := waits[strings.Index(waits, ".on_click(() => {"):]
 	row = row[:strings.Index(row, "})")]
 	if !strings.Contains(row, "setShared(SEL_SLOT, item.id)") || strings.Contains(row, "openItem") {
@@ -80,7 +81,7 @@ func TestRP2OpenOffWithoutFile(t *testing.T) {
 	if !strings.Contains(banner, "specGate || !!this.itemFile(item)") {
 		t.Error("the banner Open button is not off when the item has no file")
 	}
-	waits := src[strings.Index(src, "renderWaits(cx) {"):strings.Index(src, "renderStrip(cx) {")]
+	waits := src[strings.Index(src, "renderWaits(cx) {"):strings.Index(src, "renderStrip(cx, items) {")]
 	if !strings.Contains(waits, "!!this.itemFile(item)") {
 		t.Error("the Waits Open button is not off when the item has no file")
 	}

@@ -6,12 +6,16 @@
 // live in rules.json, which the Go tests check; this file only applies them.
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { appHome, home, exec, readTextFile, watchFolder, checking, theme, run, props, shared, setShared } from "herdr";
+import { appHome, home, exec, readTextFile, watchFolder, checking, theme, run, props, shared, setShared, agents, spaces, panes, focused, settings } from "herdr";
 
 const CMD_SLOT = "znd.next-move.command";
 const SEL_SLOT = "znd.next-move.selected";
 const OPEN_SETTINGS_SLOT = "znd.settings.open";
 const WAITS_SLOT = "znd.next-move.waits-read";
+// The cockpit demo: a shared value "on <start ms>" (or "off <ms>"), set by the prop cockpit_demo of a split
+// pane. The burn mod reads the same value for the burn line. It holds a time, so a restart finds it off.
+const DEMO_SLOT = "znd.cockpit.demo";
+let demoStamp = 0;
 // A run of znd waits that has not answered after this long is no run (the exec timeout of zndRun).
 const WAITS_PENDING_MS = 20000;
 
@@ -27,6 +31,92 @@ function fmtAge(rules, sec) {
     if (s >= u.min) return Math.floor(s / u.div) + " " + u.unit;
   }
   return s + " s";
+}
+
+// focusTerminal puts the keyboard in a terminal once Terminals shows: the terminal that
+// holds the focus now (focused()), else the first terminal of the active tab (R10).
+function focusTerminal() {
+  const f = focused();
+  let address = f && f.terminal ? f.terminal : null;
+  if (!address) {
+    const sp = (spaces() || []).find((s) => s.active);
+    const tab = sp ? (sp.tabs || []).find((tb) => tb.active) : null;
+    const pane = tab ? (panes() || []).find((p) => p.tab === tab.id && p.terminal) : null;
+    address = pane ? pane.terminal : null;
+  }
+  if (address) run("pane.focus", { terminal: address });
+}
+
+// longestWaiting: of the agents that need you, the one waiting longest (the oldest since;
+// an agent with no since comes last). Null when nobody needs you (R11).
+function longestWaiting(list) {
+  let best = null;
+  for (const a of list) {
+    if (a.status !== "blocked") continue;
+    if (!best || (a.since != null && (best.since == null || a.since < best.since))) best = a;
+  }
+  return best;
+}
+
+// unitLine: the state line of one unit and the token of its colour, from the statuses of its
+// agents (cockpit plan 4.2). Parts in the order working, "<n> needs you", done, each only above 0;
+// all idle reads idle, no agent reads no agents. The colour is the strongest state: needs you
+// (Herdr's blocked), then working, then done, then idle. Words and tokens come from rules.json.
+function unitLine(rules, statuses) {
+  const w = rules.unit_words;
+  const k = rules.unit_tokens;
+  if (statuses.length === 0) return { text: w.none, token: k.none };
+  const n = { working: 0, blocked: 0, done: 0, idle: 0 };
+  for (const s of statuses) n[s] = (n[s] || 0) + 1;
+  const parts = [];
+  if (n.working > 0) parts.push(w.working);
+  if (n.blocked > 0) parts.push(fill(w.blocked, { n: n.blocked }));
+  if (n.done > 0) parts.push(w.done);
+  const token = n.blocked > 0 ? k.blocked : n.working > 0 ? k.working : n.done > 0 ? k.done : k.idle;
+  return { text: parts.length ? parts.join(", ") : w.idle, token: token };
+}
+
+// snapRows: a height rounded up to whole grid rows. grid is the token file of the app home (znd.json),
+// which holds grid_row and grid_gap once (rule 16). n rows are n * grid_row + (n - 1) * grid_gap high.
+// The compact views of the later panel builds size their children with it.
+function snapRows(grid, h) {
+  const row = grid.grid_row;
+  const gap = grid.grid_gap;
+  if (!(h > 0)) return 0;
+  const n = Math.max(1, Math.ceil((h + gap) / (row + gap)));
+  return n * row + (n - 1) * gap;
+}
+
+// lastFolder: the last folder of a path, with either slash and no trailing slash.
+function lastFolder(p) {
+  const s = String(p || "").replace(/\\/g, "/").replace(/\/+$/, "");
+  return s.slice(s.lastIndexOf("/") + 1);
+}
+
+// unitMarks: a second mark for each unit whose name another unit also has (finding U1): the last folder
+// of its folder when that differs from the name and no other unit of the group has the same one, else
+// its number in the list, from 1. Units with a name of their own get no mark. Keyed by space id.
+function unitMarks(list) {
+  const out = {};
+  list.forEach((sp, i) => {
+    const same = list.filter((x) => x.name === sp.name);
+    if (same.length < 2) return;
+    const f = lastFolder(sp.folder);
+    const clash = same.filter((x) => lastFolder(x.folder) === f).length;
+    out[sp.id] = f && f !== sp.name && clash === 1 ? f : "#" + (i + 1);
+  });
+  return out;
+}
+
+// agentName: the tab name when someone named the tab, else the pane name, else the program name.
+function agentName(a, fallback) {
+  for (const sp of spaces() || []) {
+    const tb = (sp.tabs || []).find((x) => x.id === a.tab);
+    if (tb && tb.named) return tb.name;
+  }
+  if (a.pane_name) return a.pane_name;
+  if (a.program && a.program.name) return a.program.name;
+  return fallback;
 }
 
 function firstLine(text) {
@@ -90,13 +180,21 @@ export default class NextMove extends View {
     // did not carry them in a layout block, so every zone drew the default view.
     const given = props() || initProps || {};
     this.kind = given.view || "waits";
+    // A split pane may start the cockpit demo (props.cockpit_demo), for a look beside the design.
+    if (typeof given.cockpit_demo === "boolean" && !checking()) this.toggleDemo(given.cockpit_demo);
     this.rules = null;
     this.tokens = {};
+    this.grid = {};
+    this.skins = {};
+    this.radiusRef = 9;
     this.tokensOk = false;
     this.catalogOk = false;
     this.missingTokens = {};
     this.views = [];
-    this.state = { items: [], counts: null, nextMove: null, source: "", staleNote: "", err: null, loaded: false };
+    this.state = { items: [], counts: null, nextMove: null, source: "", staleNote: "", slowNote: "", err: null, loaded: false };
+    this.failStreak = 0;
+    this.lastRunId = 0;
+    this.good = null;
     this.strip = { phase: "empty", text: "", title: "", id: "", verdict: "", ok: true };
     this.stripSeq = 0;
     this.busy = false;
@@ -108,14 +206,18 @@ export default class NextMove extends View {
     for (let i = 0; i < 48; i++) this.fhPool.push(cx.focus_handle());
     cx.spawn(async (cx2) => {
       await this.loadStatic();
-      if (this.kind === "banner" || this.kind === "waits") await this.refresh();
+      if (this.kind === "banner" || this.kind === "waits" || this.kind === "panel") await this.refresh();
+      // The agents list reads the key agents_list once at the start and shows Herdr's own block for herdr.
+      if (this.kind === "agents" && this.rules) await this.applyAgentsList();
       cx2.notify();
       if (checking()) return;
-      if (this.kind === "banner" || this.kind === "waits") this.startWatching(cx2);
+      if (this.kind === "banner" || this.kind === "waits" || this.kind === "panel") this.startWatching(cx2);
       // A copy that started before the token file or the catalog was in the app
       // home reads them again until they load, else it draws blank for its life.
       // Once loaded, the tick does nothing.
       cx2.timer.every(this.rules ? this.rules.poll_ms : 3000, (cx3) => {
+        // The units, the agents list, the head line, the rail and the soon panel read live Herdr state and shared values, so they draw again each tick.
+        if (this.kind === "units" || this.kind === "agents" || this.kind === "head" || this.kind === "rail" || this.kind === "soon") cx3.spawn(async (cx4) => cx4.notify());
         if (!this.staticMissing()) return;
         cx3.spawn(async (cx4) => {
           await this.loadStatic();
@@ -123,6 +225,20 @@ export default class NextMove extends View {
         });
       });
     });
+  }
+
+  // rad: a corner radius of the shared style block scaled to the radius the shown skin sets in the
+  // skins table of the token file (night 9, paper 9, arcade 0). A skin with no entry keeps the block's radius.
+  rad(base) {
+    const e = this.skins[String((settings() || {}).theme || "")];
+    if (!e || typeof e.radius !== "number") return base;
+    return Math.round((base * e.radius) / this.radiusRef);
+  }
+
+  // monoUi: true when the shown skin sets every text in the mono face (skins table, flag mono_ui; arcade).
+  monoUi() {
+    const e = this.skins[String((settings() || {}).theme || "")];
+    return !!(e && e.mono_ui);
   }
 
   staticMissing() {
@@ -133,9 +249,34 @@ export default class NextMove extends View {
     this.rules = await readJson(appHome() + "/mods/next-move/rules.json");
     const tf = await readJson(appHome() + "/tokens/znd.json");
     this.tokens = (tf && tf.tokens) || {};
+    // The two grid numbers sit at the top level of the token file; snapRows(this.grid, h) reads them.
+    this.grid = {
+      grid_row: tf ? tf.grid_row : undefined,
+      grid_gap: tf ? tf.grid_gap : undefined,
+    };
+    this.skins = (tf && tf.skins) || {};
+    this.radiusRef = Number(tf && tf.radius_ref) || 9;
     this.tokensOk = !!(tf && tf.tokens);
     this.tokensRead = true;
     if (this.kind === "views") await this.loadViews();
+    if (this.kind === "rail" && this.rules) await this.loadInstalled();
+  }
+
+  // loadInstalled: which mods of the rail entries are in the app home (their mod.json reads back).
+  // A mod that is not there makes its entry off, with the words "<mod> not installed" (rule 20).
+  async loadInstalled() {
+    const out = {};
+    for (const e of this.rules.rail) {
+      if (!e.mod || out[e.mod] !== undefined) continue;
+      let text = null;
+      try {
+        text = await readTextFile(appHome() + "/mods/" + e.mod + "/mod.json");
+      } catch (err) {
+        text = null;
+      }
+      out[e.mod] = text != null;
+    }
+    this.installed = out;
   }
 
   // The Views list: a catalog row with a view whose mod.json reads back.
@@ -187,7 +328,9 @@ export default class NextMove extends View {
     try {
       const snap = await readJson(home() + "/.burnmon/snapshot.json");
       const now = Date.now();
-      const st = { items: [], counts: null, nextMove: null, source: "", staleNote: "", err: null, loaded: true };
+      const st = { items: [], counts: null, nextMove: null, source: "", staleNote: "", slowNote: "", err: null, loaded: true };
+      let failed = false;
+      let runId = now;
       if (pickSource(this.rules, snap, now) === "snapshot") {
         st.source = "snapshot";
         st.items = snap.wait_items;
@@ -198,11 +341,15 @@ export default class NextMove extends View {
         const r = await this.waitsRead(now, force);
         // Another copy has a run under way: keep the last state this tick.
         if (r === undefined) return;
+        const slot = shared(WAITS_SLOT);
+        runId = slot && slot.endMs ? slot.endMs : now;
         if (r === null) {
           st.err = { text: "not run while herdr-app check loads the mod" };
         } else if (r.rejected) {
+          failed = true;
           st.err = { text: rejectWords(this.rules, r), detail: firstLine(r.stderr) };
         } else if (r.code !== 0) {
+          failed = true;
           st.err = { text: this.rules.no_list_banner, detail: "znd waits exit " + r.code + ": " + firstLine(r.stderr) };
         } else {
           try {
@@ -212,6 +359,7 @@ export default class NextMove extends View {
             st.counts = j.wait_counts || null;
             st.nextMove = j.next_move == null ? null : j.next_move;
           } catch (e) {
+            failed = true;
             st.err = { text: this.rules.no_list_banner, detail: "znd waits gave no JSON" };
           }
           if (String(r.stderr).indexOf("snapshot is stale") >= 0) {
@@ -220,7 +368,7 @@ export default class NextMove extends View {
           }
         }
       }
-      this.state = st;
+      this.state = this.keepOnFailure(st, failed, runId, now) || st;
     } finally {
       this.busy = false;
     }
@@ -229,6 +377,27 @@ export default class NextMove extends View {
       await this.refresh(true);
     }
   }
+
+  // keepOnFailure (C1): the first failed run of `znd waits` keeps the last good state and
+  // adds "znd is slow, <age>"; the red error shows after two failed runs in a row. The same
+  // finished run is read on several ticks (waits_min_interval_ms), so a failure counts once
+  // per run, by the end time of the run in the shared slot. Returns null when the new state
+  // stands.
+  keepOnFailure(st, failed, runId, now) {
+    if (!failed) {
+      this.failStreak = 0;
+      this.good = { st: st, at: now };
+      return null;
+    }
+    if (runId !== this.lastRunId) {
+      this.lastRunId = runId;
+      this.failStreak = (this.failStreak || 0) + 1;
+    }
+    if (this.failStreak >= 2 || !this.good) return null;
+    const age = fmtAge(this.rules, (now - this.good.at) / 1000);
+    return Object.assign({}, this.good.st, { slowNote: fill(this.rules.slow_text, { age: age }) });
+  }
+
   // waitsRead runs `znd waits` once per tick for all copies of this mod. The banner and the
   // Waits view are separate copies. The first to tick starts the run and keeps its raw result
   // in shared(); the other copy uses that result (Q20, F9). A run still under way gives no
@@ -287,12 +456,25 @@ export default class NextMove extends View {
   }
 
   showCentre(child) {
+    setShared("znd.view", child);
     run("layout.select", { stack: "centre", child: child });
+    if (child === "terminals") focusTerminal();
+  }
+
+  // openAgent: the space and the tab of an agent, then Terminals, then the focus, so the
+  // keyboard lands in its terminal (pane.focus {terminal} prefers a visible terminal block).
+  openAgent(a) {
+    run("space.select", { id: a.space });
+    run("tab.select", { id: a.tab });
+    setShared("znd.view", "terminals");
+    run("layout.select", { stack: "centre", child: "terminals" });
+    run("pane.focus", { terminal: a.address });
   }
 
   // The answer buttons. The dry run text is the confirm; Confirm runs --yes.
   pressVerdict(item, verdictId, cx) {
-    const v = this.rules.verdicts.find((x) => x.id === verdictId);
+    if (this.demoOn()) return;
+    const v =this.rules.verdicts.find((x) => x.id === verdictId);
     if (!v) return;
     const seq = ++this.stripSeq;
     this.strip = { phase: "dry-running", text: "", title: fill(v.title, { title: item.title }), id: item.id, verdict: v.id, ok: true };
@@ -314,7 +496,7 @@ export default class NextMove extends View {
   }
 
   confirm(cx) {
-    if (this.strip.phase !== "dry") return;
+    if (this.demoOn() || this.strip.phase !== "dry") return;
     const s = this.strip;
     const seq = ++this.stripSeq;
     this.strip = { phase: "running", text: "", title: s.title, id: s.id, verdict: s.verdict, ok: true };
@@ -349,7 +531,7 @@ export default class NextMove extends View {
     const cmd = shared(CMD_SLOT);
     if (!cmd || cmd.n === this.seenCmd) return;
     this.seenCmd = cmd.n;
-    if (this.kind !== "waits" || !this.rules) return;
+    if (this.kind !== "panel" || !this.rules) return;
     const item = this.state.items.find((i) => i.id === cmd.id);
     if (item && this.isSpecGate(item)) this.pressVerdict(item, "approve", cx);
   }
@@ -386,8 +568,35 @@ export default class NextMove extends View {
       case "views": return this.renderViews(cx);
       case "dock": return this.renderDock(cx);
       case "burn": return this.renderBurn(cx);
+      case "units": return this.renderUnits(cx);
+      case "agents": return this.renderAgents(cx);
+      case "head": return this.renderHead(cx);
+      case "rail": return this.renderRail(cx);
+      case "panel": return this.renderPanel(cx);
+      case "soon": return this.renderSoon(cx);
       default: return this.renderWaits(cx);
     }
+  }
+
+  // styled applies one entry of the shared style block (rules.json "style") to an element: the
+  // size, the weight, the mono or UI face and the colour token. font_ui "" means Herdr's own face.
+  styled(el, spec) {
+    const s = this.rules.style;
+    let out = el.text_size(spec.size);
+    if (spec.weight) out = out.font_weight(spec.weight);
+    if ((spec.mono || this.monoUi()) && s.font_mono) out = out.font_family(s.font_mono);
+    else if (!spec.mono && !this.monoUi() && s.font_ui) out = out.font_family(s.font_ui);
+    if (spec.colour) out = out.text_color(this.tok(spec.colour));
+    return out;
+  }
+
+  // label draws a group label: the shared "label" style, in capitals.
+  label(text) {
+    return this.styled(div().flex_none(), this.rules.style.label).child(String(text).toUpperCase());
+  }
+
+  renderPlaceholder() {
+    return v_flex().size_full().p(12).bg(this.tok("surface_raised")).child(this.label(this.rules.placeholder_labels[this.kind]));
   }
 
   // renderNoTokens: without the token file every tok() is the theme foreground,
@@ -410,14 +619,22 @@ export default class NextMove extends View {
   // button has the five looks of UI rule 19: default, hover, pressed (active), a 2 px
   // focus ring, and off. An off button still takes the keyboard focus; offTip is its
   // hover text. Enter or Space on a focused button presses it.
-  button(id, label, onClick, enabled, offTip) {
+  // main false draws a button of the second kind: no fill, a 1 px line (cockpit plan 5, button_other).
+  // The size, radius, weight and the two fills come from the shared style block (cockpit plan 5).
+  button(id, label, onClick, enabled, offTip, main) {
     const on = enabled !== false;
-    return div().id(id).h(24).px(10).flex().items_center().rounded(4).track_focus(this.fh(id))
-      .bg(on ? this.tok("button") : this.tok("surface_raised"))
-      .text_color(on ? this.tok("button_text") : this.tok("text_dim")).text_size(12)
-      .focus((s) => s.border_2().border_color(this.tok("text")))
+    const other = main === false;
+    const b = this.rules.style.button;
+    const o = this.rules.style.button_other;
+    const m = this.rules.style.button_main;
+    return div().id(id).min_h(b.min_h).px(b.pad_x).flex().items_center().rounded(this.rad(b.radius)).track_focus(this.fh(id))
+      .when(!other, (el) => el.bg(this.tok(m.bg)))
+      .when(other, (el) => el.border_1().border_color(this.tok(o.line_colour)))
+      .when(!on, (el) => el.opacity(this.rules.button_off_opacity))
+      .text_color(this.tok(other ? o.text : m.text)).text_size(b.size).font_weight(b.weight)
+      .focus((s) => s.border(b.focus_ring).border_color(this.tok("text")))
       .when(on, (el) => el
-        .hover((s) => s.bg(this.tok("accent")))
+        .hover((s) => s.bg(this.tok(other ? "surface_hover" : "accent")))
         .active((s) => s.bg(this.tok("surface_selected")))
         .on_click((e, cx) => onClick(e, cx))
         .on_key_down((e, cx) => {
@@ -430,35 +647,417 @@ export default class NextMove extends View {
       .child(label);
   }
 
+  // bannerLine: the colour of the 2 px line under the banner. state_needs_you while a wait or an
+  // agent needs you, else line (cockpit plan 4.1). An error never hides a waiting agent.
+  bannerLine() {
+    if (this.demoOn()) return this.tok("state_needs_you");
+    const waiting = !this.state.err && this.state.items.length > 0;
+    return this.tok(waiting || longestWaiting(agents() || []) ? "state_needs_you" : "line");
+  }
+
+  // bannerBar: the 64 px banner (the layout sets the height): padding 16, gap 16, the line as a
+  // bottom border inside the block.
+  bannerBar() {
+    return h_flex().size_full().items_center().gap(16).px(16).bg(this.tok("surface"))
+      .border_b(2).border_color(this.bannerLine());
+  }
+
   renderBanner(cx) {
-    const st = this.state;
-    const bar = h_flex().size_full().items_center().gap(8).px(12).bg(this.tok("surface"));
+    // The cockpit demo draws the banner of Main.png: the oldest wait of the cast, no error, no slow note.
+    const demo = this.demoOn();
+    const dm = this.rules.cockpit_demo;
+    const st = demo ? Object.assign({}, this.state, { err: null, slowNote: "", loaded: true }) : this.state;
+    const s = this.rules.style;
+    const bar = this.bannerBar().child(this.label(this.rules.banner_label));
+    const item = demo ? Object.assign({ id: dm.waits[0].id, detail: "" }, dm.banner) : st.nextMove ? st.items.find((i) => i.id === st.nextMove) : null;
+    if (!item) {
+      // No Foreman item: an agent that needs you comes first, also when the list failed, so an
+      // error never hides it (F7); the empty words only show when nobody waits (R11).
+      const need = longestWaiting(agents() || []);
+      if (need) return this.renderAgentsNeedYou(bar, need);
+    }
     if (st.err) {
       // The words and the first error line (UI rule 20); the hover holds the same.
       const msg = st.err.text + (st.err.detail ? ": " + st.err.detail : "");
-      return bar.child(div().flex_1().truncate().text_size(13).text_color(this.tok("warn")).tooltip(msg).child(msg));
+      return bar.child(this.styled(div().flex_1().truncate().tooltip(msg), Object.assign({}, s.body, { colour: "warn" })).child(msg));
     }
-    const item = st.nextMove ? st.items.find((i) => i.id === st.nextMove) : null;
     if (!item) {
-      return bar.child(div().flex_1().text_size(13).text_color(this.tok("text_muted")).child(st.loaded ? this.rules.empty_banner : "Loading"));
+      const words = st.loaded ? this.rules.empty_banner : "Loading";
+      return bar.child(this.styled(div().flex_1().truncate().tooltip(words), Object.assign({}, s.sentence, { colour: "text_muted" })).child(words))
+        .when(!!st.slowNote, (el) => el.child(this.slowChild()));
     }
     const specGate = this.isSpecGate(item);
+    // The sentence "<project> asks: <title>", or the title alone with no project; the kind word
+    // and the age after it, muted (R3: a label, not a wait colour).
+    const sentence = item.project ? fill(this.rules.sentence_form, { project: item.project, title: item.title }) : item.title;
+    const kindAge = (item.kind_word || this.wordFor(item)) + ", " + fmtAge(this.rules, item.age_seconds);
     return bar
-      .child(this.groupMark(item))
-      .child(div().text_size(12).text_color(this.tok("text_muted")).child(this.wordFor(item)))
-      .child(div().flex_1().truncate().text_size(13).text_color(this.tok("text")).tooltip(item.title + " | " + (item.detail || "")).child(item.title))
-      .child(div().text_size(12).text_color(this.tok("text_muted")).truncate().tooltip(item.project || "").child(item.project || ""))
-      .child(div().text_size(12).text_color(this.tok("text_dim")).tooltip(item.since || "").child(fmtAge(this.rules, item.age_seconds)))
-      // Open is off, with its reason on hover, when the item has no file (Q4, rule 19 off look).
+      .child(this.styled(div().flex_1().truncate().tooltip(sentence + " | " + (item.detail || "")), Object.assign({}, s.sentence, { colour: "text" })).child(sentence))
+      .child(this.styled(div().flex_none().tooltip(item.since || ""), Object.assign({}, s.meta, { size: 12 })).child(kindAge))
+      .when(!!st.slowNote, (el) => el.child(this.slowChild()))
+      .when(demo, (el) => el.child(this.demoTag()))
+      // Open is off, with its reason on hover, when the item has no file (Q4, rule 19 off look). The demo
+      // turns it off with the hover "demo".
       .child(this.button("banner-act", specGate ? "Answer" : "Open", () => {
         if (specGate) {
           setShared(SEL_SLOT, item.id);
           setShared(CMD_SLOT, { n: Date.now(), id: item.id });
-          this.showCentre("waits");
+          this.showPanel("waits", "panel-waits");
         } else {
           this.openItem(item);
         }
-      }, specGate || !!this.itemFile(item), this.rules.no_file_text));
+      }, !demo && (specGate || !!this.itemFile(item)), demo ? this.rules.demo_tip : this.rules.no_file_text));
+  }
+
+  // demoTag: the word "demo" in muted mono, drawn in each view that shows the cockpit demo cast (plan 7).
+  demoTag() {
+    return this.styled(div().flex_none().tooltip(this.rules.demo_tip), this.rules.style.meta).child(this.rules.demo_word);
+  }
+
+  // demoOn: the cockpit demo cast draws in place of the real one. It is a shared value, so it is gone
+  // after a Herdr restart; nothing of it is written to a file. It ends demo_ttl_ms after its start.
+  demoOn() {
+    if (!this.rules) return false;
+    const m = String(shared(DEMO_SLOT) || "").match(/^on (\d+)$/);
+    return !!m && Date.now() - Number(m[1]) < this.rules.demo_ttl_ms;
+  }
+
+  // The flag is the shared value, so every copy sees it change. Each call writes a new word, since an
+  // unchanged value does not wake the copies (SE.5). The words "off <ms>" end the demo.
+  toggleDemo(on) {
+    demoStamp = Math.max(Date.now(), demoStamp + 1);
+    setShared(DEMO_SLOT, (on ? "on " : "off ") + demoStamp);
+  }
+
+  // slowChild: "znd is slow, <age>" in the muted colour (C1), next to the last good banner.
+  slowChild() {
+    const text = this.state.slowNote;
+    return div().flex_none().truncate().text_size(12).text_color(this.tok("text_muted")).tooltip(text).child(text);
+  }
+
+  // renderAgentsNeedYou: "<n> agent(s) need you: <name>, <age>" for the agent waiting
+  // longest, and Open terminal (R11). The count is every agent in the blocked state.
+  renderAgentsNeedYou(bar, a) {
+    const r = this.rules;
+    const n = (agents() || []).filter((x) => x.status === "blocked").length;
+    const words = fill(n === 1 ? r.agents_need_you.one : r.agents_need_you.many, { n: n });
+    const age = a.since == null ? "" : fmtAge(r, (Date.now() - a.since) / 1000);
+    const text = words + ": " + agentName(a, r.words.no_name) + (age ? ", " + age : "");
+    return bar
+      .child(div().w(8).h(8).rounded(2).bg(this.tok("state_needs_you")))
+      .child(div().flex_1().truncate().text_size(13).text_color(this.tok("text")).tooltip(text).child(text))
+      .when(!!this.state.slowNote, (el) => el.child(this.slowChild()))
+      .child(this.button("banner-open-agent", r.words.open_terminal, () => this.openAgent(a)));
+  }
+
+  // renderUnits: the units rail (cockpit plan 4.2). One entry per Herdr space: the name, and under it
+  // the state line in the colour of its strongest state. The active space is a card. A click runs
+  // space.select, the "+" at the bottom runs space.new. More spaces than units_max end in "+N more"
+  // with the names on hover (no scroll, rule 11).
+  renderUnits(cx) {
+    const r = this.rules;
+    const s = r.style;
+    // The cockpit demo lists the cast of Main.png: entries that do nothing, a "+" that is off.
+    const demo = this.demoOn();
+    const list = agents() || [];
+    const all = demo ? this.rules.cockpit_demo.units : spaces() || [];
+    const shown = all.slice(0, r.units_max);
+    const rest = all.slice(r.units_max);
+    // Two units with one name get a second mark after the name (U1); the demo cast has unique names.
+    const marks = demo ? {} : unitMarks(all);
+    const entries = shown.map((sp) => {
+      const mark = marks[sp.id] || "";
+      const line = unitLine(r, demo ? sp.statuses : list.filter((a) => a.space === sp.id).map((a) => a.status));
+      const id = "unit-" + (demo ? "demo-" + sp.name : sp.id);
+      const go = () => {
+        if (!demo) run("space.select", { id: sp.id });
+      };
+      return v_flex().id(id).w_full().min_h(46).px(10).py(9).gap(2).rounded(this.rad(s.card.radius)).track_focus(this.fh(id))
+        .when(sp.active, (el) => el.bg(this.tok("surface_raised")).border_1().border_color(this.tok(s.card.line_colour)))
+        .when(!demo, (el) => el.hover((st) => st.bg(this.tok("surface_hover"))).active((st) => st.bg(this.tok("surface_selected"))))
+        .focus((st) => st.border_2().border_color(this.tok("text")))
+        .on_click(go)
+        .on_key_down((e, cx2) => {
+          if (e.keystroke === "enter" || e.keystroke === "space") {
+            cx2.stop_propagation();
+            go();
+          }
+        })
+        .child(h_flex().w_full().items_center().gap(6)
+          .child(this.styled(div().flex_1().truncate().tooltip(sp.name + (mark ? ", " + mark : "")), Object.assign({}, this.rules.style.unit, { colour: "text" })).child(sp.name))
+          .when(!!mark, (el) => el.child(this.styled(div().flex_none().tooltip(sp.folder || mark), { size: 12, mono: true, colour: "text_muted" }).child(mark))))
+        .child(this.styled(div().truncate().tooltip(line.text), { size: 11, mono: true, colour: line.token }).child(line.text));
+    });
+    const more = rest.length
+      ? [this.styled(div().truncate().tooltip(rest.map((sp) => sp.name).join(", ")), Object.assign({}, s.meta, { size: 12 })).child(fill(r.unit_more, { n: rest.length }))]
+      : [];
+    return v_flex().size_full().px(10).py(12).gap(6)
+      .child(h_flex().items_center().gap(8).child(this.label(this.rules.units_label)).child(div().flex_1()).when(demo, (el) => el.child(this.demoTag())))
+      .children(entries)
+      .children(more)
+      .child(div().flex_1())
+      .child(h_flex().child(this.button("units-new", "+", () => run("space.new", {}), !demo, r.demo_tip, false).tooltip(demo ? r.demo_tip : r.new_space_tip)));
+  }
+
+  // openTerminal: the space and the tab of a terminal, then Terminals, then the focus, so the keyboard
+  // lands in that terminal (the same route as openAgent, for a terminal that may have no agent).
+  openTerminal(row) {
+    run("space.select", { id: row.space });
+    run("tab.select", { id: row.tab });
+    setShared("znd.view", "terminals");
+    run("layout.select", { stack: "centre", child: "terminals" });
+    run("pane.focus", { terminal: row.terminal });
+  }
+
+  // applyAgentsList: the value of the key agents_list is applied at the start. A value of herdr shows
+  // Herdr's own agents block in the stack under the units; own (the default) leaves our list. A change
+  // on the settings page selects the child at once (znd-settings). Nothing runs while herdr-app check loads.
+  async applyAgentsList() {
+    const res = await zndRun(this.rules, ["settings", "show", "--json"]);
+    if (!res || res.code !== 0) return;
+    let value = "";
+    try {
+      for (const e of JSON.parse(res.stdout).settings || []) {
+        if (e.key === this.rules.agents_list.key) value = String(e.current || "");
+      }
+    } catch (e) {
+      return;
+    }
+    const child = this.rules.agents_list.children[value];
+    if (child && value !== "own") run("layout.select", { stack: this.rules.agents_list.stack, child: child });
+  }
+
+  // renderAgents: the agents list under the units rail (decision D1). The label AGENTS, then one row per
+  // terminal of the selected unit: the agent name (the words of the Burn panel), its state word in the
+  // colour of that state and its age; a terminal with no agent reads "<name>, no agent". A unit with no
+  // terminal reads "no agents". The height is fixed: at most agents_max rows, then "+N more" (rule 6).
+  // A click shows that terminal with the keyboard in it. The cockpit demo lists the cast of the design.
+  renderAgents(cx) {
+    const r = this.rules;
+    const demo = this.demoOn();
+    const sp = (spaces() || []).find((x) => x.active);
+    const list = agents() || [];
+    let rows = [];
+    if (demo) {
+      rows = r.cockpit_demo.agents.map((d, i) => ({ id: "demo-" + i, name: d.name, status: d.no_agent ? "" : d.status, age: d.no_agent ? null : d.age_seconds, noAgent: !!d.no_agent }));
+    } else if (sp) {
+      const tabs = (sp.tabs || []).map((tb) => tb.id);
+      rows = (panes() || []).filter((p) => p.terminal && tabs.indexOf(p.tab) >= 0).map((p) => {
+        const a = list.find((x) => x.address === p.terminal);
+        const base = { id: p.terminal, space: sp.id, tab: p.tab, terminal: p.terminal };
+        if (!a) return Object.assign(base, { name: p.name || p.title || r.words.no_name, status: "", age: null, noAgent: true });
+        const name = r.agent_words[a.app] || (a.program && a.program.name) || r.words.no_name;
+        return Object.assign(base, { name: name, status: a.status, age: a.since == null ? null : (Date.now() - a.since) / 1000, noAgent: false });
+      });
+    }
+    const shown = rows.slice(0, r.agents_max);
+    const rest = rows.length - shown.length;
+    const entries = shown.map((row) => {
+      const id = "agent-row-" + row.id;
+      const hw = row.status ? r.head_words[row.status] : null;
+      const text = row.noAgent ? fill(r.agents_no_agent, { name: row.name }) : row.name;
+      const go = () => {
+        if (!demo) this.openTerminal(row);
+      };
+      return h_flex().id(id).w_full().flex_none().h(r.row_px).px(8).gap(8).items_center().rounded(6).track_focus(this.fh(id))
+        .when(!demo, (el) => el.hover((st) => st.bg(this.tok("surface_hover"))).active((st) => st.bg(this.tok("surface_selected"))))
+        .focus((st) => st.border_2().border_color(this.tok("text")))
+        .on_click(go)
+        .on_key_down((e, cx2) => {
+          if (e.keystroke === "enter" || e.keystroke === "space") {
+            cx2.stop_propagation();
+            go();
+          }
+        })
+        .child(this.styled(div().flex_1().truncate().tooltip(text), Object.assign({}, r.style.body, { colour: row.noAgent ? "text_muted" : "text" })).child(text))
+        .when(!row.noAgent, (el) => el
+          .child(this.styled(div().flex_none().tooltip(hw ? hw.word : row.status), Object.assign({}, r.style.label, { colour: hw ? hw.colour : "text_muted" })).child(String(hw ? hw.word : row.status).toUpperCase()))
+          .when(row.age != null, (e2) => e2.child(this.styled(div().flex_none(), r.style.meta).child(fmtAge(r, row.age)))));
+    });
+    const body = [];
+    if (rows.length === 0) body.push(this.styled(div().flex_none(), Object.assign({}, r.style.body, { colour: "text_muted" })).child(r.agents_none));
+    else body.push(...entries);
+    if (rest > 0) body.push(this.styled(div().flex_none().truncate().tooltip(rows.slice(r.agents_max).map((x) => x.name).join(", ")), Object.assign({}, r.style.meta, { size: 12 })).child(fill(r.agents_more, { n: rest })));
+    return v_flex().size_full().px(10).py(12).gap(4)
+      .child(h_flex().items_center().gap(8).child(this.label(r.agents_label)).child(div().flex_1()).when(demo, (el) => el.child(this.demoTag())))
+      .children(body);
+  }
+
+  // renderHead: the head line over the terminals (cockpit plan 4.3), 28 px in the layout. Left
+  // "<program>, <space name>" of the focused terminal in mono 12; right the state word of its agent in
+  // mono capitals in the colour of that state. A terminal with no agent shows its title and "no agent".
+  // It stays real in the cockpit demo (the terminals do).
+  renderHead(cx) {
+    const r = this.rules;
+    const s = r.style;
+    const f = focused();
+    const a = f && f.terminal ? (agents() || []).find((x) => x.address === f.terminal) : null;
+    const sp = f ? (spaces() || []).find((x) => x.id === f.space) : null;
+    const pane = !a && f && f.terminal ? (panes() || []).find((p) => p.terminal === f.terminal) : null;
+    const program = a ? agentName(a, r.words.no_name) : pane && pane.title ? pane.title : "";
+    const space = a ? a.space_name : sp ? sp.name : "";
+    const left = [program, space].filter((x) => x).join(", ");
+    const hw = a ? r.head_words[a.status] : null;
+    const word = a ? (hw ? hw.word : a.status) : r.head_no_agent;
+    const token = hw ? hw.colour : "text_muted";
+    return h_flex().size_full().items_center().gap(8).px(12).bg(this.tok("surface")).border_b(1).border_color(this.tok("line"))
+      .child(div().flex_1().truncate().text_size(12).font_family(s.font_mono).text_color(this.tok("text")).tooltip(left).child(left))
+      .child(this.styled(div().flex_none().tooltip(word), Object.assign({}, s.label, { colour: token })).child(String(word).toUpperCase()));
+  }
+
+  // renderPanelCard: one wait as a card (cockpit plan 4.5): the label line with the group mark, the
+  // question on two lines at most, the meta line, and the buttons as built (Approve and Send back on a
+  // spec gate, Open on a row with a file). A click selects the card (rule 13 exception).
+  renderPanelCard(item) {
+    const r = this.rules;
+    const s = r.style;
+    const c = s.card;
+    const demo = this.demoOn();
+    const spec = this.isSpecGate(item);
+    const sel = !demo && shared(SEL_SLOT) === item.id;
+    const label = (item.kind_word || this.wordFor(item)) + (item.project ? ", " + item.project : "");
+    const meta = "waits " + fmtAge(r, item.age_seconds) + (item.detail ? ", " + item.detail : "");
+    const buttons = h_flex().gap(8).items_center();
+    // In the demo every button is off with the hover "demo" (the cast is not your waits).
+    if (spec) {
+      for (const v of r.verdicts) {
+        buttons.child(this.button("btn-" + v.id + "-" + item.id, v.label, (e, cx2) => this.pressVerdict(item, v.id, cx2), !demo, demo ? r.demo_tip : "", v.id === "approve" ? undefined : false));
+      }
+    }
+    buttons.child(this.button("btn-open-" + item.id, "Open", () => this.openItem(item), !demo && !!this.itemFile(item), demo ? r.demo_tip : r.no_file_text, spec ? false : undefined));
+    return v_flex().id("card-" + item.id).w_full().flex_none().px(c.pad_x).py(c.pad_y).gap(c.gap).rounded(this.rad(c.radius))
+      .bg(this.tok(c.bg)).border_1().border_color(this.tok(sel ? "accent" : c.line_colour))
+      .on_click(() => {
+        if (demo) return;
+        setShared(SEL_SLOT, item.id);
+        this.focus.focus();
+      })
+      .child(h_flex().gap(6).items_center().child(this.groupMark(item)).child(this.label(label)))
+      .child(this.styled(div().max_h(40).overflow_hidden().tooltip(item.title + " | " + (item.detail || "")), Object.assign({}, s.question, { colour: "text" })).child(item.title))
+      .child(this.styled(div().truncate().tooltip(meta), s.meta).child(meta))
+      .child(buttons);
+  }
+
+  // renderPanel: the Waits panel (cockpit plan 4.5): "WAITS ON YOU" with the count, the source words,
+  // at most panel_max_cards cards then "+N more", and the confirm strip fixed at the bottom. It reads
+  // through the same waitsRead slot as the banner, so there is one run for every copy (rule 16).
+  renderPanel(cx) {
+    this.takeCommand(cx);
+    // The cockpit demo lists the three waits of Main.png, with no error and no strip text.
+    const demo = this.demoOn();
+    const st = demo ? Object.assign({}, this.state, { items: this.rules.cockpit_demo.waits, err: null, loaded: true }) : this.state;
+    const r = this.rules;
+    const s = r.style;
+    const shown = st.items.slice(0, r.panel_max_cards);
+    const rest = st.items.slice(r.panel_max_cards);
+    let body;
+    if (st.err) {
+      body = [this.styled(div().tooltip(st.err.text + ": " + (st.err.detail || "")), Object.assign({}, s.body, { colour: "warn" })).child(st.err.text),
+        this.styled(div().truncate().tooltip(st.err.detail || ""), s.meta).child("znd waits --json: " + (st.err.detail || ""))];
+    } else if (shown.length === 0) {
+      body = [this.styled(div(), Object.assign({}, s.body, { colour: "text_muted" })).child(st.loaded ? r.empty_banner : "Loading")];
+    } else {
+      body = shown.map((item) => this.renderPanelCard(item));
+      if (rest.length) {
+        body.push(this.styled(div().truncate().tooltip(rest.map((i) => i.title).join(" | ")), Object.assign({}, s.meta, { size: 12 })).child(fill(r.panel_more, { n: rest.length })));
+      }
+    }
+    return v_flex().id("panel-root").size_full().track_focus(this.focus)
+      .on_key_down((e, cx2) => {
+        if (e.keystroke === "escape") this.cancel(cx2);
+        else if (e.keystroke === "enter") this.confirm(cx2);
+      })
+      .child(v_flex().flex_1().p(12).gap(10)
+        .child(h_flex().items_center().gap(8)
+          .child(this.styled(div().flex_1(), Object.assign({}, s.label, { colour: "accent" })).child(r.panel_title))
+          .when(demo, (el) => el.child(this.demoTag()))
+          .child(this.styled(div().flex_none(), s.meta).child(String(st.items.length))))
+        .child(this.styled(div().truncate().tooltip(this.countLine()), Object.assign({}, s.meta, { colour: "text_dim" })).child(this.countLine()))
+        .children(body))
+      .child(this.renderStrip(cx, st.items));
+  }
+
+  // renderRail: the panel rail (cockpit plan 4.4). Eleven panel entries, a divider, then World, Theme and
+  // Settings. The chosen entry is a card in the accent colour. An entry whose mod is not installed is
+  // off, with its reason on hover (rule 20).
+  renderRail(cx) {
+    const r = this.rules;
+    const re = r.style.rail_entry;
+    const panel = String(shared("znd.panel") || "waits");
+    const view = String(shared("znd.view") || "terminals");
+    const views = { world: "world", theme: "themes", settings: "settings" };
+    const rows = this.rules.rail.map((e) => {
+      if (e.id === "divider") return div().w_full().h(1).flex_none().bg(this.tok("line"));
+      const on = this.railOn(e);
+      const chosen = e.act ? views[e.act] === view : panel === e.id;
+      const id = "rail-" + e.id;
+      return div().id(id).w_full().min_h(re.min_h).flex_none().flex().items_center().justify_center().rounded(this.rad(re.radius)).track_focus(this.fh(id))
+        .when(chosen, (el) => el.bg(this.tok("surface_raised")).border_1().border_color(this.tok("line")))
+        .focus((st) => st.border_2().border_color(this.tok("text")))
+        .when(on, (el) => el
+          .hover((st) => st.bg(this.tok("surface_hover")))
+          .active((st) => st.bg(this.tok("surface_selected")))
+          .on_click((ev, cx2) => this.pressRail(e, cx2))
+          .on_key_down((ev, cx2) => {
+            if (ev.keystroke === "enter" || ev.keystroke === "space") {
+              cx2.stop_propagation();
+              this.pressRail(e, cx2);
+            }
+          }))
+        .when(!on, (el) => el.tooltip(fill(r.not_installed, { mod: e.mod })))
+        .child(this.styled(div(), Object.assign({}, re, { colour: !on ? "text_dim" : chosen ? "accent" : "text_muted" })).child(e.label));
+    });
+    // Entries keep their 44 px; on a low window the list scrolls inside the rail, vertical only.
+    return v_flex().id("rail-list").size_full().px(6).py(10).gap(4).overflow_y_scroll().children(rows);
+  }
+
+  // renderSoon: the panel of an entry that is not built: its name and the run it comes with.
+  renderSoon(cx) {
+    const r = this.rules;
+    const id = String(shared("znd.panel") || "");
+    const entry = r.rail.find((e) => e.id === id);
+    const name = entry ? entry.label : r.placeholder_labels.soon;
+    const runId = this.rules.soon[id];
+    return v_flex().size_full().p(12).gap(8)
+      .child(this.styled(div().tooltip(name), Object.assign({}, this.rules.style.unit, { colour: "text" })).child(name))
+      .when(!!runId, (el) => el.child(this.styled(div(), Object.assign({}, r.style.body, { colour: "text_muted" })).child(fill(r.soon_text, { run: runId }))));
+  }
+
+  // showPanel: the panel column shows one child and remembers it in znd.panel. It shows the cockpit
+  // first, so the banner button also works while the world view covers the body.
+  showPanel(panel, child) {
+    setShared("znd.panel", panel);
+    run("layout.select", { stack: "body", child: "cockpit" });
+    run("layout.select", { stack: "panels", child: child });
+  }
+
+  railOn(e) {
+    return !e.mod || !this.installed || this.installed[e.mod] !== false;
+  }
+
+  // pressRail: a panel entry shows its panel (the Soon panel for the ones not built). An entry with the
+  // field centre, pressed a second time while its panel shows, opens that full view in the stack centre
+  // (Burn is the first user). World shows the body child world; Theme and Settings show
+  // their centre child, as the dock buttons did.
+  pressRail(e, cx) {
+    if (e.act === "world") {
+      setShared("znd.view", "world");
+      run("layout.select", { stack: "body", child: "world" });
+    } else if (e.act === "theme") {
+      const now = shared("znd.view");
+      setShared("znd.view.before", now && now !== "themes" ? now : "terminals");
+      run("layout.select", { stack: "body", child: "cockpit" });
+      this.showCentre("themes");
+    } else if (e.act === "settings") {
+      setShared(OPEN_SETTINGS_SLOT, Date.now());
+      run("layout.select", { stack: "body", child: "cockpit" });
+      this.showCentre("settings");
+    } else if (e.centre && shared("znd.panel") === e.id) {
+      this.showCentre(e.centre);
+    } else {
+      this.showPanel(e.id, e.child || "panel-soon");
+    }
+    cx.notify();
   }
 
   renderViews(cx) {
@@ -475,7 +1074,14 @@ export default class NextMove extends View {
   }
 
   renderDock(cx) {
-    return h_flex().size_full().items_center().px(10).gap(8).bg(this.tok("surface_raised"))
+    return h_flex().size_full().items_center().px(8).gap(4).bg(this.tok("surface_raised"))
+      .child(this.button("dock-station", "Station", () => this.showCentre("station")))
+      // Theme opens the scene picker; Back there returns to the view that showed before it.
+      .child(this.button("dock-theme", "Theme", () => {
+        const now = shared("znd.view");
+        setShared("znd.view.before", now && now !== "themes" ? now : "terminals");
+        this.showCentre("themes");
+      }))
       .child(this.button("dock-terminals", "Terminals", () => this.showCentre("terminals")))
       .child(div().flex_1())
       // The settings gear (spec of znd-settings, scope step 8). The stamp tells the page to read again.
@@ -493,11 +1099,19 @@ export default class NextMove extends View {
   countLine() {
     const c = this.state.counts;
     const w = this.rules.source_words;
+    if (this.demoOn()) {
+      const g = {};
+      for (const i of this.rules.cockpit_demo.waits) g[i.group] = (g[i.group] || 0) + 1;
+      const k = this.rules.count_words;
+      return [k.blocked + " " + (g.blocked || 0), k.your_turn + " " + (g.your_turn || 0), k.done + " " + (g.done || 0), this.rules.demo_word].join("  |  ");
+    }
     // Until the first read has named its source the line says so, not a guess (H5).
     if (!this.state.loaded) return w.reading;
     const src = this.state.source === "snapshot" ? w.snapshot : this.state.staleNote ? w.stale_snapshot : w.foreman;
-    const parts = c ? ["blocked " + c.blocked, "your turn " + c.your_turn, "done " + c.done] : ["no counts"];
+    const cw = this.rules.count_words;
+    const parts = c ? [cw.blocked + " " + c.blocked, cw.your_turn + " " + c.your_turn, cw.done + " " + c.done] : ["no counts"];
     if (this.state.staleNote) parts.push(this.state.staleNote);
+    if (this.state.slowNote) parts.push(this.state.slowNote);
     parts.push(src);
     return parts.join("  |  ");
   }
@@ -552,14 +1166,17 @@ export default class NextMove extends View {
         .child(this.button("back", "Back", () => this.showCentre("terminals")))
         .child(div().flex_1().truncate().text_size(12).text_color(this.tok("text_muted")).tooltip(this.countLine()).child(this.countLine())))
       .child(v_flex().flex_1().overflow_y_scrollbar().children(body))
-      .child(this.renderStrip(cx));
+      .child(this.renderStrip(cx, st.items));
   }
 
-  renderStrip(cx) {
+  // renderStrip: the confirm strip, fixed height (rule 6). Empty, it shows its hint only while a spec
+  // gate row is listed, so a panel with nothing to pick shows no instruction (rule 8).
+  renderStrip(cx, items) {
     const r = this.rules;
     const s = this.strip;
-    const box = v_flex().h(r.row_px * r.strip_rows).px(10).py(4).gap(2).bg(this.tok("surface_raised"));
+    const box = v_flex().h(r.row_px * r.strip_rows).px(10).py(4).gap(2).border_t_1().border_color(this.tok(r.style.card.line_colour));
     if (s.phase === "empty") {
+      if (!(items || []).some((i) => this.isSpecGate(i))) return box;
       return box.child(div().text_size(12).text_color(this.tok("text_dim")).child(r.empty_strip));
     }
     box.child(div().truncate().text_size(13).text_color(this.tok("text")).tooltip(s.title).child(s.title));

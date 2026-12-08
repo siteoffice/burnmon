@@ -45,7 +45,9 @@ go build -trimpath -ldflags "-s -w -H windowsgui" -o burnmon-dev.exe .\cmd\burnm
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 go build -trimpath -ldflags "-s -w -H windowsgui" -o controlcentre.exe .\cmd\controlcentre
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-Write-Host "Built burnmon-cli.exe (CLI), burnmon.exe (app), burnmon-dev.exe (BurnMon Dev) and controlcentre.exe (Control Centre)"
+go build -trimpath -ldflags "-s -w" -o znd.exe .\cmd\znd
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+Write-Host "Built burnmon-cli.exe (CLI), burnmon.exe (app), burnmon-dev.exe (BurnMon Dev), controlcentre.exe (Control Centre) and znd.exe (the program the Herdr mods run)"
 $localHook = Join-Path $PSScriptRoot "build.local.ps1"
 if (Test-Path $localHook) {
     & $localHook

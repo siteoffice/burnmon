@@ -11,6 +11,7 @@
   --bg:#E9EEF4; --surface:#FFFFFF; --surface2:#F1F5F9; --text:#16243A; --muted:#566579;
   --accent:#0B7457; --accent-fill:rgba(11,116,87,.10); --line:#CBD5E1; --line-soft:#DDE4EC;
   --amber:#975E10; --amber-fill:rgba(151,94,16,.10); --desk:#D5DEE9; --red:#B42318;
+  --st-working:#975E10; --st-blocked:#B42318; --st-done:#1F5FBF; --st-idle:#5F6B7A;
   --font:system-ui,-apple-system,"Segoe UI",sans-serif;
   --display:system-ui,-apple-system,"Segoe UI",sans-serif;
   --mono:ui-monospace,"Cascadia Mono",Consolas,monospace;
@@ -18,11 +19,13 @@
 @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
   --bg:#0A1422; --surface:#112038; --surface2:#0E1B30; --text:#EAF1F8; --muted:#8A9CB5;
   --accent:#3EDCB0; --accent-fill:rgba(62,220,176,.12); --line:#2A3C58; --line-soft:#1C2C46;
-  --amber:#F5B950; --amber-fill:rgba(245,185,80,.12); --desk:#060D18; --red:#FF8A7A; color-scheme:dark } }
+  --amber:#F5B950; --amber-fill:rgba(245,185,80,.12); --desk:#060D18; --red:#FF8A7A;
+  --st-working:#F5B950; --st-blocked:#FF8A7A; --st-done:#5AA9FF; --st-idle:#9AA8BA; color-scheme:dark } }
 :root[data-theme="dark"]{
   --bg:#0A1422; --surface:#112038; --surface2:#0E1B30; --text:#EAF1F8; --muted:#8A9CB5;
   --accent:#3EDCB0; --accent-fill:rgba(62,220,176,.12); --line:#2A3C58; --line-soft:#1C2C46;
-  --amber:#F5B950; --amber-fill:rgba(245,185,80,.12); --desk:#060D18; --red:#FF8A7A; color-scheme:dark }
+  --amber:#F5B950; --amber-fill:rgba(245,185,80,.12); --desk:#060D18; --red:#FF8A7A;
+  --st-working:#F5B950; --st-blocked:#FF8A7A; --st-done:#5AA9FF; --st-idle:#9AA8BA; color-scheme:dark }
 
 /* Rule 19: the shared button block (internal/uistyle) reads these four names, so every look uses the Control Centre's own palette. */
 :root{--bm-edge:var(--accent); --bm-hover-bg:var(--surface2); --bm-press-bg:var(--line-soft); --bm-press-edge:var(--amber); --bm-seg-hover-bg:color-mix(in srgb,var(--accent) 8%,var(--surface2))}
@@ -88,6 +91,12 @@ svg.ic{width:16px;height:16px;flex:0 0 16px;fill:none;stroke:currentColor;stroke
 .chip{display:inline-block;font-family:var(--mono);font-size:10.5px;padding:1px 7px;border-radius:20px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
 .chip.on{color:var(--accent);border-color:var(--accent);background:var(--accent-fill)}
 .chip.warn{color:var(--amber);border-color:var(--amber);background:var(--amber-fill)}
+.chip.need{color:var(--red);border-color:var(--red)}
+/* The four agent states in Herdr's four colours (skin map: working, blocked, done, idle). */
+.chip.st-working{color:var(--st-working);border-color:var(--st-working)}
+.chip.st-blocked{color:var(--st-blocked);border-color:var(--st-blocked)}
+.chip.st-done{color:var(--st-done);border-color:var(--st-done)}
+.chip.st-idle{color:var(--st-idle);border-color:var(--st-idle)}
 .chips{display:flex;flex-wrap:wrap;gap:5px}
 .src{font-family:var(--mono);font-size:10.5px;color:var(--muted);overflow-wrap:anywhere}
 .lead .seg{margin-right:12px}
@@ -121,6 +130,12 @@ path.edge.rel{stroke:var(--accent);stroke-width:2;opacity:1}
 .rw:hover{background:var(--surface2)}
 .rw.sel{background:var(--accent-fill);box-shadow:inset 2px 0 0 var(--accent)}
 .rw.warn{box-shadow:inset 2px 0 0 var(--amber)}
+.rw.need{box-shadow:inset 2px 0 0 var(--red)}
+.rw.need .c3{color:var(--red)}
+.rw .c3.st-working{color:var(--st-working)}
+.rw .c3.st-blocked{color:var(--st-blocked)}
+.rw .c3.st-done{color:var(--st-done)}
+.rw .c3.st-idle{color:var(--st-idle)}
 .rw .tag{font-family:var(--mono);font-size:9.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--accent);flex:0 0 62px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rw .nm{font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rw .fn{font-family:var(--mono);font-size:12px;font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -128,6 +143,7 @@ path.edge.rel{stroke:var(--accent);stroke-width:2;opacity:1}
 .rw .rl{flex:0 0 96px;font-family:var(--mono);font-size:10.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rw .st{margin-left:auto;font-family:var(--mono);font-size:10.5px;color:var(--muted);white-space:nowrap}
 .rw .st.warn{color:var(--amber)}
+.rw .st.need{color:var(--red)}
 .rw .bd{background:var(--amber);color:var(--bg);font-family:var(--mono);font-size:10px;font-weight:600;border-radius:20px;padding:0 5px}
 .rw.hd{min-height:22px;border-bottom:1px solid var(--line);cursor:default}
 .rw.hd:hover{background:none}
@@ -253,6 +269,11 @@ path.edge.rel{stroke:var(--accent);stroke-width:2;opacity:1}
 .popmsg{color:var(--amber)}
 </style>
 <style id="bm-uistyle">/*BM_UISTYLE*/</style>
+<style id="bm-skin"></style>
+<script>/*BM_STATEWORDS*/
+function stateWord(s){ return (typeof BM_STATE_WORDS === 'object' && BM_STATE_WORDS[s]) || s; }
+function stateCls(s){ return s === 'working' || s === 'blocked' || s === 'done' || s === 'idle' ? 'st-' + s : ''; }
+</script>
 </head>
 <body>
 <div class="app" id="app">
@@ -308,7 +329,9 @@ var api = {
   controls: function(){ return ccControls() },
   controlSet: function(c){ return ccControlSet(c) },
   held: function(on){ return ccHeld(on) },
-  closeNow: function(){ return ccCloseNow() }
+  closeNow: function(){ return ccCloseNow() },
+  skin: function(){ return ccSkin() },
+  skinFollowSet: function(f){ return ccSkinFollowSet(f) }
 };
 (function(){
   var NS = 'http://www.w3.org/2000/svg';
@@ -392,7 +415,7 @@ var api = {
   function btn(cls, txt, fn) {
     var b = h('button', cls, txt);
     b.type = 'button';
-    if (fn) b.addEventListener('click', fn);
+    if (fn) { b.addEventListener('click', fn); b.pickFn = fn; }
     return b;
   }
 
@@ -490,13 +513,44 @@ var api = {
     }, function(e) { fail('Could not read the state', e); });
   }
 
+  var settingsLoaded = false;
+
   function applySettings(s) {
     settings = s;
+    settingsLoaded = true;
     app.style.width = s.width + '%';
     app.style.setProperty('--rp', panelWidth(s) + 'px');
     app.classList.toggle('icons', s.menu === 'icons');
-    if (s.theme === 'light' || s.theme === 'dark') document.documentElement.setAttribute('data-theme', s.theme);
-    else document.documentElement.removeAttribute('data-theme');
+    modeAttr();
+  }
+
+  // The ZND skin (skins spec scope 6). Go gives the state (znd.json, the theme file): the CSS that sets the
+  // mapped variables, light or dark, and the settings line. ccSkin is read at start and every 5 s while the
+  // window is shown (the K4 row fallback). While a skin is applied it decides light or dark; without one the
+  // page's own theme setting does, so opting out restores today's look.
+  var skinSt = {follow: true, applied: false, light: false, line: ''};
+
+  function modeAttr() {
+    var root = document.documentElement;
+    if (skinSt.applied) root.setAttribute('data-theme', skinSt.light ? 'light' : 'dark');
+    else if (!settingsLoaded) return; // the markup already carries the saved theme
+    else if (settings.theme === 'light' || settings.theme === 'dark') root.setAttribute('data-theme', settings.theme);
+    else root.removeAttribute('data-theme');
+  }
+
+  function skinApply(st) {
+    skinSt = st;
+    document.getElementById('bm-skin').textContent = st.applied ? st.css : '';
+    var sl = document.getElementById('skinline');
+    if (sl) { sl.textContent = st.line; sl.title = st.line; }
+    modeAttr();
+    if (settingsLoaded) themeSwitch();
+    heldRebase();
+  }
+
+  function skinPoll() {
+    if (document.hidden) return;
+    Promise.resolve(api.skin()).then(skinApply, function() {});
   }
 
   // panelWidth: the dragged width while set, else the preset's.
@@ -543,15 +597,21 @@ var api = {
     }, function(e) { fail('Could not save the setting', e); });
   }
 
+  // While a skin is applied it decides light or dark, so the page's own switch and Theme row are off (rule 19)
+  // and say why on hover (rule 20). Opting out brings them back.
+  var SKIN_DECIDES = 'The ZND skin decides light or dark. Opt out under ZND skin.';
+  function skinDecides() { return !!skinSt.applied; }
+
   function themeSwitch() {
     var g = document.getElementById('theme');
     g.textContent = '';
     THEMES.forEach(function(t) {
-      var b = btn('', null, function() { saveSetting('theme', t); });
+      var b = btn('', null, function() { if (!skinDecides()) saveSetting('theme', t); });
       b.appendChild(icon(THEME_UI[t][0]));
       b.title = THEME_UI[t][1];
       b.setAttribute('aria-label', THEME_UI[t][1]);
       b.setAttribute('aria-pressed', String(settings.theme === t));
+      if (skinDecides()) { setOff(b, true); b.title = SKIN_DECIDES; }
       g.appendChild(b);
     });
   }
@@ -682,6 +742,11 @@ var api = {
       else if (ev.key === ' ') { ev.preventDefault(); pick(); }
     });
   }
+
+  // restorePick: after a draw, Back and a re-draw show the row that was selected (sub.sel) by calling the pick function
+  // that btn kept on the row (pickFn), once. It never clicks, so no click listener (Open of an open-only row, rule 13)
+  // runs; a restored selection of a repo or a file used to open it again and Back never left the page.
+  function restorePick(row) { if (row.pickFn) row.pickFn(); }
 
   // curView: the view the main pane shows now, the fields of centre.View plus arg to draw it again.
   function curView() {
@@ -864,9 +929,14 @@ var api = {
 
   // box: one SVG box; the full text is its <title>, so a cut title still shows on hover.
   // keys replaces wireOpen when the box has no open target (the "+N more" box).
+  // The place is an attribute of an outer group with no role: the rule 19 block moves a pressed role="button" by CSS
+  // transform, and a CSS transform replaces an SVG transform attribute, so a pressed box would jump to 0,1 of the map.
+  // box returns the inner node (class, label, click); its parentNode is the placed group the caller appends.
   function box(s, title, line, onPick, keys) {
     var full = title + (line ? ', ' + line : '');
-    var g = sv('g', {'class': 'node', tabindex: 0, role: 'button', 'aria-label': full, transform: 'translate(' + s.x + ',' + s.y + ')'});
+    var slot = sv('g', {transform: 'translate(' + s.x + ',' + s.y + ')'});
+    var g = sv('g', {'class': 'node', tabindex: 0, role: 'button', 'aria-label': full});
+    slot.appendChild(g);
     g.appendChild(sv('title', {}, full));
     g.appendChild(sv('rect', {width: s.w, height: s.h, rx: 6}));
     var two = s.h >= 34;
@@ -954,9 +1024,9 @@ var api = {
           s.g.appendChild(sv('text', {x: s.w - 3, y: 6.5, 'class': 'bt'}, String(n)));
         }
         m.at[s.key] = s;
-        m.ng.appendChild(s.g);
+        m.ng.appendChild(s.g.parentNode);
       });
-      if (c.more) m.ng.appendChild(c.more);
+      if (c.more) m.ng.appendChild(c.more.parentNode);
     });
     (state.plan.links || []).forEach(function(l) {
       var a = m.at[l.from], b = m.at[l.to];
@@ -978,9 +1048,9 @@ var api = {
         s.info = b;
         s.g = box(s, b.title, b.kind, function() { pickBox(m, s.key); });
         m.at[s.key] = s;
-        m.ng.appendChild(s.g);
+        m.ng.appendChild(s.g.parentNode);
       });
-      if (c.more) m.ng.appendChild(c.more);
+      if (c.more) m.ng.appendChild(c.more.parentNode);
     });
     state.units.forEach(function(u) {
       var a = m.at[u.parent], b = m.at[u.id];
@@ -1173,7 +1243,7 @@ var api = {
       cols.appendChild(right);
       pane.appendChild(cols);
       pager(u.file_pages, fcur, function(p) { sub.page = p; render(); });
-      if (picked) picked.click();
+      if (picked) restorePick(picked);
       return;
     }
 
@@ -1208,7 +1278,7 @@ var api = {
       if (sub.sel === r.key) picked = b;
     });
     pager(pages, cur, function(p) { sub.page = p; render(); });
-    if (picked) picked.click();
+    if (picked) restorePick(picked);
   }
 
   function pageFile(path) {
@@ -1236,7 +1306,7 @@ var api = {
       });
       pane.appendChild(doc);
       detail({k: ft.role, t: name, d: n + ' blocks. Click a block to comment on it.', src: srcPath(p), kind: 'file', unit_id: unitId, path: p});
-      if (picked) picked.click();
+      if (picked) restorePick(picked);
     }, function(e) { if (seq === drawSeq) fail('Could not read ' + p, e); });
   }
 
@@ -1456,7 +1526,7 @@ var api = {
     });
     pane.appendChild(g);
     g.querySelectorAll('.day').forEach(function(c) { fitDay(c); });
-    if (picked) picked.click();
+    if (picked) restorePick(picked);
     else rootDetail('Select a date to see it. Fixed dates are in the warning colour.');
   }
 
@@ -1499,6 +1569,7 @@ var api = {
   function settingBase(key) {
     if (key === 'panel') return settings.panel_px ? '' : settings.panel;
     if (key === 'git_prs') return !!settings.git_prs;
+    if (key === 'skin_follow') return !!skinSt.follow;
     return settings[key];
   }
 
@@ -1534,7 +1605,10 @@ var api = {
   function paintHeld() {
     reportHeld();
     heldSegs.forEach(function(g) {
-      g[1].forEach(function(p) { p[0].setAttribute('aria-pressed', String(settingCur(g[0]) === p[1])); });
+      g[1].forEach(function(p) {
+        p[0].setAttribute('aria-pressed', String(settingCur(g[0]) === p[1]));
+        if (g[0] === 'theme') { setOff(p[0], skinDecides()); p[0].title = skinDecides() ? SKIN_DECIDES : ''; }
+      });
     });
     if (!heldBar || !heldBar.st.isConnected) return;
     var n = heldCount(), why = n ? heldWhy() : '', hd = held || {};
@@ -1584,6 +1658,7 @@ var api = {
 
   function holdSetting(key, value) {
     if (held && held.busy) return;
+    if (key === 'theme' && skinDecides()) return;
     var hd = heldInit();
     if (value === settingBase(key)) delete hd.settings[key];
     else hd.settings[key] = value;
@@ -1616,15 +1691,25 @@ var api = {
     hd.flash = false;
     lockHeld(true);
     paintHeld();
-    if (Object.keys(hd.settings).length) {
+    var ownKeys = Object.keys(hd.settings).filter(function(k) { return k !== 'skin_follow'; });
+    if (ownKeys.length) {
       chain = chain.then(function() {
         var s = {width: settings.width, menu: settings.menu, weeks: settings.weeks, theme: settings.theme, git_prs: !!settings.git_prs,
           panel: settings.panel, panel_px: settings.panel_px || 0};
-        Object.keys(hd.settings).forEach(function(k) {
+        ownKeys.forEach(function(k) {
           s[k] = hd.settings[k];
           if (k === 'panel') s.panel_px = 0; // a preset replaces a dragged width
         });
-        return Promise.resolve(api.settingsSet(s)).then(function(saved) { applySettings(saved); hd.settings = {}; });
+        return Promise.resolve(api.settingsSet(s)).then(function(saved) { applySettings(saved); ownKeys.forEach(function(k) { delete hd.settings[k]; }); });
+      });
+    }
+    // The skin follow key lives in znd.json, not in the page settings, so it has its own write.
+    if ('skin_follow' in hd.settings) {
+      chain = chain.then(function() {
+        return Promise.resolve(api.skinFollowSet(hd.settings.skin_follow)).then(function() {
+          delete hd.settings.skin_follow;
+          skinPoll();
+        });
       });
     }
     Object.keys(hd.controls).forEach(function(id) {
@@ -1750,6 +1835,11 @@ var api = {
     row('menu', 'Menu', 'Icons with text, or icons only.', [['text', 'Icons and text'], ['icons', 'Icons only']]);
     row('weeks', 'Planning horizon', 'Weeks shown on the Planning page.', [[2, '2 weeks'], [4, '4 weeks']]);
     row('theme', 'Theme', 'Also at the top right of every page.', [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']]);
+    row('skin_follow', 'ZND skin', 'Takes the colours of the current skin from Herdr, or keeps this app\'s own look.',
+      [[true, 'Follow'], [false, 'Opt out']]);
+    var skinLine = h('p', 'rootline', skinSt.line);
+    skinLine.id = 'skinline';
+    pane.appendChild(skinLine);
     row('git_prs', 'GitHub pull requests', 'Show GitHub pull requests (runs gh, needs network).', [[false, 'Off'], [true, 'On']]);
     row('panel', 'Right panel width', 'Or drag the panel edge; a double-click on the edge goes back to this width.',
       [['narrow', 'Narrow'], ['normal', 'Normal'], ['wide', 'Wide']]);
@@ -2017,7 +2107,7 @@ var api = {
       else {
         var cur = Math.min(sub.page, pages.length - 1), span = pages[cur];
         list.slice(span.from, span.to).forEach(function(r) {
-          var b = btn('rw' + (r.state === 'blocked' ? ' warn' : '') + (sub.sel === r.id ? ' sel' : ''), null, function() {
+          var b = btn('rw' + (r.state === 'blocked' ? ' need' : '') + (sub.sel === r.id ? ' sel' : ''), null, function() {
             rowSel(b);
             sub.sel = r.id;
             sub.agent = r;
@@ -2029,7 +2119,9 @@ var api = {
           b.appendChild(c);
           b.appendChild(h('span', 'c3', r.kind));
           b.appendChild(h('span', 'c2', r.project));
-          b.appendChild(h('span', 'c3', r.state));
+          var sw = h('span', 'c3', stateWord(r.state));
+          sw.className += ' ' + stateCls(r.state);
+          b.appendChild(sw);
           b.appendChild(h('span', 'c5', r.waiting_for));
           pane.appendChild(b);
         });
@@ -2050,7 +2142,7 @@ var api = {
     var box = h('div', 'dec');
     (lines || []).forEach(function(x) { box.appendChild(h(x[1] === 'src' ? 'span' : 'p', x[1], x[0])); });
     var chips = [];
-    if (r.state) chips.push([r.state, r.state === 'blocked' ? 'warn' : '']);
+    if (r.state) chips.push([stateWord(r.state), r.state === 'blocked' ? 'need' : stateCls(r.state)]);
     if (r.waiting_for) chips.push(['waiting for ' + r.waiting_for, 'warn']);
     if (!listed) chips.push(['no longer listed', 'on']);
     detail({k: 'Agent / ' + (r.project || ''), t: r.id, chips: chips,
@@ -2115,7 +2207,7 @@ var api = {
     var el = h('span', 'lane' + (small ? ' sm' : ''));
     (lane || []).forEach(function(st, i) {
       var d = h('span', 'dot ' + (st.state === 'todo' ? '' : st.state));
-      d.title = LANE_STAGES[i] + ': ' + (st.note || st.state);
+      d.title = LANE_STAGES[i] + ': ' + (st.note || stateWord(st.state));
       d.setAttribute('data-title', '1');
       el.appendChild(d);
       if (i < lane.length - 1) el.appendChild(h('span', 'cn' + (st.state === 'done' && lane[i + 1].state === 'done' ? ' d' : '')));
@@ -2226,7 +2318,7 @@ var api = {
       if (sub.sel === r.id) picked = b;
     });
     pager(gv.pages, cur, function(p) { sub.page = p; render(); });
-    if (picked) picked.click();
+    if (picked) restorePick(picked);
   }
 
   // headWord says what a detached HEAD is: "at tag <name>" for a clean checkout exactly at a tag (at_tag is
@@ -2390,6 +2482,8 @@ var api = {
     render();
     // The shell is drawn here; the first state can take a while on a big folder, so say what is running.
     lead.textContent = 'Reading the folder.';
+    skinPoll();
+    setInterval(skinPoll, 5000);
     Promise.resolve(api.settingsGet()).then(function(s) {
       applySettings(s);
       return loadState();

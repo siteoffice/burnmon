@@ -318,7 +318,30 @@ func TestSettingsSetWriteFailure(t *testing.T) {
 	}
 }
 
-// show_json_shape: show --json has the fields of the spec for each of the four keys.
+// Chain A3, SC.2: the key scene is set like any other key: a dry run writes nothing, --yes
+// writes the file, a name outside [a-z0-9-]{1,40} is refused.
+func TestSettingsSetScene(t *testing.T) {
+	r := newSettingsRig(t)
+	p := r.put(r.data, `{"gate_without_snapshot": "refuse"}`)
+	before := slurp(t, p)
+	if code, _, errs := r.run("settings", "set", "scene", "site", "--dry-run"); code != 0 {
+		t.Fatalf("dry run: code %d err %q", code, errs)
+	}
+	if got := slurp(t, p); got != before {
+		t.Errorf("dry run changed the file: %q", got)
+	}
+	if code, _, errs := r.run("settings", "set", "scene", "site", "--yes"); code != 0 {
+		t.Fatalf("set: code %d err %q", code, errs)
+	}
+	if got := slurp(t, p); !strings.Contains(got, `"scene": "site"`) {
+		t.Errorf("file = %q, want scene site", got)
+	}
+	if code, _, _ := r.run("settings", "set", "scene", "Bad Name", "--yes"); code == 0 {
+		t.Error("a scene name with a space and capitals was accepted")
+	}
+}
+
+// show_json_shape: show --json has the fields of the spec for each of the keys (eight with scene_light).
 func TestSettingsShowJSONShape(t *testing.T) {
 	r := newSettingsRig(t)
 	r.put(r.data, `{"gate_without_snapshot": "foreman_read", "theme_follow_herdr": "nope"}`)
@@ -339,7 +362,7 @@ func TestSettingsShowJSONShape(t *testing.T) {
 		}
 	}
 	var rows []map[string]any
-	if err := json.Unmarshal(top["settings"], &rows); err != nil || len(rows) != 4 {
+	if err := json.Unmarshal(top["settings"], &rows); err != nil || len(rows) != 8 {
 		t.Fatalf("settings = %v err %v", rows, err)
 	}
 	for _, row := range rows {

@@ -6,10 +6,15 @@ Source: the section "Recipe" of the spec C:\ZND\10_holding\05_docs\superpowers\s
 
 Two places. Each keeps its size when its content changes (rule 6).
 
-**The burn line** (the bottom zone of the layout, one row). It shows, in this order: tokens per minute
-over the last 5 minutes, the cost of those 5 minutes with its label "API price equivalent", the source
-(file or collector), and the age of the data. Tokens come first, cost last, as the schema asks.
-Before install, this zone says "Burn panel not installed" (Next move spec).
+**The burn line** (the bottom zone of the layout, 36 px). It shows, in this order: the label BURN; the figure
+"5h and week: not measured" (BurnMon writes no such field); the cost of the last 5 minutes with its label
+"API price equivalent"; "<N> sessions, <M> needs you" from Herdr's agents (the second part in red while M is
+above 0); the source (file or collector) and the age of the data; a gap; the skin name, a button that opens
+the theme picker; and the button "World view", which shows the Station floor over the whole body.
+The tokens per minute and the 30 minute strip moved to the compact Burn panel of the cockpit.
+The cockpit demo (a split pane of the next-move mod with the prop `cockpit_demo`) draws the two bars of
+`Main.png` (5h 49 percent, week 24 percent), the cost "EUR 8.21/h", "3 sessions, 1 needs you", the skin
+"night" and the word "demo"; the two buttons are off with the hover "demo".
 
 **The view Burn** (fills the centre stack, opened from the Views list). Three parts, each of fixed size:
 - **Header line** (one row): the totals of all units (tokens, cost with label) and the source word.
@@ -119,6 +124,10 @@ Host calls:
 ### 4. Watch out
 
 - Cost basis: the cost of a unit is the API price equivalent of the events of its sessions (`cost`). The Sessions list of BurnMon Dev shows `cost_usd` from the business cost. The two can differ for the same sessions; that is the basis, not a fault. A model with no rate in the price book reads "no price", never 0.00.
+- Cost window of a unit (turn DA.09, S1 of the second diff): the snapshot gives `burn_units[].cost` as a
+  roll-up of the sessions in `sessions[]` and names no time window for it (SOURCE: `internal\snapshot\burn_units.go`;
+  only the burn line is "last 5 minutes"). So the unit cost has window not known, and the mod names no window
+  beside it. The hover keeps the label BurnMon wrote. Naming a window waits on BurnMon writing one.
 - The snapshot is missing and `znd` is not installed: the error state shows. No other numbers appear.
 - The snapshot is over 1 MiB: the read fails and the error state names the limit. The collector then takes over.
 - The collector shows a console window on Windows: row A17 fails, and the build stops (D2). The spec

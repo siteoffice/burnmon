@@ -3,6 +3,7 @@
 package main
 
 import (
+	"burnmon/internal/testexec"
 	"os/exec"
 	"strings"
 	"testing"
@@ -69,7 +70,7 @@ if (SES_STATE_WORD.idle !== 'your turn') bad.push('idle reads ' + SES_STATE_WORD
 if (SEC_STATE_PLAIN.dormant !== 'ended') bad.push('plain dormant reads ' + SEC_STATE_PLAIN.dormant);
 Object.keys(SES_STATE_WORD).forEach(function(k) { if (SES_STATE_WORD[k] === 'idle') bad.push('idle word in list'); });
 console.log(bad.join('; ') || 'ok');`
-	b, err := exec.Command(node, "-e", js).CombinedOutput()
+	b, err := testexec.Command(node, "-e", js).CombinedOutput()
 	if err != nil {
 		t.Fatalf("node: %v\n%s", err, b)
 	}

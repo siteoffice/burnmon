@@ -1,8 +1,8 @@
 package centre
 
 import (
+	"burnmon/internal/testexec"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"runtime"
@@ -55,7 +55,7 @@ func TestInsideRefusesEscapes(t *testing.T) {
 		if runtime.GOOS != "windows" {
 			t.Skip("junctions exist only on Windows")
 		}
-		out, err := exec.Command("cmd", "/c", "mklink", "/J", filepath.Join(root, "junction"), outside).CombinedOutput()
+		out, err := testexec.Command("cmd", "/c", "mklink", "/J", filepath.Join(root, "junction"), outside).CombinedOutput()
 		if err != nil {
 			t.Skipf("mklink /J failed (%v: %s); the junction escape is not tested here", err, out)
 		}

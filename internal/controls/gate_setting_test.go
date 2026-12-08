@@ -124,6 +124,7 @@ func TestForemanReadNeverOverrulesSnapshot(t *testing.T) {
 
 // foreman_read_gates_only
 func TestForemanReadGatesOnly(t *testing.T) {
+	pinWindows(t)
 	// The close rig has the sprint script and a good sprint, so Close passes its
 	// own needs and only the stale snapshot can refuse it.
 	c := newCloseRig(t)

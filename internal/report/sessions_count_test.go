@@ -1,6 +1,7 @@
 package report
 
 import (
+	"burnmon/internal/testexec"
 	"os/exec"
 	"strings"
 	"testing"
@@ -19,7 +20,7 @@ func TestSessionsCountSingular(t *testing.T) {
 	e := s + strings.Index(tpl[s:], "\n")
 	line := strings.TrimRight(strings.TrimSpace(tpl[s:e]), ",")
 	js := "var X = {" + line + "};\nconsole.log([0, 1, 2].map(function(n){ return X.sessions_count({n:n}); }).join('|'));"
-	out, err := exec.Command(node, "-e", js).CombinedOutput()
+	out, err := testexec.Command(node, "-e", js).CombinedOutput()
 	if err != nil {
 		t.Fatalf("node: %v\n%s", err, out)
 	}

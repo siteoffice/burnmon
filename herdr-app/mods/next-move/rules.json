@@ -1,5 +1,60 @@
 {
   "schema": 1,
+  "button_off_opacity": 0.45,
+  "style": {
+    "font_mono": "JetBrains Mono",
+    "font_ui": "",
+    "label": { "size": 11, "mono": true, "caps": true, "colour": "text_muted" },
+    "sentence": { "size": 20, "weight": 600 },
+    "question": { "size": 14 },
+    "body": { "size": 13 },
+    "meta": { "size": 11, "mono": true, "colour": "text_muted" },
+    "unit": { "size": 14, "weight": 500 },
+    "card": { "line": 1, "radius": 9, "pad_y": 12, "pad_x": 14, "gap": 8, "bg": "surface_raised", "line_colour": "line" },
+    "button": { "radius": 9, "pad_x": 12, "min_h": 32, "size": 13, "weight": 600, "focus_ring": 2 },
+    "button_main": { "bg": "button", "text": "button_text" },
+    "button_other": { "bg": "", "text": "text", "line_colour": "line" },
+    "rail_entry": { "min_h": 44, "radius": 6, "size": 11, "mono": true }
+  },
+  "banner_label": "NEXT MOVE",
+  "placeholder_labels": { "units": "UNITS", "head": "HEAD LINE", "rail": "RAIL", "panel": "WAITS ON YOU", "soon": "SOON" },
+  "sentence_form": "{project} asks: {title}",
+  "units_label": "UNITS",
+  "units_max": 10,
+  "unit_more": "+{n} more",
+  "new_space_tip": "New space",
+  "unit_words": { "working": "working", "blocked": "{n} needs you", "done": "done", "idle": "idle", "none": "no agents" },
+  "unit_tokens": { "blocked": "state_needs_you", "working": "state_working", "done": "state_done", "idle": "state_idle", "none": "text_muted" },
+  "agents_label": "AGENTS",
+  "agents_max": 5,
+  "agents_none": "no agents",
+  "agents_no_agent": "{name}, no agent",
+  "agents_more": "+{n} more",
+  "agent_words": { "claude-code": "Claude Code", "codex": "Codex", "copilot-cli": "Copilot CLI", "copilot-vscode": "Copilot in VS Code", "cowork": "Cowork", "hermes": "Hermes" },
+  "agents_list": { "key": "agents_list", "stack": "unit-agents", "children": { "own": "agents-own", "herdr": "agents-stock" } },
+  "rail": [
+    { "id": "waits", "label": "Waits", "child": "panel-waits", "mod": "next-move" },
+    { "id": "run", "label": "Run" },
+    { "id": "review", "label": "Review" },
+    { "id": "git", "label": "Git" },
+    { "id": "burn", "label": "Burn", "child": "panel-burn", "mod": "burn", "centre": "burn" },
+    { "id": "files", "label": "Files" },
+    { "id": "skills", "label": "Skills" },
+    { "id": "rules", "label": "Rules" },
+    { "id": "machine", "label": "Machine" },
+    { "id": "plan", "label": "Plan" },
+    { "id": "pass", "label": "Pass" },
+    { "id": "divider" },
+    { "id": "world", "label": "World", "act": "world", "mod": "station" },
+    { "id": "theme", "label": "Theme", "act": "theme", "mod": "station" },
+    { "id": "settings", "label": "Settings", "act": "settings", "mod": "znd-settings" }
+  ],
+  "soon": { "run": "B9", "review": "B11", "git": "B5", "files": "B10", "skills": "B7", "rules": "B6", "machine": "B8", "plan": "B12", "pass": "B13" },
+  "soon_text": "Not built yet. It comes with run {run}.",
+  "not_installed": "{mod} not installed",
+  "panel_title": "WAITS ON YOU",
+  "panel_max_cards": 4,
+  "panel_more": "+{n} more",
   "stale_factor": 3,
   "poll_ms": 3000,
   "waits_min_interval_ms": 15000,
@@ -21,7 +76,7 @@
     "other": "znd failed with exit {code}: {stderr}"
   },
   "age_units": [
-    { "min": 86400, "div": 86400, "unit": "d" },
+    { "min": 172800, "div": 86400, "unit": "d" },
     { "min": 3600, "div": 3600, "unit": "h" },
     { "min": 60, "div": 60, "unit": "min" },
     { "min": 0, "div": 1, "unit": "s" }
@@ -37,7 +92,7 @@
     "session": "Session waiting",
     "your_turn": "Your turn"
   },
-  "group_fallback": { "your_turn": "Your turn", "other": "Blocked" },
+  "group_fallback": { "your_turn": "Your turn", "other": "Needs you" },
   "source_words": {
     "snapshot": "from BurnMon",
     "foreman": "from Foreman, BurnMon closed",
@@ -45,12 +100,46 @@
     "reading": "reading"
   },
   "empty_banner": "Nothing waits on you",
+  "agents_need_you": { "one": "{n} agent needs you", "many": "{n} agents need you" },
+  "count_words": { "blocked": "needs you", "your_turn": "your turn", "done": "done" },
+  "words": { "open_terminal": "Open terminal", "no_name": "agent" },
   "no_list_banner": "No list: start BurnMon, or set foreman_root in burnmon.json",
   "no_znd_text": "znd not found; install it from the catalog",
   "timeout_text": "znd did not answer in 20 s",
   "znd_failed_text": "znd could not run",
+  "slow_text": "znd is slow, {age}",
   "no_file_text": "no file for this item",
   "colour_map_missing": "The ZND token file is missing; reading it again:",
   "empty_strip": "Pick Approve or Send back on a spec gate row",
-  "burn_line_text": "Burn panel not installed"
+  "burn_line_text": "Burn panel not installed",
+  "head_no_agent": "no agent",
+  "head_words": {
+    "working": { "word": "working", "colour": "state_working" },
+    "blocked": { "word": "needs you", "colour": "state_needs_you" },
+    "done": { "word": "done", "colour": "state_done" },
+    "idle": { "word": "idle", "colour": "state_idle" }
+  },
+  "demo_word": "demo",
+  "demo_tip": "demo",
+  "demo_ttl_ms": 1800000,
+  "cockpit_demo": {
+    "banner": { "project": "burnmon", "title": "land pull request 69", "kind_word": "accept gate", "age_seconds": 960 },
+    "units": [
+      { "name": "Holding", "statuses": ["blocked"] },
+      { "name": "BurnMon", "statuses": ["working", "blocked"], "active": true },
+      { "name": "Groundwork", "statuses": ["idle"] },
+      { "name": "Website", "statuses": ["working"] },
+      { "name": "SiteOffice", "statuses": ["idle"] }
+    ],
+    "agents": [
+      { "name": "Claude Code", "status": "working", "age_seconds": 1380 },
+      { "name": "Claude Code", "status": "blocked", "age_seconds": 960 },
+      { "name": "zsh", "no_agent": true }
+    ],
+    "waits": [
+      { "id": "gate:burnmon:spec", "group": "blocked", "kind": "gate", "kind_word": "accept gate", "project": "burnmon", "title": "Land pull request 69: cloud pull reasons and Git columns?", "detail": "answer with one word", "age_seconds": 960 },
+      { "id": "ask:holding:1", "group": "blocked", "kind": "question", "kind_word": "ask", "project": "holding", "title": "Add /how-it-works/ to the website README?", "detail": "", "age_seconds": 780 },
+      { "id": "hand:website:1", "group": "your_turn", "kind": "your_turn", "kind_word": "hand", "project": "website", "title": "Commit the README live check to pull request 5.", "detail": "recipe: git save", "age_seconds": 420 }
+    ]
+  }
 }

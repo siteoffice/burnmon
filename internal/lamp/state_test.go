@@ -245,7 +245,7 @@ func TestUnknownKindCountsByGroupButIsNotLive(t *testing.T) {
 	if got.Counts.Blocked != 1 || len(got.Rows) != 1 || got.LongestWaitMin != 0 {
 		t.Fatalf("counts %+v rows %d longest %d", got.Counts, len(got.Rows), got.LongestWaitMin)
 	}
-	if got.Rows[0].Word != "Blocked" {
+	if got.Rows[0].Word != "Needs you" {
 		t.Errorf("word %q", got.Rows[0].Word)
 	}
 }

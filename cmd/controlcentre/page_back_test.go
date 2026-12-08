@@ -114,8 +114,8 @@ func TestDetailRemembers(t *testing.T) {
 // TestSelectionRestored: unit rows and file blocks record their selection
 // and pick it again after drawing, so Back shows the selection too.
 func TestSelectionRestored(t *testing.T) {
-	mustContain(t, "pageUnit", "sub.sel = 'part:' + p.title", "sub.sel = 'file:' + path", "sub.sel = r.key", "picked.click()")
-	mustContain(t, "pageFile", "sub.sel = 'block:' + (i + 1)", "picked.click()")
+	mustContain(t, "pageUnit", "sub.sel = 'part:' + p.title", "sub.sel = 'file:' + path", "sub.sel = r.key", "restorePick(picked)")
+	mustContain(t, "pageFile", "sub.sel = 'block:' + (i + 1)", "restorePick(picked)")
 }
 
 // TestNoForward: there is no Forward in this run.

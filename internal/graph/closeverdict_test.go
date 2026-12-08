@@ -1,6 +1,7 @@
 package graph
 
 import (
+	"burnmon/internal/testexec"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -150,7 +151,7 @@ print("PASS" if not f else "FAIL")
 	}
 	for name, r := range reports {
 		dir := verdictDir(t, r[0], r[1], "")
-		out, err := exec.Command(py, "-I", "-c", script, lib, dir).Output()
+		out, err := testexec.Command(py, "-I", "-c", script, lib, dir).Output()
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}

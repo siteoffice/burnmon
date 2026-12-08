@@ -261,8 +261,8 @@ func TestViewsInstalledOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	all := installedViews(real, func(string) bool { return true })
-	if len(all) != 2 || all[0].ID != "next-move" || all[0].View != "waits" || all[1].ID != "burn" || all[1].View != "burn" {
-		t.Fatalf("real catalog views = %+v, want next-move with the child waits, then burn with the child burn", all)
+	if len(all) != 3 || all[0].ID != "next-move" || all[0].View != "waits" || all[1].ID != "burn" || all[1].View != "burn" || all[2].ID != "station" || all[2].View != "station" {
+		t.Fatalf("real catalog views = %+v, want next-move (waits), burn (burn), then station (station)", all)
 	}
 	src := readFile(t, "main.js")
 	for _, need := range []string{"/mods/", "/mod.json", "readTextFile", "c.view"} {
@@ -410,7 +410,7 @@ func TestRecipeParts(t *testing.T) {
 		}
 		last = i
 	}
-	for _, line := range []string{"runs: znd waits --json, znd answer", "acts: yes"} {
+	for _, line := range []string{"runs: znd waits --json, znd answer, znd settings show --json", "acts: yes"} {
 		if !hasLine(recipe, line) {
 			t.Errorf("RECIPE.md lacks the line %q", line)
 		}
@@ -517,7 +517,7 @@ func TestLayout(t *testing.T) {
 		seen[x.ID] = true
 		byID[x.ID] = x
 	})
-	for _, zone := range []string{"banner", "units", "centre", "dock", "burn-line"} {
+	for _, zone := range []string{"banner", "units", "centre", "rail", "panels", "burn-line"} {
 		if !seen[zone] {
 			t.Errorf("zone %q is missing", zone)
 		}
@@ -526,11 +526,11 @@ func TestLayout(t *testing.T) {
 	if centre.Type != "stack" || centre.Active != "terminals" || len(centre.Children) < 2 {
 		t.Fatalf("centre = %+v, want a stack that starts on terminals with a view child", centre)
 	}
-	if centre.Children[0].ID != "terminals" || centre.Children[1].ID != "waits" {
-		t.Errorf("centre children = %s, %s; want terminals first, then waits", centre.Children[0].ID, centre.Children[1].ID)
+	if centre.Children[0].ID != "terminals" || centre.Children[1].ID != "settings" {
+		t.Errorf("centre children = %s, %s; want terminals first, then settings", centre.Children[0].ID, centre.Children[1].ID)
 	}
-	if m := byID["waits"].Content["mod"]; m != "next-move" {
-		t.Errorf("waits block names mod %v, want next-move", m)
+	if m := byID["panel-waits"].Content["mod"]; m != "next-move" {
+		t.Errorf("panel-waits block names mod %v, want next-move", m)
 	}
 	shipped := map[int]bool{268: true, 46: true, 69: true, 42: true, 368: true, 28: true}
 	walk(n, func(x node) {
@@ -543,8 +543,8 @@ func TestLayout(t *testing.T) {
 	}
 }
 
-// The left column holds the spaces list with the agents list under it, and a
-// tabs strip sits above the centre stack, as in Herdr's own main layout (K4).
+// The units rail is one block of this mod (it replaced Herdr's spaces and agents lists, DA.03),
+// and a tabs strip sits above the centre stack, as in Herdr's own main layout (K4).
 func TestLayoutAgentsAndTabs(t *testing.T) {
 	var n node
 	if err := json.Unmarshal([]byte(readFile(t, root+"/herdr-app/layouts/groundwork.json")), &n); err != nil {
@@ -559,11 +559,8 @@ func TestLayoutAgentsAndTabs(t *testing.T) {
 		}
 	})
 	units := byID["units"]
-	if units.Type != "column" || len(units.Children) != 2 {
-		t.Fatalf("units = %+v, want a column of spaces and agents", units)
-	}
-	if units.Children[0].Content["mod"] != "spaces" || units.Children[1].Content["mod"] != "agents" {
-		t.Errorf("units children mods = %v, %v; want spaces, then agents", units.Children[0].Content["mod"], units.Children[1].Content["mod"])
+	if units.Type != "block" || units.Content["mod"] != "next-move" {
+		t.Fatalf("units = %+v, want a block of the next-move mod", units)
 	}
 	tabs := byID["tabs"]
 	if tabs.Content["mod"] != "tabs" || tabs.Size["px"] == 0 {

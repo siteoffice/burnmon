@@ -996,14 +996,20 @@ func caseD27(hwnd uintptr, args []string) error {
 	}
 
 	// The light page theme leaves the sky alone.
-	key("l")
-	time.Sleep(700 * time.Millisecond)
-	c := measure("P-site-1100x700-light", true, true)
-	if c.Page == startPage {
-		errs = append(errs, fmt.Sprintf("light: the page theme stayed %q after L", c.Page))
-	}
-	if c.Hash != b.Hash {
-		errs = append(errs, fmt.Sprintf("light: the sky changed with the page theme (%s then %s)", b.Hash, c.Hash))
+	// While a ZND skin is applied it decides light or dark and the L key waits (skins spec scope 6), so the
+	// step is skipped and says so; an app that opted out of the skin still runs it.
+	if raw, err := evalRaw(`document.getElementById('bm-skin').textContent.length > 0`); err == nil && string(raw) == "true" {
+		fmt.Println("uicheck: d27 light step SKIPPED: a ZND skin is applied, so the L key does not switch the page")
+	} else {
+		key("l")
+		time.Sleep(700 * time.Millisecond)
+		c := measure("P-site-1100x700-light", true, true)
+		if c.Page == startPage {
+			errs = append(errs, fmt.Sprintf("light: the page theme stayed %q after L", c.Page))
+		}
+		if c.Hash != b.Hash {
+			errs = append(errs, fmt.Sprintf("light: the sky changed with the page theme (%s then %s)", b.Hash, c.Hash))
+		}
 	}
 	key("p")
 

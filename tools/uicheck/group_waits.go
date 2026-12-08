@@ -719,7 +719,7 @@ func caseD39(hwnd uintptr, args []string) error {
 	if err != nil {
 		return err
 	}
-	wantTiers := []string{"Blocked (7)", "Your turn (1)", "Done, needs close-out (2)"}
+	wantTiers := []string{"Needs you (7)", "Your turn (1)", "Done, needs close-out (2)"}
 	if strings.Join(p.Tiers, "|") != strings.Join(wantTiers, "|") {
 		return fail("tiers %v, want %v", p.Tiers, wantTiers)
 	}
@@ -919,7 +919,7 @@ func caseD44(hwnd uintptr, args []string) error {
 	if !strings.Contains(head, "Waits on you (2)") || !strings.Contains(head, "1 your turn") {
 		return fail("panel header %q, want the amber number 2 and 1 your turn", head)
 	}
-	wantTiers := []string{"Blocked (2)", "Your turn (1)", "Done, needs close-out (3)"}
+	wantTiers := []string{"Needs you (2)", "Your turn (1)", "Done, needs close-out (3)"}
 	if strings.Join(p.Tiers, "|") != strings.Join(wantTiers, "|") {
 		return fail("tiers %v, want %v", p.Tiers, wantTiers)
 	}

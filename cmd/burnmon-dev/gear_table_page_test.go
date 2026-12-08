@@ -3,6 +3,7 @@
 package main
 
 import (
+	"burnmon/internal/testexec"
 	"encoding/json"
 	"os/exec"
 	"regexp"
@@ -28,7 +29,7 @@ func gearNode(t *testing.T, s sections.State, script string) string {
 		"\n" + idleFn(t, "pctBuildTable") +
 		"\nvar P = " + string(parts) + "; secState.standard = P.standard; secState.plainSet = P.plain; secState.groups = " + string(groups) + ";" +
 		"\n" + script
-	b, err := exec.Command(node, "-e", js).CombinedOutput()
+	b, err := testexec.Command(node, "-e", js).CombinedOutput()
 	if err != nil {
 		t.Fatalf("node: %v\n%s", err, b)
 	}

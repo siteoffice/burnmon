@@ -1,0 +1,54 @@
+{
+  "schema": 0,
+  "name": "station",
+  "title": "Station",
+  "blurb": "The first station: one room per space.",
+  "author": "ZeroNonsense.dev",
+  "licence": "CC0",
+  "credits": [
+    { "source": "Kenney Space Kit 2.0, kenney.nl (desk, figures, bubble base, plant)", "licence": "CC0" },
+    { "source": "drawn for ZND (wall tile, window, wall screen, bubble, glow)", "licence": "CC0" },
+    { "source": "drawn for ZND (No.Far, the cleaning robot, and the preview)", "licence": "CC0" }
+  ],
+  "nofar": {
+    "frames": ["nofar_1.png", "nofar_2.png"],
+    "w": 18,
+    "h": 24,
+    "say_every": 6,
+    "lines": ["orbit is clear", "all quiet", "tidying the void", "no leaks today"]
+  },
+  "room": {
+    "floor": "surface_raised",
+    "wall": "wall_tile.png",
+    "wall_h": 28,
+    "wall_tile_w": 32,
+    "floor_seam": 64,
+    "min": { "w": 240, "h": 160 }
+  },
+  "props": [
+    { "sprite": "window_stars.png", "w": 36, "h": 22, "zone": "wall", "dx": 20, "fx": 0.04, "dy": 3, "priority": 1, "hover": "Window onto the stars" },
+    { "sprite": "wall_screen.png", "w": 30, "h": 20, "zone": "wall", "dx": 80, "fx": 0.45, "dy": 4, "priority": 2, "hover": "Wall screen" },
+    { "sprite": "window_stars.png", "w": 36, "h": 22, "zone": "wall", "dx": 130, "fx": 0.86, "dy": 3, "priority": 3, "hover": "Window onto the stars" },
+    { "sprite": "plant.png", "w": 58, "h": 40, "zone": "corner_br", "dx": 4, "dy": 4, "priority": 4, "hover": "Crystal plant" }
+  ],
+  "desk": {
+    "w": 104,
+    "h": 104,
+    "sprites": {
+      "empty": "desk.png",
+      "desk": "desk.png",
+      "idle": "agent_idle.png",
+      "working": "agent_working_1.png",
+      "working_2": "agent_working_2.png",
+      "needs_you": "agent_working_1.png",
+      "done": "agent_working_1.png",
+      "bubble_needs_you": "bubble.png",
+      "glow": "monitor_glow.png"
+    },
+    "name_plate": { "x": 0, "y": 104 }
+  },
+  "figures": [
+    { "idle": "agent_idle.png", "working": "agent_working_1.png", "working_2": "agent_working_2.png" }
+  ],
+  "gags": []
+}

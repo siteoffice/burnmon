@@ -1,0 +1,15 @@
+{
+ "schema": 0,
+ "name": "office",
+ "kind": "place",
+ "title": "Office",
+ "blurb": "A software office with a printer that has seen better quarters.",
+ "preview": "preview.png",
+ "place": "place.json",
+ "credits": [
+  {
+   "source": "drawn for ZND by tools/station_atlas/place_office_kit.py (every part)",
+   "licence": "CC0"
+  }
+ ]
+}

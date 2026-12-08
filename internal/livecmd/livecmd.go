@@ -82,6 +82,8 @@ type document struct {
 	BurnUnits []snapshot.BurnUnit `json:"burn_units"`
 	// BurnUnitsTotal is the one sum of the units (Q9); the Burn mod sums nothing.
 	BurnUnitsTotal snapshot.BurnTotal `json:"burn_units_total"`
+	// BurnChart is the same 30 minute token list the file holds (burn strip).
+	BurnChart snapshot.BurnChart `json:"burn_chart"`
 }
 
 // Run prints the live document and returns the exit code.
@@ -157,6 +159,7 @@ func Run(w io.Writer, args []string, env Env) int {
 	b, err := json.MarshalIndent(document{
 		SchemaVersion: file.SchemaVersion, WrittenAt: file.WrittenAt, TickSeconds: file.TickSeconds,
 		Snapshot: snap, Burn: file.Burn, BurnUnits: file.BurnUnits, BurnUnitsTotal: file.BurnUnitsTotal,
+		BurnChart: file.BurnChart,
 	}, "", " ")
 	if err != nil {
 		fmt.Fprintln(warn, "internal error:", err)

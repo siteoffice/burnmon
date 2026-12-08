@@ -9,7 +9,7 @@
 // it opens and after each Confirm, with no timer and no folder watch (call C9).
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { appHome, home, exec, readTextFile, checking, theme, run, shared } from "herdr";
+import { appHome, home, exec, readTextFile, checking, theme, run, shared, setShared } from "herdr";
 
 // The dock button of next-move puts a stamp here, so a reopened page reads again.
 const OPEN_SLOT = "znd.settings.open";
@@ -168,6 +168,7 @@ export default class ZndSettings extends View {
   }
 
   showCentre(child) {
+    setShared("znd.view", child);
     run("layout.select", { stack: "centre", child: child });
   }
 
@@ -214,6 +215,11 @@ export default class ZndSettings extends View {
       else if (r.rejected) text = rejectText(this.rules, r);
       else text = this.exitText(r);
       this.strip = { phase: "result", text: text, title: s.title, ok: r !== null && !r.rejected && r.code === 0 };
+      // The agents list under the units rail follows its key at once: the stack shows the child of the value.
+      if (r !== null && !r.rejected && r.code === 0 && s.key === this.rules.agents_list.key) {
+        const child = this.rules.agents_list.children[s.value];
+        if (child) run("layout.select", { stack: this.rules.agents_list.stack, child: child });
+      }
       await this.refresh();
       cx2.notify();
     });
@@ -413,6 +419,14 @@ export default class ZndSettings extends View {
     }
     const buttons = h_flex().gap(4);
     for (const v of e.values) buttons.child(this.valueButton(e, v, e.current, enabled));
+    // A key with no fixed values (the scene) is picked in the picker: one button opens it, and
+    // Back there returns to this page.
+    if (e.values.length === 0) {
+      buttons.child(this.button("pick-" + e.key, r.pick_in_theme, () => {
+        setShared("znd.view.before", "settings");
+        this.showCentre("themes");
+      }));
+    }
     // Rule 8: the row with a pending change leads, the Theme rows recede.
     const pending = e.key === this.pendingKey();
     const recede = !pending && e.group === r.recede_group;

@@ -1,0 +1,15 @@
+{
+ "schema": 0,
+ "name": "building-site",
+ "kind": "stage",
+ "title": "Building site",
+ "blurb": "A building site at night: a crane, a floor per unit, a hard hat per agent.",
+ "preview": "preview.svg",
+ "stage": "stage.json",
+ "credits": [
+  {
+   "source": "drawn for ZND, cut from the design drawing Scene-Site.svg by tools/station_atlas/stage_cut.py",
+   "licence": "CC0"
+  }
+ ]
+}

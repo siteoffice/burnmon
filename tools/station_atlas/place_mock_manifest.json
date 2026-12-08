@@ -1,0 +1,545 @@
+{
+ "tile": 16,
+ "source": "build_place_site.py (own drawings, no pack)",
+ "mocks": [
+  {
+   "W": 1920,
+   "H": 1080,
+   "scale": 3,
+   "layout": "two",
+   "worker_px": 66,
+   "zone_w": 1920,
+   "zone_h": 1080,
+   "file": "C:/ZND/10_holding/04_assets/2026-12-06_site_place_mock_1920.png",
+   "cabins": [
+    {
+     "name": "burnmon",
+     "size": "C4",
+     "board": "burnmon, 4 desks, 1 needs you",
+     "desks": [
+      {
+       "plate": "Claude Code",
+       "state": "working",
+       "agent": true,
+       "mark": "",
+       "hat_on_chair": false,
+       "monitor_off": false,
+       "chair_pushed": false
+      },
+      {
+       "plate": "Codex",
+       "state": "working",
+       "agent": true,
+       "mark": "",
+       "hat_on_chair": false,
+       "monitor_off": false,
+       "chair_pushed": false
+      },
+      {
+       "plate": "Copilot CLI",
+       "state": "needs you",
+       "agent": true,
+       "mark": "bubble",
+       "hat_on_chair": false,
+       "monitor_off": true,
+       "chair_pushed": false
+      },
+      {
+       "plate": "Claude Code 2",
+       "state": "done",
+       "agent": true,
+       "mark": "tick",
+       "hat_on_chair": false,
+       "monitor_off": true,
+       "chair_pushed": false
+      }
+     ],
+     "wall_things": [
+      "window",
+      "site board",
+      "drawings",
+      "clock",
+      "first aid box",
+      "coat rack",
+      "shelf",
+      "window"
+     ],
+     "demo_line": true,
+     "door": true,
+     "door_gap": true,
+     "door_leaf": "standing",
+     "mat": true,
+     "step": true
+    },
+    {
+     "name": "groundwork",
+     "size": "C2",
+     "board": "groundwork, 2 desks",
+     "desks": [
+      {
+       "plate": "Claude Code",
+       "state": "idle",
+       "agent": true,
+       "mark": "mug2",
+       "hat_on_chair": false,
+       "monitor_off": true,
+       "chair_pushed": false
+      },
+      {
+       "plate": "Hermes",
+       "state": "idle",
+       "agent": true,
+       "mark": "zzz",
+       "hat_on_chair": false,
+       "monitor_off": true,
+       "chair_pushed": false
+      }
+     ],
+     "wall_things": [
+      "window",
+      "site board",
+      "clock",
+      "coat rack"
+     ],
+     "demo_line": true,
+     "door": true,
+     "door_gap": true,
+     "door_leaf": "standing",
+     "mat": true,
+     "step": true
+    },
+    {
+     "name": "website",
+     "size": "C2",
+     "board": "website, 2 desks, 1 needs you",
+     "desks": [
+      {
+       "plate": "pwsh",
+       "state": "",
+       "agent": false,
+       "mark": "",
+       "hat_on_chair": true,
+       "monitor_off": true,
+       "chair_pushed": true
+      },
+      {
+       "plate": "Claude Code",
+       "state": "needs you",
+       "agent": true,
+       "mark": "bubble",
+       "hat_on_chair": false,
+       "monitor_off": true,
+       "chair_pushed": false
+      }
+     ],
+     "wall_things": [
+      "window",
+      "site board",
+      "clock",
+      "coat rack"
+     ],
+     "demo_line": true,
+     "door": true,
+     "door_gap": true,
+     "door_leaf": "standing",
+     "mat": true,
+     "step": true
+    }
+   ],
+   "clusters": {
+    "storage": [
+     "container",
+     "pallets",
+     "skip",
+     "barrel",
+     "barrel",
+     "planks"
+    ],
+    "break": [
+     "picnic",
+     "toilet",
+     "coffee",
+     "barrel",
+     "sandbags",
+     "barrel"
+    ],
+    "works": [
+     "hole",
+     "excavator",
+     "mixer",
+     "cones",
+     "wheelbarrow",
+     "bricks"
+    ]
+   },
+   "landmarks": [
+    {
+     "name": "gate",
+     "placed": true,
+     "why": ""
+    },
+    {
+     "name": "crane",
+     "placed": true,
+     "why": ""
+    },
+    {
+     "name": "generator",
+     "placed": true,
+     "why": ""
+    },
+    {
+     "name": "container",
+     "placed": true,
+     "why": ""
+    },
+    {
+     "name": "mixer",
+     "placed": true,
+     "why": ""
+    },
+    {
+     "name": "toilet",
+     "placed": true,
+     "why": ""
+    },
+    {
+     "name": "skip",
+     "placed": true,
+     "why": ""
+    },
+    {
+     "name": "hole",
+     "placed": true,
+     "why": ""
+    },
+    {
+     "name": "picnic",
+     "placed": true,
+     "why": ""
+    },
+    {
+     "name": "excavator",
+     "placed": true,
+     "why": ""
+    },
+    {
+     "name": "pallets",
+     "placed": true,
+     "why": ""
+    },
+    {
+     "name": "floodlights",
+     "placed": true,
+     "why": ""
+    },
+    {
+     "name": "puddle",
+     "placed": true,
+     "why": ""
+    },
+    {
+     "name": "pigeon",
+     "placed": true,
+     "why": ""
+    },
+    {
+     "name": "crate",
+     "placed": true,
+     "why": ""
+    }
+   ],
+   "images": 105,
+   "nofar": true,
+   "text_classes": [
+    "board",
+    "small"
+   ],
+   "wall_tiles": 3,
+   "cabin_tiles": 9,
+   "plant_tiles": 2,
+   "gate": {
+    "posts": 2,
+    "leaf": "open"
+   },
+   "floor_loose": [],
+   "night": false,
+   "pools": 0,
+   "door_glows": 0
+  },
+  {
+   "W": 3440,
+   "H": 1392,
+   "scale": 4,
+   "layout": "row",
+   "worker_px": 88,
+   "zone_w": 2900,
+   "zone_h": 1220,
+   "file": "C:/ZND/10_holding/04_assets/2026-12-06_site_place_mock_3440.png",
+   "cabins": [
+    {
+     "name": "burnmon",
+     "size": "C4",
+     "board": "burnmon, 4 desks, 1 needs you",
+     "desks": [
+      {
+       "plate": "Claude Code",
+       "state": "working",
+       "agent": true,
+       "mark": "",
+       "hat_on_chair": false,
+       "monitor_off": false,
+       "chair_pushed": false
+      },
+      {
+       "plate": "Codex",
+       "state": "working",
+       "agent": true,
+       "mark": "",
+       "hat_on_chair": false,
+       "monitor_off": false,
+       "chair_pushed": false
+      },
+      {
+       "plate": "Copilot CLI",
+       "state": "needs you",
+       "agent": true,
+       "mark": "bubble",
+       "hat_on_chair": false,
+       "monitor_off": true,
+       "chair_pushed": false
+      },
+      {
+       "plate": "Claude Code 2",
+       "state": "done",
+       "agent": true,
+       "mark": "tick",
+       "hat_on_chair": false,
+       "monitor_off": true,
+       "chair_pushed": false
+      }
+     ],
+     "wall_things": [
+      "window",
+      "site board",
+      "drawings",
+      "clock",
+      "first aid box",
+      "coat rack",
+      "shelf",
+      "window"
+     ],
+     "demo_line": true,
+     "door": true,
+     "door_gap": true,
+     "door_leaf": "standing",
+     "mat": true,
+     "step": true
+    },
+    {
+     "name": "groundwork",
+     "size": "C2",
+     "board": "groundwork, 2 desks",
+     "desks": [
+      {
+       "plate": "Claude Code",
+       "state": "idle",
+       "agent": true,
+       "mark": "mug2",
+       "hat_on_chair": false,
+       "monitor_off": true,
+       "chair_pushed": false
+      },
+      {
+       "plate": "Hermes",
+       "state": "idle",
+       "agent": true,
+       "mark": "zzz",
+       "hat_on_chair": false,
+       "monitor_off": true,
+       "chair_pushed": false
+      }
+     ],
+     "wall_things": [
+      "window",
+      "site board",
+      "clock",
+      "coat rack"
+     ],
+     "demo_line": true,
+     "door": true,
+     "door_gap": true,
+     "door_leaf": "standing",
+     "mat": true,
+     "step": true
+    },
+    {
+     "name": "website",
+     "size": "C2",
+     "board": "website, 2 desks, 1 needs you",
+     "desks": [
+      {
+       "plate": "pwsh",
+       "state": "",
+       "agent": false,
+       "mark": "",
+       "hat_on_chair": true,
+       "monitor_off": true,
+       "chair_pushed": true
+      },
+      {
+       "plate": "Claude Code",
+       "state": "needs you",
+       "agent": true,
+       "mark": "bubble",
+       "hat_on_chair": false,
+       "monitor_off": true,
+       "chair_pushed": false
+      }
+     ],
+     "wall_things": [
+      "window",
+      "site board",
+      "clock",
+      "coat rack"
+     ],
+     "demo_line": true,
+     "door": true,
+     "door_gap": true,
+     "door_leaf": "standing",
+     "mat": true,
+     "step": true
+    }
+   ],
+   "clusters": {
+    "storage": [
+     "container",
+     "pallets",
+     "skip",
+     "barrel",
+     "barrel",
+     "planks"
+    ],
+    "break": [
+     "picnic",
+     "toilet",
+     "coffee",
+     "barrel",
+     "sandbags",
+     "barrel"
+    ],
+    "works": [
+     "hole",
+     "excavator",
+     "mixer",
+     "cones",
+     "wheelbarrow",
+     "bricks"
+    ]
+   },
+   "landmarks": [
+    {
+     "name": "gate",
+     "placed": true,
+     "why": ""
+    },
+    {
+     "name": "crane",
+     "placed": true,
+     "why": ""
+    },
+    {
+     "name": "generator",
+     "placed": true,
+     "why": ""
+    },
+    {
+     "name": "container",
+     "placed": true,
+     "why": ""
+    },
+    {
+     "name": "mixer",
+     "placed": true,
+     "why": ""
+    },
+    {
+     "name": "toilet",
+     "placed": true,
+     "why": ""
+    },
+    {
+     "name": "skip",
+     "placed": true,
+     "why": ""
+    },
+    {
+     "name": "hole",
+     "placed": true,
+     "why": ""
+    },
+    {
+     "name": "picnic",
+     "placed": true,
+     "why": ""
+    },
+    {
+     "name": "excavator",
+     "placed": true,
+     "why": ""
+    },
+    {
+     "name": "pallets",
+     "placed": true,
+     "why": ""
+    },
+    {
+     "name": "floodlights",
+     "placed": true,
+     "why": ""
+    },
+    {
+     "name": "puddle",
+     "placed": true,
+     "why": ""
+    },
+    {
+     "name": "pigeon",
+     "placed": true,
+     "why": ""
+    },
+    {
+     "name": "crate",
+     "placed": true,
+     "why": ""
+    }
+   ],
+   "images": 119,
+   "nofar": true,
+   "text_classes": [
+    "board",
+    "small"
+   ],
+   "wall_tiles": 3,
+   "cabin_tiles": 9,
+   "plant_tiles": 2,
+   "gate": {
+    "posts": 2,
+    "leaf": "open"
+   },
+   "floor_loose": [],
+   "night": false,
+   "pools": 0,
+   "door_glows": 0
+  }
+ ],
+ "night": {
+  "file": "C:/ZND/10_holding/04_assets/2026-12-06_site_place_mock_3440_night.png",
+  "W": 3440,
+  "H": 1392,
+  "pools": 4,
+  "door_glows": 3,
+  "ground": "blue-brown",
+  "poles": "on"
+ }
+}

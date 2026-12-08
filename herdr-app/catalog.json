@@ -91,5 +91,29 @@
     "platforms": ["windows", "macos"],
     "recipe": "herdr-app/mods/burn/RECIPE.md",
     "view": "burn"
+  },
+  {
+    "id": "station",
+    "kind": "mod",
+    "title": "Station",
+    "does": "Desks and rooms in a scene you pick, with No.Far; opens a waiting terminal or answers a spec gate.",
+    "needs": ["groundwork-layout"],
+    "recommends": [
+      { "id": "burnmon-dev", "reason": "Writes the snapshot that carries the question text" }
+    ],
+    "source": { "repo": "burnmon", "folder": "herdr-app/mods/station" },
+    "platforms": ["windows", "macos"],
+    "recipe": "herdr-app/mods/station/RECIPE.md",
+    "view": "station"
+  },
+  {
+    "id": "skin-packs",
+    "kind": "pack",
+    "title": "Skin packs",
+    "does": "Three ZND skins as Herdr theme files; one pick restyles Herdr and the apps.",
+    "needs": [],
+    "recommends": [],
+    "source": { "repo": "burnmon", "folder": "herdr-app/themes" },
+    "platforms": ["windows", "macos"]
   }
 ]

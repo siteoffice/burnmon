@@ -56,6 +56,11 @@ func assemblePage(theme, uiTheme string) string {
 		theme = "space"
 	}
 	page := uistyle.Inject(pageHTML)
+	if sk := skinNow(); sk.Applied {
+		// A followed skin decides light or dark and sets its colours before the first paint (skins spec scope 6).
+		page = strings.Replace(page, `<style id="bm-skin"></style>`, `<style id="bm-skin">`+sk.CSS+`</style>`, 1)
+		uiTheme = map[bool]string{true: "light", false: "dark"}[sk.Light]
+	}
 	if uiTheme == "light" {
 		// Light is set in the markup, so it is there before the first paint.
 		page = strings.Replace(page, `<html lang="en">`, `<html lang="en" data-theme="light">`, 1)
@@ -219,7 +224,8 @@ func main() {
 	lampKid := newLampChildForApp()
 	defer lampKid.Stop()
 	if !uicheckActive() {
-		syncLampFromFile(setDir, lampKid)
+		// The child itself starts after SetHtml (startLampAsync below), never on
+		// the window thread.
 		// A lamp that still runs while the saved lamp_enabled is false is
 		// stopped within one tick (a lamp that did not end from its menu).
 		go func() {
@@ -246,6 +252,9 @@ func main() {
 
 	w.SetHtml(assemblePage(devCfg.StationTheme, loadUITheme(setDir)))
 	go startBackgroundIngest(a, st, w)
+	if !uicheckActive() {
+		startLampAsync(setDir, lampKid)
+	}
 	w.Run()
 }
 
@@ -305,6 +314,7 @@ func bindDev(e devBindEnv) {
 	}
 	if err := w.Bind("bdevMarkFirstRender", func() {
 		startupMark("first full render")
+		e.a.markFirstRender()
 	}); err != nil {
 		log.Println("could not bind bdevMarkFirstRender:", err)
 	}
@@ -321,7 +331,11 @@ func bindDev(e devBindEnv) {
 	// on the "becoming visible again" edge - the page's own listener fires
 	// one immediate tick then resumes its normal cadence, both client-side.
 	if err := w.Bind("bdevSetHidden", func(hidden bool) {
-		a.hidden.Store(hidden)
+		// One log line per change, so a long hidden=true can be matched to the
+		// window state afterwards (B20p.2, R3).
+		if a.hidden.Swap(hidden) != hidden {
+			log.Printf("page hidden=%v, %.1f s after start", hidden, time.Since(a.started).Seconds())
+		}
 	}); err != nil {
 		log.Println("could not bind bdevSetHidden:", err)
 	}
@@ -335,6 +349,23 @@ func bindDev(e devBindEnv) {
 		}
 	}); err != nil {
 		log.Println("could not bind bdevSetUITheme:", err)
+	}
+
+	// bdevSkin: the ZND skin state the page applies (CSS, light or dark, the gear line), read at
+	// start and every 5 s. bdevSetSkinFollow: the gear's opt out, written to znd.json (skin.go).
+	if err := w.Bind("bdevSkin", func() skinReply {
+		return skinFor(setDir)
+	}); err != nil {
+		log.Println("could not bind bdevSkin:", err)
+	}
+	if err := w.Bind("bdevSetSkinFollow", func(follow bool) error {
+		err := setSkinFollow(follow)
+		if err != nil {
+			log.Println("bdevSetSkinFollow:", err)
+		}
+		return err
+	}); err != nil {
+		log.Println("could not bind bdevSetSkinFollow:", err)
 	}
 
 	// bdevSetStationTheme: the "Station starts as" setting, saved to

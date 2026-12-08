@@ -54,6 +54,8 @@ Two files: when a second `znd.json` exists, the head line adds "Second file igno
 - **Confirm** runs the same command with `--yes`. The strip then shows one line from the exit code:
   0 "Saved"; 2 "znd refused the call (usage)"; 4 "Value not allowed; nothing saved";
   5 "Refused: " and the first stderr line. Any other code: "znd failed with exit <code>".
+- The key `agents_list` (group Cockpit, `own` or `herdr`) has one more effect: after a Confirm that saved it, the
+  page selects the child of the layout stack `unit-agents` at once (our own list, or Herdr's own agents block).
 - **Cancel** and **Esc** clear the strip. **Enter** in the strip equals Confirm.
 - **Single click** on the file path opens `znd.json` in Herdr's file viewer, read only.
   A click on a row does nothing, because a row has no next page.

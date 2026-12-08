@@ -11,6 +11,7 @@ import (
 
 	"burnmon/internal/centre"
 	"burnmon/internal/controls"
+	"burnmon/internal/uistyle"
 	"burnmon/internal/winbind"
 )
 
@@ -88,6 +89,14 @@ func bindAll(e bindEnv) {
 	})
 	bind("ccSettingsSet", func(s centre.Settings) (centre.Settings, error) {
 		return settingsSet(e, s)
+	})
+	// ccSkin: the ZND skin state the page applies (CSS, light or dark, the settings line), read at
+	// start and every 5 s. ccSkinFollowSet: the Settings page's opt out, written to znd.json (skin.go).
+	bind("ccSkin", func() uistyle.SkinState {
+		return skinNow()
+	})
+	bind("ccSkinFollowSet", func(follow bool) error {
+		return setSkinFollow(follow)
 	})
 	bind("ccComment", func(req centre.CommentRequest) (centre.CommentResult, error) {
 		return commentWrite(e, req)

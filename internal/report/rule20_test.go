@@ -1,6 +1,7 @@
 package report
 
 import (
+	"burnmon/internal/testexec"
 	"os/exec"
 	"strings"
 	"testing"
@@ -57,7 +58,7 @@ var document = {getElementById:function(i){return els[i]||null}, querySelector:f
 ` + body + `
 renderVendorStrip({rows:[], not_found:['Codex','Hermes']});
 console.log(els.vs_empty.textContent);`
-	out, err := exec.Command(node, "-e", js).CombinedOutput()
+	out, err := testexec.Command(node, "-e", js).CombinedOutput()
 	if err != nil {
 		t.Fatalf("node: %v\n%s", err, out)
 	}

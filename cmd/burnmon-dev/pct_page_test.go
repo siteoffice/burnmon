@@ -3,6 +3,7 @@
 package main
 
 import (
+	"burnmon/internal/testexec"
 	"encoding/json"
 	"math"
 	"os/exec"
@@ -81,7 +82,7 @@ func TestPctPageMatchesGo(t *testing.T) {
 			"\nvar out = {err: pctCheck(m, S, Q, " + boolJS(c.scrollbar) + "), secs: pctPlan(pctShownSections(m), S, 'status').pct, panes: {}};" +
 			"\npctShownSections(m).forEach(function(sec){ var sh = pctShownPanes(m, sec); out.panes[sec] = pctPlan(sh, Q, sh[0]).pct; });" +
 			"\nconsole.log(JSON.stringify(out));"
-		b, err := exec.Command(node, "-e", js).CombinedOutput()
+		b, err := testexec.Command(node, "-e", js).CombinedOutput()
 		if err != nil {
 			t.Fatalf("%s: node: %v\n%s", c.name, err, b)
 		}
@@ -141,7 +142,7 @@ func TestPctPageDefaultsAndPixels(t *testing.T) {
 	}
 	js := pctPageJS(t) + "\nconsole.log(JSON.stringify({s: PCT_DEFAULT_SECTIONS, p: PCT_DEFAULT_PANES," +
 		" a: pctPixels(['a','b','c'], {a: 30, b: 50, c: 20}, 775.6), b: pctPixels(['a','b','c'], {a: 100/3, b: 100/3, c: 100/3}, 800)}));"
-	b, err := exec.Command(node, "-e", js).CombinedOutput()
+	b, err := testexec.Command(node, "-e", js).CombinedOutput()
 	if err != nil {
 		t.Fatalf("node: %v\n%s", err, b)
 	}
