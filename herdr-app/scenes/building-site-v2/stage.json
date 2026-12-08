@@ -139,6 +139,7 @@
   "generic": ["claude code", "claude", "codex", "copilot", "hermes"],
   "fill_needs_you": "state_needs_you",
   "text_needs_you": "surface",
+  "text_needs_col": "#ffffff",
   "hut": { "y": 480, "pointer": true }
  },
  "style": {
@@ -186,7 +187,7 @@
    ],
    "over": { "part": "lamp_on", "x": 1096, "y": 50 }
   },
-  "text": { "words": "{n} needs you", "tok": "state_needs_you", "plate_tok": "state_needs_you", "plate_text": "surface" }
+  "text": { "words": "{n} needs you", "tok": "state_needs_you", "plate_tok": "state_needs_you", "plate_text": "surface", "plate_text_col": "#ffffff" }
  },
  "meter": {
   "part": "meter",
@@ -194,6 +195,7 @@
   "y": 384,
   "label": "SITE METER",
   "sub_words": "5h and week: not measured",
+  "window": "last 5 min",
   "none": "not measured"
  },
  "nofar": {

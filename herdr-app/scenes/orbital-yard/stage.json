@@ -113,6 +113,7 @@
   "generic": ["claude code", "claude", "codex", "copilot", "hermes"],
   "fill_needs_you": "state_needs_you",
   "text_needs_you": "surface",
+  "text_needs_col": "#ffffff",
   "hut": { "y": 414, "pointer": true }
  },
  "style": {
@@ -140,9 +141,9 @@
    ],
    "over": { "part": "beacon_on", "x": 1160, "y": 146 }
   },
-  "text": { "words": "{n} needs you", "tok": "state_needs_you", "plate_tok": "state_needs_you", "plate_text": "surface" }
+  "text": { "words": "{n} needs you", "tok": "state_needs_you", "plate_tok": "state_needs_you", "plate_text": "surface", "plate_text_col": "#ffffff" }
  },
- "meter": { "part": "meter", "x": 1078, "y": 508, "label": "YARD METER", "sub_words": "5h and week: not measured", "none": "not measured" },
+ "meter": { "part": "meter", "x": 1078, "y": 508, "label": "YARD METER", "sub_words": "5h and week: not measured", "window": "last 5 min", "none": "not measured" },
  "nofar": {
   "frames": ["nofar_a", "nofar_b"],
   "y": 226, "x0": 12, "x1": 252, "step": 40, "w": 240, "h": 80,

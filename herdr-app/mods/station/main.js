@@ -1089,6 +1089,12 @@ function stagePickLight(S, slot, setting, keys) {
   return keys.indexOf((S.light && S.light.by) || "night") >= 0 ? "night" : "day";
 }
 
+// stageElId: the id of an image or mask box, from its part and place. Pure, so a rebuild after a switch of
+// cast or light gives the same element the same id and the host can keep it.
+function stageElId(it) {
+  return "stage-el-" + it.part + "-" + Math.round(it.x * 10) + "-" + Math.round(it.y * 10);
+}
+
 // stageCut: a text up to cut characters stays; a longer one keeps its first cut - 1 and gets the mark.
 function stageCut(text, cut, mark) {
   const t = String(text);
@@ -1388,7 +1394,7 @@ function stageBuild(S, cast, zoneW, zoneH, ctx) {
       for (const tx of two ? [g.x + 12, g.x + g.w - 12] : [cx]) items.push({ t: "rect", x: tx - (two ? 1.25 : 0.5), y: cy, w: two ? 2.5 : 1, h: ch, col: P.hang_col });
     }
     items.push(Object.assign({ t: "plate", x: g.x, y: g.y, w: g.w, h: g.h, txt: g.txt, line_w: P.line_w, radius: P.radius, px: P.px, bold: need, tip: d.tip },
-      need ? { fill_tok: G.fill_needs_you, text_tok: G.text_needs_you } : { fill_col: P.fill, text_col: P.text },
+      need ? Object.assign({ fill_tok: G.fill_needs_you }, G.text_needs_col ? { text_col: G.text_needs_col } : { text_tok: G.text_needs_you }) : { fill_col: P.fill, text_col: P.text },
       need && P.line_needs_tok ? { line_tok: P.line_needs_tok } : { line_col: P.line }));
     if (pointer) items.push({ t: "text", x: cx - 6, y: g.y + g.h - 3, w: 12, h: 10, txt: String.fromCharCode(9660), tok: need ? G.fill_needs_you : "", col: P.fill, px: 9 });
     hit(Object.assign({ id: "stage-bub-" + d.address, x: g.x, y: g.y, w: g.w, h: g.h, tip: d.tip, address: d.address, space: d.space }, act));
@@ -1592,7 +1598,7 @@ function stageBuild(S, cast, zoneW, zoneH, ctx) {
       if (LP) {
         const words = fill(G.text.words, { n: c.needs });
         const shown = LP.upper ? words.toUpperCase() : words;
-        if (LP.plate) items.push({ t: "plate", x: LP.x, y: LP.y, w: LP.w, h: LP.h, txt: shown, fill_tok: G.text.plate_tok, text_tok: G.text.plate_text, line_w: 0, radius: LP.radius || 0, px: LP.px, bold: true, tip: shown });
+        if (LP.plate) items.push({ t: "plate", x: LP.x, y: LP.y, w: LP.w, h: LP.h, txt: shown, fill_tok: G.text.plate_tok, text_tok: G.text.plate_text_col ? "" : G.text.plate_text, text_col: G.text.plate_text_col || "", line_w: 0, radius: LP.radius || 0, px: LP.px, bold: true, tip: shown });
         else txt({ x: LP.x, y: LP.y, w: LP.w, h: LP.h, txt: shown, tok: G.text.tok, px: LP.px, left: true, bold: true });
       }
     } else {
@@ -1614,7 +1620,8 @@ function stageBuild(S, cast, zoneW, zoneH, ctx) {
   // the line under the figure: one line when it fits the board, two when that fits its height, else none;
   // the value then carries all the words as hover text (meterTip). A look with ST.meter sets the places and
   // the colours of the three texts itself (a board of its own); else they follow the stage file's keys.
-  const subText = (cast.meter && cast.meter.sub) || M.sub_words;
+  // a measured cost carries the window of its figure in front of the second line, as the burn line does
+  const subText = (cast.meter && cast.meter.sub) || (cast.meter && cast.meter.value && M.window ? M.window + ", " : "") + M.sub_words;
   const valueText = (cast.meter && cast.meter.value) || M.none;
   const meterTip = valueText + ", " + subText;
   const lineH = (px) => (Math.max(STAGE_MIN_PX, Math.floor(px * s)) * 1.3) / s;
@@ -2489,7 +2496,7 @@ export default class Station extends View {
         return it.bold ? el.font_bold() : el;
       }
       // A stage mask: a drawing that takes the colour of a token (the lamp glow, the card, the tick).
-      case "mask": return div().absolute().left(it.x * s).top(it.y * s).w(it.w * s).h(it.h * s)
+      case "mask": return div().id(stageElId(it)).absolute().left(it.x * s).top(it.y * s).w(it.w * s).h(it.h * s)
         .child(svg("scenes/" + this.sceneName + "/" + stagePartFile(this.scene.data, this.scene.data.parts[it.part], this.stageLight)).w(it.w * s).h(it.h * s).text_color(this.tok(it.tint)));
       // A stage bubble: what an agent does, in a rounded box; the box is filled for an agent that needs you.
       case "bubble": return div().absolute().left(it.x * s).top(it.y * s).w(it.w * s).h(it.h * s).px(4).flex().items_center().justify_center().rounded(Math.round(6 * s))
@@ -2522,7 +2529,7 @@ export default class Station extends View {
     const pic = image("scenes/" + this.sceneName + "/" + file).w(it.w * s).h(it.h * s)
       .when(!!it.loop, (e) => e.opacity(0).when(this.motion, (e2) => e2.loop("opacity", { from: it.loop.from, to: it.loop.to, period: it.loop.period, easing: "ease-in-out" })));
     return div().absolute().left(it.x * s).top(it.y * s).w(it.w * s).h(it.h * s)
-      .when(!!it.id, (e) => e.id(it.id))
+      .id(it.id || stageElId(it))
       .when(!!it.tip, (e) => e.tooltip(it.tip))
       .when(!!it.glide, (e) => e.when(this.motion, (e2) => e2.transition("left", { duration: this.rules.nofar.glide_ms, easing: "linear" })))
       .child(pic)
