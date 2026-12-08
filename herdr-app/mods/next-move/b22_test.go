@@ -36,14 +36,15 @@ func TestB22NoHooksIdLeft(t *testing.T) {
 		if err != nil || info.IsDir() || !(strings.HasSuffix(p, ".json") || strings.HasSuffix(p, ".js") || strings.HasSuffix(p, ".md")) {
 			return err
 		}
-		if strings.Contains(p, "gpui-kit") || strings.Contains(p, "station") {
+		if strings.Contains(p, "gpui-kit") {
 			return nil
 		}
 		b, rerr := os.ReadFile(p)
 		if rerr != nil {
 			return rerr
 		}
-		for _, bad := range []string{`"id": "hooks"`, `"hooks":`, `"id":"hooks"`} {
+		// Any quoted "hooks" or an unquoted key hooks: fails, whatever the quote or the spacing.
+		for _, bad := range []string{`"hooks"`, `'hooks'`, "`hooks`", "hooks:"} {
 			if strings.Contains(string(b), bad) {
 				t.Errorf("%s still names the rail id hooks (%s)", p, bad)
 			}
@@ -71,6 +72,24 @@ func TestB22RailScrollsVertically(t *testing.T) {
 	}
 	if !strings.Contains(src, "Eleven panel entries") {
 		t.Error("the renderRail comment still says nine panel entries")
+	}
+	// The kit keys a scroll area by its id, so the offset holds when a conditional child appears.
+	if !strings.Contains(body, `.id("rail-list")`) {
+		t.Error(`the scroll list of renderRail has no .id("rail-list")`)
+	}
+}
+
+// The two grid numbers stay on load, so snapRows(this.grid, h) reads real numbers, not NaN.
+func TestB22GridKeptOnLoad(t *testing.T) {
+	src := readFile(t, "main.js")
+	load := fnBody(t, src, "  async loadStatic() {", "\n  }\n")
+	for _, need := range []string{"this.grid = {", "tf.grid_row", "tf.grid_gap"} {
+		if !strings.Contains(load, need) {
+			t.Errorf("loadStatic lacks %q", need)
+		}
+	}
+	if !strings.Contains(src, "this.grid = {};") {
+		t.Error("the constructor does not start this.grid as an empty object")
 	}
 }
 

@@ -184,6 +184,7 @@ export default class NextMove extends View {
     if (typeof given.cockpit_demo === "boolean" && !checking()) this.toggleDemo(given.cockpit_demo);
     this.rules = null;
     this.tokens = {};
+    this.grid = {};
     this.skins = {};
     this.radiusRef = 9;
     this.tokensOk = false;
@@ -248,6 +249,11 @@ export default class NextMove extends View {
     this.rules = await readJson(appHome() + "/mods/next-move/rules.json");
     const tf = await readJson(appHome() + "/tokens/znd.json");
     this.tokens = (tf && tf.tokens) || {};
+    // The two grid numbers sit at the top level of the token file; snapRows(this.grid, h) reads them.
+    this.grid = {
+      grid_row: tf ? tf.grid_row : undefined,
+      grid_gap: tf ? tf.grid_gap : undefined,
+    };
     this.skins = (tf && tf.skins) || {};
     this.radiusRef = Number(tf && tf.radius_ref) || 9;
     this.tokensOk = !!(tf && tf.tokens);
@@ -1002,7 +1008,7 @@ export default class NextMove extends View {
         .child(this.styled(div(), Object.assign({}, re, { colour: !on ? "text_dim" : chosen ? "accent" : "text_muted" })).child(e.label));
     });
     // Entries keep their 44 px; on a low window the list scrolls inside the rail, vertical only.
-    return v_flex().size_full().px(6).py(10).gap(4).overflow_y_scroll().children(rows);
+    return v_flex().id("rail-list").size_full().px(6).py(10).gap(4).overflow_y_scroll().children(rows);
   }
 
   // renderSoon: the panel of an entry that is not built: its name and the run it comes with.
