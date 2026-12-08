@@ -339,17 +339,5 @@ func TestDN11DemoCasts(t *testing.T) {
 	}
 }
 
-// T6: the scene is not listed before the listing gate (turn DN.14).
-func TestDN11NotListed(t *testing.T) {
-	var idx struct {
-		Scenes []string `json:"scenes"`
-	}
-	if err := json.Unmarshal([]byte(readFile(t, "../../scenes/index.json")), &idx); err != nil {
-		t.Fatal(err)
-	}
-	for _, s := range idx.Scenes {
-		if s == "orbital-yard" {
-			t.Error("orbital-yard is listed before the listing gate")
-		}
-	}
-}
+// T6: the scene was not listed before the listing gate; DN.14 passed it and listed it (see
+// TestDN14ListedAfterTheBuildingSite in stage_dn14_test.go).

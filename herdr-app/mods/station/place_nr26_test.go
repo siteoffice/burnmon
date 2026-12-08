@@ -13,7 +13,7 @@ import (
 
 // pickerRank is the order of the run file (section 9, block K): Site, Office, War room, Station.
 // The old rooms scene "station" comes last, after the place of the same title.
-var pickerRank = []string{"building-site-v2", "site-place", "office", "war-room", "station-place", "station"}
+var pickerRank = []string{"building-site-v2", "orbital-yard", "site-place", "office", "war-room", "station-place", "station"}
 
 func nr26Listed(t *testing.T) []string {
 	var idx struct {

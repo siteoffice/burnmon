@@ -49,6 +49,8 @@ rad("d-planet", [(0, "#7fe0ff", None), (".25", "#2f8ee8", None), (".7", "#103a8a
 rad("d-atm", [(".955", "#8fe0ff", 0), (".975", "#8fe0ff", ".75"), (1, "#8fe0ff", 0)], ' cx=".5" cy=".5" r=".5"')
 lin("d-hull", 1, 0, [(0, "#ffffff", None), (".35", "#d4dcf0", None), (1, "#5a688f", None)])
 lin("d-hullv", 0, 1, [(0, "#fff", ".5"), (".5", "#fff", 0), (1, "#0a1030", ".45")])
+# the long sun ray fades out, so with few modules it does not stop hard in the open
+lin("d-ray", 1, 1, [(0, "#fff3c4", ".5"), (".55", "#fff3c4", ".25"), (1, "#fff3c4", 0)])
 lin("d-cabin", 1, 1, [(0, "#3a4a8a", None), (1, "#141a3c", None)])
 lin("d-panel", 1, 1, [(0, "#5fb4ff", None), (".5", "#1c4fb0", None), (1, "#0c2466", None)])
 rad("d-visor", [(0, "#fff3c4", None), (".4", "#ffa63d", None), (1, "#3a1f5c", None)], ' cx=".3" cy=".3" r=".9"')
@@ -122,7 +124,8 @@ def p_back():
     return ('<rect width="1360" height="700" fill="#04060f"/>'
             '<circle cx="1000" cy="160" r="420" fill="url(#d-neb1)"/><circle cx="360" cy="330" r="360" fill="url(#d-neb2)"/>'
             + stars(s) +
-            '<circle cx="110" cy="100" r="300" fill="url(#d-sun)"/><g stroke="#fff3c4" stroke-linecap="round" opacity=".5"><path d="M110 100 L520 150" stroke-width="2"/>'
+            '<circle cx="110" cy="100" r="300" fill="url(#d-sun)"/><path d="M110 100 L520 150" stroke="url(#d-ray)" stroke-width="2" stroke-linecap="round"/>'
+            '<g stroke="#fff3c4" stroke-linecap="round" opacity=".5">'
             '<path d="M110 100 L380 330" stroke-width="1.5"/><path d="M-60 100 H360" stroke-width="3"/><path d="M110 -20 V260" stroke-width="2"/></g>'
             '<circle cx="680" cy="1560" r="1050" fill="url(#d-atm)"/><circle cx="680" cy="1560" r="1000" fill="url(#d-planet)"/>'
             '<g fill="#fff" opacity=".28"><ellipse cx="300" cy="640" rx="170" ry="16" transform="rotate(-8 300 640)"/><ellipse cx="520" cy="610" rx="120" ry="10" transform="rotate(-4 520 610)"/>'
@@ -163,12 +166,14 @@ def p_shuttle():
 
 # ---------------------------------------------------------------- module, pod, beacon, meter
 def p_module():
-    return at(-520, 10, '<rect x="520" y="0" width="520" height="100" rx="36" fill="url(#d-hull)"/><rect x="520" y="0" width="520" height="100" rx="36" fill="url(#d-hullv)"/>'
+    # the hull top is the top of the box; the two connectors hang under the hull, so the highest built module
+    # has nothing that sticks up into empty space
+    return at(-520, 0, '<rect x="520" y="0" width="520" height="100" rx="36" fill="url(#d-hull)"/><rect x="520" y="0" width="520" height="100" rx="36" fill="url(#d-hullv)"/>'
               '<rect x="556" y="6" width="448" height="74" rx="24" fill="#0a1030"/><rect x="560" y="8" width="440" height="70" rx="22" fill="url(#d-cabin)"/>'
               '<rect x="560" y="83" width="440" height="12" rx="6" fill="#0a1030" opacity=".12"/>'
               '<rect x="528" y="32" width="10" height="36" rx="5" fill="#8fe0ff"/>'
               '<path d="M534 30 v40 M1026 30 v40" stroke="#0a1030" stroke-opacity=".35" stroke-width="3" stroke-linecap="round"/>'
-              '<g fill="#9aa8cc"><rect x="700" y="-10" width="40" height="10"/><rect x="840" y="-10" width="40" height="10"/><rect x="1040" y="40" width="12" height="20"/></g>')
+              '<g fill="#9aa8cc"><rect x="700" y="100" width="40" height="10"/><rect x="840" y="100" width="40" height="10"/><rect x="1040" y="40" width="12" height="20"/></g>')
 
 
 def p_module_empty():
@@ -208,6 +213,8 @@ def p_meter():
 HELMET = "M37 12 h3.5 a7.5 7.5 0 0 1 15 0 h3.5 a11 11 0 0 1 -22 0 z"
 TORSO = ("M46 20 h4 a8 8 0 0 1 8 8 v5 a8 8 0 0 1 -8 8 h-4 a8 8 0 0 1 -8 -8 v-5 a8 8 0 0 1 8 -8 z "
          "M44 27 h8 a2 2 0 0 1 0 4 h-8 a2 2 0 0 1 0 -4 z")
+PACK = ("M39 18 h18 a5 5 0 0 1 5 5 v8 a5 5 0 0 1 -5 5 h-18 a5 5 0 0 1 -5 -5 v-8 a5 5 0 0 1 5 -5 z "
+        "M44 27 h8 a2 2 0 0 1 0 4 h-8 a2 2 0 0 1 0 -4 z")
 CHECK = "M70.5 12.5 L72.3 10.7 L74.8 13.2 L79.8 8 L81.6 9.8 L74.8 16.4 z"
 LEG = '<rect x="39" y="36" width="8" height="10" rx="4" fill="#eef2fc"/><rect x="49" y="36" width="8" height="10" rx="4" fill="#eef2fc"/><rect x="38" y="44" width="10" height="4" rx="2" fill="#6f7ea8"/><rect x="49" y="44" width="10" height="4" rx="2" fill="#6f7ea8"/>'
 LEG_BENT = ('<path d="M42 38 L37 43 L41 46 M54 38 L59 43 L55 46" stroke="#eef2fc" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>'
@@ -218,7 +225,8 @@ LINE = ' stroke="#eef2fc" stroke-width="6" stroke-linecap="round" fill="none"'
 
 
 def astro(legs=LEG, left=ARM_L, right=ARM_R, extra=""):
-    return ('<rect x="34" y="18" width="28" height="18" rx="5" fill="#9aa8cc"/>' + legs + left + right
+    # the pack behind the torso has the same stripe hole as the torso, so the state mask under the figure shows
+    return ('<path d="%s" fill="#9aa8cc" fill-rule="evenodd"/>' % PACK + legs + left + right
             + '<path d="%s" fill="#fff" fill-rule="evenodd"/>' % TORSO + '<path d="%s" fill="#fff"/>' % HELMET
             + '<ellipse cx="49" cy="12.5" rx="7.5" ry="6" fill="url(#d-visor)"/><ellipse cx="46" cy="9" rx="3" ry="1.5" fill="#fff" opacity=".8"/>' + extra)
 
@@ -334,7 +342,7 @@ def preview():
     o = [p_back(), at(1050, 56, p_mast()), at(16, 488, p_shuttle())]
     mods = [550, 440, 330]
     for base in mods:
-        o.append(at(520, base - 110, p_module()))
+        o.append(at(520, base - 100, p_module()))
     o.append(at(520, 220 - 100, p_module_empty()))
     o.append(at(366, 436, p_pod()))
     # the cast: GROUNDWORK idle, BURNMON a wait and a welder (torch), WEBSITE a tablet, HOLDING in the pod

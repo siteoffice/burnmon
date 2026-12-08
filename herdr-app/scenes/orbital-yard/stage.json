@@ -56,7 +56,7 @@
   "origin": { "x": 520, "y": 550 },
   "step": 110,
   "max": 4,
-  "module": { "part": "module", "dx": 0, "dy": -110, "w": 532, "h": 110 },
+  "module": { "part": "module", "dx": 0, "dy": -100, "w": 532, "h": 110 },
   "module_empty": { "part": "module_empty", "dx": 0, "dy": -100, "w": 520, "h": 100 },
   "label": { "on": "beam", "x": 572, "dy": -18, "h": 16, "pad": 8 },
   "label_empty": { "cx": 780, "dy": -62, "h": 24, "words": "{name}, not built" },

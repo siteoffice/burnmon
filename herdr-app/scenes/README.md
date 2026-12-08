@@ -7,7 +7,7 @@ Station opens the picker: one card per scene listed in `index.json`.
 
 ## The folder and the picker
 
-- `index.json` lists the scene folders the picker shows, in this order: Building site, Site, Office, War room,
+- `index.json` lists the scene folders the picker shows, in this order: Building site, Orbital yard, Site, Office, War room,
   Station. A folder that is not listed stays in the repo and can be shown through the prop `scene`.
 - `scene.json` names the scene: `name`, `kind` (`place`), `title`, `blurb` (one line of text for the
   card, 70 characters at most, plain ASCII), `preview` (`preview.png`, 16:9), `place` (`place.json`)
