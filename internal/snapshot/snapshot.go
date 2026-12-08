@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"burnmon/internal/centre"
 	"burnmon/internal/graph"
 	"burnmon/internal/live"
 	"burnmon/internal/sysmon"
@@ -146,6 +147,11 @@ type Snapshot struct {
 	SessionsList  []live.ListRow `json:"sessions_list"`
 	SessionCounts live.Counts    `json:"session_counts"`
 
+	// Run B5, added to version 1 as a new field only: one item per repo the
+	// Control Centre scans, with the lane the Git page shows. Built by
+	// centre.GitScanner, so no second stage rule exists.
+	GitRepos []centre.GitRepoItem `json:"git_repos"`
+
 	// Run B4, added to version 1 as a new field only: sessions[] rolled up per
 	// project folder, the one sum the Herdr Burn panel reads.
 	BurnUnits []BurnUnit `json:"burn_units"`
@@ -223,6 +229,9 @@ type Input struct {
 	SessionsList  []live.ListRow
 	SessionCounts live.Counts
 
+	// Run B5: from centre.GitScanner.Items.
+	GitRepos []centre.GitRepoItem
+
 	// B8: the writer's agent view state; nil leaves agent_view out.
 	AgentView *AgentViewStatus
 }
@@ -244,22 +253,23 @@ func ageSeconds(now, t time.Time) int64 {
 // lists, so the file always encodes them as arrays.
 func Build(in Input) Snapshot {
 	s := Snapshot{
-		SchemaVersion:         SchemaVersion,
-		WrittenAt:             utc(in.Now),
-		TickSeconds:           in.TickSeconds,
-		Sources:               append([]Source{}, in.Sources...),
-		Sessions:              []Session{},
-		Processes:             []Process{},
-		WaitsOnYou:            []Wait{},
-		Nodes:                 append([]graph.Node{}, in.Graph.Nodes...),
-		Edges:                 append([]graph.Edge{}, in.Graph.Edges...),
-		WaitItems:             append([]waits.Item{}, in.WaitItems...),
-		OutcomeItems:          append([]waits.Item{}, in.OutcomeItems...),
-		WaitCounts:            waits.CountOf(in.WaitItems),
-		NextMove:              waits.NextMove(in.WaitItems),
-		AgentSessions:         append([]AgentSession{}, in.AgentSessions...),
-		SessionsList:          append([]live.ListRow{}, in.SessionsList...),
-		SessionCounts:         in.SessionCounts,
+		SchemaVersion: SchemaVersion,
+		WrittenAt:     utc(in.Now),
+		TickSeconds:   in.TickSeconds,
+		Sources:       append([]Source{}, in.Sources...),
+		Sessions:      []Session{},
+		Processes:     []Process{},
+		WaitsOnYou:    []Wait{},
+		Nodes:         append([]graph.Node{}, in.Graph.Nodes...),
+		Edges:         append([]graph.Edge{}, in.Graph.Edges...),
+		WaitItems:     append([]waits.Item{}, in.WaitItems...),
+		OutcomeItems:  append([]waits.Item{}, in.OutcomeItems...),
+		WaitCounts:    waits.CountOf(in.WaitItems),
+		NextMove:      waits.NextMove(in.WaitItems),
+		AgentSessions: append([]AgentSession{}, in.AgentSessions...),
+		SessionsList:  append([]live.ListRow{}, in.SessionsList...),
+		SessionCounts: in.SessionCounts,
+		GitRepos:      append([]centre.GitRepoItem{}, in.GitRepos...),
 	}
 	if in.AgentView != nil {
 		av := *in.AgentView

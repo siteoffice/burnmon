@@ -139,15 +139,15 @@ func TestB22CentreField(t *testing.T) {
 			continue
 		}
 		set++
-		if e.ID != "burn" || e.Centre != "burn" {
-			t.Errorf("rail %q sets centre %q: only burn sets it in run B22", e.ID, e.Centre)
+		if (e.ID != "burn" && e.ID != "git") || e.Centre != e.ID {
+			t.Errorf("rail %q sets centre %q: only burn (run B22) and git (run B5) set it", e.ID, e.Centre)
 		}
 		if !kids[e.Centre] {
 			t.Errorf("rail %q centre %q is not a child of the stack centre", e.ID, e.Centre)
 		}
 	}
-	if set != 1 {
-		t.Errorf("%d rail entries set centre, want 1 (burn)", set)
+	if set != 2 {
+		t.Errorf("%d rail entries set centre, want 2 (burn and git)", set)
 	}
 }
 

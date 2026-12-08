@@ -30,6 +30,12 @@
     "state_needs_you": "blocked",
     "state_working": "working",
     "state_done": "done",
-    "state_idle": "idle"
+    "state_idle": "idle",
+    "stage_done": "done",
+    "stage_active": "accent",
+    "stage_warn": "blocked",
+    "stage_bad": "blocked",
+    "stage_todo": "muted",
+    "stage_off": "dim"
   }
 }

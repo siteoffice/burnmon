@@ -93,6 +93,20 @@
     "view": "burn"
   },
   {
+    "id": "git",
+    "kind": "mod",
+    "title": "Git",
+    "does": "Reads repo stages from the BurnMon snapshot; runs znd git after your confirm.",
+    "needs": ["groundwork-layout", "znd"],
+    "recommends": [
+      { "id": "burnmon-dev", "reason": "Writes the snapshot that lists your repos" }
+    ],
+    "source": { "repo": "burnmon", "folder": "herdr-app/mods/git" },
+    "platforms": ["windows", "macos"],
+    "recipe": "herdr-app/mods/git/RECIPE.md",
+    "view": "git"
+  },
+  {
     "id": "station",
     "kind": "mod",
     "title": "Station",

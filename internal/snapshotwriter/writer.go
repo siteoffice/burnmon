@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"burnmon/internal/centre"
 	"burnmon/internal/gitrefs"
 	"burnmon/internal/graph"
 	"burnmon/internal/live"
@@ -58,6 +59,10 @@ type GraphReaders struct {
 	// the person: the app sets it to its cloud pull folder, where its own pull
 	// starts claude. Set by the caller so this package needs no import of it.
 	IgnoreDir string
+
+	// GitRepos lists the repos for the snapshot field git_repos; the app sets
+	// it to a centre.GitScanner read (nil: an empty list). It must not block.
+	GitRepos func() []centre.GitRepoItem
 
 	agentViewRefused error // why EnableAgentViewFor started no poller
 
@@ -360,5 +365,14 @@ func (w *Writer) Once() error {
 
 		SessionsList:  list,
 		SessionCounts: live.CountSessions(list, now, cfg.RunningWindowSeconds()),
+		GitRepos:      gr.gitRepos(),
 	}))
+}
+
+// gitRepos is the git_repos list of one tick, empty without a source.
+func (gr *GraphReaders) gitRepos() []centre.GitRepoItem {
+	if gr == nil || gr.GitRepos == nil {
+		return nil
+	}
+	return gr.GitRepos()
 }

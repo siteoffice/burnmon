@@ -565,7 +565,7 @@ func TestOnlyTheFixedCollectorRuns(t *testing.T) {
 	if !strings.Contains(call, "exec(rules.collector.program,") || !strings.Contains(call, "collector.argv") {
 		t.Errorf("exec takes its program and arguments from somewhere else than rules.json: %s", call)
 	}
-	for _, bad := range []string{`"znd"`, `"live"`, `"--json"`, `"answer"`, `"git"`} {
+	for _, bad := range []string{`"znd"`, `"live"`, `"--json"`, `"answer"`, `"--yes"`, `"--dry-run"`} {
 		if strings.Contains(src, bad) {
 			t.Errorf("main.js holds the literal %s; the program and arguments live in rules.json", bad)
 		}

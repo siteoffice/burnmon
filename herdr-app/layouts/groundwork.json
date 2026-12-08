@@ -103,6 +103,11 @@
                           "content": { "mod": "burn", "props": { "view": "burn" } }
                         },
                         {
+                          "id": "git",
+                          "type": "block",
+                          "content": { "mod": "git", "props": { "view": "git" } }
+                        },
+                        {
                           "id": "themes",
                           "type": "block",
                           "content": { "mod": "station", "props": { "view": "themes" } }
@@ -141,6 +146,11 @@
                           "id": "panel-burn",
                           "type": "block",
                           "content": { "mod": "burn", "props": { "view": "panel" } }
+                        },
+                        {
+                          "id": "panel-git",
+                          "type": "block",
+                          "content": { "mod": "git", "props": { "view": "panel" } }
                         },
                         {
                           "id": "panel-soon",

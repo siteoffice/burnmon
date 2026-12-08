@@ -49,14 +49,16 @@ type GitDetailView struct {
 }
 
 type repoScan struct {
-	repo      GitRepo
-	abs       string
-	gitDir    string
-	worktrees []GitWorktree
-	remotes   []GitRemote
-	prs       []GitPR                // open pull requests only
-	prsAll    []GitPR                // every state, for the Review and Merged stages
-	lanes     map[string][]LaneStage // lane per local branch name
+	repo       GitRepo
+	abs        string
+	gitDir     string
+	worktrees  []GitWorktree
+	remotes    []GitRemote
+	prs        []GitPR                // open pull requests only
+	prsAll     []GitPR                // every state, for the Review and Merged stages
+	lanes      map[string][]LaneStage // lane per local branch name
+	files      []string               // changed paths of the main checkout, at most GitFilesCap
+	filesTotal int
 }
 
 type prEntry struct {
@@ -262,6 +264,9 @@ func (s *GitScanner) scanRepo(root string, d RepoDir, units []Unit, prsOn bool) 
 			}
 			st := ParseStatus(out)
 			w.Dirty = st.Dirty
+			if w.Main {
+				rs.files, rs.filesTotal = ChangedFiles(out, GitFilesCap)
+			}
 			w.statusRead, w.conflicts, w.upstream = true, st.Conflicts, st.Upstream
 			if st.HasAB {
 				w.ahead, w.behind = st.Ahead, st.Behind
