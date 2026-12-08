@@ -101,3 +101,20 @@ func TestChangedFiles(t *testing.T) {
 		t.Fatalf("cap 2 gave %d files, total %d", len(got), total)
 	}
 }
+
+// git_repos_missing: a repo of the last reading whose folder is gone now is marked missing, so the panel
+// shows "folder missing" until the next reading drops it. The folder check is a package variable, so the
+// test needs no file removal.
+func TestGitItemsMissingFolder(t *testing.T) {
+	root := fakeRepoRoot(t)
+	s := NewGitScanner(GitDeps{Status: func(string) (string, error) { return statusWithFiles(1), nil }})
+	if it := readItems(s, root)[0]; it.Missing {
+		t.Fatalf("an existing folder is not missing: %+v", it)
+	}
+	old := statDir
+	defer func() { statDir = old }()
+	statDir = func(string) (os.FileInfo, error) { return nil, os.ErrNotExist }
+	if it := readItems(s, root)[0]; !it.Missing {
+		t.Fatalf("a gone folder must be marked missing: %+v", it)
+	}
+}

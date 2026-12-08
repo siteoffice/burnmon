@@ -63,6 +63,10 @@ function fitsTable(rules, repo) {
   const off = (reason) => ({ on: false, reason: reason });
   const detached = !!repo.detached;
   const out = {};
+  if (repo.missing) {
+    for (const k of ["save", "share", "land", "tag", "sync"]) out[k] = off(rules.words.repo_missing);
+    return out;
+  }
   if (repo.conflicts > 0) out.save = off(why.conflicts);
   else if (stageOf(repo, "Changes").state === "done") out.save = off(why.nothing_to_save);
   else out.save = on;
@@ -203,6 +207,29 @@ function stripKey(s, key, textFocused) {
   return { strip: s, run: false };
 }
 
+// keyOutcome: what a key press does to the strip. "confirm" starts the --yes run, "clear" empties the
+// strip, "none" does nothing. The key handler of the full view acts on this word and on nothing else.
+function keyOutcome(s, key, textFocused) {
+  const out = stripKey(s, key, textFocused);
+  if (out.run) return "confirm";
+  if (s && out.strip === null) return "clear";
+  return "none";
+}
+
+// stripClickAway: a click elsewhere resets a half-confirmed Land to the dry run step; any other strip stays.
+function stripClickAway(s) {
+  return s && s.recipe === "land" && s.armed ? null : s;
+}
+
+// landNote: the line a ready Land strip shows next to the snippet: the Review stage note and the open
+// pull request count, so the press names what it merges.
+function landNote(rules, repo) {
+  const w = rules.words;
+  const note = stageOf(repo, "Review").note || w.land_review_none;
+  const prs = repo.prs < 0 ? w.land_prs_unread : fill(w.land_prs, { n: repo.prs });
+  return fill(w.land_review, { note: note }) + ", " + prs;
+}
+
 // stripCancel clears the strip and runs nothing.
 function stripCancel() {
   return { strip: null, run: false };
@@ -333,22 +360,10 @@ export default class Git extends View {
     this.fhPool = [];
     this.focus = cx.focus_handle();
     for (let i = 0; i < 24; i++) this.fhPool.push(cx.focus_handle());
-    // The text fields are retained state, made here and never in render, so a redraw keeps what was typed.
+    // The text fields are retained state, made once in makeFields (after the rules are read) and never in render.
     this.msgState = null;
     this.tagState = null;
     this.msgFocused = false;
-    try {
-      this.msgState = InputState.new({ placeholder: "" });
-      this.tagState = InputState.new({ placeholder: "" });
-      this.msgState.on("change", () => this.onForm());
-      this.tagState.on("change", () => this.onForm());
-      this.msgState.on("focus", () => { this.msgFocused = true; });
-      this.msgState.on("blur", () => { this.msgFocused = false; });
-      this.tagState.on("focus", () => { this.msgFocused = true; });
-      this.tagState.on("blur", () => { this.msgFocused = false; });
-    } catch (e) {
-      console.log("git: text fields not available: " + e);
-    }
     cx.spawn(async (cx2) => {
       await this.loadStatic();
       await this.refresh();
@@ -366,6 +381,26 @@ export default class Git extends View {
     this.tokens = (tf && tf.tokens) || {};
     this.tokensOk = !!(tf && tf.tokens);
     this.tokensRead = true;
+    this.makeFields();
+  }
+
+  // makeFields: the Save and Tag text fields, with the placeholders of rules.json. Made once, so a redraw
+  // keeps what was typed.
+  makeFields() {
+    if (!this.rules || this.msgState) return;
+    const w = this.rules.words;
+    try {
+      this.msgState = InputState.new({ placeholder: w.message_placeholder });
+      this.tagState = InputState.new({ placeholder: w.tag_placeholder });
+      this.msgState.on("change", () => this.onForm());
+      this.tagState.on("change", () => this.onForm());
+      this.msgState.on("focus", () => { this.msgFocused = true; });
+      this.msgState.on("blur", () => { this.msgFocused = false; });
+      this.tagState.on("focus", () => { this.msgFocused = true; });
+      this.tagState.on("blur", () => { this.msgFocused = false; });
+    } catch (e) {
+      console.log("git: text fields not available: " + e);
+    }
   }
 
   cur() {
@@ -652,6 +687,7 @@ export default class Git extends View {
 
   stopWord(repo) {
     const r = this.rules;
+    if (repo.missing) return r.words.repo_missing;
     if (repo.published) return r.state_words.done;
     const st = stageOf(repo, repo.stops_at);
     return (repo.stops_at || "") + (st.state && st.state !== "done" ? " (" + (r.state_words[st.state] || st.state) + ")" : "");
@@ -733,13 +769,20 @@ export default class Git extends View {
     return v_flex().id("git-root").size_full().bg(this.tok("surface")).track_focus(this.focus)
       .on_mouse_down("back", () => this.back())
       .on_window_mouse_up("back", () => this.back())
-      .on_key_down((e, cx2) => {
-        const out = stripKey(this.strip, e.keystroke, this.msgFocused);
-        if (out.strip !== this.strip) {
-          this.strip = out.strip;
+      .on_mouse_down("left", (e, cx2) => {
+        const next = stripClickAway(this.strip);
+        if (next !== this.strip) {
+          this.strip = next;
           cx2.notify();
-        } else if (out.run) {
+        }
+      })
+      .on_key_down((e, cx2) => {
+        const what = keyOutcome(this.strip, e.keystroke, this.msgFocused);
+        if (what === "confirm") {
           this.confirm(cx2, true);
+        } else if (what === "clear") {
+          this.strip = null;
+          cx2.notify();
         }
       })
       .child(head)
@@ -811,7 +854,8 @@ export default class Git extends View {
     const r = this.rules;
     const w = r.words;
     const s = this.strip;
-    const box = v_flex().id("git-strip").h(r.row_px * 6).px(8).py(2).bg(this.tok("surface_raised")).overflow_hidden();
+    const box = v_flex().id("git-strip").h(r.row_px * 6).px(8).py(2).bg(this.tok("surface_raised")).overflow_hidden()
+      .on_mouse_down("left", (e, cx3) => cx3.stop_propagation());
     if (!s || !repo || repo.id !== s.repoId) return box.child(this.mono(div().h(r.row_px).flex().items_center(), 12, "text_dim").child(w.pick));
     const files = s.recipe === "save" ? savePaths(r, repo.files, s.checked) : [];
     let title = fill(r.titles[s.recipe], { n: files.length, repo: repo.name, branch: repo.branch || w.detached, tag: s.tag || "" });
@@ -823,8 +867,12 @@ export default class Git extends View {
     } else if (s.phase === "refused") {
       box.child(this.mono(div().h(r.row_px * 2).tooltip(s.err), 12, "warn").child(s.err));
     } else if (s.phase === "ready") {
-      const lines = s.snippet.split("\n").slice(0, 3);
-      box.child(v_flex().h(r.row_px * 3).overflow_hidden().tooltip(s.snippet).children(lines.map((l) => this.mono(div().truncate(), 11, "text").child(l))));
+      const lines = s.snippet.split("\n").slice(0, s.recipe === "land" ? 2 : 3);
+      if (s.recipe === "land") {
+        const note = landNote(r, repo);
+        box.child(this.mono(div().h(r.row_px).flex().items_center().truncate().tooltip(note), 12, "text_muted").child(note));
+      }
+      box.child(v_flex().h(r.row_px * (s.recipe === "land" ? 2 : 3)).overflow_hidden().tooltip(s.snippet).children(lines.map((l) => this.mono(div().truncate(), 11, "text").child(l))));
     } else if (s.phase === "done") {
       box.child(this.mono(div().h(r.row_px).flex().items_center().tooltip(s.result), 13, "text").child(s.result));
       if (s.expect) box.child(this.mono(div().h(r.row_px).flex().items_center().truncate().tooltip(s.expect), 11, "text_muted").child(w.expect_label + ": " + s.expect));

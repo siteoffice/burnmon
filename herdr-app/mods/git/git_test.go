@@ -30,7 +30,8 @@ func readFile(t *testing.T, rel string) string {
 // pureFns are the top-level functions of main.js that the scenarios may call.
 var pureFns = []string{"pad2", "fmtExact", "fmtAge", "fill", "firstLine", "stageOf", "fitsTable", "isUnsafePath", "savePaths",
 	"saveChecks", "tagChecks", "buildArgv", "exitText", "stripPick", "stripCopy", "stripEdit", "stripOnDry", "stripConfirm",
-	"stripKey", "stripCancel", "stripSelect", "stripDone", "snapState", "applyTick", "countLine", "gridH", "gridPlan", "compactRows"}
+	"stripKey", "stripCancel", "stripSelect", "stripDone", "snapState", "applyTick", "countLine", "gridH", "gridPlan", "compactRows",
+	"keyOutcome", "landNote", "stripClickAway"}
 
 func fnSource(t *testing.T, src, name string) string {
 	t.Helper()
@@ -55,7 +56,7 @@ func runJS(t *testing.T, scenario string) map[string]interface{} {
 	}
 	src := readFile(t, "main.js")
 	var b strings.Builder
-	b.WriteString("const rules = " + readFile(t, "rules.json") + ";\nlet execCalls = 0;\n")
+	b.WriteString("const rules = " + readFile(t, "rules.json") + ";\n")
 	for _, name := range pureFns {
 		b.WriteString(fnSource(t, src, name))
 	}
@@ -243,9 +244,8 @@ const c = stripCancel();
 const k = stripKey(s1, "escape", false);
 out.cancelRun = c.run; out.cancelStrip = c.strip === null;
 out.escRun = k.run; out.escStrip = k.strip === null;
-out.execCalls = execCalls;
 `)
-	if asBool(t, m, "cancelRun") || !asBool(t, m, "cancelStrip") || asBool(t, m, "escRun") || !asBool(t, m, "escStrip") || m["execCalls"].(float64) != 0 {
+	if asBool(t, m, "cancelRun") || !asBool(t, m, "cancelStrip") || asBool(t, m, "escRun") || !asBool(t, m, "escStrip") {
 		t.Errorf("cancel: %v", m)
 	}
 	if !strings.Contains(fnSource(t, readFile(t, "main.js"), "stripCancel"), "run: false") {

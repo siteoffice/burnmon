@@ -4,7 +4,8 @@ Source: the section "Recipe" of the spec C:\ZND\10_holding\05_docs\superpowers\s
 
 ### 1. What you see
 
-The panel is a view of the centre stack, listed in the Views list as Git. It has four parts. Each keeps
+The full view is the child `git` of the centre stack of the cockpit, opened by the second press on the
+rail entry Git (the compact panel is the first press). It has four parts. Each keeps
 its size when its content changes (rule 6).
 - **Count line** (one row): repos scanned, repos open, repos published, read from `git_repos[]`. It
   adds "stale, <age>" when the snapshot is stale.
@@ -75,7 +76,8 @@ live, because the ZND program checks the repo itself.
   1. The first press runs `znd git land --cwd <repo path> --dry-run`. Nothing else runs.
   2. The strip shows the pull request: its number and title, the branch, and the repo. The mod reads
      them from the dry run output. The build read `snip.py`: the dry run prints no pull request text, so
-     the strip names the repo, the branch and the Review stage note of the snapshot.
+     the strip names the repo and the branch in its title, and a line of its own shows the Review stage
+     note and the open pull request count of the snapshot (`landNote` in `main.js`).
   3. The strip shows the exact command lines from the dry run. These are the `# runs N of M:` lines
      with the resolved python path. The mod does not rebuild them.
   4. The strip title reads "Merge the pull request of <branch> on <repo>? This cannot be undone here."
@@ -132,10 +134,10 @@ Host calls:
 |---|---|---|
 | A mod reads a file outside its folder | MEASURED | Test mod row A1 |
 | A read is capped at 1 MiB | DOCUMENTED | `herdr.d.ts` |
-| A mod redraws on a folder change, no timer | DOCUMENTED, not measured | Row A11, first turn of this build (timer fallback) |
+| A mod redraws on a folder change, no timer | MEASURED, passed by Wilco by hand on 2026-12-01 | Row A11 (the 5 s timer stays as fallback) |
 | A mod runs a program and reads its stdout | MEASURED | Test mod row A2a |
-| A mod also reads the exit code and stderr of that program | DOCUMENTED, not measured | Row A13, first turn of this build, stop on failure |
-| The centre zone switches to a mod view, with a Back event from the mouse, and opens a folder in the viewer | STILL-ASSUMED | Row A14, first turn of this build, stop on failure |
+| A mod also reads the exit code and stderr of that program | MEASURED, passed by Wilco by hand on 2026-12-01 | Row A13 |
+| The centre zone switches to a mod view, with a Back event from the mouse | settled by Wilco's answers and his look after run RP; opening a folder in the viewer is not built (the viewer reads files only) | Row A14 |
 | A mod shows a text field and a checklist and reads what the user typed or ticked | STILL-ASSUMED (`Checkbox` is DOCUMENTED) | Row A19, first turn of this build (call C8) |
 | A mod can pause its own redraw while a form has focus | STILL-ASSUMED | Row A19, first turn of this build |
 | `herdr-app check` passes on a mod folder | MEASURED | Test mod row A12 |

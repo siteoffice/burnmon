@@ -337,7 +337,8 @@ screens: `id`, `name`, `path` (absolute), `branch`, `detached`, `dirty`, `ahead`
 `conflicts`, `github` (owner/name or ""), `prs` (open pull requests, -1 when not read; the
 Control Centre setting `git_prs` decides whether gh runs), `lane` (six stages, each `stage`,
 `state`, `note`), `stops_at`, `next`, `published`, `files` (at most 30 changed paths relative to
-the repo, for the save form) and `files_total` (all changed paths). The Herdr Git panel reads it.
+the repo, for the save form), `files_total` (all changed paths) and `missing` (true when the folder
+is gone since the last reading, until the next reading drops the repo). The Herdr Git panel reads it.
 It is absent in files written before run B5, and a reader must then say that this BurnMon is too
 old to list repos.
 

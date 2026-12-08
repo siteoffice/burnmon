@@ -1,6 +1,7 @@
 package centre
 
 import (
+	"os"
 	"strconv"
 	"strings"
 )
@@ -29,7 +30,11 @@ type GitRepoItem struct {
 	Published  bool        `json:"published"`
 	Files      []string    `json:"files"`       // at most GitFilesCap changed paths, relative to the repo
 	FilesTotal int         `json:"files_total"` // every changed path, so the panel can say "30 of n shown"
+	Missing    bool        `json:"missing"`     // the folder is gone since the last reading
 }
+
+// statDir checks that a repo folder still exists; a variable so a test needs no file removal.
+var statDir = os.Stat
 
 // Items returns the repos of the last reading of root, and starts a new one
 // when the Git page rules say it is due (as View does). Before the first
@@ -48,6 +53,9 @@ func (s *GitScanner) Items(root string, prsOn bool) []GitRepoItem {
 			Dirty: r.Dirty, Ahead: r.Ahead, Behind: r.Behind, Conflicts: r.Conflicts, GitHub: r.GitHub, PRs: r.PRs,
 			Lane: append([]LaneStage{}, r.Lane...), StopsAt: r.StopsAt, Next: r.Next, Published: r.Published,
 			Files: append([]string{}, rs.files...), FilesTotal: rs.filesTotal}
+		if _, err := statDir(rs.abs); err != nil && os.IsNotExist(err) {
+			it.Missing = true
+		}
 		out = append(out, it)
 	}
 	return out
