@@ -3,9 +3,9 @@
 package controls
 
 import (
+	"burnmon/internal/testexec"
 	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -82,7 +82,7 @@ func TestRefusesLinkedFolder(t *testing.T) {
 	dir := realTree(t)
 	link := filepath.Join(filepath.Dir(dir), "link")
 	if err := os.Symlink(dir, link); err != nil {
-		out, err2 := exec.Command("cmd", "/c", "mklink", "/J", link, dir).CombinedOutput()
+		out, err2 := testexec.Command("cmd", "/c", "mklink", "/J", link, dir).CombinedOutput()
 		if err2 != nil {
 			t.Skipf("cannot create a symlink (%v) or a junction (%v: %s)", err, err2, out)
 		}
@@ -100,11 +100,11 @@ func TestRefusesLinkedFolder(t *testing.T) {
 // it is touched. Names used with it must not contain spaces.
 func mkJunction(t *testing.T, link, target string) {
 	t.Helper()
-	out, err := exec.Command("cmd", "/c", "mklink", "/J", link, target).CombinedOutput()
+	out, err := testexec.Command("cmd", "/c", "mklink", "/J", link, target).CombinedOutput()
 	if err != nil {
 		t.Skipf("cannot create a junction (%v: %s)", err, out)
 	}
-	t.Cleanup(func() { _ = exec.Command("cmd", "/c", "rmdir", link).Run() })
+	t.Cleanup(func() { _ = testexec.Command("cmd", "/c", "rmdir", link).Run() })
 }
 
 // junctionTree makes <temp>\exe\sub and <temp>\elsewhere\sub.
@@ -191,10 +191,10 @@ func TestRefusesThroughSubst(t *testing.T) {
 	if letter == "" {
 		t.Skip("no free drive letter for subst")
 	}
-	if out, err := exec.Command("subst", letter, exe).CombinedOutput(); err != nil {
+	if out, err := testexec.Command("subst", letter, exe).CombinedOutput(); err != nil {
 		t.Skipf("subst does not work here (%v: %s)", err, out)
 	}
-	defer func() { _ = exec.Command("subst", letter, "/D").Run() }()
+	defer func() { _ = testexec.Command("subst", letter, "/D").Run() }()
 	s := Self{PID: 10, ExeDir: exe}
 	mustRefuse(t, s, letter+`\sub`)
 	mustRefuse(t, s, letter+`\sub\not-there-yet`)
@@ -419,7 +419,7 @@ func TestCurrentSelfMarksDeadParentEnd(t *testing.T) {
 		t.Fatalf("dead parent end: %+v %v", s, err)
 	}
 	for name, env := range map[string]selfEnv{
-		"root":     goodEnv(),
+		"root": goodEnv(),
 		"living ancestor with parent 0": {pid: 100, exeDir: goodEnv().exeDir, procs: func() (map[uint32]procInfo, error) {
 			return map[uint32]procInfo{100: {90, "b.exe"}, 90: {0, "shell.exe"}}, nil
 		}, created: ct(map[uint32]int{100: 20, 90: 10})},

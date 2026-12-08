@@ -3,6 +3,7 @@
 package main
 
 import (
+	"burnmon/internal/testexec"
 	"os"
 	"os/exec"
 	"regexp"
@@ -43,7 +44,7 @@ out.push(isOpenOnly({open: function() {}, act: []}));
 out.push(isOpenOnly({act: [['Open', openSel, 'primary']]}));
 out.push(isOpenOnly({open: function() {}}));
 console.log(out.join('|'));`
-	b, err := exec.Command(node, "-e", js).CombinedOutput()
+	b, err := testexec.Command(node, "-e", js).CombinedOutput()
 	if err != nil {
 		t.Fatalf("node: %v\n%s", err, b)
 	}
@@ -98,7 +99,7 @@ holdRoot('C:/x'); out.push(held.rootText === null);
 held.busy = false;
 holdSetting('theme', 'dark'); out.push(heldCount());
 console.log(out.join('|'));`
-	b, err := exec.Command(node, "-e", js).CombinedOutput()
+	b, err := testexec.Command(node, "-e", js).CombinedOutput()
 	if err != nil {
 		t.Fatalf("node: %v\n%s", err, b)
 	}
@@ -118,7 +119,7 @@ var out = [];
 holdSetting('theme', 'dark'); holdSetting('menu', 'icons'); out.push(heldCount());
 settings.theme = 'dark'; heldRebase(); out.push(heldCount(), Object.keys(held.settings).join(','));
 console.log(out.join('|'));`
-	b, err := exec.Command(node, "-e", js).CombinedOutput()
+	b, err := testexec.Command(node, "-e", js).CombinedOutput()
 	if err != nil {
 		t.Fatalf("node: %v\n%s", err, b)
 	}

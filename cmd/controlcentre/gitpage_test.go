@@ -262,7 +262,7 @@ func TestPageGitInMenuUnderAgents(t *testing.T) {
 func TestPageGitRows(t *testing.T) {
 	mustContain(t, "drawGit", "['Repo', 'g1']", "['Branch', 'g2']", "['Changes to Released', 'glane']", "['Stops at', 'gst']",
 		"['Last', 'gl']", "'rw uh'", "'Outside any unit'", "laneEl(r.lane", "r.stops_at", "r.published", "wireOpen(b, pick)",
-		"gv.pages", "pager(", "r.last_subject", "picked.click()")
+		"gv.pages", "pager(", "r.last_subject", "restorePick(picked)")
 	body := pageFunc(t, "drawGit")
 	for _, gone := range []string{"['Dirty'", "['+/-'", "['Stash'", "['WT'", "['PRs'"} {
 		if strings.Contains(body, gone) {

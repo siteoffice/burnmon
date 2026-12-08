@@ -1,6 +1,7 @@
 package gitrefs
 
 import (
+	"burnmon/internal/testexec"
 	"bytes"
 	"compress/zlib"
 	"encoding/binary"
@@ -366,7 +367,7 @@ func TestWorktreeGitFile(t *testing.T) {
 func gitIn(t *testing.T, dir string, args ...string) {
 	t.Helper()
 	full := append([]string{"-c", "user.name=example", "-c", "user.email=e@example.com", "-c", "commit.gpgsign=false", "-c", "core.autocrlf=false"}, args...)
-	cmd := exec.Command("git", full...)
+	cmd := testexec.Command("git", full...)
 	cmd.Dir = dir
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("git %s: %v\n%s", strings.Join(args, " "), err, out)

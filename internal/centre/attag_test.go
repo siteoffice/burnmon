@@ -1,6 +1,7 @@
 package centre
 
 import (
+	"burnmon/internal/testexec"
 	"fmt"
 	"os"
 	"os/exec"
@@ -88,7 +89,7 @@ func tagRepo(t *testing.T, name string, annotated bool, setup func(run func(args
 	}
 	run := func(args ...string) {
 		t.Helper()
-		cmd := exec.Command("git", args...)
+		cmd := testexec.Command("git", args...)
 		cmd.Dir = repo
 		cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+empty, "GIT_CONFIG_NOSYSTEM=1",
 			"GIT_AUTHOR_NAME=Fixture", "GIT_AUTHOR_EMAIL=fixture@example.invalid",

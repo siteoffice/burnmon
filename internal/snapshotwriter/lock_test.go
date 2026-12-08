@@ -2,6 +2,7 @@ package snapshotwriter_test
 
 import (
 	"bufio"
+	"burnmon/internal/testexec"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -35,7 +36,7 @@ func TestLockHelperProcess(t *testing.T) {
 // once it printed "held". The caller kills it.
 func startLockHelper(t *testing.T, path string) *exec.Cmd {
 	t.Helper()
-	cmd := exec.Command(os.Args[0], "-test.run=^TestLockHelperProcess$")
+	cmd := testexec.Command(os.Args[0], "-test.run=^TestLockHelperProcess$")
 	cmd.Env = append(os.Environ(), lockHelperEnv+"="+path)
 	out, err := cmd.StdoutPipe()
 	if err != nil {

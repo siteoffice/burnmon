@@ -3,6 +3,7 @@
 package main
 
 import (
+	"burnmon/internal/testexec"
 	"os"
 	"os/exec"
 	"strings"
@@ -26,7 +27,7 @@ func TestCommentPlaceholderNamesThePasteKey(t *testing.T) {
 	}
 	e := s + strings.Index(page[s:], "\n")
 	js := page[s:e] + "\nconsole.log(['MacIntel', 'Win32', 'Linux x86_64', ''].map(pasteKey).join('|'));"
-	out, err := exec.Command(node, "-e", js).CombinedOutput()
+	out, err := testexec.Command(node, "-e", js).CombinedOutput()
 	if err != nil {
 		t.Fatalf("node: %v\n%s", err, out)
 	}

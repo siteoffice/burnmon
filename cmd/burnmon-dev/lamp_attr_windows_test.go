@@ -4,6 +4,7 @@ package main
 
 import (
 	"bufio"
+	"burnmon/internal/testexec"
 	"fmt"
 	"net"
 	"os"
@@ -41,7 +42,7 @@ func TestLampChildStartShowsWindow(t *testing.T) {
 	}
 	dir := t.TempDir()
 	exe := filepath.Join(dir, "burnmon-dev.exe")
-	build := exec.Command("go", "build", "-o", exe, ".")
+	build := testexec.Command("go", "build", "-o", exe, ".")
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("go build: %v\n%s", err, out)
 	}
@@ -185,7 +186,7 @@ func lampTestExe(t *testing.T) (exe, setDir string) {
 	t.Helper()
 	dir := t.TempDir()
 	exe = filepath.Join(dir, "burnmon-dev.exe")
-	if out, err := exec.Command("go", "build", "-o", exe, ".").CombinedOutput(); err != nil {
+	if out, err := testexec.Command("go", "build", "-o", exe, ".").CombinedOutput(); err != nil {
 		t.Fatalf("go build: %v\n%s", err, out)
 	}
 	setDir = filepath.Join(dir, "settings")
@@ -281,7 +282,7 @@ func TestLampEndsWhenItsParentIsGone(t *testing.T) {
 		t.Skip("opens a real window; set BURNMON_LAMP_WINDOW_TEST=1")
 	}
 	exe, _ := lampTestExe(t)
-	gone := exec.Command("cmd", "/c", "exit", "0")
+	gone := testexec.Command("cmd", "/c", "exit", "0")
 	if err := gone.Run(); err != nil {
 		t.Fatal(err)
 	}

@@ -1,6 +1,7 @@
 package controls
 
 import (
+	"burnmon/internal/testexec"
 	"encoding/json"
 	"os"
 	"os/exec"
@@ -204,7 +205,7 @@ func TestGateScriptWithFakeLibrary(t *testing.T) {
 	}
 	run := func(flow, verdict, token string) int {
 		argv := GateArgv(python, lib, flow, verdict, "G2", token)
-		cmd := exec.Command(argv[0], argv[1:]...)
+		cmd := testexec.Command(argv[0], argv[1:]...)
 		cmd.Dir = work
 		hideWindow(cmd)
 		err := cmd.Run()

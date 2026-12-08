@@ -5,6 +5,7 @@
 package jscheck
 
 import (
+	"burnmon/internal/testexec"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -49,7 +50,7 @@ func Parse(t *testing.T, html string) {
 		if err := os.WriteFile(f, []byte(s), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if b, err := exec.Command(node, "--check", f).CombinedOutput(); err != nil {
+		if b, err := testexec.Command(node, "--check", f).CombinedOutput(); err != nil {
 			t.Errorf("inline script %d does not parse: %v\n%s", i, err, b)
 		}
 	}

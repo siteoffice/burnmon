@@ -415,7 +415,7 @@ var api = {
   function btn(cls, txt, fn) {
     var b = h('button', cls, txt);
     b.type = 'button';
-    if (fn) b.addEventListener('click', fn);
+    if (fn) { b.addEventListener('click', fn); b.pickFn = fn; }
     return b;
   }
 
@@ -743,6 +743,11 @@ var api = {
     });
   }
 
+  // restorePick: after a draw, Back and a re-draw show the row that was selected (sub.sel) by calling the pick function
+  // that btn kept on the row (pickFn), once. It never clicks, so no click listener (Open of an open-only row, rule 13)
+  // runs; a restored selection of a repo or a file used to open it again and Back never left the page.
+  function restorePick(row) { if (row.pickFn) row.pickFn(); }
+
   // curView: the view the main pane shows now, the fields of centre.View plus arg to draw it again.
   function curView() {
     var p = view.page;
@@ -924,9 +929,14 @@ var api = {
 
   // box: one SVG box; the full text is its <title>, so a cut title still shows on hover.
   // keys replaces wireOpen when the box has no open target (the "+N more" box).
+  // The place is an attribute of an outer group with no role: the rule 19 block moves a pressed role="button" by CSS
+  // transform, and a CSS transform replaces an SVG transform attribute, so a pressed box would jump to 0,1 of the map.
+  // box returns the inner node (class, label, click); its parentNode is the placed group the caller appends.
   function box(s, title, line, onPick, keys) {
     var full = title + (line ? ', ' + line : '');
-    var g = sv('g', {'class': 'node', tabindex: 0, role: 'button', 'aria-label': full, transform: 'translate(' + s.x + ',' + s.y + ')'});
+    var slot = sv('g', {transform: 'translate(' + s.x + ',' + s.y + ')'});
+    var g = sv('g', {'class': 'node', tabindex: 0, role: 'button', 'aria-label': full});
+    slot.appendChild(g);
     g.appendChild(sv('title', {}, full));
     g.appendChild(sv('rect', {width: s.w, height: s.h, rx: 6}));
     var two = s.h >= 34;
@@ -1014,9 +1024,9 @@ var api = {
           s.g.appendChild(sv('text', {x: s.w - 3, y: 6.5, 'class': 'bt'}, String(n)));
         }
         m.at[s.key] = s;
-        m.ng.appendChild(s.g);
+        m.ng.appendChild(s.g.parentNode);
       });
-      if (c.more) m.ng.appendChild(c.more);
+      if (c.more) m.ng.appendChild(c.more.parentNode);
     });
     (state.plan.links || []).forEach(function(l) {
       var a = m.at[l.from], b = m.at[l.to];
@@ -1038,9 +1048,9 @@ var api = {
         s.info = b;
         s.g = box(s, b.title, b.kind, function() { pickBox(m, s.key); });
         m.at[s.key] = s;
-        m.ng.appendChild(s.g);
+        m.ng.appendChild(s.g.parentNode);
       });
-      if (c.more) m.ng.appendChild(c.more);
+      if (c.more) m.ng.appendChild(c.more.parentNode);
     });
     state.units.forEach(function(u) {
       var a = m.at[u.parent], b = m.at[u.id];
@@ -1233,7 +1243,7 @@ var api = {
       cols.appendChild(right);
       pane.appendChild(cols);
       pager(u.file_pages, fcur, function(p) { sub.page = p; render(); });
-      if (picked) picked.click();
+      if (picked) restorePick(picked);
       return;
     }
 
@@ -1268,7 +1278,7 @@ var api = {
       if (sub.sel === r.key) picked = b;
     });
     pager(pages, cur, function(p) { sub.page = p; render(); });
-    if (picked) picked.click();
+    if (picked) restorePick(picked);
   }
 
   function pageFile(path) {
@@ -1296,7 +1306,7 @@ var api = {
       });
       pane.appendChild(doc);
       detail({k: ft.role, t: name, d: n + ' blocks. Click a block to comment on it.', src: srcPath(p), kind: 'file', unit_id: unitId, path: p});
-      if (picked) picked.click();
+      if (picked) restorePick(picked);
     }, function(e) { if (seq === drawSeq) fail('Could not read ' + p, e); });
   }
 
@@ -1516,7 +1526,7 @@ var api = {
     });
     pane.appendChild(g);
     g.querySelectorAll('.day').forEach(function(c) { fitDay(c); });
-    if (picked) picked.click();
+    if (picked) restorePick(picked);
     else rootDetail('Select a date to see it. Fixed dates are in the warning colour.');
   }
 
@@ -2308,7 +2318,7 @@ var api = {
       if (sub.sel === r.id) picked = b;
     });
     pager(gv.pages, cur, function(p) { sub.page = p; render(); });
-    if (picked) picked.click();
+    if (picked) restorePick(picked);
   }
 
   // headWord says what a detached HEAD is: "at tag <name>" for a clean checkout exactly at a tag (at_tag is

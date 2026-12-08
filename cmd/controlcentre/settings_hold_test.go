@@ -3,6 +3,7 @@
 package main
 
 import (
+	"burnmon/internal/testexec"
 	"os/exec"
 	"strings"
 	"testing"
@@ -117,7 +118,7 @@ held.rootCheck = {text: 'C:\\b', ok: false, line: 'No such folder', path: ''}; o
 held.rootCheck = {text: 'C:\\b', ok: true, line: 'ok', path: 'C:\\b'}; out.push(JSON.stringify(heldWhy()), heldCount());
 holdRoot('C:\\a\\'); held.rootCheck = {text: 'C:\\a\\', ok: true, line: 'ok', path: 'C:\\a'}; out.push(heldCount());
 console.log(out.join('|'));`
-	b, err := exec.Command(node, "-e", js).CombinedOutput()
+	b, err := testexec.Command(node, "-e", js).CombinedOutput()
 	if err != nil {
 		t.Fatalf("node: %v\n%s", err, b)
 	}

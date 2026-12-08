@@ -3,6 +3,7 @@
 package main
 
 import (
+	"burnmon/internal/testexec"
 	"encoding/json"
 	"os/exec"
 	"regexp"
@@ -20,7 +21,7 @@ func nodeRun(t *testing.T, js string) string {
 	if err != nil {
 		t.Skip("node is not installed")
 	}
-	b, err := exec.Command(node, "-e", js).CombinedOutput()
+	b, err := testexec.Command(node, "-e", js).CombinedOutput()
 	if err != nil {
 		t.Fatalf("node: %v\n%s", err, b)
 	}

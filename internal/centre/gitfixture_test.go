@@ -1,6 +1,7 @@
 package centre
 
 import (
+	"burnmon/internal/testexec"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -149,7 +150,7 @@ func installFake(t *testing.T, name string) string {
 	if err := os.WriteFile(exe, src, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	warm := exec.Command(exe)
+	warm := testexec.Command(exe)
 	warm.Env = append(os.Environ(), fakeToolEnv+"=warm")
 	if out, err := warm.CombinedOutput(); err != nil {
 		t.Fatalf("warm-up run of the fake %s: %v\n%s", name, err, out)
@@ -195,7 +196,7 @@ func buildGitFixtures() (string, string, error) {
 	}
 	date := "2026-11-01T10:00:00Z"
 	run := func(dir string, args ...string) error {
-		cmd := exec.Command("git", args...)
+		cmd := testexec.Command("git", args...)
 		cmd.Dir = dir
 		cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+empty, "GIT_CONFIG_NOSYSTEM=1",
 			"GIT_AUTHOR_NAME=Fixture", "GIT_AUTHOR_EMAIL=fixture@example.invalid",
@@ -238,7 +239,9 @@ func buildGitFixtures() (string, string, error) {
 		// normal: one stash, then a GitHub origin URL (never fetched again).
 		func() error { return write(filepath.Join(normal, "a.txt"), "stashed\n") },
 		func() error { return run(normal, "stash", "-q") },
-		func() error { return run(normal, "remote", "set-url", "origin", "https://github.com/example/normal.git") },
+		func() error {
+			return run(normal, "remote", "set-url", "origin", "https://github.com/example/normal.git")
+		},
 		// dirty: one changed, one untracked.
 		func() error { return write(filepath.Join(dirty, "a.txt"), "changed\n") },
 		func() error { return write(filepath.Join(dirty, "new.txt"), "new\n") },

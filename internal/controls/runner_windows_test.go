@@ -3,11 +3,11 @@
 package controls
 
 import (
+	"burnmon/internal/testexec"
 	"context"
 	"encoding/json"
 	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"testing"
@@ -42,7 +42,7 @@ func TestRunAndStartRefuseUnsafeArgv0(t *testing.T) {
 }
 
 func TestClassifyRun(t *testing.T) {
-	c := exec.Command(os.Args[0])
+	c := testexec.Command(os.Args[0])
 	c.Env = append(os.Environ(), "BURNMON_CONTROLS_HELPER=print7")
 	hideWindow(c)
 	err := c.Run()

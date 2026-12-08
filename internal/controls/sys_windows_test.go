@@ -3,6 +3,7 @@
 package controls
 
 import (
+	"burnmon/internal/testexec"
 	"context"
 	"encoding/json"
 	"errors"
@@ -58,7 +59,7 @@ func TestMain(m *testing.M) {
 }
 
 func helperCmd(mode string) *exec.Cmd {
-	cmd := exec.Command(os.Args[0])
+	cmd := testexec.Command(os.Args[0])
 	cmd.Env = append(os.Environ(), "BURNMON_CONTROLS_HELPER="+mode)
 	hideWindow(cmd)
 	return cmd

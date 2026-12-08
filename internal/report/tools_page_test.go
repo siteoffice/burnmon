@@ -1,6 +1,7 @@
 package report
 
 import (
+	"burnmon/internal/testexec"
 	"encoding/json"
 	"os/exec"
 	"strings"
@@ -57,7 +58,7 @@ func runTools(t *testing.T, months string) toolsOut {
 	if err != nil {
 		t.Skip("node is not installed")
 	}
-	b, err := exec.Command(node, "-e", toolsJS(t, months)).CombinedOutput()
+	b, err := testexec.Command(node, "-e", toolsJS(t, months)).CombinedOutput()
 	if err != nil {
 		t.Fatalf("node: %v\n%s", err, b)
 	}

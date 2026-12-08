@@ -3,8 +3,8 @@
 package main
 
 import (
+	"burnmon/internal/testexec"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -377,7 +377,7 @@ func TestItemFileContainmentJunctionParent(t *testing.T) {
 	e := newContainEnv(t)
 	target := e.write(t, filepath.Join(e.outside, "stolen.md"))
 	link := filepath.Join(e.root, "sprints", "p", "link")
-	if out, err := exec.Command("cmd", "/c", "mklink", "/J", link, e.outside).CombinedOutput(); err != nil {
+	if out, err := testexec.Command("cmd", "/c", "mklink", "/J", link, e.outside).CombinedOutput(); err != nil {
 		t.Skipf("cannot make a junction: %v %s", err, out)
 	}
 	t.Cleanup(func() { _ = os.Remove(link) })
