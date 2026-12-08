@@ -18,14 +18,15 @@ import (
 
 const orbScene = "../../scenes/orbital-yard"
 
-// The 29 parts of the plan (section 4), with the size of their view box.
+// The 30 parts (the 29 of the plan, section 4, and the link of run DR), with the size of their view box.
+// Run DR changed the box of the modules (124 high) and of the astronaut parts (116 by 62, scaled 1.25).
 var orbParts = map[string][2]int{
 	"back": {1360, 700}, "wing_space": {320, 700}, "mast": {276, 512}, "shuttle": {236, 120},
-	"module": {532, 110}, "module_empty": {520, 100}, "pod": {154, 128},
-	"fig_tablet": {96, 50}, "fig_torch_a": {96, 50}, "fig_torch_b": {96, 50}, "fig_flag": {96, 50},
-	"fig_done": {96, 50}, "fig_drink": {96, 50}, "fig_empty": {96, 50},
-	"mask_band": {96, 50}, "mask_chest": {96, 50}, "mask_flag": {96, 50}, "mask_tick": {96, 50},
-	"glow_pool": {96, 50}, "mask_glow_needs": {96, 50}, "glow_torch_a": {96, 50}, "glow_torch_b": {96, 50},
+	"module": {532, 124}, "module_empty": {520, 124}, "link": {180, 22}, "pod": {154, 128},
+	"fig_tablet": {116, 62}, "fig_torch_a": {116, 62}, "fig_torch_b": {116, 62}, "fig_flag": {116, 62},
+	"fig_done": {116, 62}, "fig_drink": {116, 62}, "fig_empty": {116, 62},
+	"mask_band": {116, 62}, "mask_chest": {116, 62}, "mask_flag": {116, 62}, "mask_tick": {116, 62},
+	"glow_pool": {116, 62}, "mask_glow_needs": {116, 62}, "glow_torch_a": {116, 62}, "glow_torch_b": {116, 62},
 	"beacon_off": {40, 40}, "beacon_on": {40, 40}, "mask_beacon_glow": {300, 240}, "mask_beacon_bulb": {40, 40},
 	"meter": {196, 96}, "nofar_a": {240, 80}, "nofar_b": {240, 80},
 }
@@ -76,8 +77,14 @@ func orbFiles(t *testing.T) []string {
 		t.Fatalf("parts: %v", err)
 	}
 	var out []string
+	retired := map[string]bool{} // files that run DR replaced (rule Q4): left on disk, named by nothing
+	for name := range drOrbFiles {
+		retired[name+".svg"] = true
+	}
 	for _, e := range ents {
-		out = append(out, e.Name())
+		if !retired[e.Name()] {
+			out = append(out, e.Name())
+		}
 	}
 	sort.Strings(out)
 	return out
@@ -99,11 +106,11 @@ func TestDN11EveryPartExistsWithItsBox(t *testing.T) {
 			t.Errorf("stage.json lacks the part %q", name)
 			continue
 		}
-		if p.File != "parts/"+name+".svg" || p.W != size[0] || p.H != size[1] {
-			t.Errorf("part %q: %+v, want parts/%s.svg %dx%d", name, p, name, size[0], size[1])
+		if p.File != "parts/"+orbFile(name) || p.W != size[0] || p.H != size[1] {
+			t.Errorf("part %q: %+v, want parts/%s %dx%d", name, p, orbFile(name), size[0], size[1])
 		}
-		want = append(want, name+".svg")
-		src := readFile(t, orbScene+"/parts/"+name+".svg")
+		want = append(want, orbFile(name))
+		src := orbPart(t, name)
 		m := vb.FindStringSubmatch(src)
 		if m == nil {
 			t.Errorf("parts/%s.svg has no view box with a width and a height", name)
@@ -162,7 +169,7 @@ func TestDN11EveryPartExistsWithItsBox(t *testing.T) {
 		if !st.Parts[name].Mask {
 			t.Errorf("stage.json part %q lacks mask true", name)
 		}
-		for _, m := range attr.FindAllStringSubmatch(readFile(t, orbScene+"/parts/"+name+".svg"), -1) {
+		for _, m := range attr.FindAllStringSubmatch(orbPart(t, name), -1) {
 			v := strings.ToUpper(m[1])
 			if v != "#FFFFFF" && v != "NONE" && !strings.HasPrefix(v, "URL(#") {
 				t.Errorf("parts/%s.svg paints %q: a mask is white", name, m[1])
@@ -246,7 +253,7 @@ func TestDN11OnePosePerStateAndOneMaskPlace(t *testing.T) {
 	figs := []string{"fig_tablet", "fig_torch_a", "fig_torch_b", "fig_flag", "fig_done", "fig_drink", "fig_empty"}
 	seen := map[string]string{}
 	for _, f := range figs {
-		src := readFile(t, orbScene+"/parts/"+f+".svg")
+		src := orbPart(t, f)
 		if other, dup := seen[src]; dup {
 			t.Errorf("%s and %s are the same drawing", f, other)
 		}

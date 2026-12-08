@@ -17,7 +17,7 @@ import (
 func TestDN14ChestStripeShowsTheState(t *testing.T) {
 	hole := "M44 27 h8 a2 2 0 0 1 0 4 h-8 a2 2 0 0 1 0 -4 z"
 	for _, p := range []string{"fig_tablet", "fig_torch_a", "fig_torch_b", "fig_flag", "fig_done", "fig_drink"} {
-		src := readFile(t, orbScene+"/parts/"+p+".svg")
+		src := orbPart(t, p)
 		if strings.Count(src, hole) < 2 {
 			t.Errorf("%s: the stripe hole is in the torso only (%d), the pack behind it hides the mask", p, strings.Count(src, hole))
 		}
@@ -27,8 +27,9 @@ func TestDN14ChestStripeShowsTheState(t *testing.T) {
 	}
 }
 
-// P3: the connectors that join two modules hang under the module, so the highest built module has nothing
-// that sticks up into empty space. The part box starts at the hull top.
+// P3: the highest built module has nothing that sticks up into empty space. The part box starts at the hull
+// top. Run DR (F5) moved the connectors out of the module into the part link, drawn only between two modules
+// (stage_dr04_test.go), so the module draws none and its box is 124 high (F4).
 func TestDN14NubsUnderTheModule(t *testing.T) {
 	var s struct {
 		Units struct {
@@ -38,23 +39,18 @@ func TestDN14NubsUnderTheModule(t *testing.T) {
 	if err := json.Unmarshal([]byte(readFile(t, orbScene+"/stage.json")), &s); err != nil {
 		t.Fatal(err)
 	}
-	if m := s.Units.Module; m.Dy != -100 || m.H != 110 || m.W != 532 {
-		t.Errorf("units.module = %+v, want dy -100, w 532, h 110 (hull top at the box top)", m)
+	if m := s.Units.Module; m.Dy != -124 || m.H != 124 || m.W != 532 {
+		t.Errorf("units.module = %+v, want dy -124, w 532, h 124 (hull top at the box top)", m)
 	}
-	src := readFile(t, orbScene+"/parts/module.svg")
+	src := orbPart(t, "module")
 	if strings.Contains(src, `y="-10"`) {
-		t.Error("module.svg still has a connector above the hull")
-	}
-	for _, x := range []string{"700", "840"} {
-		if !strings.Contains(src, `<rect x="`+x+`" y="100" width="40" height="10"`) {
-			t.Errorf("module.svg has no connector under the hull at x %s", x)
-		}
+		t.Error("module_c.svg has a part that sticks up over the hull")
 	}
 }
 
 // P4: the long sun ray fades out, so with few modules it does not end in a hard stop in the open.
 func TestDN14SunRayFades(t *testing.T) {
-	src := readFile(t, orbScene+"/parts/back.svg")
+	src := orbPart(t, "back")
 	m := regexp.MustCompile(`<linearGradient id="d-ray"[^>]*>(.*?)</linearGradient>`).FindStringSubmatch(src)
 	if m == nil {
 		t.Fatal("back.svg has no gradient d-ray")

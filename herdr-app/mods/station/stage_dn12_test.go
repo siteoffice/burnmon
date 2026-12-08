@@ -88,15 +88,16 @@ func dn12Cord(cordDy *float64, top, signY float64, two bool) (y, h float64) {
 // T7: sign.cord_dy moves the cords to the cabin rim; no key keeps the cords of building-site-v2.
 func TestDN12CordDy(t *testing.T) {
 	_, x := dn12Load(t)
-	if x.Sign.CordDy == nil || *x.Sign.CordDy != 17 {
-		t.Fatalf("orbital-yard sign.cord_dy = %v, want 17", x.Sign.CordDy)
+	if x.Sign.CordDy == nil || *x.Sign.CordDy != 7 {
+		t.Fatalf("orbital-yard sign.cord_dy = %v, want 7", x.Sign.CordDy)
 	}
-	// the cabin rim is the top of the module plus 7; the sign top is the beam line plus dy (19)
+	// the cabin rim is the top of the module plus 7 (run DR: the beam line is the module top, step 124); the
+	// sign top is the beam line plus dy (9)
 	s, _ := dn12Load(t)
 	top := s.Units.Origin.Y - s.Units.Step*0 - s.Units.Step // beam line of the lowest module
 	y, h := dn12Cord(x.Sign.CordDy, top, top+s.Sign.Dy, true)
-	if y != top+17 || y+h != top+s.Sign.Dy {
-		t.Errorf("cord runs %.0f to %.0f, want %.0f to %.0f", y, y+h, top+17, top+s.Sign.Dy)
+	if y != top+7 || y+h != top+s.Sign.Dy {
+		t.Errorf("cord runs %.0f to %.0f, want %.0f to %.0f", y, y+h, top+7, top+s.Sign.Dy)
 	}
 	if y0, h0 := dn12Cord(nil, 100, 102, true); y0 != 100 || h0 != 2 {
 		t.Errorf("no key, two ticks: y %.0f h %.0f, want 100 and 2", y0, h0)
@@ -124,7 +125,7 @@ func TestDN12ModuleGeometry(t *testing.T) {
 		floors, _ := dn3Build(s, cast)
 		for _, f := range floors {
 			who := cast + "/" + f.name
-			T := f.base - 100
+			T := f.base - s.Units.Step // run DR (F4): a module is 124 high, the cabin lies at T+8 to T+90, x 540 to 1020
 			if f.empty {
 				continue
 			}
@@ -134,11 +135,11 @@ func TestDN12ModuleGeometry(t *testing.T) {
 				cx := s.Units.Origin.X + s.Units.Module.Dx + s.Slots.List[a.place].Dx + s.Slots.W/2
 				figs = append(figs, [4]float64{cx - x.Figs.Box.W/2, f.base - s.Slots.FootDy - x.Figs.Box.H, x.Figs.Box.W, x.Figs.Box.H})
 				b := dn3SignBox(s, P, a.text, cx, f.base-s.Units.Step)
-				if b.x < 560 || b.x+b.w > 1000 || b.y < T+8 || b.y+b.h > T+78 {
+				if b.x < 540 || b.x+b.w > 1020 || b.y < T+8 || b.y+b.h > T+90 {
 					t.Errorf("%s: sign %q at %.0f,%.0f %.0fx%.0f lies outside the cabin", who, b.txt, b.x, b.y, b.w, b.h)
 				}
-				if b.w > 104 {
-					t.Errorf("%s: sign %q is %.0f wide, want 104 at most", who, b.txt, b.w)
+				if b.w > 100 {
+					t.Errorf("%s: sign %q is %.0f wide, want 100 at most", who, b.txt, b.w)
 				}
 				if prev != nil && b.x < prev.x+prev.w+6-0.01 {
 					t.Errorf("%s: sign %q is closer than 6 to the sign before it", who, b.txt)
@@ -152,25 +153,26 @@ func TestDN12ModuleGeometry(t *testing.T) {
 				prev = &cp
 			}
 			for _, fb := range figs {
-				if fb[0] < 560 || fb[0]+fb[2] > 1000 || fb[1] < T+8 || fb[1]+fb[3] > T+78 {
+				// the box has clear margins; the widest pose reaches 40 px left and 58 px right of its centre
+				if cx := fb[0] + fb[2]/2; cx-40 < 540 || cx+58 > 1020 || fb[1] < T+8 || fb[1]+fb[3] > T+90 {
 					t.Errorf("%s: figure box %v lies outside the cabin", who, fb)
 				}
 			}
 			// the name plate lies in the hull band under the cabin window, clear of every figure box
 			ny := f.base + s.Units.Label.Dy
-			if ny < T+80 || ny+s.Units.Label.H > T+100 {
-				t.Errorf("%s: name plate y %.0f to %.0f lies outside the hull band %.0f to %.0f", who, ny, ny+s.Units.Label.H, T+80, T+100)
+			if ny < T+92 || ny+s.Units.Label.H > T+118 {
+				t.Errorf("%s: name plate y %.0f to %.0f lies outside the hull band %.0f to %.0f", who, ny, ny+s.Units.Label.H, T+92, T+118)
 			}
 			for _, fb := range figs {
 				if ny < fb[1]+fb[3] {
 					t.Errorf("%s: name plate meets the figure box %v", who, fb)
 				}
 			}
-			// the chip sits on the right end cap, clear of the last figure box
+			// the chip sits at the right end of the cabin, under the signs and above the arm of the last figure
 			if f.hidden > 0 {
 				c := s.Units.Chip
-				if c.X < 1004 || c.X+c.W > 1040 || f.base+c.Dy < T+8 || f.base+c.Dy+c.H > T+92 {
-					t.Errorf("%s: chip %+v lies outside the end cap", who, c)
+				if c.X < 990 || c.X+c.W > 1020 || f.base+c.Dy < T+26 || f.base+c.Dy+c.H > T+56 {
+					t.Errorf("%s: chip %+v lies outside its corner of the cabin", who, c)
 				}
 			}
 		}

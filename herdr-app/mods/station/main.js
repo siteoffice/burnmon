@@ -1356,6 +1356,9 @@ function stageBuild(S, cast, zoneW, zoneH, ctx) {
       img(e.part, SU.origin.x + e.dx, f.base + e.dy, e.w, e.h);
     }
   }
+  // units.link: a joint on each seam between two stacked units, drawn only when both exist (floor i and the
+  // floor under it, i - 1). The part is placed against the base of the upper floor.
+  if (SU.link) for (const f of U.floors) if (f.i > 0) img(SU.link.part, SU.origin.x + SU.link.dx, f.base + SU.link.dy, SU.link.w, SU.link.h);
   // the roof beam sits on the highest built floor
   if (SU.roof) {
     let top = null;

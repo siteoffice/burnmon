@@ -99,18 +99,33 @@ def at(dx, dy, body):
     return '<g transform="translate(%s %s)">%s</g>' % (dx, dy, body)
 
 
+FIG = (116, 62)  # an astronaut part: scaled 1.25, centre x 58, feet at y 60
 BOX = {
     "back": (1360, 700), "wing_space": (320, 700), "mast": (276, 512), "shuttle": (236, 120),
-    "module": (532, 110), "module_empty": (520, 100), "pod": (154, 128),
-    "fig_tablet": (96, 50), "fig_torch_a": (96, 50), "fig_torch_b": (96, 50), "fig_flag": (96, 50),
-    "fig_done": (96, 50), "fig_drink": (96, 50), "fig_empty": (96, 50),
-    "mask_band": (96, 50), "mask_chest": (96, 50), "mask_flag": (96, 50), "mask_tick": (96, 50),
-    "glow_pool": (96, 50), "mask_glow_needs": (96, 50), "glow_torch_a": (96, 50), "glow_torch_b": (96, 50),
+    "module": (532, 124), "module_empty": (520, 124), "link": (180, 22), "pod": (154, 128),
+    "fig_tablet": FIG, "fig_torch_a": FIG, "fig_torch_b": FIG, "fig_flag": FIG,
+    "fig_done": FIG, "fig_drink": FIG, "fig_empty": FIG,
+    "mask_band": FIG, "mask_chest": FIG, "mask_flag": FIG, "mask_tick": FIG,
+    "glow_pool": FIG, "mask_glow_needs": FIG, "glow_torch_a": FIG, "glow_torch_b": FIG,
     "beacon_off": (40, 40), "beacon_on": (40, 40), "mask_beacon_glow": (300, 240), "mask_beacon_bulb": (40, 40),
     "meter": (196, 96), "nofar_a": (240, 80), "nofar_b": (240, 80),
 }
 MASKS = ["mask_band", "mask_chest", "mask_flag", "mask_tick", "mask_glow_needs", "mask_beacon_glow", "mask_beacon_bulb"]
 NONE = ""
+# The parts of the astronaut are drawn at 48 px and scaled here, so the figure fills its cabin (run DR, F4).
+SCALED = [n for n in BOX if BOX[n] == FIG]
+# Herdr keeps a loaded picture until it restarts, so a part that changed in run DR gets a new file name. The
+# old files stay on disk, named by nothing (stage.json names the new ones).
+CHANGED = ["back", "wing_space", "module", "module_empty"] + SCALED
+
+
+def fname(name):
+    return name + "_c.svg" if name in CHANGED else name + ".svg"
+
+
+def sc(body):
+    """An astronaut part: art units (96 by 50 box, centre x 48, feet y 48) scaled by 1.25 into 116 by 62."""
+    return '<g transform="translate(-2 0) scale(1.25)">%s</g>' % body
 
 
 # ---------------------------------------------------------------- space, mast, shuttle
@@ -121,12 +136,14 @@ def stars(pts, op=""):
 def p_back():
     s = [(60, 300, 1.5), (210, 60, 1), (330, 190, 1.5), (420, 70, 1), (470, 300, 1), (610, 40, 1.5), (760, 80, 1), (900, 30, 1.5),
          (1120, 60, 1), (1260, 120, 1.5), (1320, 260, 1), (1220, 270, 1), (150, 420, 1), (40, 120, 1), (1310, 420, 1.5), (700, 150, 1), (460, 420, 1.5)]
+    # F1: nothing that glows or is stroked reaches a side edge (every paint ends 40 px inside), so the plain
+    # space of the wing meets the backdrop with no seam, left or right
     return ('<rect width="1360" height="700" fill="#04060f"/>'
-            '<circle cx="1000" cy="160" r="420" fill="url(#d-neb1)"/><circle cx="360" cy="330" r="360" fill="url(#d-neb2)"/>'
+            '<circle cx="940" cy="160" r="380" fill="url(#d-neb1)"/><circle cx="380" cy="330" r="340" fill="url(#d-neb2)"/>'
             + stars(s) +
-            '<circle cx="110" cy="100" r="300" fill="url(#d-sun)"/><path d="M110 100 L520 150" stroke="url(#d-ray)" stroke-width="2" stroke-linecap="round"/>'
+            '<circle cx="240" cy="100" r="200" fill="url(#d-sun)"/><path d="M240 100 L520 150" stroke="url(#d-ray)" stroke-width="2" stroke-linecap="round"/>'
             '<g stroke="#fff3c4" stroke-linecap="round" opacity=".5">'
-            '<path d="M110 100 L380 330" stroke-width="1.5"/><path d="M-60 100 H360" stroke-width="3"/><path d="M110 -20 V260" stroke-width="2"/></g>'
+            '<path d="M240 100 L400 330" stroke-width="1.5"/><path d="M60 100 H400" stroke-width="3"/><path d="M240 40 V240" stroke-width="2"/></g>'
             '<circle cx="680" cy="1560" r="1050" fill="url(#d-atm)"/><circle cx="680" cy="1560" r="1000" fill="url(#d-planet)"/>'
             '<g fill="#fff" opacity=".28"><ellipse cx="300" cy="640" rx="170" ry="16" transform="rotate(-8 300 640)"/><ellipse cx="520" cy="610" rx="120" ry="10" transform="rotate(-4 520 610)"/>'
             '<ellipse cx="880" cy="604" rx="200" ry="12" transform="rotate(3 880 604)"/><ellipse cx="1130" cy="650" rx="150" ry="14" transform="rotate(9 1130 650)"/>'
@@ -137,11 +154,9 @@ def p_back():
 
 
 def p_wing_space():
-    # the sun glow and its ray of `back` carry on into the left wing (the wing lies at back x -320 to 0, so
-    # its x is back x + 320), so the left edge of `back` shows no seam; the right wing copy shows only its
-    # first part, where this glow is empty
-    return ('<rect width="320" height="700" fill="#04060f"/><circle cx="430" cy="100" r="300" fill="url(#d-sun)"/>'
-            '<path d="M260 100 H680" stroke="#fff3c4" stroke-linecap="round" stroke-width="3" opacity=".5"/>') + stars([(40, 60, 1), (120, 210, 1.5), (230, 120, 1), (280, 330, 1), (60, 470, 1.5), (200, 560, 1), (290, 640, 1)])
+    # the same ground as `back` and nothing else but stars: one strip serves the left and the right side, and
+    # `back` paints nothing at its own side edges (F1), so no seam shows on either side
+    return '<rect width="320" height="700" fill="#04060f"/>' + stars([(40, 60, 1), (120, 210, 1.5), (230, 120, 1), (280, 330, 1), (60, 470, 1.5), (200, 560, 1), (290, 640, 1)])
 
 
 def p_mast():
@@ -166,19 +181,27 @@ def p_shuttle():
 
 # ---------------------------------------------------------------- module, pod, beacon, meter
 def p_module():
-    # the hull top is the top of the box; the two connectors hang under the hull, so the highest built module
-    # has nothing that sticks up into empty space
-    return at(-520, 0, '<rect x="520" y="0" width="520" height="100" rx="36" fill="url(#d-hull)"/><rect x="520" y="0" width="520" height="100" rx="36" fill="url(#d-hullv)"/>'
-              '<rect x="556" y="6" width="448" height="74" rx="24" fill="#0a1030"/><rect x="560" y="8" width="440" height="70" rx="22" fill="url(#d-cabin)"/>'
-              '<rect x="560" y="83" width="440" height="12" rx="6" fill="#0a1030" opacity=".12"/>'
-              '<rect x="528" y="32" width="10" height="36" rx="5" fill="#8fe0ff"/>'
-              '<path d="M534 30 v40 M1026 30 v40" stroke="#0a1030" stroke-opacity=".35" stroke-width="3" stroke-linecap="round"/>'
-              '<g fill="#9aa8cc"><rect x="700" y="100" width="40" height="10"/><rect x="840" y="100" width="40" height="10"/><rect x="1040" y="40" width="12" height="20"/></g>')
+    # a module is 124 high in the stack: the hull is 118 and 6 stand empty under it, so two stacked modules do
+    # not touch. The cabin fills the hull (y 8 to 90, x 540 to 1020); the name plate lies on the band under it
+    # (y 97 to 113). No connector is drawn here: the engine draws the part `link` only between two modules.
+    return at(-520, 0, '<rect x="520" y="0" width="520" height="118" rx="40" fill="url(#d-hull)"/><rect x="520" y="0" width="520" height="118" rx="40" fill="url(#d-hullv)"/>'
+              '<rect x="536" y="6" width="488" height="86" rx="28" fill="#0a1030"/><rect x="540" y="8" width="480" height="82" rx="26" fill="url(#d-cabin)"/>'
+              '<rect x="560" y="95" width="440" height="18" rx="9" fill="#0a1030" opacity=".12"/>'
+              '<rect x="524" y="40" width="8" height="36" rx="4" fill="#8fe0ff"/>'
+              '<path d="M1030 36 v44" stroke="#0a1030" stroke-opacity=".35" stroke-width="3" stroke-linecap="round"/>'
+              '<rect x="1040" y="48" width="12" height="20" fill="#9aa8cc"/>')
 
 
 def p_module_empty():
-    return at(-520, 0, '<rect x="521.25" y="1.25" width="517.5" height="97.5" rx="35" fill="#8fe0ff" fill-opacity=".05" stroke="#8fe0ff" stroke-opacity=".7" stroke-width="2.5" stroke-dasharray="12 9"/>'
-              '<g fill="none" stroke="#8fe0ff" stroke-opacity=".35" stroke-width="2"><ellipse cx="650" cy="50" rx="14" ry="48"/><ellipse cx="780" cy="50" rx="14" ry="48"/><ellipse cx="910" cy="50" rx="14" ry="48"/></g>')
+    return at(-520, 0, '<rect x="521.25" y="1.25" width="517.5" height="115.5" rx="39" fill="#8fe0ff" fill-opacity=".05" stroke="#8fe0ff" stroke-opacity=".7" stroke-width="2.5" stroke-dasharray="12 9"/>'
+              '<g fill="none" stroke="#8fe0ff" stroke-opacity=".35" stroke-width="2"><ellipse cx="650" cy="59" rx="14" ry="56"/><ellipse cx="780" cy="59" rx="14" ry="56"/><ellipse cx="910" cy="59" rx="14" ry="56"/></g>')
+
+
+def p_link():
+    # two clamps over the seam between two stacked modules; the box is placed 14 above the seam (the base of
+    # the upper module), so each clamp reaches 8 into the hull above and 8 into the hull below
+    return ('<g fill="#9aa8cc"><rect x="0" y="0" width="40" height="22" rx="3"/><rect x="140" y="0" width="40" height="22" rx="3"/></g>'
+            '<path d="M0 11 h40 M140 11 h40" stroke="#0a1030" stroke-opacity=".45" stroke-width="2"/>')
 
 
 def p_pod():
@@ -243,8 +266,9 @@ def p_fig_torch(frame):
 
 
 def p_fig_flag():
-    return astro(left="", extra='<path d="M36 25 L25 15"%s/><rect x="23" y="1" width="2" height="26" fill="#9aa8cc"/>'
-                 '<path d="M23 2 h-15 l4.5 5 l-4.5 5 h15 z" fill="none" stroke="#0a1030" stroke-opacity=".6" stroke-width="1"/>' % LINE)
+    # the flag stands close to the body (pole at x 29), so at scale 1.25 it reaches 38 px left of the figure
+    return astro(left="", extra='<path d="M36 25 L31 15"%s/><rect x="28" y="1" width="2" height="26" fill="#9aa8cc"/>'
+                 '<path d="M28 2 h-11 l3.5 5 l-3.5 5 h11 z" fill="none" stroke="#0a1030" stroke-opacity=".6" stroke-width="1"/>' % LINE)
 
 
 def p_fig_done():
@@ -271,7 +295,7 @@ def p_mask_chest():
 
 
 def p_mask_flag():
-    return '<path d="M23 2 h-15 l4.5 5 l-4.5 5 h15 z" fill="%s"/>' % W
+    return '<path d="M28 2 h-11 l3.5 5 l-3.5 5 h11 z" fill="%s"/>' % W
 
 
 def p_mask_tick():
@@ -287,7 +311,7 @@ def p_mask_glow_needs():
 
 
 def p_glow_torch(frame):
-    r = 10 if frame == 0 else 13
+    r = 10 if frame == 0 else 12
     return '<circle cx="82" cy="28" r="%d" fill="url(#d-spark)"/>' % r
 
 
@@ -306,7 +330,7 @@ def p_nofar(frame):
 def table():
     t = {
         "back": p_back, "wing_space": p_wing_space, "mast": p_mast, "shuttle": p_shuttle,
-        "module": p_module, "module_empty": p_module_empty, "pod": p_pod,
+        "module": p_module, "module_empty": p_module_empty, "link": p_link, "pod": p_pod,
         "fig_tablet": p_fig_tablet, "fig_torch_a": lambda: p_fig_torch(0), "fig_torch_b": lambda: p_fig_torch(1),
         "fig_flag": p_fig_flag, "fig_done": p_fig_done, "fig_drink": p_fig_drink, "fig_empty": p_fig_empty,
         "mask_band": p_mask_band, "mask_chest": p_mask_chest, "mask_flag": p_mask_flag, "mask_tick": p_mask_tick,
@@ -323,7 +347,7 @@ def table():
 # ---------------------------------------------------------------- preview: the cast artboard, no text
 def preview():
     def fig(cx, feet, state, pose, frame=0):
-        x, y = cx - 48, feet - 48
+        x, y = cx - 58, feet - 60
         col = ST[state]
         b = ""
         if state == "needs":
@@ -337,20 +361,23 @@ def preview():
         if pose == "torch":
             b += p_glow_torch(frame)
         b += {"tablet": p_fig_tablet, "torch": lambda: p_fig_torch(frame), "flag": p_fig_flag, "drink": p_fig_drink, "done": p_fig_done}[pose]()
-        return at(x, y, b)
+        return at(x, y, sc(b))
 
     o = [p_back(), at(1050, 56, p_mast()), at(16, 488, p_shuttle())]
-    mods = [550, 440, 330]
+    mods = [550, 426, 302]
     for base in mods:
-        o.append(at(520, base - 100, p_module()))
-    o.append(at(520, 220 - 100, p_module_empty()))
+        o.append(at(520, base - 124, p_module()))
+    o.append(at(520, 178 - 124, p_module_empty()))
+    for base in (426, 302, 178):  # one link on each seam between two modules
+        o.append(at(700, base - 14, p_link()))
     o.append(at(366, 436, p_pod()))
     # the cast: GROUNDWORK idle, BURNMON a wait and a welder (torch), WEBSITE a tablet, HOLDING in the pod
-    o.append(fig(725, 550 - 24, "idle", "drink"))
-    o.append(fig(725, 440 - 24, "needs", "flag"))
-    o.append(fig(945, 440 - 24, "working", "torch"))
-    o.append(fig(725, 330 - 24, "working", "tablet"))
-    o.append(fig(430, 528, "working", "tablet"))
+    # (the feet stand 36 over the base of the module, the box bottom 34 over it)
+    o.append(fig(710, 550 - 36, "idle", "drink"))
+    o.append(fig(710, 426 - 36, "needs", "flag"))
+    o.append(fig(950, 426 - 36, "working", "torch"))
+    o.append(fig(710, 302 - 36, "working", "tablet"))
+    o.append(fig(430, 526, "working", "tablet"))
     o.append(at(1030, 46, p_mask_beacon_glow().replace("m-red", mid(ST["needs"])).replace(W, ST["needs"])))
     o.append(at(1160, 146, p_mask_beacon_bulb().replace(W, ST["needs"])))
     o.append(at(1160, 146, p_beacon_on()))
@@ -362,7 +389,7 @@ def preview():
 def files():
     out = {}
     for name, fn in table().items():
-        out["parts/%s.svg" % name] = svg(BOX[name], fn())
+        out["parts/" + fname(name)] = svg(BOX[name], sc(fn()) if name in SCALED else fn())
     out["preview.svg"] = preview()
     return out
 
@@ -371,7 +398,7 @@ def parts_json():
     rows = []
     for name in BOX:
         w, h = BOX[name]
-        rows.append('  "%s": { "file": "parts/%s.svg", "w": %d, "h": %d%s }' % (name, name, w, h, ', "mask": true' if name in MASKS else ""))
+        rows.append('  "%s": { "file": "parts/%s", "w": %d, "h": %d%s }' % (name, fname(name), w, h, ', "mask": true' if name in MASKS else ""))
     return "{\n" + ",\n".join(rows) + "\n}"
 
 
