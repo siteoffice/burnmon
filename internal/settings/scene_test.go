@@ -48,6 +48,71 @@ func TestSceneValuesMarshalAsList(t *testing.T) {
 	}
 }
 
+// Run DN, turn DN.03 (T6): the key scene_light picks the look of a scene that has a day set and a night
+// set: by the clock, or fixed. A scene with one look ignores it.
+func TestSceneLightKey(t *testing.T) {
+	s, ok := Find("scene_light")
+	if !ok {
+		t.Fatal("the table has no key scene_light")
+	}
+	if s.Group != "Theme" || s.Default != "auto" || s.Title == "" || s.Help == "" || s.Pattern != nil {
+		t.Errorf("scene_light = %+v", s)
+	}
+	want := []Value{{"auto", "Follow the clock"}, {"day", "Day"}, {"night", "Night"}}
+	if len(s.Values) != len(want) {
+		t.Fatalf("values = %+v, want %+v", s.Values, want)
+	}
+	for i, w := range want {
+		if s.Values[i] != w {
+			t.Errorf("value %d = %+v, want %+v", i, s.Values[i], w)
+		}
+	}
+	for _, v := range []string{"auto", "day", "night"} {
+		if !s.Allowed(v) {
+			t.Errorf("scene_light %q is refused, want allowed", v)
+		}
+	}
+	for _, v := range []string{"", "dusk", "Day", "dark"} {
+		if s.Allowed(v) {
+			t.Errorf("scene_light %q is allowed, want refused", v)
+		}
+	}
+	if len(s.Help) > 80 {
+		t.Errorf("scene_light help is %d characters, want at most 80", len(s.Help))
+	}
+}
+
+func TestSceneLightShowReadsFile(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, FileName), []byte(`{"scene_light": "night"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r, err := Show("", dir, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e := r.Entry("scene_light"); e.Current != "night" || !e.Valid || !e.Set {
+		t.Errorf("scene_light entry = %+v, want current night, valid, set", e)
+	}
+	if err := os.WriteFile(filepath.Join(dir, FileName), []byte(`{"scene_light": "dusk"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r, err = Show("", dir, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e := r.Entry("scene_light"); e.Current != "auto" || e.Valid || e.Raw != "dusk" {
+		t.Errorf("bad scene_light entry = %+v, want default auto, not valid, raw kept", e)
+	}
+	r, err = Show("", t.TempDir(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e := r.Entry("scene_light"); e.Current != "auto" || e.Set {
+		t.Errorf("no file: scene_light entry = %+v, want default auto, not set", e)
+	}
+}
+
 func TestSceneShowReadsFile(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, FileName), []byte(`{"scene": "site"}`), 0o644); err != nil {

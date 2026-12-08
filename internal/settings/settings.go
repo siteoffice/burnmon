@@ -48,6 +48,7 @@ const (
 	idScene      = "scene"
 	idSkin       = "skin"
 	idAgentsList = "agents_list"
+	idSceneLight = "scene_light"
 )
 
 // sceneName is the name of a scene folder: 1 to 40 of a-z, 0-9 and a hyphen.
@@ -69,6 +70,9 @@ var table = []Setting{
 		Values: []Value{}, Pattern: sceneName, Default: "site-place", Help: "The room the Station draws: the name of a scene folder."},
 	{Key: idSkin, Title: "Skin", Group: "Theme",
 		Values: []Value{}, Pattern: sceneName, Default: "znd-dark", Help: "The colours of Herdr and the apps: the name of a Herdr theme file."},
+	{Key: idSceneLight, Title: "Scene light", Group: "Theme",
+		Values:  []Value{{"auto", "Follow the clock"}, {"day", "Day"}, {"night", "Night"}},
+		Default: "auto", Help: "A scene with a day and a night look: by the clock, or always one."},
 	{Key: idAgentsList, Title: "Agents list", Group: "Cockpit",
 		Values:  []Value{{"own", "Own list"}, {"herdr", "Herdr's list"}},
 		Default: "own", Help: "The list under the units: our own, or Herdr's own agents block."},

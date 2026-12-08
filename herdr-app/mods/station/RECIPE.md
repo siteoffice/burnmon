@@ -80,6 +80,17 @@ agent and has no click. The pigeon moves to another fence post every 10 ticks. T
 so each 3 s poll is its data tick. Picking a light skin also sets `appearance` in the person's
 settings.json (the one key; skipped when Herdr already shows it or has opted out).
 
+A scene whose `scene.json` says `"kind": "stage"` is one drawing cut into parts (`stage.json`). A stage
+with `sets` (a folder of parts per look, `day` and `night`) draws the look that `stagePickLight` picks: the
+shared value `znd.scene.light` when it holds `day` or `night` (the layout prop `light` writes it; `auto`
+gives the choice back), else the settings key `scene_light` (`auto`, `day`, `night`; read with the same
+`znd settings show --json` call as the skin, when the scene loads and then at most once a minute), else
+the clock: `auto` takes night when the life key named by `light.by` is on. The paint of signs, name plates
+and chips is the scene's own `style.<set>`, not a token. A stage with `sign.mode` `hang` hangs a sign from
+the beam above each agent's place (the agent's title when it is useful, else the state word and the age),
+cut at `sign.cut` characters with a mark; the unit name stands on the beam (`units.label.on`); more
+agents than places show a chip "+N" (`units.chip`). A stage with no `sets` works as before.
+
 ### 3. Built from
 
 Depends on: Herdr 0.1.19 or newer (the `since` field of an agent), the `groundwork` layout, `znd` on the PATH. For the question text, BurnMon Dev running or `foreman_root` in `burnmon.json`.

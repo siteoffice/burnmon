@@ -154,10 +154,11 @@ function columnsFor(rules, rooms) {
 
 // pickVisible: a room shows at most max desks. Over that, the last slot is a "+n more" cell
 // and the desks that need you take the other slots first, so one cannot hide (F2). The
-// shown desks keep their order.
-function pickVisible(desks, max) {
+// shown desks keep their order. With full set, every slot stays a desk and the "+n" chip sits outside them
+// (a stage scene with units.chip).
+function pickVisible(desks, max, full) {
   if (desks.length <= max) return { shown: desks, hidden: [] };
-  const slots = Math.max(1, max - 1);
+  const slots = full ? max : Math.max(1, max - 1);
   const keep = {};
   let n = 0;
   desks.forEach((d, i) => { if (d.status === "blocked" && n < slots) { keep[i] = true; n++; } });
@@ -227,6 +228,9 @@ function emptyStrip() {
 // is "station". A name that is not [a-z0-9-]{1,40}, a missing file or a broken file falls
 // back to "station" and the count line says so. The loader never throws.
 const SCENE_SLOT = "znd.scene";
+// The look of a scene that has part sets: "day" or "night" fixes it for a look, "auto" or empty leaves it to
+// the settings key scene_light and the clock. A probe pane prop (light) writes it.
+const LIGHT_SLOT = "znd.scene.light";
 const SCENE_FALLBACK = "station";
 // An empty scene slot reads the default of the settings key scene (NR.03, F9).
 const SCENE_DEFAULT = "site-place";
@@ -1075,6 +1079,33 @@ function stagePartFile(S, p, light) {
   return dir ? String(dir) + "/" + String(p.file) : String(p.file);
 }
 
+// stagePickLight: the set a stage draws now. The shared slot wins when it holds day or night (a look turn
+// sets it), then the settings key scene_light, then auto takes night when the life key the scene names
+// (light.by) is on. A stage with no sets has one look.
+function stagePickLight(S, slot, setting, keys) {
+  if (!S || !S.sets) return "day";
+  if (slot === "day" || slot === "night") return slot;
+  if (setting === "day" || setting === "night") return setting;
+  return keys.indexOf((S.light && S.light.by) || "night") >= 0 ? "night" : "day";
+}
+
+// stageCut: a text up to cut characters stays; a longer one keeps its first cut - 1 and gets the mark.
+function stageCut(text, cut, mark) {
+  const t = String(text);
+  return t.length <= cut ? t : t.slice(0, cut - 1) + (mark || "");
+}
+
+// stageSign: the sign that hangs from the beam above an agent's place, in design pixels. It is centred on
+// the place (cx), its top is G.dy under top (the beam line of the floor), the style gives its height (the
+// centre stays when the height differs) and its width follows the text, between min_w and max_w.
+function stageSign(S, P, text, cx, top) {
+  const G = S.sign;
+  let t = stageCut(text, G.cut, G.mark);
+  if (P.upper) t = t.toUpperCase();
+  const w = Math.min(G.max_w, Math.max(P.min_w, Math.floor(t.length * P.per + P.pad)));
+  return { txt: t, x: cx - w / 2, y: top + G.dy + (G.h - P.h) / 2, w: w, h: P.h };
+}
+
 // stageFit: one scale for the whole stage so its height fills the zone, centred; a zone narrower than the
 // stage crops both sides equally (ox is then negative).
 function stageFit(S, zoneW, zoneH) {
@@ -1088,8 +1119,8 @@ function stageHasAgent(u) {
 
 // stageTextPx: the font size of a live text of design size px at scale s, never under STAGE_MIN_PX, small
 // enough that the words fit the width w (the host cannot measure text).
-function stageTextPx(txt, w, px, s) {
-  return Math.max(STAGE_MIN_PX, Math.floor(Math.min(px * s, (w * s) / Math.max(1, String(txt).length * 0.56))));
+function stageTextPx(txt, w, px, s, k) {
+  return Math.max(STAGE_MIN_PX, Math.floor(Math.min(px * s, (w * s) / Math.max(1, String(txt).length * (k || 0.56)))));
 }
 
 // stageUnits: where each unit lives. Units with an agent come first (order agents_first) or the cast keeps
@@ -1138,7 +1169,8 @@ function stageFigure(S, d, tick, stand) {
 // cut to the bubble's length, else the state word and the age.
 function stageBubbleText(S, title, word) {
   const t = String(title || "").trim();
-  if (t && (S.bubble.generic || []).indexOf(t.toLowerCase()) < 0) return t.slice(0, S.bubble.cut);
+  const B = S.sign || S.bubble;
+  if (t && (B.generic || []).indexOf(t.toLowerCase()) < 0) return S.sign ? stageCut(t, B.cut, B.mark) : t.slice(0, B.cut);
   return word;
 }
 
@@ -1200,6 +1232,11 @@ function stageBuild(S, cast, zoneW, zoneH, ctx) {
   const hit = (o) => items.push(Object.assign({ t: "hit" }, o));
   const U = stageUnits(S, cast);
   const SU = S.units;
+  // the look in use: the paint of signs, plates and texts comes from S.style (scene data, N5); a scene with
+  // sign mode hang puts a sign under the beam above each agent instead of a bubble over the figure
+  const light = ctx.light || "day";
+  const ST = (S.style && S.style[light]) || null;
+  const hang = !!(S.sign && S.sign.mode === "hang" && ST);
   // the wing strips repeat to the left and to the right of the stage until the zone is full
   const wing = (S.fit && S.fit.wing) || [];
   if (wing.length) {
@@ -1211,7 +1248,7 @@ function stageBuild(S, cast, zoneW, zoneH, ctx) {
   }
   // the fixed layers; a layer with a when key and frames shows its first frame while the key is off
   for (const L of S.layers) {
-    if (L.front || (L.id && U.clears[L.id])) continue;
+    if (L.front || (L.id && U.clears[L.id]) || (L.set && L.set !== light)) continue;
     const on = !L.when || ctx.keys.indexOf(L.when) >= 0;
     if (!on && !L.frames) continue;
     const part = L.frames ? (on ? L.frames[ctx.tick % L.frames.length] : L.frames[0]) : L.part;
@@ -1219,12 +1256,18 @@ function stageBuild(S, cast, zoneW, zoneH, ctx) {
   }
   // the floors, their extras and the huts that are drawn here, before anything live
   for (const f of U.floors) {
-    const M = f.empty ? SU.module_empty : SU.module;
+    const M = f.empty ? SU.module_empty : (SU.module_by_index && SU.module_by_index[f.i]) || SU.module;
     img(M.part, SU.origin.x + M.dx, f.base + M.dy, M.w, M.h);
     for (const e of SU.extras || []) if (e.unit === f.i) img(e.part, SU.origin.x + e.dx, f.base + e.dy, e.w, e.h);
   }
+  // the roof beam sits on the highest built floor
+  if (SU.roof) {
+    let top = null;
+    for (const f of U.floors) if (!f.empty && (top === null || f.i > top.i)) top = f;
+    if (top) img(SU.roof.part, SU.origin.x + SU.roof.dx, top.base + SU.roof.dy, SU.roof.w, SU.roof.h);
+  }
   // the front layers: pictures that stand on a floor (the brick pile), drawn after the floors
-  for (const L of S.layers) if (L.front) img(L.part, L.x, L.y, L.w, L.h);
+  for (const L of S.layers) if (L.front && !(L.set && L.set !== light)) img(L.part, L.x, L.y, L.w, L.h);
   const hutPart = S.parts[SU.more.part];
   const hutAt = {};
   for (const h of U.huts) hutAt[h.k] = h;
@@ -1237,7 +1280,31 @@ function stageBuild(S, cast, zoneW, zoneH, ctx) {
   // unit label on this floor: a bubble that meets it moves right of it and its pointer stays inside it.
   const bubbles = [];
   const figBoxes = [];
-  const agent = (d, cx, base, lift, sc, stand, lb) => {
+  // paint: a name plate, a chip or a label of the look in use: a filled box with its text, or the text alone
+  // when the style has no plate. The colours are the style's own; id gives it a click (the unit).
+  const paint = (id, u, x, y, w, h, text, P, tip, left) => {
+    if (P.plate) items.push({ t: "plate", x: x, y: y, w: w, h: h, txt: text, fill_col: P.plate, text_col: P.text, line_col: P.line, line_w: P.line ? (P.line_w || 1) : 0, radius: P.radius || 0, px: P.px, bold: true, tip: tip || text });
+    else items.push({ t: "text", x: x, y: y, w: w, h: h, txt: text, col: P.text, px: P.px, bold: true, left: !!left, tip: tip || text });
+    if (id) hit({ id: id, act: "unit", x: x, y: y, w: w, h: h, tip: tip || text, space: u.id, address: "" });
+  };
+  // signAt: the sign of one agent, hung from the beam line at top (two ticks by day, one at night), with a
+  // pointer under it for a hut agent. A wait has a filled sign in the wait colour and bold text (N6).
+  const signAt = (d, cx, top, pointer, act) => {
+    const G = S.sign;
+    const P = ST.sign;
+    const g = stageSign(S, P, d.text, cx, top);
+    const need = d.status === "blocked";
+    if (!pointer) {
+      const two = P.hang === "two";
+      for (const tx of two ? [g.x + 12, g.x + g.w - 12] : [cx]) items.push({ t: "rect", x: tx - (two ? 1.25 : 0.5), y: top, w: two ? 2.5 : 1, h: two ? 2 : 3, col: P.hang_col });
+    }
+    items.push(Object.assign({ t: "plate", x: g.x, y: g.y, w: g.w, h: g.h, txt: g.txt, line_w: P.line_w, radius: P.radius, px: P.px, bold: need, tip: d.tip },
+      need ? { fill_tok: G.fill_needs_you, text_tok: G.text_needs_you } : { fill_col: P.fill, text_col: P.text },
+      need && P.line_needs_tok ? { line_tok: P.line_needs_tok } : { line_col: P.line }));
+    if (pointer) items.push({ t: "text", x: cx - 6, y: g.y + g.h - 3, w: 12, h: 10, txt: String.fromCharCode(9660), tok: need ? G.fill_needs_you : "", col: P.fill, px: 9 });
+    hit(Object.assign({ id: "stage-bub-" + d.address, x: g.x, y: g.y, w: g.w, h: g.h, tip: d.tip, address: d.address, space: d.space }, act));
+  };
+  const agent = (d, cx, base, lift, sc, stand, lb, signTop, pointer) => {
     const f = stageFigure(S, d, ctx.tick, stand);
     const p = S.parts[f.part];
     const w = p.w * sc;
@@ -1254,6 +1321,10 @@ function stageBuild(S, cast, zoneW, zoneH, ctx) {
     const act = d.agent ? { act: "agent", ref: d.agent } : { act: "unit", ref: null };
     hit(Object.assign({ id: "stage-fig-" + d.address, x: x, y: y, w: w, h: h, tip: d.tip, address: d.address, space: d.space }, act));
     if (!d.agent) return;
+    if (hang) {
+      signAt(d, cx, signTop, !!pointer, act);
+      return;
+    }
     const B = S.bubble;
     const need = d.status === "blocked";
     const line = need ? B.fill_needs_you : B.line_tok[d.status] || B.line_tok.idle;
@@ -1280,19 +1351,42 @@ function stageBuild(S, cast, zoneW, zoneH, ctx) {
     const name = String(u.name).toUpperCase().slice(0, 24);
     if (f.empty) {
       const L = SU.label_empty;
-      label("stage-unit-" + u.id, u, mx + L.dx, my + L.dy, L.w, L.h, fill(L.words, { name: name }), 12, "text_muted", "surface");
+      if (hang && L.cx != null) {
+        // an open frame: its name and "not built" on a plate (or as text) in the middle of the frame
+        const LP = ST.label_empty;
+        const words = fill(L.words, { name: name });
+        const text = LP.upper ? words.toUpperCase() : words;
+        const w = text.length * LP.per + 2 * LP.pad;
+        paint("stage-unit-" + u.id, u, L.cx - w / 2, f.base + L.dy, w, L.h, text, LP, words, false);
+      } else {
+        label("stage-unit-" + u.id, u, mx + L.dx, my + L.dy, L.w, L.h, fill(L.words, { name: name }), 12, "text_muted", "surface");
+      }
       continue;
     }
     const L = SU.label;
-    const lb = label("stage-unit-" + u.id, u, mx + L.dx, my + L.dy, L.pad * 2 + name.length * L.px * 0.65, L.h, name, L.px, L.tok, L.bg);
-    figBoxes.push({ x: lb.x, y: lb.y, w: lb.w, h: lb.h, own: "" });
-    const vis = pickVisible(u.desks, SL.count);
-    const slotOf = vis.shown.map((d, j) => Math.min(d.slot ? d.slot - 1 : j, SL.count - 1));
+    let lb = null;
+    if (hang && SU.label.on === "beam") {
+      // the unit name stands on the beam under its floor, from units.label.x
+      const LP = ST.label;
+      paint("stage-unit-" + u.id, u, SU.label.x, f.base + L.dy, L.pad * 2 + name.length * LP.per, L.h, name, LP, u.name, true);
+    } else {
+      lb = label("stage-unit-" + u.id, u, mx + L.dx, my + L.dy, L.pad * 2 + name.length * L.px * 0.65, L.h, name, L.px, L.tok, L.bg);
+      figBoxes.push({ x: lb.x, y: lb.y, w: lb.w, h: lb.h, own: "" });
+    }
+    // with units.chip every place stays a figure and the "+n" chip sits beside the last one
+    const vis = pickVisible(u.desks, SL.count, !!SU.chip);
+    const bySlot = !(SU.chip && vis.hidden.length);
+    const slotOf = vis.shown.map((d, j) => Math.min(d.slot && bySlot ? d.slot - 1 : j, SL.count - 1));
     vis.shown.forEach((d, j) => {
       const k = slotOf[j];
-      agent(d, mx + SL.list[k].dx + SL.w / 2, f.base - (SL.foot_dy || 0), 0, 1, null, lb);
+      agent(d, mx + SL.list[k].dx + SL.w / 2, f.base - (SL.foot_dy || 0), 0, 1, null, lb, f.base - SU.step, false);
     });
-    if (vis.hidden.length) {
+    if (vis.hidden.length && hang && SU.chip) {
+      const C = SU.chip;
+      const names = vis.hidden.map((d) => d.tip).join(", ");
+      paint(null, u, C.x, f.base + C.dy, C.w, C.h, fill(C.words, { n: vis.hidden.length }), ST.chip, names, false);
+      figBoxes.push({ x: C.x, y: f.base + C.dy, w: C.w, h: C.h, own: "" });
+    } else if (vis.hidden.length) {
       const tail = SL.list[SL.count - 1];
       const names = vis.hidden.map((d) => d.tip).join(", ");
       // the chip stays off the front layers (the brick pile) and is an obstacle for the bubbles
@@ -1306,21 +1400,33 @@ function stageBuild(S, cast, zoneW, zoneH, ctx) {
   // there, the others only while a unit lives in them
   SU.more.spots.forEach((sp, k) => {
     const h = hutAt[k];
-    if (!h && k > 0) return;
+    if (!h && (k > 0 || hang)) return;
     const hs = sp.w / hutPart.w;
     const L = SU.more.label;
     const name = h && h.unit ? String(h.unit.name).toUpperCase().slice(0, 18) : "";
-    const text = h && h.more ? fill(SU.more.words_more, { n: h.more }) : name ? name + ", " + SU.more.words_free : SU.more.words_free;
-    const bx = sp.x + L.dx * hs;
-    const by = sp.y + L.dy * hs;
-    const hl = grow({ x: bx, y: by, w: L.w * hs, h: L.h * hs, txt: text, px: L.px * hs, bold: true, left: true });
-    items.push({ t: "text", x: hl.x, y: hl.y, w: hl.w, h: hl.h, txt: text, tok: "text_muted", px: L.px * hs, bold: true, left: true });
-    figBoxes.push({ x: hl.x, y: hl.y, w: hl.w, h: hl.h, own: "" });
-    if (h && h.unit) hit({ id: "stage-hut-" + h.unit.id, act: "unit", x: hl.x, y: hl.y, w: hl.w, h: hl.h, tip: text, space: h.unit.id, address: "" });
+    const free = SU.more.words_free;
+    const text = h && h.more ? fill(SU.more.words_more, { n: h.more }) : name && free ? name + ", " + free : name || free;
+    if (hang && L.on === "roof") {
+      // the name stands on the roof of the hut, centred on it
+      const HP = ST.hut_label;
+      const w = text.length * HP.per + 18;
+      const rx = sp.x + L.cx * hs - w / 2;
+      paint(h.unit ? "stage-hut-" + h.unit.id : null, h.unit, rx, HP.y, w, L.h, text, HP, text, false);
+      figBoxes.push({ x: rx, y: HP.y, w: w, h: L.h, own: "" });
+    } else {
+      const bx = sp.x + L.dx * hs;
+      const by = sp.y + L.dy * hs;
+      const hl = grow({ x: bx, y: by, w: L.w * hs, h: L.h * hs, txt: text, px: L.px * hs, bold: true, left: true });
+      items.push({ t: "text", x: hl.x, y: hl.y, w: hl.w, h: hl.h, txt: text, tok: "text_muted", px: L.px * hs, bold: true, left: true });
+      figBoxes.push({ x: hl.x, y: hl.y, w: hl.w, h: hl.h, own: "" });
+      if (h && h.unit) hit({ id: "stage-hut-" + h.unit.id, act: "unit", x: hl.x, y: hl.y, w: hl.w, h: hl.h, tip: text, space: h.unit.id, address: "" });
+    }
     if (h && h.unit && stageHasAgent(h.unit)) {
       const vis = pickVisible(h.unit.desks.filter((d) => d.agent), 1);
       const d = vis.shown[0];
-      if (d) agent(d, sp.x + SU.more.slot.dx * hs, sp.y + sp.h, SU.more.slot.bubble_dy, hs, SU.more.figure_working);
+      const foot = SU.more.slot.foot_y != null ? SU.more.slot.foot_y : sp.y + sp.h;
+      const signTop = hang ? S.sign.hut.y - S.sign.dy : 0;
+      if (d) agent(d, sp.x + SU.more.slot.dx * hs, foot, SU.more.slot.bubble_dy, hs, SU.more.figure_working, null, signTop, !!(hang && S.sign.hut.pointer));
       if (vis.hidden.length) txt({ x: sp.x + 6, y: sp.y + sp.h - 24, w: 40 * hs, h: 18 * hs, txt: fill(SL.more_words, { n: vis.hidden.length }), tok: "text", px: 14 * hs, bold: true });
     }
   });
@@ -1370,11 +1476,11 @@ function stageBuild(S, cast, zoneW, zoneH, ctx) {
   const c = stageCounts(cast);
   const G = S.signal;
   const part = (name) => S.parts[name];
-  img(G.base.part, G.base.x, G.base.y, part(G.base.part).w, part(G.base.part).h);
+  if (G.base) img(G.base.part, G.base.x, G.base.y, part(G.base.part).w, part(G.base.part).h);
   if (c.needs > 0) {
     mask(G.on.part, G.on.x, G.on.y, part(G.on.part).w, part(G.on.part).h, G.on.tint);
     txt({ x: G.text.x, y: G.text.y, w: G.text.w, h: G.text.h, txt: fill(G.text.words, { n: c.needs }), tok: G.text.tok, px: G.text.px, left: true, bold: true });
-  } else {
+  } else if (G.off) {
     img(G.off.part, G.off.x, G.off.y, part(G.off.part).w, part(G.off.part).h);
   }
   // the meter board: the label, the cost figure and the line under it
@@ -1428,6 +1534,11 @@ export default class Station extends View {
     // A layout block may pick the look of a scene with part sets (props.light, day or night), for a look turn.
     this.propLight = given.light === "night" ? "night" : "day";
     this.stageLight = this.propLight;
+    // The same prop also fixes the look of a stage scene with part sets in every Station view (the shared
+    // slot), "auto" gives the choice back to the setting and the clock. The view parts reads only propLight.
+    if ((given.light === "day" || given.light === "night" || given.light === "auto") && given.view !== "parts" && !checking()) setShared(LIGHT_SLOT, given.light);
+    this.sceneLight = "auto";
+    this.lightReadMs = 0;
     if (typeof given.scene === "string" && given.view !== "parts" && !checking()) {
       cx.spawn(async (cx2) => {
         await this.sceneFromProp(given.scene);
@@ -1563,6 +1674,16 @@ export default class Station extends View {
     }
     this.scene = scene;
     this.sceneName = scene ? used : "";
+    if (scene && scene.kind === "stage" && scene.data && scene.data.sets) await this.readSceneLight();
+  }
+
+  // readSceneLight: the settings key scene_light (auto, day or night) for a stage with part sets, read with
+  // the same call as the skin. It runs when such a scene loads and then at most once a minute (tickData); a
+  // failed read or an unknown value counts as auto.
+  async readSceneLight() {
+    this.lightReadMs = Date.now();
+    const s = await this.readSkinSettings();
+    this.sceneLight = s.light;
   }
 
   // tickData: true when a newer BurnMon snapshot or collector burn state has arrived. That is
@@ -1570,6 +1691,12 @@ export default class Station extends View {
   // BurnMon Dev and the collector both off nothing is newer, so No.Far stands still.
   async tickData() {
     if (!this.rules || !this.scene) return false;
+    // a stage with part sets reads the setting scene_light again once a minute; a change redraws at once
+    if (this.scene.kind === "stage" && this.scene.data && this.scene.data.sets && Date.now() - this.lightReadMs > 60000) {
+      const before = this.sceneLight;
+      await this.readSceneLight();
+      if (this.sceneLight !== before) return true;
+    }
     const snap = await readJson(home() + "/.burnmon/snapshot.json");
     const written = snap ? Date.parse(snap.written_at) : NaN;
     const burn = shared("znd.burn.state");
@@ -1623,7 +1750,7 @@ export default class Station extends View {
   // readSkinSettings: the saved skin and the follow switch of Herdr, from znd settings show.
   // set is true only when znd.json holds a pick. Any failure gives the defaults.
   async readSkinSettings() {
-    const out = { skin: "znd-dark", follow: "follow", set: false };
+    const out = { skin: "znd-dark", follow: "follow", set: false, light: "auto" };
     const r = await zndRun(["settings", "show", "--json"]);
     if (!r || r.code !== 0) return out;
     try {
@@ -1633,6 +1760,7 @@ export default class Station extends View {
           out.set = !!e.set;
         }
         if (e.key === "theme_follow_herdr") out.follow = String(e.current || out.follow);
+        if (e.key === "scene_light") out.light = e.current === "day" || e.current === "night" ? e.current : "auto";
       }
     } catch (e) {
       return out;
@@ -2183,6 +2311,13 @@ export default class Station extends View {
       // A stage bubble: what an agent does, in a rounded box; the box is filled for an agent that needs you.
       case "bubble": return div().absolute().left(it.x * s).top(it.y * s).w(it.w * s).h(it.h * s).px(4).flex().items_center().justify_center().rounded(Math.round(6 * s))
         .bg(this.tok(it.fill)).border_1().border_color(this.tok(it.line)).truncate().text_size(stageTextPx(it.txt, it.w - 8, it.px, s)).text_color(this.tok(it.text)).tooltip(it.tip || it.txt).child(it.txt);
+      // A stage plate: a sign, a name plate or a chip of the look in use. Its colours are the scene's own
+      // (it.fill_col, it.text_col, it.line_col) or a token when the state decides (it.fill_tok and so on).
+      case "plate": return div().absolute().left(it.x * s).top(it.y * s).w(it.w * s).h(it.h * s).flex().items_center().justify_center().truncate()
+        .rounded(Math.round((it.radius || 0) * s)).tooltip(it.tip || it.txt).text_size(stageTextPx(it.txt, it.w - 8, it.px, s, it.bold ? 0.85 : 0.76))
+        .bg(it.fill_tok ? this.tok(it.fill_tok) : it.fill_col).text_color(it.text_tok ? this.tok(it.text_tok) : it.text_col)
+        .when(it.line_w > 0, (e) => (it.line_w >= 2 ? e.border_2() : e.border_1()).border_color(it.line_tok ? this.tok(it.line_tok) : it.line_col))
+        .when(!!it.bold, (e) => e.font_bold()).child(it.txt);
       case "hit": return this.placeHit(it, s);
       // No.Far's line: a small bubble above the robot, glides with it, no click, no focus.
       case "say": return div().id(it.id).absolute().left(it.x * s).top(it.y * s).w(it.w * s).h(it.h * s).px(3).flex().items_center().rounded(4)
@@ -2870,12 +3005,14 @@ export default class Station extends View {
         idle: this.stageCounts.all > 0 && this.stageCounts.idle === this.stageCounts.all };
       const keys = placeKeys(this.readStateKeys(), life);
       this.stateKeys = keys;
+      // the look: the slot, then the setting, then the clock; the part files and the paint follow it
+      this.stageLight = stagePickLight(S, shared(LIGHT_SLOT), this.sceneLight, keys);
       const castSig = stageCastSig(cast);
-      const key = [this.sceneName, this.tick, Math.round(this.zoneW), Math.round(bodyH), castName, keys.join(","), castSig].join("|");
+      const key = [this.sceneName, this.tick, Math.round(this.zoneW), Math.round(bodyH), castName, keys.join(","), this.stageLight, castSig].join("|");
       if (!this.stageCache || this.stageCache.key !== key) {
         const t0 = Date.now();
         const built = stageBuild(S, cast, this.zoneW, bodyH, { keys: keys, tick: this.tick, say_every: this.rules.place.nofar.say_every,
-          nofar: this.rules.nofar, words: this.rules.words });
+          nofar: this.rules.nofar, words: this.rules.words, light: this.stageLight });
         this.stageCache = { key: key, built: built };
         this.noteBuild(this.sceneName, Date.now() - t0, built.images);
       }
