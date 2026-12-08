@@ -758,6 +758,7 @@ func TestSelfErrorTurnsAllOff(t *testing.T) {
 }
 
 func TestMissingDependenciesGiveReasons(t *testing.T) {
+	pinWindows(t)
 	r := newRig(t)
 	r.env.ClaudePath, r.env.ClaudeWhy = "", ""
 	r.env.PythonPath, r.env.PythonWhy = "", ""
@@ -945,6 +946,7 @@ func TestDuplicateFlowIDIsRefused(t *testing.T) {
 }
 
 func TestAttachAndStopRefuseEndedSession(t *testing.T) {
+	pinWindows(t)
 	for _, state := range []string{"stopped", "failed", "paused"} {
 		for _, c := range []string{Stop, Attach} {
 			r := newRig(t)

@@ -51,6 +51,11 @@ SKY = [(0, "#2b2a5c", None), (".42", "#8a3f7c", None), (".74", "#ff8a5c", None),
 lin("a-sky", 0, 0, 0, 1, SKY)
 lin("a-sky-w", 0, 0, 0, 700, SKY, ' gradientUnits="userSpaceOnUse"')
 rad("a-sun", [(0, "#fffbe0", None), (".25", "#ffe08a", None), (1, "#ffb45c", 0)])
+# The sun glow of the backdrop: the same colours, but the paint is gone at half the radius, so the glow
+# ends 40 px inside the left edge and the backdrop edge never cuts it (DR.02, F1).
+rad("a-sun-b", [(0, "#fffbe0", None), (".125", "#ffe08a", None), (".5", "#ffb45c", 0)])
+# The cast shadow of the building fades out before the right edge (DR.02, F1).
+lin("a-shade", 1200, 0, 1360, 0, [(0, "#1c1030", ".35"), (1, "#1c1030", 0)], ' gradientUnits="userSpaceOnUse"')
 rad("a-red", [(0, "#ff6a5a", ".9"), (1, "#ff6a5a", 0)])
 lin("a-room", 0, 0, 1, 0, [(0, "#ffe7b0", None), (".5", "#f7b98a", None), (1, "#c9779a", None)])
 GND = [(0, "#5a3470", None), (1, "#2b1b3d", None)]
@@ -66,6 +71,24 @@ rad("c-pool", [(0, "#ffcf8a", ".7"), (1, "#ffcf8a", 0)])
 rad("c-blue", [(0, "#e8fbff", None), (".25", "#7fd8ff", ".7"), (1, "#3fb0ff", 0)])
 rad("c-vig", [(".55", "#000", 0), (1, "#000", ".85")], ' r=".75"')
 lin("c-wet", 0, 0, 0, 1, [(0, "#ff9a4d", ".55"), (1, "#ff9a4d", 0)])
+# A reflection fades to nothing on every side: a half ellipse hanging from the street edge (DR.02, F3).
+rad("c-wet-r", [(0, "#ff9a4d", ".55"), (1, "#ff9a4d", 0)])
+rad("c-wet-red", [(0, "#ff3a2a", ".3"), (1, "#ff3a2a", 0)])
+# The night backlight behind the building (DR.02, F2): strong over 616 px, gone before the stage edge.
+rad("c-glow", [(0, "#ffb06a", ".7"), (".7", "#ff8a3d", ".3"), (1, "#ff8a3d", 0)])
+
+
+def vig_alpha(y):
+    """The opacity of the night vignette at the left or right edge of the backdrop, y in design pixels.
+    The vignette is a radial gradient over the 1360 by 620 rect, r .75, stops .55 (0) and 1 (.85)."""
+    dx = 0.5 / 0.75
+    dy = (y - 350) / 620.0 / 0.75
+    a = 0.85 * ((dx * dx + dy * dy) ** 0.5 - 0.55) / 0.45
+    return round(max(0.0, min(0.85, a)), 3)
+
+
+# The same darkness for the wing, so no lighter band stands beside the backdrop edge (DR.02, F1).
+lin("w-vig", 0, 40, 0, 660, [(round(k / 10.0, 1), "#000", vig_alpha(40 + 62 * k)) for k in range(11)], ' gradientUnits="userSpaceOnUse"')
 # white gradients for the masks, alpha only; the engine paints them with the state token
 rad("m-a-red", [(0, W, ".9"), (1, W, 0)])
 rad("m-c-red", [(0, W, None), (".3", W, ".6"), (1, W, 0)])
@@ -111,7 +134,7 @@ def svg(box, body):
 # ---------------------------------------------------------------- boxes, the union of both looks
 FIG = (-66, -84, 132, 86)
 BOX = {
-    "back": (0, 0, 1360, 700), "wing_sky": (0, 0, 320, 600), "wing_street": (0, 600, 320, 100),
+    "back": (0, 0, 1360, 700), "back_glow": (340, 30, 880, 670), "wing_sky": (0, 0, 320, 600), "wing_street": (0, 600, 320, 100),
     "crane": (696, 0, 640, 604), "cones": (1270, 566, 62, 38), "truck": (26, 515, 278, 96),
     "girder_a": (732, 50, 136, 56), "girder_b": (732, 50, 136, 56),
     "floor": (498, 474, 584, 128), "floor_ground": (498, 474, 584, 128), "roof": (504, 456, 578, 22),
@@ -127,6 +150,11 @@ BOX = {
     "front_wet": (0, 600, 1360, 60), "front_rain": (0, 40, 1360, 620), "front_props": (0, 520, 1360, 140),
     "front_vignette": (0, 40, 1360, 620), "front_bars": (0, 0, 1360, 700),
 }
+# A part whose drawing changed gets a new file name: Herdr keeps a loaded picture until it restarts (rule Q4).
+# The files of the old names (back.svg, wing_sky.svg, wing_street.svg, crane.svg, front_wet.svg,
+# front_rain.svg) stay on disk, named by nothing; this script never deletes.
+FILE = {"back": "back_r", "wing_sky": "wing_sky_r", "wing_street": "wing_street_r", "crane": "crane_r",
+        "front_wet": "front_wet_f", "front_rain": "front_rain_r"}
 MASKS = ["mask_hat", "mask_flag", "mask_tick", "mask_glow_needs", "mask_lamp_glow", "mask_lamp_bulb"]
 NONE = ""
 
@@ -135,19 +163,21 @@ NONE = ""
 def a_back():
     return ('<rect width="1360" height="700" fill="url(#a-sky)"/>'
             '<g fill="#fff" opacity=".8"><circle cx="90" cy="60" r="2"/><circle cx="310" cy="38" r="1.5"/><circle cx="520" cy="84" r="2"/><circle cx="700" cy="20" r="1.5"/><circle cx="1010" cy="22" r="2"/><circle cx="1290" cy="96" r="1.5"/></g>'
-            '<circle cx="170" cy="470" r="260" fill="url(#a-sun)"/><circle cx="170" cy="470" r="62" fill="#fff6cf"/>'
+            '<circle cx="170" cy="470" r="260" fill="url(#a-sun-b)"/><circle cx="170" cy="470" r="62" fill="#fff6cf"/>'
             '<g fill="#ffb0a0" opacity=".85"><ellipse cx="380" cy="150" rx="90" ry="20"/><ellipse cx="440" cy="134" rx="60" ry="20"/><ellipse cx="1150" cy="300" rx="110" ry="18"/><ellipse cx="1220" cy="284" rx="56" ry="18"/></g>'
             '<path d="M0 600 V500 h60 v-40 h50 v60 h70 v-90 h44 v70 h80 v-36 h60 v50 h90 v-70 h50 v40 h380 v-56 h60 v-44 h50 v80 h90 v-50 h70 v60 h80 v-80 h56 v106 H1360 V600 z" fill="#6a3f86"/>'
             '<g fill="#ffd98a" opacity=".9"><rect x="196" y="446" width="8" height="10"/><rect x="214" y="470" width="8" height="10"/><rect x="72" y="476" width="8" height="10"/><rect x="1118" y="436" width="8" height="10"/><rect x="1312" y="452" width="8" height="10"/><rect x="456" y="474" width="8" height="10"/></g>'
             '<rect y="600" width="1360" height="100" fill="url(#a-gnd)"/>'
             '<path d="M0 652 H1360" stroke="#ffd98a" stroke-width="4" stroke-dasharray="40 30" opacity=".5"/>'
-            '<path d="M1040 600 L1360 640 V700 H760 L520 600 z" fill="#1c1030" opacity=".35"/>'
+            '<path d="M1040 600 L1360 640 V700 H760 L520 600 z" fill="url(#a-shade)"/>'
             '<path d="M170 470 L1360 200 V400 z" fill="url(#a-ray)" opacity=".35"/><path d="M170 470 L1360 520 V600 z" fill="url(#a-ray)" opacity=".25"/>')
 
 
 def a_wing_sky():
+    # The band is the skyline of the backdrop at its edge (500 high on both sides), same colour (F1).
     return ('<rect width="320" height="600" fill="url(#a-sky-w)"/>'
-            '<g fill="#fff" opacity=".8"><circle cx="60" cy="64" r="2"/><circle cx="170" cy="34" r="1.5"/><circle cx="250" cy="104" r="2"/></g>')
+            '<g fill="#fff" opacity=".8"><circle cx="60" cy="64" r="2"/><circle cx="170" cy="34" r="1.5"/><circle cx="250" cy="104" r="2"/></g>'
+            '<rect y="500" width="320" height="100" fill="#6a3f86"/>')
 
 
 def a_wing_street():
@@ -313,25 +343,37 @@ def a_nofar(frame):
 def c_back():
     return ('<rect y="40" width="1360" height="620" fill="url(#c-sky)"/>'
             '<g fill="#cfe9ff"><circle cx="120" cy="100" r="1.4"/><circle cx="340" cy="76" r="1"/><circle cx="470" cy="150" r="1.4"/><circle cx="1180" cy="210" r="1"/><circle cx="1320" cy="170" r="1.4"/><circle cx="640" cy="62" r="1"/></g>'
-            '<circle cx="780" cy="610" r="600" fill="url(#c-back)"/>'
-            '<path d="M0 600 V520 h70 v-30 h50 v44 h90 v-70 h40 v56 h110 v-40 h70 v40 h700 v-52 h50 v-36 h60 v70 h60 v-44 h60 V600 z" fill="#051219"/>'
+            '<circle cx="780" cy="610" r="540" fill="url(#c-back)"/>'
+            '<path d="M0 600 V520 h70 v-30 h50 v44 h90 v-70 h40 v56 h110 v-40 h70 v40 h700 v-52 h50 v-36 h60 v70 h60 v18 h60 V600 z" fill="#051219"/>'
             '<g fill="url(#c-shaft)"><path d="M700 610 L400 40 H500 z"/><path d="M740 610 L600 40 H680 z"/><path d="M780 610 L770 40 H850 z"/><path d="M820 610 L950 40 H1040 z"/><path d="M860 610 L1140 40 H1250 z"/><path d="M660 610 L220 40 H300 z" opacity=".6"/></g>')
 
 
+def c_back_glow():
+    return '<circle cx="780" cy="470" r="440" fill="url(#c-glow)"/>'
+
+
 def c_wing_sky():
+    # The skyline band (520 high at both edges of the backdrop) and the vignette of the edge (F1).
     return ('<rect y="40" width="320" height="560" fill="url(#c-sky-w)"/>'
             '<g fill="#cfe9ff"><circle cx="60" cy="100" r="1.4"/><circle cx="170" cy="76" r="1"/><circle cx="260" cy="150" r="1.4"/></g>'
+            '<rect y="520" width="320" height="80" fill="#051219"/>'
+            '<rect y="40" width="320" height="560" fill="url(#w-vig)"/>'
             '<rect width="320" height="40" fill="#000"/>')
 
 
 def c_wing_street():
-    return '<rect y="600" width="320" height="60" fill="#030a0f"/><rect y="660" width="320" height="40" fill="#000"/>'
+    return ('<rect y="600" width="320" height="60" fill="#030a0f"/><rect y="600" width="320" height="60" fill="url(#w-vig)"/>'
+            '<rect y="660" width="320" height="40" fill="#000"/>')
 
 
 def c_crane():
     return ('<g fill="%s"><rect x="1232" y="80" width="30" height="520"/><rect x="700" y="66" width="620" height="12"/><rect x="1222" y="78" width="52" height="34"/><path d="M1247 46 L760 68 M1247 46 L1316 68" fill="none" stroke="%s" stroke-width="3"/></g>'
             '<path d="M1232 600 L1262 548 L1232 496 L1262 444 L1232 392 L1262 340 L1232 288 L1262 236 L1232 184 L1262 132" stroke="#12303a" stroke-width="2" fill="none"/>'
-            '<g fill="#ff3a2a"><circle cx="1247" cy="46" r="3"/><circle cx="702" cy="64" r="2.5"/><circle cx="1318" cy="64" r="2.5"/></g>') % (D, D)
+            '<g fill="#ff3a2a"><circle cx="1247" cy="46" r="3"/><circle cx="702" cy="64" r="2.5"/><circle cx="1318" cy="64" r="2.5"/></g>'
+            # The glow cannot reach the crane, so a thin amber rim shows its mast (the edge that faces the
+            # building) and its jib (the top edge), as the beams of the floors have (DR.02, F2).
+            '<path d="M1232 80 V600" fill="none" stroke="%s" stroke-width="1.4" opacity=".9"/>'
+            '<path d="M700 66 H1320" fill="none" stroke="%s" stroke-width="1.4" opacity=".9"/>') % (D, D, R, R)
 
 
 def c_truck():
@@ -456,12 +498,15 @@ def c_nofar(frame):
 
 
 def c_front_wet():
-    return ('<rect y="600" width="1360" height="60" fill="#030a0f"/><g fill="url(#c-wet)"><rect x="560" y="600" width="60" height="44"/><rect x="700" y="600" width="90" height="44"/><rect x="900" y="600" width="50" height="44"/></g>'
-            '<rect x="1100" y="600" width="40" height="40" fill="#ff3a2a" opacity=".22"/>')
+    # Each reflection is a half ellipse that hangs from the street edge and fades on every side (F3).
+    return ('<rect y="600" width="1360" height="60" fill="#030a0f"/>'
+            '<ellipse cx="590" cy="600" rx="46" ry="52" fill="url(#c-wet-r)"/><ellipse cx="745" cy="600" rx="66" ry="52" fill="url(#c-wet-r)"/>'
+            '<ellipse cx="925" cy="600" rx="38" ry="52" fill="url(#c-wet-r)"/>'
+            '<ellipse cx="1120" cy="600" rx="30" ry="44" fill="url(#c-wet-red)"/>')
 
 
 def c_front_rain():
-    return ('<g fill="#fff" opacity=".05"><ellipse cx="400" cy="588" rx="380" ry="16"/><ellipse cx="1050" cy="570" rx="340" ry="14"/></g>'
+    return ('<g fill="#fff" opacity=".05"><ellipse cx="400" cy="588" rx="380" ry="16"/><ellipse cx="1040" cy="570" rx="300" ry="14"/></g>'
             '<g stroke="#bfe6ff" stroke-width="1" opacity=".1"><path d="M100 50 l-30 120 M260 90 l-30 120 M420 200 l-30 120 M560 60 l-30 120 M880 300 l-30 120 M1010 100 l-30 120 M1200 260 l-30 120 M1320 90 l-30 120 M180 330 l-30 120 M1120 420 l-30 120 M40 380 l-30 120" fill="none"/></g>')
 
 
@@ -480,7 +525,7 @@ def c_front_bars():
 # ---------------------------------------------------------------- the part table: name -> (day, night)
 def table():
     t = {
-        "back": (a_back, c_back), "wing_sky": (a_wing_sky, c_wing_sky), "wing_street": (a_wing_street, c_wing_street),
+        "back": (a_back, c_back), "back_glow": (lambda: NONE, c_back_glow), "wing_sky": (a_wing_sky, c_wing_sky), "wing_street": (a_wing_street, c_wing_street),
         "crane": (a_crane, c_crane), "cones": (a_cones, lambda: NONE), "truck": (a_truck, c_truck),
         "girder_a": (lambda: a_girder(0), lambda: c_girder(0)), "girder_b": (lambda: a_girder(1), lambda: c_girder(1)),
         "floor": (lambda: a_floor(False), c_floor), "floor_ground": (lambda: a_floor(True), c_floor),
@@ -545,8 +590,8 @@ def files():
     out = {}
     t = table()
     for name, (day, night) in t.items():
-        out["parts/day/%s.svg" % name] = svg(BOX[name], day())
-        out["parts/night/%s.svg" % name] = svg(BOX[name], night())
+        out["parts/day/%s.svg" % FILE.get(name, name)] = svg(BOX[name], day())
+        out["parts/night/%s.svg" % FILE.get(name, name)] = svg(BOX[name], night())
     out["preview.svg"] = preview()
     return out
 
@@ -555,7 +600,7 @@ def parts_json():
     rows = []
     for name in BOX:
         x, y, w, h = BOX[name]
-        rows.append('  "%s": { "file": "%s.svg", "w": %d, "h": %d%s }' % (name, name, w, h, ', "mask": true' if name in MASKS else ""))
+        rows.append('  "%s": { "file": "%s.svg", "w": %d, "h": %d%s }' % (name, FILE.get(name, name), w, h, ', "mask": true' if name in MASKS else ""))
     return "{\n" + ",\n".join(rows) + "\n}"
 
 

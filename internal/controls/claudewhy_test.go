@@ -21,6 +21,7 @@ func TestWhyClaudeNamesTheBinaryPerOS(t *testing.T) {
 
 // The text the service gives for a missing claude is the one for this host.
 func TestServiceWhyClaudeFollowsTheHost(t *testing.T) {
+	pinWindows(t)
 	r := newRig(t)
 	r.env.ClaudePath, r.env.ClaudeWhy = "", ""
 	r.rebuild()

@@ -317,7 +317,5 @@ func TestPlaceNR02Repairs(t *testing.T) {
 	if n.Ground != "blue-brown" {
 		t.Errorf("night ground %q, want blue-brown, not flat grey (F5)", n.Ground)
 	}
-	if _, err := os.Stat(n.File); err != nil {
-		t.Errorf("night mock file: %v", err)
-	}
+	mockOnDisk(t, n.File)
 }

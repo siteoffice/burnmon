@@ -143,9 +143,7 @@ func TestWarRoomMockSizes(t *testing.T) {
 		if !strings.HasSuffix(mk.File, w[2].(string)) {
 			t.Errorf("mock %d file %q, want it to end in %s", i, mk.File, w[2])
 		}
-		if _, err := os.Stat(mk.File); err != nil {
-			t.Errorf("mock %d file: %v", i, err)
-		}
+		mockOnDisk(t, mk.File)
 	}
 }
 

@@ -34,6 +34,15 @@ var dnParts = map[string][2]int{
 	"meter": {180, 216}, "nofar_a": {252, 84}, "nofar_b": {252, 84},
 	"front_wet": {1360, 60}, "front_rain": {1360, 620}, "front_props": {1360, 140},
 	"front_vignette": {1360, 620}, "front_bars": {1360, 700},
+	"back_glow": {880, 670}, // DR.02, the night backlight
+}
+
+// dnFile is the file of a part: its name, or the new name turn DR.02 gave it (rule Q4).
+func dnFile(name string) string {
+	if f, ok := drFiles[name]; ok {
+		return f
+	}
+	return name + ".svg"
 }
 
 var dnMasks = []string{"mask_hat", "mask_flag", "mask_tick", "mask_glow_needs", "mask_lamp_glow", "mask_lamp_bulb"}
@@ -89,11 +98,13 @@ func TestDN02EveryPartExistsInBothSets(t *testing.T) {
 			t.Errorf("stage.json lacks the part %q", name)
 			continue
 		}
-		if p.File != name+".svg" {
-			t.Errorf("part %q: file %q, want %q", name, p.File, name+".svg")
+		if p.File != dnFile(name) {
+			t.Errorf("part %q: file %q, want %q", name, p.File, dnFile(name))
 		}
-		want = append(want, name+".svg")
+		want = append(want, dnFile(name))
 	}
+	// The files turn DR.02 replaced stay on disk (nothing is deleted), named by nothing.
+	want = append(want, drRetired...)
 	sort.Strings(want)
 	for _, set := range []string{"day", "night"} {
 		if got := dnFiles(t, set); strings.Join(got, ",") != strings.Join(want, ",") {
@@ -133,9 +144,9 @@ func TestDN02ViewBoxesEqualStageJSON(t *testing.T) {
 			t.Errorf("stage.json part %q is %d by %d, the plan table says %d by %d", name, p.W, p.H, size[0], size[1])
 		}
 		for _, set := range []string{"day", "night"} {
-			m := dnViewBox.FindStringSubmatch(readFile(t, dnScene+"/parts/"+set+"/"+name+".svg"))
+			m := dnViewBox.FindStringSubmatch(readFile(t, dnScene+"/parts/"+set+"/"+dnFile(name)))
 			if m == nil {
-				t.Errorf("parts/%s/%s.svg has no view box with a width and a height", set, name)
+				t.Errorf("parts/%s/%s has no view box with a width and a height", set, dnFile(name))
 				continue
 			}
 			vw, _ := strconv.Atoi(m[3])

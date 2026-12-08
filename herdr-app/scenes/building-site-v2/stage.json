@@ -22,10 +22,11 @@
   { "part": "mask_lamp_bulb", "tint": "state_needs_you" }
  ],
  "parts": {
-  "back": { "file": "back.svg", "w": 1360, "h": 700 },
-  "wing_sky": { "file": "wing_sky.svg", "w": 320, "h": 600 },
-  "wing_street": { "file": "wing_street.svg", "w": 320, "h": 100 },
-  "crane": { "file": "crane.svg", "w": 640, "h": 604 },
+  "back": { "file": "back_r.svg", "w": 1360, "h": 700 },
+  "back_glow": { "file": "back_glow.svg", "w": 880, "h": 670 },
+  "wing_sky": { "file": "wing_sky_r.svg", "w": 320, "h": 600 },
+  "wing_street": { "file": "wing_street_r.svg", "w": 320, "h": 100 },
+  "crane": { "file": "crane_r.svg", "w": 640, "h": 604 },
   "cones": { "file": "cones.svg", "w": 62, "h": 38 },
   "truck": { "file": "truck.svg", "w": 278, "h": 96 },
   "girder_a": { "file": "girder_a.svg", "w": 136, "h": 56 },
@@ -58,14 +59,15 @@
   "meter": { "file": "meter.svg", "w": 180, "h": 216 },
   "nofar_a": { "file": "nofar_a.svg", "w": 252, "h": 84 },
   "nofar_b": { "file": "nofar_b.svg", "w": 252, "h": 84 },
-  "front_wet": { "file": "front_wet.svg", "w": 1360, "h": 60 },
-  "front_rain": { "file": "front_rain.svg", "w": 1360, "h": 620 },
+  "front_wet": { "file": "front_wet_f.svg", "w": 1360, "h": 60 },
+  "front_rain": { "file": "front_rain_r.svg", "w": 1360, "h": 620 },
   "front_props": { "file": "front_props.svg", "w": 1360, "h": 140 },
   "front_vignette": { "file": "front_vignette.svg", "w": 1360, "h": 620 },
   "front_bars": { "file": "front_bars.svg", "w": 1360, "h": 700 }
  },
  "layers": [
   { "part": "back", "x": 0, "y": 0, "w": 1360, "h": 700 },
+  { "part": "back_glow", "set": "night", "x": 340, "y": 30, "w": 880, "h": 670 },
   { "part": "crane", "x": 696, "y": 0, "w": 640, "h": 604 },
   { "part": "cones", "set": "day", "x": 1270, "y": 566, "w": 62, "h": 38 },
   { "id": "truck", "part": "truck", "x": 26, "y": 515, "w": 278, "h": 96 },
