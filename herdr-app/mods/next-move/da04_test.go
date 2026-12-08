@@ -315,9 +315,11 @@ func TestDA04StationBack(t *testing.T) {
 	if !strings.Contains(sc, `stack: "body"`) || !strings.Contains(sc, `child: "cockpit"`) {
 		t.Error("showCockpit must select body child cockpit")
 	}
+	// goBack goes through backView (the rail rule), which selects body child cockpit before the centre child.
 	gb := fnBody(t, src, "  goBack() {", "\n  }\n")
-	if !strings.Contains(gb, "this.showCockpit()") {
-		t.Error("goBack must show the cockpit first")
+	bv := fnBody(t, src, "  backView(own) {", "\n  }\n")
+	if !strings.Contains(gb, `this.backView("world")`) || !strings.Contains(bv, `{ stack: "body", child: "cockpit" }`) {
+		t.Error("goBack must show the cockpit first, through backView")
 	}
 	ot := fnBody(t, src, "  openTerminal(a) {", "\n  }\n")
 	if !strings.Contains(ot, "this.showCockpit()") {

@@ -10,7 +10,7 @@ Two places. Each keeps its size when its content changes (rule 6).
 "5h and week: not measured" (BurnMon writes no such field); the cost of the last 5 minutes with its label
 "API price equivalent"; "<N> sessions, <M> needs you" from Herdr's agents (the second part in red while M is
 above 0); the source (file or collector) and the age of the data; a gap; the skin name, a button that opens
-the theme picker; and the button "World view", which shows the Station floor over the whole body.
+the theme picker; and the button "World", which shows the Station floor over the whole body and, pressed again, goes back to the view before it.
 The tokens per minute and the 30 minute strip moved to the compact Burn panel of the cockpit.
 The cockpit demo (a split pane of the next-move mod with the prop `cockpit_demo`) draws the two bars of
 `Main.png` (5h 49 percent, week 24 percent), the cost "EUR 8.21/h", "3 sessions, 1 needs you", the skin
