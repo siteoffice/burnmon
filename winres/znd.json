@@ -1,0 +1,18 @@
+{
+  "RT_GROUP_ICON": { "#1": { "0000": [
+    "znd-icon-256.png","znd-icon-128.png","znd-icon-64.png","znd-icon-48.png","znd-icon-32.png","znd-icon-24.png","znd-icon-16.png" ] } },
+  "RT_MANIFEST": { "#1": { "0409": {
+    "identity": { "name": "znd", "version": "0.6.0.0" },
+    "description": "znd, the ZND program for the Herdr panels",
+    "execution-level": "asInvoker" } } },
+  "RT_VERSION": { "#1": { "0000": {
+    "fixed": { "file_version": "0.6.0.0", "product_version": "0.6.0.0" },
+    "info": { "0409": {
+      "FileDescription": "znd, the ZND program for the Herdr panels",
+      "ProductName": "znd",
+      "ProductVersion": "0.6.0",
+      "FileVersion": "0.6.0.0",
+      "OriginalFilename": "znd.exe",
+      "InternalName": "znd",
+      "LegalCopyright": "Copyright (c) 2026 Wilco de Tree" } } } } }
+}

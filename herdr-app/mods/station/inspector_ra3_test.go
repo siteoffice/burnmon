@@ -140,7 +140,7 @@ func TestR10FocusAfterTerminalsShows(t *testing.T) {
 	if tab < 0 || show < 0 || focus < 0 || !(tab < show && show < focus) {
 		t.Errorf("openTerminal order: tab.select %d, layout.select %d, pane.focus %d; want that order", tab, show, focus)
 	}
-	back := fnBody(t, src, "goBack() {")
+	back := fnBody(t, src, "goBack() {") + fnBody(t, src, "backView(own) {")
 	if !strings.Contains(back, "focusTerminal()") {
 		t.Error("goBack does not focus a terminal after showing Terminals")
 	}

@@ -57,8 +57,8 @@ func TestDA05T9BurnLine(t *testing.T) {
 	if r.Words.FiveHourWeek != "5h and week: not measured" {
 		t.Errorf("five_hour_week = %q", r.Words.FiveHourWeek)
 	}
-	if r.Words.WorldView != "World view" {
-		t.Errorf("world_view = %q, want World view", r.Words.WorldView)
+	if r.Words.WorldView != "World" {
+		t.Errorf("world_view = %q, want World", r.Words.WorldView)
 	}
 	if r.Words.Sessions == "" || r.Words.NeedsYou == "" || r.Words.SkinTip == "" || r.Words.WorldTip == "" || r.Words.LineLabel != "BURN" {
 		t.Errorf("the words of the line are missing: %+v", r.Words)
@@ -144,7 +144,7 @@ func TestDA05T10Demo(t *testing.T) {
 // T11: the recipe describes the new line and the demo, and its runs and acts lines are as before.
 func TestDA05T11Recipe(t *testing.T) {
 	rec := readFile(t, "RECIPE.md")
-	for _, need := range []string{"5h and week: not measured", "World view", "cockpit demo", "runs: znd live --json", "acts: no"} {
+	for _, need := range []string{"5h and week: not measured", "World", "cockpit demo", "runs: znd live --json", "acts: no"} {
 		if !strings.Contains(rec, need) {
 			t.Errorf("RECIPE.md does not say %q", need)
 		}

@@ -103,7 +103,7 @@
   "nofar": { "frames": ["nofar_a", "nofar_b"], "y": 596, "x0": 30, "x1": 1320, "step": 40, "w": 24, "h": 36,
    "say": { "dy": -38, "w": 142, "h": 28 },
    "lines": ["please clean!!", "can I help you?", "mind the cones", "hub pass", "nothing to sweep"] },
-  "topbar": { "h": 44, "title": "WORLD VIEW, SCENE: {title}", "counts": "{working} working, {needs} needs you, {idle} idle", "back": "Back to the terminals" },
+  "topbar": { "h": 44, "title": "WORLD VIEW, SCENE: {title}", "counts": "{working} working, {needs} needs you, {idle} idle", "back": "Back" },
   "legend": { "x": 40, "y": 684, "w": 900, "h": 13, "px": 11,
    "text": "floor = one unit, hard hat = one agent, the lamp on the crane lights up when something needs you" },
   "demo": {

@@ -2210,13 +2210,35 @@ export default class Station extends View {
       .child(label);
   }
 
-  // goBack shows Terminals and puts the keyboard in a terminal. It never touches the
-  // selection, so Back keeps the desk.
+  // goBack leaves the world view for the view that showed before it (Terminals when none is kept) and,
+  // for Terminals, puts the keyboard in a terminal. It never touches the selection, so Back keeps the desk.
+  // The button, Escape and the mouse back button all come here.
   goBack() {
-    this.showCockpit();
-    setShared(VIEW_SLOT, "terminals");
-    run("layout.select", { stack: "centre", child: "terminals" });
-    focusTerminal();
+    this.backView("world");
+  }
+
+  // keptView and backView are copies of the methods of the same names in the next-move mod, kept the same
+  // text (one slot znd.view.before, one rule). A mod cannot call another mod, so each mod holds its copy.
+  // keptView: the view kept in znd.view.before, as a view that exists. A kept view that is the entry's
+  // own view, the scene picker (it would loop) or one the layout lacks (Station's own "station") reads
+  // Terminals.
+  keptView(own) {
+    const v = String(shared("znd.view.before") || "terminals");
+    return v !== own && ["terminals", "settings", "burn", "world"].indexOf(v) >= 0 ? v : "terminals";
+  }
+
+  // backView: show the view kept before an entry's view, else Terminals.
+  backView(own) {
+    const child = this.keptView(own);
+    setShared("znd.view", child);
+    // The value "world" is the body child; every other value is a centre child of the cockpit.
+    if (child === "world") {
+      run("layout.select", { stack: "body", child: "world" });
+      return;
+    }
+    run("layout.select", { stack: "body", child: "cockpit" });
+    run("layout.select", { stack: "centre", child: child });
+    if (child === "terminals") focusTerminal();
   }
 
   // showCockpit: the body stack shows its child cockpit (the world view covers it). Every way out of

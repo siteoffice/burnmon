@@ -396,6 +396,49 @@ export default class Burn extends View {
     run("layout.select", { stack: "body", child: "world" });
   }
 
+  // pressWorld: the World button toggles. It opens the world view; pressed while the world view shows, it
+  // goes back to the view before it. The rule is the one of the rail in the next-move mod (the three
+  // methods below are copies of its toggleView, keptView and backView, kept the same text, one slot
+  // znd.view.before). A mod cannot call another mod, so each mod holds its copy.
+  pressWorld() {
+    this.toggleView("world", () => this.showWorld());
+  }
+
+  // toggleView: the one toggle rule of the rail. An entry whose own view shows goes back to the view
+  // before it; otherwise the view showing now is kept in the one slot znd.view.before (Station's Theme
+  // Back reads it too) and open() shows the entry's view.
+  toggleView(own, open) {
+    const now = String(shared("znd.view") || "terminals");
+    if (now === own) {
+      this.backView(own);
+      return;
+    }
+    setShared("znd.view.before", now);
+    open();
+  }
+
+  // keptView: the view kept in znd.view.before, as a view that exists. A kept view that is the entry's
+  // own view, the scene picker (it would loop) or one the layout lacks (Station's own "station") reads
+  // Terminals.
+  keptView(own) {
+    const v = String(shared("znd.view.before") || "terminals");
+    return v !== own && ["terminals", "settings", "burn", "world"].indexOf(v) >= 0 ? v : "terminals";
+  }
+
+  // backView: show the view kept before an entry's view, else Terminals.
+  backView(own) {
+    const child = this.keptView(own);
+    setShared("znd.view", child);
+    // The value "world" is the body child; every other value is a centre child of the cockpit.
+    if (child === "world") {
+      run("layout.select", { stack: "body", child: "world" });
+      return;
+    }
+    run("layout.select", { stack: "body", child: "cockpit" });
+    run("layout.select", { stack: "centre", child: child });
+    if (child === "terminals") focusTerminal();
+  }
+
   // showThemes: the theme picker in the centre stack. Back there returns to the view that showed before it.
   showThemes() {
     const now = shared("znd.view");
@@ -607,11 +650,14 @@ export default class Burn extends View {
       .child(mono(div(), 12, m > 0 ? "state_needs_you" : "text_muted").child(fill(w.needs_you_line, { m: m }))));
     const word = demo ? w.demo : headerWord(r, st, now);
     bar.child(mono(div().flex_none().tooltip(hoverText(st, st.data ? fmtExact(st.data.atMs) : "")), 12, "text_dim").child(word));
-    // Right: the skin name opens the theme picker, "World view" shows the Station floor. Off in the demo.
+    // Right: the skin name opens the theme picker, "World" toggles the Station floor. Off in the demo.
     return bar
       .child(div().flex_1().min_w(0))
       .child(this.button("line-skin", demo ? dm.skin : this.skinLabel(), () => this.showThemes(), !demo, true, w.demo).tooltip(demo ? w.demo : w.skin_tip))
-      .child(this.button("line-world", w.world_view, () => this.showWorld(), !demo, true, w.demo).tooltip(demo ? w.demo : w.world_tip));
+      // The World button shows its pressed look while the world view shows.
+      .child(this.button("line-world", w.world_view, () => this.pressWorld(), !demo, true, w.demo)
+        .when(!demo && shared("znd.view") === "world", (el) => el.bg(this.tok("surface_selected")))
+        .tooltip(demo ? w.demo : w.world_tip));
   }
 
   // renderStrip is the 30 minute strip of the burn line: strip.bars bars drawn as
@@ -630,6 +676,9 @@ export default class Burn extends View {
     const hover = r.words.strip_hover + ", " + points + " " + r.words.points;
     const on = chart !== null;
     const open = () => {
+      // Keep the view before the full Burn view, so the next press on Burn in the rail goes back to it.
+      const now = String(shared("znd.view") || "terminals");
+      if (now !== "burn") setShared("znd.view.before", now);
       setShared("znd.view", "burn");
       run("layout.select", { stack: "centre", child: "burn" });
     };

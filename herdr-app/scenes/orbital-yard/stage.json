@@ -159,7 +159,7 @@
   "counts_words": ["{working} working", "{needs} needs you", "{done} done", "{idle} idle"],
   "join": ", ",
   "needs_tok": "state_needs_you",
-  "back": "Back to the terminals",
+  "back": "Back",
   "demo_title": ", DEMO",
   "demo_counts": ", demo"
  },

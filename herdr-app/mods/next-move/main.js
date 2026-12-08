@@ -1027,6 +1027,8 @@ export default class NextMove extends View {
   // first, so the banner button also works while the world view covers the body.
   showPanel(panel, child) {
     setShared("znd.panel", panel);
+    // Showing the cockpit ends the world view, so znd.view names the centre child that shows again.
+    if (shared("znd.view") === "world") setShared("znd.view", this.keptView("world"));
     run("layout.select", { stack: "body", child: "cockpit" });
     run("layout.select", { stack: "panels", child: child });
   }
@@ -1041,23 +1043,62 @@ export default class NextMove extends View {
   // their centre child, as the dock buttons did.
   pressRail(e, cx) {
     if (e.act === "world") {
-      setShared("znd.view", "world");
-      run("layout.select", { stack: "body", child: "world" });
+      this.toggleView("world", () => {
+        setShared("znd.view", "world");
+        run("layout.select", { stack: "body", child: "world" });
+      });
     } else if (e.act === "theme") {
-      const now = shared("znd.view");
-      setShared("znd.view.before", now && now !== "themes" ? now : "terminals");
-      run("layout.select", { stack: "body", child: "cockpit" });
-      this.showCentre("themes");
+      this.toggleView("themes", () => {
+        run("layout.select", { stack: "body", child: "cockpit" });
+        this.showCentre("themes");
+      });
     } else if (e.act === "settings") {
-      setShared(OPEN_SETTINGS_SLOT, Date.now());
-      run("layout.select", { stack: "body", child: "cockpit" });
-      this.showCentre("settings");
+      this.toggleView("settings", () => {
+        setShared(OPEN_SETTINGS_SLOT, Date.now());
+        run("layout.select", { stack: "body", child: "cockpit" });
+        this.showCentre("settings");
+      });
     } else if (e.centre && shared("znd.panel") === e.id) {
-      this.showCentre(e.centre);
+      this.toggleView(e.centre, () => this.showCentre(e.centre));
     } else {
       this.showPanel(e.id, e.child || "panel-soon");
     }
     cx.notify();
+  }
+
+  // toggleView: the one toggle rule of the rail. An entry whose own view shows goes back to the view
+  // before it; otherwise the view showing now is kept in the one slot znd.view.before (Station's Theme
+  // Back reads it too) and open() shows the entry's view.
+  toggleView(own, open) {
+    const now = String(shared("znd.view") || "terminals");
+    if (now === own) {
+      this.backView(own);
+      return;
+    }
+    setShared("znd.view.before", now);
+    open();
+  }
+
+  // keptView: the view kept in znd.view.before, as a view that exists. A kept view that is the entry's
+  // own view, the scene picker (it would loop) or one the layout lacks (Station's own "station") reads
+  // Terminals.
+  keptView(own) {
+    const v = String(shared("znd.view.before") || "terminals");
+    return v !== own && ["terminals", "settings", "burn", "world"].indexOf(v) >= 0 ? v : "terminals";
+  }
+
+  // backView: show the view kept before an entry's view, else Terminals.
+  backView(own) {
+    const child = this.keptView(own);
+    setShared("znd.view", child);
+    // The value "world" is the body child; every other value is a centre child of the cockpit.
+    if (child === "world") {
+      run("layout.select", { stack: "body", child: "world" });
+      return;
+    }
+    run("layout.select", { stack: "body", child: "cockpit" });
+    run("layout.select", { stack: "centre", child: child });
+    if (child === "terminals") focusTerminal();
   }
 
   renderViews(cx) {

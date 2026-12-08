@@ -34,6 +34,8 @@ if ($LASTEXITCODE -ne 0) { Write-Host "go-winres failed for app; building withou
 if ($LASTEXITCODE -ne 0) { Write-Host "go-winres failed for burnmon-dev; building without icon." }
 & $goWinres make --in winres\controlcentre.json --out cmd\controlcentre\rsrc
 if ($LASTEXITCODE -ne 0) { Write-Host "go-winres failed for controlcentre; building without icon." }
+& $goWinres make --in winres\znd.json --out cmd\znd\rsrc
+if ($LASTEXITCODE -ne 0) { Write-Host "go-winres failed for znd; building without icon." }
 go mod tidy
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 $env:GOOS = "windows"; $env:GOARCH = "amd64"; $env:CGO_ENABLED = "0"
