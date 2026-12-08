@@ -84,6 +84,10 @@
   "label": { "on": "beam", "x": 530, "dy": -18, "h": 18, "pad": 9 },
   "label_empty": { "cx": 780, "dy": -84, "h": 30, "words": "{name}, not built" },
   "chip": { "x": 1000, "dy": -62, "w": 34, "h": 24, "words": "+{n}" },
+  "extras": [
+   { "unit": 0, "part": "site_box", "set": "day", "free_slot": 1, "dx": 48, "dy": -48, "w": 50, "h": 32 },
+   { "unit": 0, "part": "bricks", "free_slot": 4, "dx": 428, "dy": -54, "w": 102, "h": 40 }
+  ],
   "more": {
    "mode": "spots",
    "part": "hut",
@@ -104,16 +108,26 @@
   "w": 120,
   "foot_dy": 16,
   "more_words": "+{n}",
-  "list": [ { "dx": 32 }, { "dx": 152 }, { "dx": 272 }, { "dx": 392 } ]
+  "list": [ { "dx": 32 }, { "dx": 152 }, { "dx": 272 }, { "dx": 392 } ],
+  "glow": {
+   "all": { "part": "glow_pool", "set": "night", "dx": -70, "dy": -116, "w": 140, "h": 140 },
+   "needs_you": { "part": "mask_glow_needs", "tint": "state_needs_you", "dx": -23, "dy": -116, "w": 124, "h": 124 }
+  }
  },
  "figures": {
-  "working": [ ["fig_work"], ["fig_weld_a", "fig_weld_b"] ],
-  "needs_you": "fig_needs",
-  "needs_you_mask": { "part": "mask_flag", "dx": 0, "dy": 0, "tint": "state_needs_you" },
-  "done": "fig_done",
-  "done_mask": { "part": "mask_tick", "dx": 0, "dy": 0, "tint": "state_done" },
-  "idle": "fig_idle",
-  "empty": "fig_empty"
+  "box": { "w": 132, "h": 86, "feet_dy": 84 },
+  "hit": { "w": 48, "h": 80 },
+  "hat": "mask_hat",
+  "masks_under": true,
+  "tint": { "working": "state_working", "needs_you": "state_needs_you", "done": "state_done", "idle": "state_idle" },
+  "working": [
+   { "frames": ["fig_work"] },
+   { "frames": ["fig_weld_a", "fig_weld_b"], "glow": { "frames": ["glow_weld_a", "glow_weld_b"], "dx": -142, "dy": -130, "w": 380, "h": 168 } }
+  ],
+  "needs_you": { "frames": ["fig_needs"], "masks": ["mask_flag"] },
+  "done": { "frames": ["fig_done"], "masks": ["mask_tick"] },
+  "idle": { "frames": ["fig_idle"] },
+  "empty": { "frames": ["fig_empty"] }
  },
  "sign": {
   "mode": "hang",
@@ -133,31 +147,37 @@
    "label": { "plate": "#2b1b3d", "text": "#fff3d6", "px": 12, "radius": 6, "per": 8.4, "upper": false },
    "label_empty": { "plate": "#2b1b3d", "text": "#fff3d6", "px": 16, "radius": 9, "per": 9.4, "pad": 20, "upper": false },
    "chip": { "plate": "#2b1b3d", "text": "#fff3d6", "px": 13, "radius": 9 },
-   "hut_label": { "plate": "#2b1b3d", "text": "#fff3d6", "px": 12, "radius": 6, "per": 8.4, "y": 508 }
+   "hut_label": { "plate": "#2b1b3d", "text": "#fff3d6", "px": 12, "radius": 6, "per": 8.4, "y": 508 },
+   "lamp_text": { "x": 1058, "y": 180, "w": 124, "h": 28, "px": 15, "plate": true, "upper": false, "radius": 9 },
+   "meter": { "x": 1094, "w": 112, "board": { "x": 1094, "y": 432, "w": 112, "h": 84 }, "label_y": 434, "label_px": 12, "label_col": "#ffd98a", "value_y": 452, "value_px": 19, "value_col": "#ffffff", "sub_y": 484, "sub_px": 10.5, "sub_col": "#ffd98a" }
   },
   "night": {
    "sign": { "fill": "#04080c", "line": "#eadcc8", "text": "#eadcc8", "line_w": 1, "line_needs_tok": "state_needs_you", "radius": 0, "h": 20, "px": 10.5, "per": 8.1, "pad": 16, "min_w": 54, "upper": true, "hang": "one", "hang_col": "#eadcc8" },
    "label": { "plate": "", "text": "#ffb066", "px": 11, "radius": 0, "per": 8.4, "upper": true },
    "label_empty": { "plate": "", "text": "#ffb066", "px": 13, "radius": 0, "per": 10, "pad": 20, "upper": true },
    "chip": { "plate": "#04080c", "line": "#ffb066", "line_w": 1, "text": "#ffb066", "px": 12, "radius": 0 },
-   "hut_label": { "plate": "", "text": "#ffb066", "px": 10.5, "radius": 0, "per": 8.4, "y": 512 }
+   "hut_label": { "plate": "", "text": "#ffb066", "px": 10.5, "radius": 0, "per": 8.4, "y": 512 },
+   "lamp_text": { "x": 1147, "y": 196, "w": 180, "h": 18, "px": 14, "plate": false, "upper": true },
+   "meter": { "x": 1082, "w": 124, "board": { "x": 1082, "y": 430, "w": 124, "h": 88 }, "label_y": 436, "label_px": 11, "label_col": "#7ff5dc", "value_y": 452, "value_px": 22, "value_col": "#d8fff8", "sub_y": 484, "sub_px": 10.5, "sub_col": "#7ff5dc" }
   }
  },
  "signal": {
-  "base": { "part": "lamp_off", "x": 1096, "y": 50 },
-  "on": { "part": "mask_lamp_glow", "x": 789, "y": 42, "tint": "state_needs_you" },
-  "text": { "x": 1058, "y": 180, "w": 124, "h": 28, "px": 15, "tok": "state_needs_you", "words": "{n} needs you" }
+  "off": { "part": "lamp_off", "x": 1096, "y": 50 },
+  "on": {
+   "masks": [
+    { "part": "mask_lamp_glow", "x": 789, "y": 42, "tint": "state_needs_you" },
+    { "part": "mask_lamp_bulb", "x": 1096, "y": 50, "tint": "state_needs_you" }
+   ],
+   "over": { "part": "lamp_on", "x": 1096, "y": 50 }
+  },
+  "text": { "words": "{n} needs you", "tok": "state_needs_you", "plate_tok": "state_needs_you", "plate_text": "surface" }
  },
  "meter": {
   "part": "meter",
-  "board_h": 130,
   "x": 1054,
   "y": 384,
   "label": "SITE METER",
-  "label_box": { "dy": 58, "h": 14, "px": 12 },
   "sub_words": "5h and week: not measured",
-  "value": { "dx": 40, "dy": 78, "w": 112, "h": 26, "px": 19 },
-  "sub": { "dx": 40, "dy": 105, "w": 112, "h": 16, "px": 11 },
   "none": "not measured"
  },
  "nofar": {

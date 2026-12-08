@@ -224,6 +224,9 @@ func dn3Build(S dn3Stage, cast string) (floors []dn3Floor, huts []dn3Hut) {
 	for _, u := range c.Units {
 		x := unit{name: u.Name}
 		for _, a := range u.Agents {
+			if a.State == "empty" {
+				continue // a terminal with no agent (DN.04, E18)
+			}
 			x.agents = append(x.agents, dn3Agent{state: a.State, text: a.Text, place: a.Slot})
 		}
 		list = append(list, x)

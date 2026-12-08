@@ -1154,6 +1154,7 @@ function stageUnits(S, cast) {
 // the address, or the cast's own) and steps its frames on the data tick; a stand-in (the hut) replaces it.
 function stageFigure(S, d, tick, stand) {
   const F = S.figures;
+  if (F.masks_under) return stageFigureSet(S, d, tick);
   if (!d.agent) return { part: F.empty, mask: null };
   if (d.status === "blocked") return { part: F.needs_you, mask: F.needs_you_mask };
   if (d.status === "done") return { part: F.done, mask: F.done_mask };
@@ -1163,6 +1164,43 @@ function stageFigure(S, d, tick, stand) {
     return { part: v[tick % v.length], mask: null };
   }
   return { part: F.idle, mask: null };
+}
+
+// stageFigureSet: the figure of a scene whose figures are lists of frames with masks under them. A state
+// has one part or a list of variants (a working agent takes the cast's own variant, else a stable pick by
+// its address), each with one or two frames that step on the data tick and an optional glow that follows
+// the same frame. The hat and the flag or tick are masks tinted by the token of the state; a terminal with
+// no agent is the empty figure and has no mask. Returns { part, masks, tint, glow, state }.
+function stageFigureSet(S, d, tick) {
+  const F = S.figures;
+  let state = "empty";
+  if (d.agent) state = d.status === "blocked" ? "needs_you" : d.status === "done" ? "done" : d.status === "working" ? "working" : "idle";
+  let v = F[state];
+  if (state === "working") v = F.working[d.variant != null ? d.variant % F.working.length : figureIndex(d.address, F.working.length)];
+  const part = v.frames[tick % v.frames.length];
+  const glow = v.glow ? { part: v.glow.frames[tick % v.glow.frames.length], dx: v.glow.dx, dy: v.glow.dy, w: v.glow.w, h: v.glow.h } : null;
+  const masks = state === "empty" ? [] : [F.hat].concat(v.masks || []);
+  return { part: part, masks: masks, tint: F.tint[state] || "", glow: glow, state: state };
+}
+
+// stageFloorPlaces: which places of a floor hold a figure and which agents sit beyond them (the chip),
+// the same pick the build draws. place[j] is the 0-based place of shown[j].
+function stageFloorPlaces(S, f) {
+  const SU = S.units;
+  const SL = S.slots;
+  if (f.empty) return { vis: { shown: [], hidden: [] }, place: [] };
+  const vis = pickVisible(f.unit.desks, SL.count, !!SU.chip);
+  const bySlot = !(SU.chip && vis.hidden.length);
+  return { vis: vis, place: vis.shown.map((d, j) => Math.min(d.slot && bySlot ? d.slot - 1 : j, SL.count - 1)) };
+}
+
+// stageHutDesk: the desk a hut shows for its unit: the first agent, else the first terminal with no agent,
+// else a desk of no terminal at all (it draws the empty figure and its click shows the unit).
+function stageHutDesk(unit) {
+  const withAgent = unit.desks.filter((d) => d.agent);
+  if (withAgent.length) return withAgent[0];
+  if (unit.desks.length) return unit.desks[0];
+  return { address: "hut:" + unit.id, space: unit.id, status: null, agent: null, text: "", tip: unit.name };
 }
 
 // stageBubbleText: the agent's own title when it says something (not empty, not the program's own name),
@@ -1237,6 +1275,8 @@ function stageBuild(S, cast, zoneW, zoneH, ctx) {
   const light = ctx.light || "day";
   const ST = (S.style && S.style[light]) || null;
   const hang = !!(S.sign && S.sign.mode === "hang" && ST);
+  const F = S.figures;
+  const glows = [];
   // the wing strips repeat to the left and to the right of the stage until the zone is full
   const wing = (S.fit && S.fit.wing) || [];
   if (wing.length) {
@@ -1258,7 +1298,12 @@ function stageBuild(S, cast, zoneW, zoneH, ctx) {
   for (const f of U.floors) {
     const M = f.empty ? SU.module_empty : (SU.module_by_index && SU.module_by_index[f.i]) || SU.module;
     img(M.part, SU.origin.x + M.dx, f.base + M.dy, M.w, M.h);
-    for (const e of SU.extras || []) if (e.unit === f.i) img(e.part, SU.origin.x + e.dx, f.base + e.dy, e.w, e.h);
+    // an extra (the site box, the brick pile) shows in its own set and only while its place is free
+    for (const e of SU.extras || []) {
+      if (e.unit !== f.i || (e.set && e.set !== light)) continue;
+      if (e.free_slot && stageFloorPlaces(S, f).place.indexOf(e.free_slot - 1) >= 0) continue;
+      img(e.part, SU.origin.x + e.dx, f.base + e.dy, e.w, e.h);
+    }
   }
   // the roof beam sits on the highest built floor
   if (SU.roof) {
@@ -1280,6 +1325,7 @@ function stageBuild(S, cast, zoneW, zoneH, ctx) {
   // unit label on this floor: a bubble that meets it moves right of it and its pointer stays inside it.
   const bubbles = [];
   const figBoxes = [];
+  const glowAt = items.length;
   // paint: a name plate, a chip or a label of the look in use: a filled box with its text, or the text alone
   // when the style has no plate. The colours are the style's own; id gives it a click (the unit).
   const paint = (id, u, x, y, w, h, text, P, tip, left) => {
@@ -1311,6 +1357,17 @@ function stageBuild(S, cast, zoneW, zoneH, ctx) {
     const h = p.h * sc;
     const x = cx - w / 2;
     const y = base - h;
+    if (f.masks) {
+      // the glow under the figure (kept for the front of the list), then the masks, then the figure itself
+      const ox = cx;
+      const oy = y + F.box.feet_dy * sc;
+      const glow = (part, g, tint) => glows.push(Object.assign({ t: tint ? "mask" : "img", part: part, x: ox + g.dx * sc, y: oy + g.dy * sc, w: g.w * sc, h: g.h * sc }, tint ? { tint: tint } : {}));
+      const SG = S.slots.glow || {};
+      if (d.agent && SG.all && (!SG.all.set || SG.all.set === light)) glow(SG.all.part, SG.all);
+      if (f.state === "needs_you" && SG.needs_you) glow(SG.needs_you.part, SG.needs_you, SG.needs_you.tint);
+      if (f.glow) glow(f.glow.part, f.glow);
+      for (const m of f.masks) mask(m, x, y, S.parts[m].w * sc, S.parts[m].h * sc, f.tint);
+    }
     img(f.part, x, y, w, h);
     figBoxes.push({ x: x, y: y, w: w, h: h, own: d.address });
     if (f.mask) {
@@ -1319,7 +1376,9 @@ function stageBuild(S, cast, zoneW, zoneH, ctx) {
       figBoxes.push({ x: x + f.mask.dx * sc, y: y + f.mask.dy * sc, w: m.w * sc, h: m.h * sc, own: "" });
     }
     const act = d.agent ? { act: "agent", ref: d.agent } : { act: "unit", ref: null };
-    hit(Object.assign({ id: "stage-fig-" + d.address, x: x, y: y, w: w, h: h, tip: d.tip, address: d.address, space: d.space }, act));
+    // the click area of a figure: the whole picture, or figures.hit (a box on the body, under the sign)
+    const hb = f.masks && F.hit ? { x: cx - (F.hit.w * sc) / 2, y: y + (F.box.feet_dy + 2) * sc - F.hit.h * sc, w: F.hit.w * sc, h: F.hit.h * sc } : { x: x, y: y, w: w, h: h };
+    hit(Object.assign({ id: "stage-fig-" + d.address, x: hb.x, y: hb.y, w: hb.w, h: hb.h, tip: d.tip, address: d.address, space: d.space }, act));
     if (!d.agent) return;
     if (hang) {
       signAt(d, cx, signTop, !!pointer, act);
@@ -1421,8 +1480,10 @@ function stageBuild(S, cast, zoneW, zoneH, ctx) {
       figBoxes.push({ x: hl.x, y: hl.y, w: hl.w, h: hl.h, own: "" });
       if (h && h.unit) hit({ id: "stage-hut-" + h.unit.id, act: "unit", x: hl.x, y: hl.y, w: hl.w, h: hl.h, tip: text, space: h.unit.id, address: "" });
     }
-    if (h && h.unit && stageHasAgent(h.unit)) {
-      const vis = pickVisible(h.unit.desks.filter((d) => d.agent), 1);
+    if (h && h.unit && (hang || stageHasAgent(h.unit))) {
+      // a hut unit with no agent shows the empty figure (a hat on a crate), never a stand-in
+      const agents = h.unit.desks.filter((d) => d.agent);
+      const vis = agents.length || !hang ? pickVisible(agents, 1) : { shown: [stageHutDesk(h.unit)], hidden: [] };
       const d = vis.shown[0];
       const foot = SU.more.slot.foot_y != null ? SU.more.slot.foot_y : sp.y + sp.h;
       const signTop = hang ? S.sign.hut.y - S.sign.dy : 0;
@@ -1430,6 +1491,8 @@ function stageBuild(S, cast, zoneW, zoneH, ctx) {
       if (vis.hidden.length) txt({ x: sp.x + 6, y: sp.y + sp.h - 24, w: 40 * hs, h: 18 * hs, txt: fill(SL.more_words, { n: vis.hidden.length }), tok: "text", px: 14 * hs, bold: true });
     }
   });
+  // the glows of the figures lie under every figure of the picture (a welder's flare crosses its neighbours)
+  items.splice(glowAt, 0, ...glows);
   // bubbles on top: every bubble after every figure, then its pointer and its hit area
   // A bubble that still meets one placed before it moves right of it when its pointer stays inside the
   // bubble, else above it; the pointer follows the figure as far as the bubble reaches.
@@ -1476,30 +1539,62 @@ function stageBuild(S, cast, zoneW, zoneH, ctx) {
   const c = stageCounts(cast);
   const G = S.signal;
   const part = (name) => S.parts[name];
-  if (G.base) img(G.base.part, G.base.x, G.base.y, part(G.base.part).w, part(G.base.part).h);
-  if (c.needs > 0) {
-    mask(G.on.part, G.on.x, G.on.y, part(G.on.part).w, part(G.on.part).h, G.on.tint);
-    txt({ x: G.text.x, y: G.text.y, w: G.text.w, h: G.text.h, txt: fill(G.text.words, { n: c.needs }), tok: G.text.tok, px: G.text.px, left: true, bold: true });
-  } else if (G.off) {
-    img(G.off.part, G.off.x, G.off.y, part(G.off.part).w, part(G.off.part).h);
+  if (G.on && G.on.masks) {
+    // a lamp of two pictures: off is dark with no text; on glows by masks tinted with the state token, a lit
+    // picture over them, and "N needs you" at the place of the look in use (on a plate or bare)
+    if (c.needs > 0) {
+      for (const m of G.on.masks) mask(m.part, m.x, m.y, part(m.part).w, part(m.part).h, m.tint);
+      img(G.on.over.part, G.on.over.x, G.on.over.y, part(G.on.over.part).w, part(G.on.over.part).h);
+      const LP = ST && ST.lamp_text;
+      if (LP) {
+        const words = fill(G.text.words, { n: c.needs });
+        const shown = LP.upper ? words.toUpperCase() : words;
+        if (LP.plate) items.push({ t: "plate", x: LP.x, y: LP.y, w: LP.w, h: LP.h, txt: shown, fill_tok: G.text.plate_tok, text_tok: G.text.plate_text, line_w: 0, radius: LP.radius || 0, px: LP.px, bold: true, tip: shown });
+        else txt({ x: LP.x, y: LP.y, w: LP.w, h: LP.h, txt: shown, tok: G.text.tok, px: LP.px, left: true, bold: true });
+      }
+    } else {
+      img(G.off.part, G.off.x, G.off.y, part(G.off.part).w, part(G.off.part).h);
+    }
+  } else {
+    if (G.base) img(G.base.part, G.base.x, G.base.y, part(G.base.part).w, part(G.base.part).h);
+    if (c.needs > 0) {
+      mask(G.on.part, G.on.x, G.on.y, part(G.on.part).w, part(G.on.part).h, G.on.tint);
+      txt({ x: G.text.x, y: G.text.y, w: G.text.w, h: G.text.h, txt: fill(G.text.words, { n: c.needs }), tok: G.text.tok, px: G.text.px, left: true, bold: true });
+    } else if (G.off) {
+      img(G.off.part, G.off.x, G.off.y, part(G.off.part).w, part(G.off.part).h);
+    }
   }
   // the meter board: the label, the cost figure and the line under it
   const M = S.meter;
   const mp = part(M.part);
   img(M.part, M.x, M.y, mp.w, mp.h);
-  txt({ x: M.x, y: M.y + M.label_box.dy, w: mp.w, h: M.label_box.h, txt: M.label, tok: "text_muted", px: M.label_box.px });
   // the line under the figure: one line when it fits the board, two when that fits its height, else none;
-  // the value then carries all the words as hover text (meterTip)
+  // the value then carries all the words as hover text (meterTip). A look with ST.meter sets the places and
+  // the colours of the three texts itself (a board of its own); else they follow the stage file's keys.
   const subText = (cast.meter && cast.meter.sub) || M.sub_words;
   const valueText = (cast.meter && cast.meter.value) || M.none;
   const meterTip = valueText + ", " + subText;
   const lineH = (px) => (Math.max(STAGE_MIN_PX, Math.floor(px * s)) * 1.3) / s;
-  const subPx = Math.max(STAGE_MIN_PX, Math.floor(M.sub.px * s));
-  const subLines = (subText.length * subPx * 0.56 + 2) / s > M.sub.w ? stageSplit(subText) : [subText];
-  const subTop = Math.max(M.sub.dy, M.value.dy + lineH(M.value.px));
-  const subFits = subTop + subLines.length * lineH(M.sub.px) <= M.board_h;
-  txt({ x: M.x + M.value.dx, y: M.y + M.value.dy, w: M.value.w, h: M.value.h, txt: valueText, tok: "text", px: M.value.px, bold: true, tip: meterTip });
-  if (subFits) subLines.forEach((ln, i) => txt({ x: M.x + M.sub.dx, y: M.y + subTop + i * lineH(M.sub.px), w: M.sub.w, h: M.sub.h, txt: ln, tok: "text_muted", px: M.sub.px, tip: subText }));
+  if (ST && ST.meter) {
+    const PM = ST.meter;
+    const subLines = (subText.length * Math.max(STAGE_MIN_PX, Math.floor(PM.sub_px * s)) * 0.56 + 2) / s > PM.w ? stageSplit(subText) : [subText];
+    const subTop = Math.max(PM.sub_y, PM.value_y + lineH(PM.value_px));
+    txt({ x: PM.x, y: PM.label_y, w: PM.w, h: lineH(PM.label_px), txt: M.label, col: PM.label_col, px: PM.label_px, bold: true });
+    // the value shrinks to fit the board ("not measured" is wider than "EUR 8.21/h" at full size)
+    const valuePx = Math.min(PM.value_px, Math.floor((PM.w - 4) / (valueText.length * 0.6)));
+    txt({ x: PM.x, y: PM.value_y, w: PM.w, h: lineH(PM.value_px), txt: valueText, col: PM.value_col, px: valuePx, bold: true, tip: meterTip });
+    if (subTop + subLines.length * lineH(PM.sub_px) <= ST.meter.board.y + ST.meter.board.h) {
+      subLines.forEach((ln, i) => txt({ x: PM.x, y: subTop + i * lineH(PM.sub_px), w: PM.w, h: lineH(PM.sub_px), txt: ln, col: PM.sub_col, px: PM.sub_px, tip: subText }));
+    }
+  } else {
+    txt({ x: M.x, y: M.y + M.label_box.dy, w: mp.w, h: M.label_box.h, txt: M.label, tok: "text_muted", px: M.label_box.px });
+    const subPx = Math.max(STAGE_MIN_PX, Math.floor(M.sub.px * s));
+    const subLines = (subText.length * subPx * 0.56 + 2) / s > M.sub.w ? stageSplit(subText) : [subText];
+    const subTop = Math.max(M.sub.dy, M.value.dy + lineH(M.value.px));
+    const subFits = subTop + subLines.length * lineH(M.sub.px) <= M.board_h;
+    txt({ x: M.x + M.value.dx, y: M.y + M.value.dy, w: M.value.w, h: M.value.h, txt: valueText, tok: "text", px: M.value.px, bold: true, tip: meterTip });
+    if (subFits) subLines.forEach((ln, i) => txt({ x: M.x + M.sub.dx, y: M.y + subTop + i * lineH(M.sub.px), w: M.sub.w, h: M.sub.h, txt: ln, tok: "text_muted", px: M.sub.px, tip: subText }));
+  }
   // No.Far walks the street, one step on each data tick, there and back
   const N = S.nofar;
   const stops = Math.floor((N.x1 - N.x0) / N.step) + 1;
@@ -2969,8 +3064,9 @@ export default class Station extends View {
     const c = S.demo[name] || S.demo.artboard;
     const hover = this.rules.place.words.demo_hover;
     const units = c.units.map((u) => ({ id: "demo:" + u.name, name: u.name,
-      desks: u.agents.map((a) => ({ address: "demo:" + u.name + ":" + a.slot, slot: a.slot, status: STAGE_FROM_STATE[a.state] || "idle", agent: {},
-        variant: a.variant != null ? a.variant : null, text: a.text, tip: u.name + " / " + a.text + " / " + hover })) }));
+      // the state "empty" is a terminal with no agent (the hat on a crate)
+      desks: u.agents.map((a) => ({ address: "demo:" + u.name + ":" + a.slot, slot: a.slot, status: a.state === "empty" ? null : STAGE_FROM_STATE[a.state] || "idle",
+        agent: a.state === "empty" ? null : {}, variant: a.variant != null ? a.variant : null, text: a.text, tip: u.name + " / " + a.text + " / " + hover })) }));
     return { units: units, order: c.order || "agents_first", meter: c.meter || null };
   }
 
