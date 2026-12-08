@@ -223,6 +223,12 @@ export default class NextMove extends View {
     return Math.round((base * e.radius) / this.radiusRef);
   }
 
+  // monoUi: true when the shown skin sets every text in the mono face (skins table, flag mono_ui; arcade).
+  monoUi() {
+    const e = this.skins[String((settings() || {}).theme || "")];
+    return !!(e && e.mono_ui);
+  }
+
   staticMissing() {
     return !this.rules || !this.tokensOk || (this.kind === "views" && !this.catalogOk);
   }
@@ -561,8 +567,8 @@ export default class NextMove extends View {
     const s = this.rules.style;
     let out = el.text_size(spec.size);
     if (spec.weight) out = out.font_weight(spec.weight);
-    if (spec.mono && s.font_mono) out = out.font_family(s.font_mono);
-    else if (!spec.mono && s.font_ui) out = out.font_family(s.font_ui);
+    if ((spec.mono || this.monoUi()) && s.font_mono) out = out.font_family(s.font_mono);
+    else if (!spec.mono && !this.monoUi() && s.font_ui) out = out.font_family(s.font_ui);
     if (spec.colour) out = out.text_color(this.tok(spec.colour));
     return out;
   }
