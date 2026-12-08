@@ -6,7 +6,7 @@
 // live in rules.json, which the Go tests check; this file only applies them.
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { appHome, home, exec, readTextFile, watchFolder, checking, theme, run, props, shared, setShared, agents, spaces, panes, focused } from "herdr";
+import { appHome, home, exec, readTextFile, watchFolder, checking, theme, run, props, shared, setShared, agents, spaces, panes, focused, settings } from "herdr";
 
 const CMD_SLOT = "znd.next-move.command";
 const SEL_SLOT = "znd.next-move.selected";
@@ -173,6 +173,8 @@ export default class NextMove extends View {
     if (typeof given.cockpit_demo === "boolean" && !checking()) this.toggleDemo(given.cockpit_demo);
     this.rules = null;
     this.tokens = {};
+    this.skins = {};
+    this.radiusRef = 9;
     this.tokensOk = false;
     this.catalogOk = false;
     this.missingTokens = {};
@@ -213,6 +215,14 @@ export default class NextMove extends View {
     });
   }
 
+  // rad: a corner radius of the shared style block scaled to the radius the shown skin sets in the
+  // skins table of the token file (night 9, paper 9, arcade 0). A skin with no entry keeps the block's radius.
+  rad(base) {
+    const e = this.skins[String((settings() || {}).theme || "")];
+    if (!e || typeof e.radius !== "number") return base;
+    return Math.round((base * e.radius) / this.radiusRef);
+  }
+
   staticMissing() {
     return !this.rules || !this.tokensOk || (this.kind === "views" && !this.catalogOk);
   }
@@ -221,6 +231,8 @@ export default class NextMove extends View {
     this.rules = await readJson(appHome() + "/mods/next-move/rules.json");
     const tf = await readJson(appHome() + "/tokens/znd.json");
     this.tokens = (tf && tf.tokens) || {};
+    this.skins = (tf && tf.skins) || {};
+    this.radiusRef = Number(tf && tf.radius_ref) || 9;
     this.tokensOk = !!(tf && tf.tokens);
     this.tokensRead = true;
     if (this.kind === "views") await this.loadViews();
@@ -592,7 +604,7 @@ export default class NextMove extends View {
     const b = this.rules.style.button;
     const o = this.rules.style.button_other;
     const m = this.rules.style.button_main;
-    return div().id(id).min_h(b.min_h).px(b.pad_x).flex().items_center().rounded(b.radius).track_focus(this.fh(id))
+    return div().id(id).min_h(b.min_h).px(b.pad_x).flex().items_center().rounded(this.rad(b.radius)).track_focus(this.fh(id))
       .when(!other, (el) => el.bg(this.tok(m.bg)))
       .when(other, (el) => el.border_1().border_color(this.tok(o.line_colour)))
       .when(!on, (el) => el.opacity(this.rules.button_off_opacity))
@@ -737,7 +749,7 @@ export default class NextMove extends View {
       const go = () => {
         if (!demo) run("space.select", { id: sp.id });
       };
-      return v_flex().id(id).w_full().min_h(46).px(10).py(9).gap(2).rounded(s.card.radius).track_focus(this.fh(id))
+      return v_flex().id(id).w_full().min_h(46).px(10).py(9).gap(2).rounded(this.rad(s.card.radius)).track_focus(this.fh(id))
         .when(sp.active, (el) => el.bg(this.tok("surface_raised")).border_1().border_color(this.tok(s.card.line_colour)))
         .when(!demo, (el) => el.hover((st) => st.bg(this.tok("surface_hover"))).active((st) => st.bg(this.tok("surface_selected"))))
         .focus((st) => st.border_2().border_color(this.tok("text")))
@@ -890,7 +902,7 @@ export default class NextMove extends View {
       }
     }
     buttons.child(this.button("btn-open-" + item.id, "Open", () => this.openItem(item), !demo && !!this.itemFile(item), demo ? r.demo_tip : r.no_file_text, spec ? false : undefined));
-    return v_flex().id("card-" + item.id).w_full().flex_none().px(c.pad_x).py(c.pad_y).gap(c.gap).rounded(c.radius)
+    return v_flex().id("card-" + item.id).w_full().flex_none().px(c.pad_x).py(c.pad_y).gap(c.gap).rounded(this.rad(c.radius))
       .bg(this.tok(c.bg)).border_1().border_color(this.tok(sel ? "accent" : c.line_colour))
       .on_click(() => {
         if (demo) return;
@@ -956,7 +968,7 @@ export default class NextMove extends View {
       const on = this.railOn(e);
       const chosen = e.act ? views[e.act] === view : panel === e.id;
       const id = "rail-" + e.id;
-      return div().id(id).w_full().min_h(re.min_h).flex_none().flex().items_center().justify_center().rounded(re.radius).track_focus(this.fh(id))
+      return div().id(id).w_full().min_h(re.min_h).flex_none().flex().items_center().justify_center().rounded(this.rad(re.radius)).track_focus(this.fh(id))
         .when(chosen, (el) => el.bg(this.tok("surface_raised")).border_1().border_color(this.tok("line")))
         .focus((st) => st.border_2().border_color(this.tok("text")))
         .when(on, (el) => el

@@ -15,7 +15,7 @@ import (
 
 const themesDir = "../../herdr-app/themes"
 
-var shipped = []string{"znd-dark", "znd-light", "afterhours"}
+var shipped = []string{"znd-dark", "znd-light", "afterhours", "arcade"}
 
 func load(t *testing.T, name string) Theme {
 	t.Helper()
@@ -37,7 +37,7 @@ func TestShippedThemesParse(t *testing.T) {
 			t.Errorf("%s: %d ansi colours, want 16", n, len(th.Ansi))
 		}
 	}
-	if !load(t, "znd-light").Light() || load(t, "znd-dark").Light() || load(t, "afterhours").Light() {
+	if !load(t, "znd-light").Light() || load(t, "znd-dark").Light() || load(t, "afterhours").Light() || load(t, "arcade").Light() {
 		t.Error("only znd-light is a light theme")
 	}
 }

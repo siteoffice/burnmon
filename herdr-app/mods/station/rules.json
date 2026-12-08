@@ -99,7 +99,7 @@
   },
   "scene_set_argv": ["settings", "set", "scene", "{name}", "--yes"],
   "skin_set_argv": ["settings", "set", "skin", "{name}", "--yes"],
-  "skin_znd_first": ["znd-dark", "znd-light", "afterhours"],
+  "skin_znd_first": ["znd-dark", "znd-light", "arcade", "afterhours"],
   "skin_swatch": ["surface", "foreground", "accent", "blocked", "working", "done", "idle"],
   "age_units": [
     { "min": 172800, "div": 86400, "unit": "d" },

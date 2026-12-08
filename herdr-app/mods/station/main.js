@@ -1832,10 +1832,27 @@ export default class Station extends View {
     });
   }
 
+  // rad: a corner radius scaled to the radius the shown skin sets in the skins table of the token file
+  // (night 9, paper 9, arcade 0). A skin with no entry keeps the given radius.
+  rad(base) {
+    const e = (this.skins || {})[String((settings() || {}).theme || "")];
+    if (!e || typeof e.radius !== "number") return base;
+    return Math.round((base * e.radius) / (this.radiusRef || 9));
+  }
+
+  // skinLabel: the name the picker shows for a skin: night, paper or arcade for the ZND skins, the
+  // theme's own name for any other.
+  skinLabel(name) {
+    const e = (this.skins || {})[name];
+    return e && e.label ? String(e.label) : name;
+  }
+
   async loadStatic() {
     this.rules = await readJson(appHome() + "/mods/station/rules.json");
     const tf = await readJson(appHome() + "/tokens/znd.json");
     this.tokens = (tf && tf.tokens) || {};
+    this.skins = (tf && tf.skins) || {};
+    this.radiusRef = Number(tf && tf.radius_ref) || 9;
     this.tokensOk = !!(tf && tf.tokens);
     this.tokensRead = true;
     // The one flag of reduced motion (spec scope 8). Herdr exposes no value for it today.
@@ -2939,19 +2956,20 @@ export default class Station extends View {
     const w = r.words;
     const cards = skinCards(this.skinList, this.skinCurrent, r.skin_znd_first, r.skin_swatch).map((c) => {
       const id = "skin-" + c.name;
+      const label = this.skinLabel(c.name);
       const word = c.light ? w.skin_light : w.skin_dark;
-      const chip = (col) => div().w(SKIN_CHIP_W).h(SKIN_CHIP_H).flex_none().rounded(2).when(!!col, (el) => el.bg(col));
-      const swatch = v_flex().w(SKIN_W - 16).h(SKIN_SWATCH_H).flex_none().rounded(3).p(6).gap(4).bg(c.swatch[0] || this.tok("surface_raised"))
-        .child(div().h(ROW_H).flex_none().truncate().text_size(12).text_color(c.swatch[1] || this.tok("text")).child("Aa " + c.name))
+      const chip = (col) => div().w(SKIN_CHIP_W).h(SKIN_CHIP_H).flex_none().rounded(this.rad(2)).when(!!col, (el) => el.bg(col));
+      const swatch = v_flex().w(SKIN_W - 16).h(SKIN_SWATCH_H).flex_none().rounded(this.rad(3)).p(6).gap(4).bg(c.swatch[0] || this.tok("surface_raised"))
+        .child(div().h(ROW_H).flex_none().truncate().text_size(12).text_color(c.swatch[1] || this.tok("text")).child("Aa " + label))
         .child(h_flex().h(SKIN_CHIP_H).flex_none().gap(3).children(c.swatch.slice(2).map(chip)));
-      return v_flex().id(id).w(SKIN_W).h(SKIN_H).flex_none().rounded(4).border_2().p(6).gap(4)
+      return v_flex().id(id).w(SKIN_W).h(SKIN_H).flex_none().rounded(this.rad(4)).border_2().p(6).gap(4)
         .border_color(c.current ? this.tok("accent") : this.tok("surface_raised"))
         .bg(c.current ? this.tok("surface_selected") : this.tok("surface_raised"))
         .track_focus(this.fh(id)).tab_index(0)
         .focus((s) => s.border_color(this.tok("text")))
         .hover((s) => s.bg(this.tok("surface_hover")))
         .active((s) => s.bg(this.tok("surface_selected")))
-        .tooltip(c.name + ", " + word)
+        .tooltip(label + ", " + word)
         .on_click((e, cx2) => this.pickSkin(c.name, cx2))
         .on_key_down((e, cx2) => {
           if (e.keystroke === "enter") {
@@ -2961,7 +2979,7 @@ export default class Station extends View {
         })
         .child(swatch)
         .child(h_flex().h(ROW_H + 2).flex_none().items_center().gap(6)
-          .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(this.tok("text")).child(c.name))
+          .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(this.tok("text")).child(label))
           .child(div().flex_none().text_size(11).text_color(this.tok("text_muted")).child(word))
           .when(c.current, (el) => el.child(div().flex_none().text_size(11).text_color(this.tok("accent")).child(w.skin_current))));
     });

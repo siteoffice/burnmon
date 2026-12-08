@@ -104,7 +104,7 @@ func TestSkinRulesAndWords(t *testing.T) {
 	if strings.Join(r.SkinSetArgv, " ") != "settings set skin {name} --yes" {
 		t.Errorf("skin_set_argv = %v", r.SkinSetArgv)
 	}
-	if strings.Join(r.SkinZndFirst, ",") != "znd-dark,znd-light,afterhours" {
+	if strings.Join(r.SkinZndFirst, ",") != "znd-dark,znd-light,arcade,afterhours" {
 		t.Errorf("skin_znd_first = %v", r.SkinZndFirst)
 	}
 	if strings.Join(r.SkinSwatch, ",") != "surface,foreground,accent,blocked,working,done,idle" {

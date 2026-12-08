@@ -1,6 +1,12 @@
 {
   "schema": 1,
   "note": "Each name maps to a colour name of the current Herdr theme. No colour value lives here.",
+  "radius_ref": 9,
+  "skins": {
+    "znd-dark": { "label": "night", "radius": 9 },
+    "znd-light": { "label": "paper", "radius": 9 },
+    "arcade": { "label": "arcade", "radius": 0 }
+  },
   "tokens": {
     "text": "foreground",
     "text_muted": "muted",

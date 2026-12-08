@@ -68,7 +68,7 @@ func TestDA05T9BurnLine(t *testing.T) {
 	}
 	src := readFile(t, "main.js")
 	line := fnSlice(t, src, "  renderLine(cx) {", "\n  // renderStrip is")
-	order := []string{"w.line_label", "five_hour_week", "costText", "w.sessions_line", "headerWord(r, st, now)", "skinName(", "w.world_view"}
+	order := []string{"w.line_label", "five_hour_week", "costText", "w.sessions_line", "headerWord(r, st, now)", "skinLabel(", "w.world_view"}
 	last := -1
 	for _, need := range order {
 		at := strings.Index(line, need)

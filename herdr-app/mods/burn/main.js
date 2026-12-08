@@ -239,6 +239,8 @@ export default class Burn extends View {
     this.kind = given.view || "burn";
     this.rules = null;
     this.tokens = {};
+    this.skins = {};
+    this.radiusRef = 9;
     this.tokensOk = false;
     this.missingTokens = {};
     this.busy = false;
@@ -263,8 +265,26 @@ export default class Burn extends View {
     this.rules = await readJson(appHome() + "/mods/burn/rules.json");
     const tf = await readJson(appHome() + "/tokens/znd.json");
     this.tokens = (tf && tf.tokens) || {};
+    this.skins = (tf && tf.skins) || {};
+    this.radiusRef = Number(tf && tf.radius_ref) || 9;
     this.tokensOk = !!(tf && tf.tokens);
     this.tokensRead = true;
+  }
+
+  // rad: a corner radius of the shared style block scaled to the radius the shown skin sets in the
+  // skins table of the token file (night 9, paper 9, arcade 0). A skin with no entry keeps the block's radius.
+  rad(base) {
+    const e = this.skins[skinName()];
+    if (!e || typeof e.radius !== "number") return base;
+    return Math.round((base * e.radius) / this.radiusRef);
+  }
+
+  // skinLabel: the name the burn line shows for the skin: night, paper or arcade for the ZND skins,
+  // the theme's own name for any other.
+  skinLabel() {
+    const n = skinName();
+    const e = this.skins[n];
+    return e && e.label ? String(e.label) : n;
   }
 
   // The data timer: a read every poll_ms, and one per hidden_poll_ms while the
@@ -460,7 +480,7 @@ export default class Burn extends View {
     const s = r.style;
     const st = this.cur();
     const now = Date.now();
-    const card = () => v_flex().w_full().flex_none().px(s.card.pad_x).py(s.card.pad_y).gap(s.card.gap).rounded(s.card.radius)
+    const card = () => v_flex().w_full().flex_none().px(s.card.pad_x).py(s.card.pad_y).gap(s.card.gap).rounded(this.rad(s.card.radius))
       .bg(this.tok(s.card.bg)).border_1().border_color(this.tok(s.card.line_colour));
     const mono = (el, size, colour) => el.text_size(size).font_family(s.font_mono).text_color(this.tok(colour));
     const units = st.data ? st.data.units : [];
@@ -520,7 +540,7 @@ export default class Burn extends View {
   button(id, label, onClick, enabled, other, offTip) {
     const on = enabled !== false;
     const o = this.rules.style.button_other;
-    return div().id(id).h(24).px(10).flex().items_center().rounded(4).track_focus(this.fh(id))
+    return div().id(id).h(24).px(10).flex().items_center().rounded(this.rad(4)).track_focus(this.fh(id))
       .when(!other, (el) => el.bg(this.tok("button")))
       .when(!!other, (el) => el.border_1().border_color(this.tok(o.line_colour)))
       .when(!on, (el) => el.opacity(this.rules.button_off_opacity))
@@ -590,7 +610,7 @@ export default class Burn extends View {
     // Right: the skin name opens the theme picker, "World view" shows the Station floor. Off in the demo.
     return bar
       .child(div().flex_1().min_w(0))
-      .child(this.button("line-skin", demo ? dm.skin : skinName(), () => this.showThemes(), !demo, true, w.demo).tooltip(demo ? w.demo : w.skin_tip))
+      .child(this.button("line-skin", demo ? dm.skin : this.skinLabel(), () => this.showThemes(), !demo, true, w.demo).tooltip(demo ? w.demo : w.skin_tip))
       .child(this.button("line-world", w.world_view, () => this.showWorld(), !demo, true, w.demo).tooltip(demo ? w.demo : w.world_tip));
   }
 
