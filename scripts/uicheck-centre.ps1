@@ -24,7 +24,8 @@ if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
     exit 1
 }
 $targetChecks = @($args)
-if ($targetChecks.Count -eq 0) { $targetChecks = @("gitpage") }
+# The default run: the gitpage group, then the press and Back cases of run B21.
+if ($targetChecks.Count -eq 0) { $targetChecks = @("gitpage", "centre/boxpress", "centre/unitpress", "centre/backfile") }
 # centre/noroot needs the exe started with no folder, the gitpage checks need the fixture root:
 # two launches, so they cannot share one call.
 if (($targetChecks -contains "centre/noroot") -and $targetChecks.Count -gt 1) {
@@ -105,6 +106,23 @@ Invoke-Git $feat @("switch", "-q", "-c", "feat")
 Add-File $feat "d.txt" "four"
 Invoke-Git $feat @("add", "d.txt")
 Invoke-Git $feat @("commit", "-q", "-m", "feature work")
+
+# Three unit folders (alpha, with beta and gamma under it by parent name) and a small plan file, so the
+# Units map and the Plan map each hold boxes in two columns for the press cases. Plain folders, not repos,
+# so the Git page rows stay as they are.
+foreach ($u in @(
+        @("alpha", '{"name":"alpha","type":"company"}'),
+        @("beta", '{"name":"beta","parent":"alpha","type":"project"}'),
+        @("gamma", '{"name":"gamma","parent":"alpha","type":"project"}'))) {
+    $ud = Join-Path $root $u[0]
+    New-Item -ItemType Directory -Force -Path $ud | Out-Null
+    Add-File $ud "siteoffice.json" $u[1]
+}
+Add-File $root "siteoffice.plan.json" ('{"schemaVersion":1,' +
+    '"goals":[{"id":"g1","title":"Goal one","kind":"goal"}],' +
+    '"lines":[{"id":"l1","title":"Line one","kind":"line"}],' +
+    '"items":[{"id":"i1","title":"Item one","kind":"product"},{"id":"i2","title":"Item two","kind":"project"}],' +
+    '"links":[{"from":"g1","to":"l1","relation":"leads to"},{"from":"l1","to":"i1","relation":"leads to"},{"from":"l1","to":"i2","relation":"leads to"}]}')
 
 # From here the exe reads the real git on this machine, not the fixture identity.
 Remove-Item Env:\GIT_CONFIG_GLOBAL, Env:\GIT_CONFIG_NOSYSTEM -ErrorAction SilentlyContinue

@@ -240,6 +240,7 @@ var gitpageCases = []gitpageCase{
 	{"strip", caseGitpageStrip},
 	{"lane", caseGitpageLane},
 	{"width", caseGitpageWidth},
+	{"back", caseGitpageBack},
 }
 
 func init() {
