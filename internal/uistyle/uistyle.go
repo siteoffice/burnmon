@@ -18,8 +18,10 @@ var Buttons string
 // Marker is the comment an app's page carries where the block goes.
 const Marker = "/*BM_UISTYLE*/"
 
-// Inject returns page with Marker replaced by Buttons. A page without the
-// marker is returned as it is.
+// Inject returns page with Marker replaced by Buttons and StateWordsMarker
+// replaced by the state word table. A page without a marker keeps that part as
+// it is.
 func Inject(page string) string {
-	return strings.Replace(page, Marker, Buttons, 1)
+	page = strings.Replace(page, Marker, Buttons, 1)
+	return strings.Replace(page, StateWordsMarker, stateWordsScript(), 1)
 }

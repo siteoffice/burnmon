@@ -41,7 +41,7 @@ func TestR8CountAndSourceAreTwoRows(t *testing.T) {
 		t.Error("sourceLine does not read source_words")
 	}
 	insp := fnBody(t, src, "renderInspector(_cx) {")
-	for _, need := range []string{"this.sourceLine()", "inspector_count_row_px", ".tooltip(line)", ".tooltip(source)"} {
+	for _, need := range []string{"this.sourceLine()", "inspector_count_row_px", ".tooltip(text)", "const source = "} {
 		if !strings.Contains(insp, need) {
 			t.Errorf("renderInspector lacks %q", need)
 		}
@@ -113,21 +113,18 @@ func TestR9InspectorFallsBackToLongestWaiting(t *testing.T) {
 	}
 }
 
-// R9: the inspector block is in the dock column, outside the centre stack, so it shows on
-// every view.
+// R9 (rewritten in DA.03): the inspector block left the layout with the dock column, so it never
+// sits inside the centre stack. Its view stays in main.js for the probe pane of the look turns.
 func TestR9InspectorOutsideTheStack(t *testing.T) {
 	lay := readFile(t, "../../layouts/groundwork.json")
-	stack := strings.Index(lay, `"id": "centre"`)
-	insp := strings.Index(lay, `"id": "inspector"`)
-	dock := strings.Index(lay, `"id": "dock"`)
-	if stack < 0 || insp < 0 || dock < 0 || insp < dock {
-		t.Fatal("layout lacks centre, dock or inspector")
+	if !strings.Contains(lay, `"id": "centre"`) {
+		t.Fatal("layout lacks centre")
 	}
-	if insp < stack && stack < dock {
-		t.Error("the inspector sits inside the centre stack")
+	if strings.Contains(lay, `"view": "inspector"`) || strings.Contains(lay, `"id": "inspector"`) {
+		t.Error("the inspector is in the layout; DA.03 took it out with the dock")
 	}
-	if !strings.Contains(lay[insp:insp+300], `"view": "inspector"`) {
-		t.Error("the inspector block does not show the inspector view")
+	if !strings.Contains(readFile(t, "main.js"), `case "inspector": return this.renderInspector(cx);`) {
+		t.Error("main.js no longer draws the view inspector")
 	}
 }
 

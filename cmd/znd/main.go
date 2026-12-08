@@ -92,7 +92,8 @@ const usage = "usage: znd answer <gate-wait-id> approve|send-back (--dry-run | -
 	"       znd waits [--json] [-foreman <dir>] [-config <file>] [-snapshot <file>]   (read command)\n" +
 	"       znd live [--json] [-config <file>]   (read command)\n" +
 	"       znd settings show --json   (read command)\n" +
-	"       znd settings set <key> <value> (--dry-run | --yes)"
+	"       znd settings set <key> <value> (--dry-run | --yes)\n" +
+	"       znd skin --json   (read command)"
 
 func run(args []string, stdout, stderr io.Writer, d deps) int {
 	if len(args) == 0 {
@@ -114,6 +115,8 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		return runLive(args[1:], stdout, stderr, d)
 	case "settings":
 		return runSettings(args[1:], stdout, stderr, d)
+	case "skin":
+		return runSkin(args[1:], stdout, stderr, d)
 	case "--version":
 		fmt.Fprintln(stdout, "znd "+version)
 		return exitOK

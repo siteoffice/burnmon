@@ -1,0 +1,15 @@
+{
+ "schema": 0,
+ "name": "site-place",
+ "kind": "place",
+ "title": "Site yard",
+ "blurb": "A building site: cabins, a crane and a pigeon.",
+ "preview": "preview.png",
+ "place": "place.json",
+ "credits": [
+  {
+   "source": "drawn for ZND by tools/station_atlas/place_site.py (every part)",
+   "licence": "CC0"
+  }
+ ]
+}

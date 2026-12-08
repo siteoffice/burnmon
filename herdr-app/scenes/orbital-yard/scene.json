@@ -1,0 +1,15 @@
+{
+ "schema": 0,
+ "name": "orbital-yard",
+ "kind": "stage",
+ "title": "Orbital yard",
+ "blurb": "A station above a planet: a module per unit, a helmet per agent.",
+ "preview": "preview.svg",
+ "stage": "stage.json",
+ "credits": [
+  {
+   "source": "drawn for ZND by tools/station_atlas/orbit_art.py",
+   "licence": "CC0"
+  }
+ ]
+}

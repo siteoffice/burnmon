@@ -1,0 +1,2380 @@
+{
+ "schema": 0,
+ "name": "site-place",
+ "kind": "place",
+ "tile": 16,
+ "scales": [
+  1,
+  2,
+  3,
+  4,
+  5,
+  6
+ ],
+ "title": "Site",
+ "author": "ZeroNonsense.dev",
+ "licence": "CC0",
+ "credits": [
+  {
+   "source": "drawn for ZND by tools/station_atlas/place_site.py (every part)",
+   "licence": "CC0"
+  }
+ ],
+ "preview": "preview.png",
+ "worker_px_1x": 22,
+ "ground": {
+  "day": "ground",
+  "night": "ground_night"
+ },
+ "outside": null,
+ "edge": {
+  "inset": 0,
+  "top": {
+   "one": "fence_h",
+   "eight": "fence_h8"
+  },
+  "bottom": {
+   "one": "fence_h",
+   "eight": "fence_h8"
+  },
+  "side": {
+   "one": "fence_v",
+   "eight": "fence_v8"
+  },
+  "corner": null,
+  "gate": {
+   "from": -1,
+   "w": 4,
+   "open": "gate_open",
+   "shut": "gate_shut",
+   "sign": "shut_gate"
+  }
+ },
+ "paths": {
+  "h": {
+   "one": "plank_h",
+   "eight": "plank_h8"
+  },
+  "v": {
+   "one": "plank_v",
+   "eight": "plank_v8"
+  }
+ },
+ "layout": {
+  "room_gap": 2,
+  "margin": 2,
+  "one_row_extra": 6,
+  "rows_extra": 2,
+  "rule": "try one row and more rows at each whole scale from 6 down to 1; keep the largest scale, fewer rows win a tie"
+ },
+ "rooms": [
+  {
+   "desks": 2,
+   "w": 10,
+   "h": 9,
+   "wall": 3,
+   "slots": [
+    [
+     32,
+     64
+    ],
+    [
+     80,
+     64
+    ]
+   ],
+   "door_x": 64,
+   "door_w": 32,
+   "board": [
+    10,
+    2,
+    140,
+    20
+   ],
+   "picture": {
+    "day": "cabin_C2",
+    "night": "cabin_C2_night"
+   },
+   "door_glow": {
+    "part": "glow_door",
+    "dx": -8,
+    "dy": 0
+   },
+   "furniture": [
+    {
+     "part": "plant",
+     "x": 17,
+     "y": -30
+    },
+    {
+     "part": "cabinet",
+     "x": 128,
+     "y": -30
+    }
+   ]
+  },
+  {
+   "desks": 4,
+   "w": 17,
+   "h": 9,
+   "wall": 3,
+   "slots": [
+    [
+     32,
+     64
+    ],
+    [
+     80,
+     64
+    ],
+    [
+     160,
+     64
+    ],
+    [
+     208,
+     64
+    ]
+   ],
+   "door_x": 112,
+   "door_w": 32,
+   "board": [
+    10,
+    2,
+    252,
+    20
+   ],
+   "picture": {
+    "day": "cabin_C4",
+    "night": "cabin_C4_night"
+   },
+   "door_glow": {
+    "part": "glow_door",
+    "dx": -8,
+    "dy": 0
+   },
+   "furniture": [
+    {
+     "part": "plant",
+     "x": 17,
+     "y": -30
+    },
+    {
+     "part": "plant",
+     "x": 129,
+     "y": -30
+    },
+    {
+     "part": "cabinet",
+     "x": 144,
+     "y": -30
+    }
+   ]
+  }
+ ],
+ "desk": {
+  "at": {
+   "chair": [
+    9,
+    6
+   ],
+   "sit": [
+    12,
+    2
+   ],
+   "lean": [
+    12,
+    1
+   ],
+   "stand": [
+    31,
+    15
+   ],
+   "desk": [
+    2,
+    18
+   ],
+   "monitor": [
+    4,
+    10
+   ],
+   "empty": [
+    26,
+    14
+   ]
+  },
+  "parts": {
+   "desk": "desk",
+   "chair": "chair",
+   "monitor_on": [
+    "monitor_0",
+    "monitor_1"
+   ],
+   "monitor_off": "monitor_off"
+  },
+  "keyboard": {
+   "x": 16,
+   "y": 22,
+   "w": 12,
+   "h": 3
+  },
+  "plate": {
+   "x": 1,
+   "y": 36,
+   "w": 46,
+   "h": 12
+  },
+  "hit": {
+   "x": 0,
+   "y": -2,
+   "w": 48,
+   "h": 50
+  },
+  "none": {
+   "x": 0,
+   "y": 10,
+   "w": 44
+  },
+  "more": {
+   "x": 2,
+   "y": 20,
+   "w": 44,
+   "hit": {
+    "x": 0,
+    "y": 14,
+    "w": 48,
+    "h": 16
+   }
+  },
+  "life": []
+ },
+ "workers": {
+  "looks": 8,
+  "part": "worker_L{look}_{pose}",
+  "state": {
+   "working": {
+    "poses": [
+     "sit_0",
+     "sit_1"
+    ],
+    "at": "sit",
+    "monitor": true
+   },
+   "blocked": {
+    "poses": [
+     "wave_0",
+     "wave_1"
+    ],
+    "at": "stand",
+    "mark": "bubble"
+   },
+   "done": {
+    "poses": [
+     "done"
+    ],
+    "at": "stand",
+    "mark": "tick"
+   },
+   "idle": {
+    "poses": [
+     "mug"
+    ],
+    "at": "lean",
+    "steps": [
+     {
+      "after_s": 600,
+      "mark": "mug2"
+     },
+     {
+      "after_s": 3600,
+      "mark": "zzz"
+     }
+    ]
+   }
+  },
+  "no_agent": {
+   "part": "chair_empty",
+   "at": "empty",
+   "chair": false
+  },
+  "long_run": {
+   "after_s": 3600,
+   "part": "thermos",
+   "at": "desk",
+   "dx": 24,
+   "dy": -7,
+   "hover": "long_run"
+  }
+ },
+ "marks": {
+  "bubble": {
+   "part": "mark_bubble",
+   "at": [
+    31,
+    -1
+   ]
+  },
+  "tick": {
+   "part": "mark_tick",
+   "at": [
+    31,
+    -1
+   ]
+  },
+  "zzz": {
+   "part": "mark_zzz",
+   "at": [
+    12,
+    -14
+   ]
+  },
+  "mug2": {
+   "part": "mark_mug2",
+   "at": [
+    30,
+    4
+   ]
+  }
+ },
+ "landmarks": [
+  {
+   "name": "crane",
+   "part": "crane_12_0",
+   "tiles": [
+    12,
+    4
+   ],
+   "order": 1,
+   "main": true,
+   "anchor": {
+    "row": [
+     "left+1",
+     "top+1"
+    ],
+    "rows": [
+     "left+1",
+     "top+1"
+    ]
+   },
+   "variants": {
+    "row": {
+     "stem": "crane_12",
+     "tiles": [
+      12,
+      4
+     ]
+    },
+    "rows": {
+     "stem": "crane_8",
+     "tiles": [
+      8,
+      4
+     ]
+    }
+   },
+   "life": [
+    {
+     "key": "any_working",
+     "frames": [
+      "_0",
+      "_1",
+      "_2",
+      "_1"
+     ],
+     "still": "_0"
+    },
+    {
+     "key": "december",
+     "overlay": {
+      "part": "december",
+      "dx": 31,
+      "dy": 12
+     },
+     "hover": "december"
+    },
+    {
+     "key": "all_done",
+     "overlay": {
+      "part": "done_sign",
+      "dx": 36,
+      "dy": 44
+     },
+     "hover": "all_done"
+    }
+   ],
+   "rule": "top left corner of the inside; jib 8 tiles when the plan is two rows; the hook swings while any agent works"
+  },
+  {
+   "name": "container",
+   "part": "container",
+   "tiles": [
+    5,
+    2
+   ],
+   "order": 2,
+   "anchor": {
+    "row": [
+     "right-8",
+     "top+1"
+    ],
+    "rows": [
+     "right-7",
+     "top+1"
+    ]
+   },
+   "rule": "top right corner",
+   "life": []
+  },
+  {
+   "name": "pallets",
+   "part": "pallets",
+   "tiles": [
+    2,
+    2
+   ],
+   "order": 3,
+   "anchor": {
+    "row": [
+     "right-7",
+     "top+4"
+    ],
+    "rows": [
+     "right-6",
+     "top+4"
+    ]
+   },
+   "rule": "beside the container",
+   "life": []
+  },
+  {
+   "name": "skip",
+   "part": "skip",
+   "tiles": [
+    3,
+    2
+   ],
+   "order": 4,
+   "anchor": {
+    "row": [
+     "left+1",
+     "top+6"
+    ],
+    "rows": [
+     "left+1",
+     "top+9"
+    ]
+   },
+   "rule": "left side, away from the rooms",
+   "life": []
+  },
+  {
+   "name": "excavator",
+   "part": "excavator",
+   "tiles": [
+    6,
+    3
+   ],
+   "order": 5,
+   "anchor": {
+    "row": [
+     "right-9",
+     "bottom-4"
+    ],
+    "rows": [
+     "right-8",
+     "bottom-4"
+    ]
+   },
+   "rule": "bottom right corner",
+   "life": []
+  },
+  {
+   "name": "hole",
+   "part": "hole",
+   "tiles": [
+    3,
+    3
+   ],
+   "order": 6,
+   "anchor": {
+    "row": [
+     "centre+8",
+     "top+3"
+    ],
+    "rows": [
+     "right-6",
+     "bottom-9"
+    ]
+   },
+   "rule": "right of the middle, three cones round it",
+   "life": []
+  },
+  {
+   "name": "mixer",
+   "part": "mixer_0",
+   "tiles": [
+    3,
+    3
+   ],
+   "order": 7,
+   "anchor": {
+    "row": [
+     "centre-1",
+     "top+1"
+    ],
+    "rows": [
+     "right-5",
+     "bottom-13"
+    ]
+   },
+   "life": [
+    {
+     "key": "all_working",
+     "loop": {
+      "part": "mixer_1",
+      "period": 700
+     }
+    }
+   ],
+   "rule": "free ground, turns while every agent works"
+  },
+  {
+   "name": "picnic",
+   "part": "picnic",
+   "tiles": [
+    3,
+    2
+   ],
+   "order": 8,
+   "anchor": {
+    "row": [
+     "centre-10",
+     "top+2"
+    ],
+    "rows": [
+     "left+1",
+     "bottom-4"
+    ]
+   },
+   "rule": "a break spot",
+   "life": [
+    {
+     "key": "monday_am",
+     "overlay": {
+      "part": "queue_sign",
+      "dx": 8,
+      "dy": 16
+     },
+     "hover": "monday_am"
+    },
+    {
+     "key": "lunch",
+     "overlay": {
+      "part": "lunch_food",
+      "dx": 6,
+      "dy": 9
+     },
+     "hover": "lunch"
+    }
+   ]
+  },
+  {
+   "name": "toilet",
+   "part": "toilet",
+   "tiles": [
+    3,
+    3
+   ],
+   "order": 9,
+   "anchor": {
+    "row": [
+     "left+7",
+     "bottom-4"
+    ],
+    "rows": [
+     "left+1",
+     "bottom-8"
+    ]
+   },
+   "rule": "beside the picnic table",
+   "life": []
+  },
+  {
+   "name": "coffee",
+   "part": "coffee",
+   "tiles": [
+    2,
+    2
+   ],
+   "order": 10,
+   "anchor": {
+    "row": [
+     "left+11",
+     "bottom-3"
+    ],
+    "rows": [
+     "left+5",
+     "bottom-3"
+    ]
+   },
+   "rule": "beside the toilet",
+   "life": []
+  },
+  {
+   "name": "generator",
+   "part": "generator",
+   "tiles": [
+    2,
+    3
+   ],
+   "order": 11,
+   "anchor": {
+    "row": [
+     "gate-6",
+     "bottom-4"
+    ],
+    "rows": [
+     "left+1",
+     "bottom-12"
+    ]
+   },
+   "life": [
+    {
+     "key": "burn_high",
+     "swap": "generator_smoke",
+     "hover": "burn_high"
+    }
+   ],
+   "rule": "near the gate, smokes at burn_high"
+  },
+  {
+   "name": "gate_board",
+   "part": "gate_board",
+   "tiles": [
+    4,
+    2
+   ],
+   "order": 12,
+   "role": "gate_sign",
+   "anchor": {
+    "row": [
+     "gate+7",
+     "bottom-3"
+    ],
+    "rows": [
+     "gate+7",
+     "bottom-3"
+    ]
+   },
+   "rule": "near the gate",
+   "life": []
+  },
+  {
+   "name": "crate",
+   "part": "crate",
+   "tiles": [
+    2,
+    1
+   ],
+   "order": 13,
+   "when": "friday_late",
+   "hover": "friday_crate",
+   "anchor": {
+    "row": [
+     "gate+5",
+     "bottom-3"
+    ],
+    "rows": [
+     "right-9",
+     "bottom-3"
+    ]
+   },
+   "rule": "by the gate, only on a Friday after 16:00",
+   "life": []
+  },
+  {
+   "name": "puddle",
+   "part": "puddle",
+   "tiles": [
+    2,
+    1
+   ],
+   "order": 14,
+   "cls": "life",
+   "anchor": {
+    "row": [
+     "gate+8",
+     "bottom-5"
+    ],
+    "rows": [
+     "right-8",
+     "top+7"
+    ]
+   },
+   "rule": "on the way to the gate",
+   "life": []
+  },
+  {
+   "name": "xmas tree",
+   "part": "xmas_tree",
+   "tiles": [
+    1,
+    2
+   ],
+   "order": 15,
+   "when": "december",
+   "hover": "xmas_tree",
+   "anchor": {
+    "row": [
+     "gate-6",
+     "bottom-3"
+    ],
+    "rows": [
+     "gate-6",
+     "bottom-3"
+    ]
+   },
+   "rule": "by the gate, only in December"
+  }
+ ],
+ "props": {
+  "part": "prop_{kind}",
+  "per_landmark": 1,
+  "clusters": {
+   "storage": [
+    "container",
+    "pallets",
+    "skip"
+   ],
+   "break": [
+    "picnic",
+    "toilet",
+    "coffee"
+   ],
+   "works": [
+    "hole",
+    "excavator",
+    "mixer"
+   ]
+  },
+  "kinds": {
+   "storage": [
+    "barrel",
+    "barrel",
+    "planks",
+    "sandbags"
+   ],
+   "break": [
+    "barrel",
+    "sandbags"
+   ],
+   "works": [
+    "cones",
+    "wheelbarrow",
+    "bricks",
+    "cones",
+    "bricks"
+   ]
+  }
+ },
+ "lamps": {
+  "day": "pole_off",
+  "night": "pole_on",
+  "tiles": [
+   1,
+   2
+  ],
+  "pool": {
+   "part": "pool",
+   "dx": -32,
+   "dy": 8
+  },
+  "spots": "block_corners",
+  "hover": "night"
+ },
+ "mover": {
+  "frames": [
+   "pigeon_0",
+   "pigeon_1"
+  ],
+  "stay_ticks": 10,
+  "hover": "pigeon",
+  "spots": [
+   {
+    "edge": "top",
+    "from": 2,
+    "every": 4,
+    "to": "right-3",
+    "dx": 1,
+    "dy": 0
+   }
+  ]
+ },
+ "nofar": {
+  "frames": [
+   "nofar_0",
+   "nofar_1"
+  ],
+  "path": "main_row",
+  "sweep_key": "all_idle",
+  "sweep_lines": [
+   "sweeping, as every day",
+   "nothing here but dust"
+  ],
+  "key_lines": {
+   "burn_high": "burn_high",
+   "night": "night",
+   "friday_late": "friday_crate"
+  }
+ },
+ "ink": {
+  "board": "#2a1e10",
+  "small": "#6a4a28",
+  "keyboard": "#3a424e"
+ },
+ "demo": {
+  "keys": [
+   "burn_high"
+  ],
+  "rooms": [
+   {
+    "name": "burnmon",
+    "desks": [
+     {
+      "plate": "Claude Code",
+      "agent": true,
+      "status": "working",
+      "mins": 0,
+      "addr": "demo:1"
+     },
+     {
+      "plate": "Codex",
+      "agent": true,
+      "status": "working",
+      "mins": 75,
+      "addr": "demo:2"
+     },
+     {
+      "plate": "Copilot CLI",
+      "agent": true,
+      "status": "blocked",
+      "mins": 4,
+      "addr": "demo:3"
+     },
+     {
+      "plate": "Claude Code 2",
+      "agent": true,
+      "status": "done",
+      "mins": 0,
+      "addr": "demo:4"
+     }
+    ]
+   },
+   {
+    "name": "groundwork",
+    "desks": [
+     {
+      "plate": "Claude Code",
+      "agent": true,
+      "status": "idle",
+      "mins": 14,
+      "addr": "demo:5"
+     },
+     {
+      "plate": "Hermes",
+      "agent": true,
+      "status": "idle",
+      "mins": 75,
+      "addr": "demo:6"
+     }
+    ]
+   },
+   {
+    "name": "website",
+    "desks": [
+     {
+      "plate": "pwsh",
+      "agent": false,
+      "status": "",
+      "mins": 0,
+      "addr": "demo:7"
+     },
+     {
+      "plate": "Claude Code",
+      "agent": true,
+      "status": "blocked",
+      "mins": 1,
+      "addr": "demo:8"
+     }
+    ]
+   }
+  ]
+ },
+ "lines": [
+  "mind the cones",
+  "hard hats on",
+  "found a bolt",
+  "coffee is cold",
+  "the gate was open",
+  "nobody owns this puddle"
+ ],
+ "gags": {
+  "friday_crate": "do not deploy",
+  "shut_gate": "back in 5 min (since HH:MM)",
+  "toilet": "occupied",
+  "skip": "legacy",
+  "hole": "technical debt",
+  "gate_board": "days since the last force push: 0",
+  "burn_high": "the generator smokes",
+  "night": "floodlights on and the cabin windows glow",
+  "pigeon": "moves to another post now and then",
+  "december": "a string of lights on the crane. Safety has signed off",
+  "xmas_tree": "a small tree by the gate. It is also on the site plan",
+  "monday_am": "queue starts here, it is Monday",
+  "lunch": "lunch, until 13:00. The picnic table is open",
+  "all_done": "nothing is on fire",
+  "long_run": "a thermos by the desk: this agent has worked for over an hour"
+ },
+ "retired_files": [
+  "hat_item_s1.png",
+  "hat_item_s2.png",
+  "hat_item_s3.png",
+  "hat_item_s4.png",
+  "hat_item_s5.png",
+  "hat_item_s6.png",
+  "printer_s1.png",
+  "printer_s2.png",
+  "printer_s3.png",
+  "printer_s4.png",
+  "printer_s5.png",
+  "printer_s6.png",
+  "rack_s1.png",
+  "rack_s2.png",
+  "rack_s3.png",
+  "rack_s4.png",
+  "rack_s5.png",
+  "rack_s6.png"
+ ],
+ "parts": {
+  "cabin_C2": {
+   "file": "cabin_C2_s{s}.png",
+   "w": 160,
+   "h": 144
+  },
+  "cabin_C2_night": {
+   "file": "cabin_C2_night_s{s}.png",
+   "w": 160,
+   "h": 144
+  },
+  "cabin_C4": {
+   "file": "cabin_C4_s{s}.png",
+   "w": 272,
+   "h": 144
+  },
+  "cabin_C4_night": {
+   "file": "cabin_C4_night_s{s}.png",
+   "w": 272,
+   "h": 144
+  },
+  "cabinet": {
+   "file": "cabinet_s{s}.png",
+   "w": 16,
+   "h": 30
+  },
+  "chair": {
+   "file": "chair_s{s}.png",
+   "w": 22,
+   "h": 20
+  },
+  "chair_empty": {
+   "file": "chair_empty_s{s}.png",
+   "w": 22,
+   "h": 20
+  },
+  "coffee": {
+   "file": "coffee_s{s}.png",
+   "w": 22,
+   "h": 24
+  },
+  "container": {
+   "file": "container_s{s}.png",
+   "w": 80,
+   "h": 32,
+   "texts": [
+    [
+     21,
+     12,
+     31,
+     8,
+     "ARCHIVE",
+     "#3c4a6a"
+    ]
+   ]
+  },
+  "crane_12_0": {
+   "file": "crane_12_0_s{s}.png",
+   "w": 192,
+   "h": 64
+  },
+  "crane_12_1": {
+   "file": "crane_12_1_s{s}.png",
+   "w": 192,
+   "h": 64
+  },
+  "crane_12_2": {
+   "file": "crane_12_2_s{s}.png",
+   "w": 192,
+   "h": 64
+  },
+  "crane_8_0": {
+   "file": "crane_8_0_s{s}.png",
+   "w": 128,
+   "h": 64
+  },
+  "crane_8_1": {
+   "file": "crane_8_1_s{s}.png",
+   "w": 128,
+   "h": 64
+  },
+  "crane_8_2": {
+   "file": "crane_8_2_s{s}.png",
+   "w": 128,
+   "h": 64
+  },
+  "crate": {
+   "file": "crate_s{s}.png",
+   "w": 32,
+   "h": 16,
+   "texts": [
+    [
+     8,
+     6,
+     16,
+     8,
+     "do not deploy",
+     "#b02818"
+    ]
+   ]
+  },
+  "desk": {
+   "file": "desk_s{s}.png",
+   "w": 32,
+   "h": 18
+  },
+  "excavator": {
+   "file": "excavator_s{s}.png",
+   "w": 96,
+   "h": 48
+  },
+  "fence_h": {
+   "file": "fence_h_s{s}.png",
+   "w": 16,
+   "h": 16
+  },
+  "fence_h8": {
+   "file": "fence_h8_s{s}.png",
+   "w": 128,
+   "h": 16
+  },
+  "fence_v": {
+   "file": "fence_v_s{s}.png",
+   "w": 16,
+   "h": 16
+  },
+  "fence_v8": {
+   "file": "fence_v8_s{s}.png",
+   "w": 16,
+   "h": 128
+  },
+  "gate_board": {
+   "file": "gate_board_s{s}.png",
+   "w": 64,
+   "h": 32,
+   "texts": [
+    [
+     4,
+     6,
+     56,
+     8,
+     "days since the last",
+     "#2a303a"
+    ],
+    [
+     4,
+     14,
+     56,
+     8,
+     "force push: 0",
+     "#b02818"
+    ]
+   ]
+  },
+  "gate_open": {
+   "file": "gate_open_s{s}.png",
+   "w": 64,
+   "h": 32
+  },
+  "gate_shut": {
+   "file": "gate_shut_s{s}.png",
+   "w": 64,
+   "h": 32
+  },
+  "generator": {
+   "file": "generator_s{s}.png",
+   "w": 32,
+   "h": 40
+  },
+  "generator_smoke": {
+   "file": "generator_smoke_s{s}.png",
+   "w": 32,
+   "h": 40
+  },
+  "glow_door": {
+   "file": "glow_door_s{s}.png",
+   "w": 48,
+   "h": 40
+  },
+  "ground": {
+   "file": "ground_s{s}.png",
+   "w": 160,
+   "h": 160
+  },
+  "ground_night": {
+   "file": "ground_night_s{s}.png",
+   "w": 160,
+   "h": 160
+  },
+  "hole": {
+   "file": "hole_s{s}.png",
+   "w": 48,
+   "h": 48,
+   "texts": [
+    [
+     8,
+     2,
+     32,
+     6,
+     "technical",
+     "#2a303a"
+    ],
+    [
+     8,
+     8,
+     32,
+     6,
+     "debt",
+     "#b02818"
+    ]
+   ]
+  },
+  "mark_bubble": {
+   "file": "mark_bubble_s{s}.png",
+   "w": 16,
+   "h": 16
+  },
+  "mark_mug2": {
+   "file": "mark_mug2_s{s}.png",
+   "w": 16,
+   "h": 16
+  },
+  "mark_tick": {
+   "file": "mark_tick_s{s}.png",
+   "w": 16,
+   "h": 16
+  },
+  "mark_zzz": {
+   "file": "mark_zzz_s{s}.png",
+   "w": 16,
+   "h": 16
+  },
+  "mixer_0": {
+   "file": "mixer_0_s{s}.png",
+   "w": 48,
+   "h": 48
+  },
+  "mixer_1": {
+   "file": "mixer_1_s{s}.png",
+   "w": 48,
+   "h": 48
+  },
+  "monitor_0": {
+   "file": "monitor_0_s{s}.png",
+   "w": 12,
+   "h": 12
+  },
+  "monitor_1": {
+   "file": "monitor_1_s{s}.png",
+   "w": 12,
+   "h": 12
+  },
+  "monitor_off": {
+   "file": "monitor_off_s{s}.png",
+   "w": 12,
+   "h": 12
+  },
+  "nofar_0": {
+   "file": "nofar_0_s{s}.png",
+   "w": 18,
+   "h": 24
+  },
+  "nofar_1": {
+   "file": "nofar_1_s{s}.png",
+   "w": 18,
+   "h": 24
+  },
+  "pallets": {
+   "file": "pallets_s{s}.png",
+   "w": 32,
+   "h": 32
+  },
+  "picnic": {
+   "file": "picnic_s{s}.png",
+   "w": 48,
+   "h": 32
+  },
+  "pigeon_0": {
+   "file": "pigeon_0_s{s}.png",
+   "w": 16,
+   "h": 14
+  },
+  "pigeon_1": {
+   "file": "pigeon_1_s{s}.png",
+   "w": 16,
+   "h": 14
+  },
+  "plank_h": {
+   "file": "plank_h_s{s}.png",
+   "w": 16,
+   "h": 16
+  },
+  "plank_h8": {
+   "file": "plank_h8_s{s}.png",
+   "w": 128,
+   "h": 16
+  },
+  "plank_v": {
+   "file": "plank_v_s{s}.png",
+   "w": 16,
+   "h": 16
+  },
+  "plank_v8": {
+   "file": "plank_v8_s{s}.png",
+   "w": 16,
+   "h": 128
+  },
+  "plant": {
+   "file": "plant_s{s}.png",
+   "w": 14,
+   "h": 30
+  },
+  "pole_off": {
+   "file": "pole_off_s{s}.png",
+   "w": 16,
+   "h": 32
+  },
+  "pole_on": {
+   "file": "pole_on_s{s}.png",
+   "w": 16,
+   "h": 32
+  },
+  "pool": {
+   "file": "pool_s{s}.png",
+   "w": 80,
+   "h": 48
+  },
+  "prop_barrel": {
+   "file": "prop_barrel_s{s}.png",
+   "w": 16,
+   "h": 16
+  },
+  "prop_bricks": {
+   "file": "prop_bricks_s{s}.png",
+   "w": 16,
+   "h": 16
+  },
+  "prop_cones": {
+   "file": "prop_cones_s{s}.png",
+   "w": 16,
+   "h": 16
+  },
+  "prop_planks": {
+   "file": "prop_planks_s{s}.png",
+   "w": 16,
+   "h": 16
+  },
+  "prop_sandbags": {
+   "file": "prop_sandbags_s{s}.png",
+   "w": 16,
+   "h": 16
+  },
+  "prop_wheelbarrow": {
+   "file": "prop_wheelbarrow_s{s}.png",
+   "w": 16,
+   "h": 16
+  },
+  "puddle": {
+   "file": "puddle_s{s}.png",
+   "w": 32,
+   "h": 16
+  },
+  "skip": {
+   "file": "skip_s{s}.png",
+   "w": 48,
+   "h": 32,
+   "texts": [
+    [
+     8,
+     12,
+     32,
+     12,
+     "legacy",
+     "#2a2410"
+    ]
+   ]
+  },
+  "toilet": {
+   "file": "toilet_s{s}.png",
+   "w": 48,
+   "h": 40,
+   "texts": [
+    [
+     21,
+     11,
+     24,
+     9,
+     "occupied",
+     "#ffffff"
+    ]
+   ]
+  },
+  "worker_L0_done": {
+   "file": "worker_L0_done_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L0_mug": {
+   "file": "worker_L0_mug_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L0_sit_0": {
+   "file": "worker_L0_sit_0_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L0_sit_1": {
+   "file": "worker_L0_sit_1_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L0_wave_0": {
+   "file": "worker_L0_wave_0_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L0_wave_1": {
+   "file": "worker_L0_wave_1_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L1_done": {
+   "file": "worker_L1_done_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L1_mug": {
+   "file": "worker_L1_mug_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L1_sit_0": {
+   "file": "worker_L1_sit_0_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L1_sit_1": {
+   "file": "worker_L1_sit_1_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L1_wave_0": {
+   "file": "worker_L1_wave_0_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L1_wave_1": {
+   "file": "worker_L1_wave_1_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L2_done": {
+   "file": "worker_L2_done_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L2_mug": {
+   "file": "worker_L2_mug_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L2_sit_0": {
+   "file": "worker_L2_sit_0_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L2_sit_1": {
+   "file": "worker_L2_sit_1_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L2_wave_0": {
+   "file": "worker_L2_wave_0_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L2_wave_1": {
+   "file": "worker_L2_wave_1_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L3_done": {
+   "file": "worker_L3_done_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L3_mug": {
+   "file": "worker_L3_mug_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L3_sit_0": {
+   "file": "worker_L3_sit_0_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L3_sit_1": {
+   "file": "worker_L3_sit_1_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L3_wave_0": {
+   "file": "worker_L3_wave_0_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L3_wave_1": {
+   "file": "worker_L3_wave_1_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L4_done": {
+   "file": "worker_L4_done_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L4_mug": {
+   "file": "worker_L4_mug_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L4_sit_0": {
+   "file": "worker_L4_sit_0_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L4_sit_1": {
+   "file": "worker_L4_sit_1_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L4_wave_0": {
+   "file": "worker_L4_wave_0_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L4_wave_1": {
+   "file": "worker_L4_wave_1_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L5_done": {
+   "file": "worker_L5_done_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L5_mug": {
+   "file": "worker_L5_mug_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L5_sit_0": {
+   "file": "worker_L5_sit_0_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L5_sit_1": {
+   "file": "worker_L5_sit_1_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L5_wave_0": {
+   "file": "worker_L5_wave_0_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L5_wave_1": {
+   "file": "worker_L5_wave_1_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L6_done": {
+   "file": "worker_L6_done_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L6_mug": {
+   "file": "worker_L6_mug_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L6_sit_0": {
+   "file": "worker_L6_sit_0_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L6_sit_1": {
+   "file": "worker_L6_sit_1_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L6_wave_0": {
+   "file": "worker_L6_wave_0_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L6_wave_1": {
+   "file": "worker_L6_wave_1_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L7_done": {
+   "file": "worker_L7_done_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L7_mug": {
+   "file": "worker_L7_mug_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L7_sit_0": {
+   "file": "worker_L7_sit_0_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L7_sit_1": {
+   "file": "worker_L7_sit_1_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L7_wave_0": {
+   "file": "worker_L7_wave_0_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "worker_L7_wave_1": {
+   "file": "worker_L7_wave_1_s{s}.png",
+   "w": 16,
+   "h": 24
+  },
+  "december": {
+   "file": "december_s{s}.png",
+   "w": 160,
+   "h": 7
+  },
+  "done_sign": {
+   "file": "done_sign_s{s}.png",
+   "w": 32,
+   "h": 16,
+   "texts": [
+    [
+     2,
+     2,
+     28,
+     6,
+     "nothing is",
+     "#2c6a34"
+    ],
+    [
+     2,
+     8,
+     28,
+     6,
+     "on fire",
+     "#2c6a34"
+    ]
+   ]
+  },
+  "lunch_food": {
+   "file": "lunch_food_s{s}.png",
+   "w": 20,
+   "h": 8
+  },
+  "queue_sign": {
+   "file": "queue_sign_s{s}.png",
+   "w": 32,
+   "h": 16,
+   "texts": [
+    [
+     2,
+     2,
+     28,
+     6,
+     "queue starts",
+     "#2a3c58"
+    ],
+    [
+     2,
+     8,
+     28,
+     6,
+     "here",
+     "#2a3c58"
+    ]
+   ]
+  },
+  "thermos": {
+   "file": "thermos_s{s}.png",
+   "w": 5,
+   "h": 10
+  },
+  "xmas_tree": {
+   "file": "xmas_tree_s{s}.png",
+   "w": 14,
+   "h": 26
+  }
+ },
+ "images": [
+  "cabin_C2_night_s1.png",
+  "cabin_C2_night_s2.png",
+  "cabin_C2_night_s3.png",
+  "cabin_C2_night_s4.png",
+  "cabin_C2_night_s5.png",
+  "cabin_C2_night_s6.png",
+  "cabin_C2_s1.png",
+  "cabin_C2_s2.png",
+  "cabin_C2_s3.png",
+  "cabin_C2_s4.png",
+  "cabin_C2_s5.png",
+  "cabin_C2_s6.png",
+  "cabin_C4_night_s1.png",
+  "cabin_C4_night_s2.png",
+  "cabin_C4_night_s3.png",
+  "cabin_C4_night_s4.png",
+  "cabin_C4_night_s5.png",
+  "cabin_C4_night_s6.png",
+  "cabin_C4_s1.png",
+  "cabin_C4_s2.png",
+  "cabin_C4_s3.png",
+  "cabin_C4_s4.png",
+  "cabin_C4_s5.png",
+  "cabin_C4_s6.png",
+  "cabinet_s1.png",
+  "cabinet_s2.png",
+  "cabinet_s3.png",
+  "cabinet_s4.png",
+  "cabinet_s5.png",
+  "cabinet_s6.png",
+  "chair_empty_s1.png",
+  "chair_empty_s2.png",
+  "chair_empty_s3.png",
+  "chair_empty_s4.png",
+  "chair_empty_s5.png",
+  "chair_empty_s6.png",
+  "chair_s1.png",
+  "chair_s2.png",
+  "chair_s3.png",
+  "chair_s4.png",
+  "chair_s5.png",
+  "chair_s6.png",
+  "coffee_s1.png",
+  "coffee_s2.png",
+  "coffee_s3.png",
+  "coffee_s4.png",
+  "coffee_s5.png",
+  "coffee_s6.png",
+  "container_s1.png",
+  "container_s2.png",
+  "container_s3.png",
+  "container_s4.png",
+  "container_s5.png",
+  "container_s6.png",
+  "crane_12_0_s1.png",
+  "crane_12_0_s2.png",
+  "crane_12_0_s3.png",
+  "crane_12_0_s4.png",
+  "crane_12_0_s5.png",
+  "crane_12_0_s6.png",
+  "crane_12_1_s1.png",
+  "crane_12_1_s2.png",
+  "crane_12_1_s3.png",
+  "crane_12_1_s4.png",
+  "crane_12_1_s5.png",
+  "crane_12_1_s6.png",
+  "crane_12_2_s1.png",
+  "crane_12_2_s2.png",
+  "crane_12_2_s3.png",
+  "crane_12_2_s4.png",
+  "crane_12_2_s5.png",
+  "crane_12_2_s6.png",
+  "crane_8_0_s1.png",
+  "crane_8_0_s2.png",
+  "crane_8_0_s3.png",
+  "crane_8_0_s4.png",
+  "crane_8_0_s5.png",
+  "crane_8_0_s6.png",
+  "crane_8_1_s1.png",
+  "crane_8_1_s2.png",
+  "crane_8_1_s3.png",
+  "crane_8_1_s4.png",
+  "crane_8_1_s5.png",
+  "crane_8_1_s6.png",
+  "crane_8_2_s1.png",
+  "crane_8_2_s2.png",
+  "crane_8_2_s3.png",
+  "crane_8_2_s4.png",
+  "crane_8_2_s5.png",
+  "crane_8_2_s6.png",
+  "crate_s1.png",
+  "crate_s2.png",
+  "crate_s3.png",
+  "crate_s4.png",
+  "crate_s5.png",
+  "crate_s6.png",
+  "december_s1.png",
+  "december_s2.png",
+  "december_s3.png",
+  "december_s4.png",
+  "december_s5.png",
+  "december_s6.png",
+  "desk_s1.png",
+  "desk_s2.png",
+  "desk_s3.png",
+  "desk_s4.png",
+  "desk_s5.png",
+  "desk_s6.png",
+  "done_sign_s1.png",
+  "done_sign_s2.png",
+  "done_sign_s3.png",
+  "done_sign_s4.png",
+  "done_sign_s5.png",
+  "done_sign_s6.png",
+  "excavator_s1.png",
+  "excavator_s2.png",
+  "excavator_s3.png",
+  "excavator_s4.png",
+  "excavator_s5.png",
+  "excavator_s6.png",
+  "fence_h8_s1.png",
+  "fence_h8_s2.png",
+  "fence_h8_s3.png",
+  "fence_h8_s4.png",
+  "fence_h8_s5.png",
+  "fence_h8_s6.png",
+  "fence_h_s1.png",
+  "fence_h_s2.png",
+  "fence_h_s3.png",
+  "fence_h_s4.png",
+  "fence_h_s5.png",
+  "fence_h_s6.png",
+  "fence_v8_s1.png",
+  "fence_v8_s2.png",
+  "fence_v8_s3.png",
+  "fence_v8_s4.png",
+  "fence_v8_s5.png",
+  "fence_v8_s6.png",
+  "fence_v_s1.png",
+  "fence_v_s2.png",
+  "fence_v_s3.png",
+  "fence_v_s4.png",
+  "fence_v_s5.png",
+  "fence_v_s6.png",
+  "gate_board_s1.png",
+  "gate_board_s2.png",
+  "gate_board_s3.png",
+  "gate_board_s4.png",
+  "gate_board_s5.png",
+  "gate_board_s6.png",
+  "gate_open_s1.png",
+  "gate_open_s2.png",
+  "gate_open_s3.png",
+  "gate_open_s4.png",
+  "gate_open_s5.png",
+  "gate_open_s6.png",
+  "gate_shut_s1.png",
+  "gate_shut_s2.png",
+  "gate_shut_s3.png",
+  "gate_shut_s4.png",
+  "gate_shut_s5.png",
+  "gate_shut_s6.png",
+  "generator_s1.png",
+  "generator_s2.png",
+  "generator_s3.png",
+  "generator_s4.png",
+  "generator_s5.png",
+  "generator_s6.png",
+  "generator_smoke_s1.png",
+  "generator_smoke_s2.png",
+  "generator_smoke_s3.png",
+  "generator_smoke_s4.png",
+  "generator_smoke_s5.png",
+  "generator_smoke_s6.png",
+  "glow_door_s1.png",
+  "glow_door_s2.png",
+  "glow_door_s3.png",
+  "glow_door_s4.png",
+  "glow_door_s5.png",
+  "glow_door_s6.png",
+  "ground_night_s1.png",
+  "ground_night_s2.png",
+  "ground_night_s3.png",
+  "ground_night_s4.png",
+  "ground_night_s5.png",
+  "ground_night_s6.png",
+  "ground_s1.png",
+  "ground_s2.png",
+  "ground_s3.png",
+  "ground_s4.png",
+  "ground_s5.png",
+  "ground_s6.png",
+  "hat_item_s1.png",
+  "hat_item_s2.png",
+  "hat_item_s3.png",
+  "hat_item_s4.png",
+  "hat_item_s5.png",
+  "hat_item_s6.png",
+  "hole_s1.png",
+  "hole_s2.png",
+  "hole_s3.png",
+  "hole_s4.png",
+  "hole_s5.png",
+  "hole_s6.png",
+  "lunch_food_s1.png",
+  "lunch_food_s2.png",
+  "lunch_food_s3.png",
+  "lunch_food_s4.png",
+  "lunch_food_s5.png",
+  "lunch_food_s6.png",
+  "mark_bubble_s1.png",
+  "mark_bubble_s2.png",
+  "mark_bubble_s3.png",
+  "mark_bubble_s4.png",
+  "mark_bubble_s5.png",
+  "mark_bubble_s6.png",
+  "mark_mug2_s1.png",
+  "mark_mug2_s2.png",
+  "mark_mug2_s3.png",
+  "mark_mug2_s4.png",
+  "mark_mug2_s5.png",
+  "mark_mug2_s6.png",
+  "mark_tick_s1.png",
+  "mark_tick_s2.png",
+  "mark_tick_s3.png",
+  "mark_tick_s4.png",
+  "mark_tick_s5.png",
+  "mark_tick_s6.png",
+  "mark_zzz_s1.png",
+  "mark_zzz_s2.png",
+  "mark_zzz_s3.png",
+  "mark_zzz_s4.png",
+  "mark_zzz_s5.png",
+  "mark_zzz_s6.png",
+  "mixer_0_s1.png",
+  "mixer_0_s2.png",
+  "mixer_0_s3.png",
+  "mixer_0_s4.png",
+  "mixer_0_s5.png",
+  "mixer_0_s6.png",
+  "mixer_1_s1.png",
+  "mixer_1_s2.png",
+  "mixer_1_s3.png",
+  "mixer_1_s4.png",
+  "mixer_1_s5.png",
+  "mixer_1_s6.png",
+  "monitor_0_s1.png",
+  "monitor_0_s2.png",
+  "monitor_0_s3.png",
+  "monitor_0_s4.png",
+  "monitor_0_s5.png",
+  "monitor_0_s6.png",
+  "monitor_1_s1.png",
+  "monitor_1_s2.png",
+  "monitor_1_s3.png",
+  "monitor_1_s4.png",
+  "monitor_1_s5.png",
+  "monitor_1_s6.png",
+  "monitor_off_s1.png",
+  "monitor_off_s2.png",
+  "monitor_off_s3.png",
+  "monitor_off_s4.png",
+  "monitor_off_s5.png",
+  "monitor_off_s6.png",
+  "nofar_0_s1.png",
+  "nofar_0_s2.png",
+  "nofar_0_s3.png",
+  "nofar_0_s4.png",
+  "nofar_0_s5.png",
+  "nofar_0_s6.png",
+  "nofar_1_s1.png",
+  "nofar_1_s2.png",
+  "nofar_1_s3.png",
+  "nofar_1_s4.png",
+  "nofar_1_s5.png",
+  "nofar_1_s6.png",
+  "pallets_s1.png",
+  "pallets_s2.png",
+  "pallets_s3.png",
+  "pallets_s4.png",
+  "pallets_s5.png",
+  "pallets_s6.png",
+  "picnic_s1.png",
+  "picnic_s2.png",
+  "picnic_s3.png",
+  "picnic_s4.png",
+  "picnic_s5.png",
+  "picnic_s6.png",
+  "pigeon_0_s1.png",
+  "pigeon_0_s2.png",
+  "pigeon_0_s3.png",
+  "pigeon_0_s4.png",
+  "pigeon_0_s5.png",
+  "pigeon_0_s6.png",
+  "pigeon_1_s1.png",
+  "pigeon_1_s2.png",
+  "pigeon_1_s3.png",
+  "pigeon_1_s4.png",
+  "pigeon_1_s5.png",
+  "pigeon_1_s6.png",
+  "plank_h8_s1.png",
+  "plank_h8_s2.png",
+  "plank_h8_s3.png",
+  "plank_h8_s4.png",
+  "plank_h8_s5.png",
+  "plank_h8_s6.png",
+  "plank_h_s1.png",
+  "plank_h_s2.png",
+  "plank_h_s3.png",
+  "plank_h_s4.png",
+  "plank_h_s5.png",
+  "plank_h_s6.png",
+  "plank_v8_s1.png",
+  "plank_v8_s2.png",
+  "plank_v8_s3.png",
+  "plank_v8_s4.png",
+  "plank_v8_s5.png",
+  "plank_v8_s6.png",
+  "plank_v_s1.png",
+  "plank_v_s2.png",
+  "plank_v_s3.png",
+  "plank_v_s4.png",
+  "plank_v_s5.png",
+  "plank_v_s6.png",
+  "plant_s1.png",
+  "plant_s2.png",
+  "plant_s3.png",
+  "plant_s4.png",
+  "plant_s5.png",
+  "plant_s6.png",
+  "pole_off_s1.png",
+  "pole_off_s2.png",
+  "pole_off_s3.png",
+  "pole_off_s4.png",
+  "pole_off_s5.png",
+  "pole_off_s6.png",
+  "pole_on_s1.png",
+  "pole_on_s2.png",
+  "pole_on_s3.png",
+  "pole_on_s4.png",
+  "pole_on_s5.png",
+  "pole_on_s6.png",
+  "pool_s1.png",
+  "pool_s2.png",
+  "pool_s3.png",
+  "pool_s4.png",
+  "pool_s5.png",
+  "pool_s6.png",
+  "preview.png",
+  "printer_s1.png",
+  "printer_s2.png",
+  "printer_s3.png",
+  "printer_s4.png",
+  "printer_s5.png",
+  "printer_s6.png",
+  "prop_barrel_s1.png",
+  "prop_barrel_s2.png",
+  "prop_barrel_s3.png",
+  "prop_barrel_s4.png",
+  "prop_barrel_s5.png",
+  "prop_barrel_s6.png",
+  "prop_bricks_s1.png",
+  "prop_bricks_s2.png",
+  "prop_bricks_s3.png",
+  "prop_bricks_s4.png",
+  "prop_bricks_s5.png",
+  "prop_bricks_s6.png",
+  "prop_cones_s1.png",
+  "prop_cones_s2.png",
+  "prop_cones_s3.png",
+  "prop_cones_s4.png",
+  "prop_cones_s5.png",
+  "prop_cones_s6.png",
+  "prop_planks_s1.png",
+  "prop_planks_s2.png",
+  "prop_planks_s3.png",
+  "prop_planks_s4.png",
+  "prop_planks_s5.png",
+  "prop_planks_s6.png",
+  "prop_sandbags_s1.png",
+  "prop_sandbags_s2.png",
+  "prop_sandbags_s3.png",
+  "prop_sandbags_s4.png",
+  "prop_sandbags_s5.png",
+  "prop_sandbags_s6.png",
+  "prop_wheelbarrow_s1.png",
+  "prop_wheelbarrow_s2.png",
+  "prop_wheelbarrow_s3.png",
+  "prop_wheelbarrow_s4.png",
+  "prop_wheelbarrow_s5.png",
+  "prop_wheelbarrow_s6.png",
+  "puddle_s1.png",
+  "puddle_s2.png",
+  "puddle_s3.png",
+  "puddle_s4.png",
+  "puddle_s5.png",
+  "puddle_s6.png",
+  "queue_sign_s1.png",
+  "queue_sign_s2.png",
+  "queue_sign_s3.png",
+  "queue_sign_s4.png",
+  "queue_sign_s5.png",
+  "queue_sign_s6.png",
+  "rack_s1.png",
+  "rack_s2.png",
+  "rack_s3.png",
+  "rack_s4.png",
+  "rack_s5.png",
+  "rack_s6.png",
+  "skip_s1.png",
+  "skip_s2.png",
+  "skip_s3.png",
+  "skip_s4.png",
+  "skip_s5.png",
+  "skip_s6.png",
+  "thermos_s1.png",
+  "thermos_s2.png",
+  "thermos_s3.png",
+  "thermos_s4.png",
+  "thermos_s5.png",
+  "thermos_s6.png",
+  "toilet_s1.png",
+  "toilet_s2.png",
+  "toilet_s3.png",
+  "toilet_s4.png",
+  "toilet_s5.png",
+  "toilet_s6.png",
+  "worker_L0_done_s1.png",
+  "worker_L0_done_s2.png",
+  "worker_L0_done_s3.png",
+  "worker_L0_done_s4.png",
+  "worker_L0_done_s5.png",
+  "worker_L0_done_s6.png",
+  "worker_L0_mug_s1.png",
+  "worker_L0_mug_s2.png",
+  "worker_L0_mug_s3.png",
+  "worker_L0_mug_s4.png",
+  "worker_L0_mug_s5.png",
+  "worker_L0_mug_s6.png",
+  "worker_L0_sit_0_s1.png",
+  "worker_L0_sit_0_s2.png",
+  "worker_L0_sit_0_s3.png",
+  "worker_L0_sit_0_s4.png",
+  "worker_L0_sit_0_s5.png",
+  "worker_L0_sit_0_s6.png",
+  "worker_L0_sit_1_s1.png",
+  "worker_L0_sit_1_s2.png",
+  "worker_L0_sit_1_s3.png",
+  "worker_L0_sit_1_s4.png",
+  "worker_L0_sit_1_s5.png",
+  "worker_L0_sit_1_s6.png",
+  "worker_L0_wave_0_s1.png",
+  "worker_L0_wave_0_s2.png",
+  "worker_L0_wave_0_s3.png",
+  "worker_L0_wave_0_s4.png",
+  "worker_L0_wave_0_s5.png",
+  "worker_L0_wave_0_s6.png",
+  "worker_L0_wave_1_s1.png",
+  "worker_L0_wave_1_s2.png",
+  "worker_L0_wave_1_s3.png",
+  "worker_L0_wave_1_s4.png",
+  "worker_L0_wave_1_s5.png",
+  "worker_L0_wave_1_s6.png",
+  "worker_L1_done_s1.png",
+  "worker_L1_done_s2.png",
+  "worker_L1_done_s3.png",
+  "worker_L1_done_s4.png",
+  "worker_L1_done_s5.png",
+  "worker_L1_done_s6.png",
+  "worker_L1_mug_s1.png",
+  "worker_L1_mug_s2.png",
+  "worker_L1_mug_s3.png",
+  "worker_L1_mug_s4.png",
+  "worker_L1_mug_s5.png",
+  "worker_L1_mug_s6.png",
+  "worker_L1_sit_0_s1.png",
+  "worker_L1_sit_0_s2.png",
+  "worker_L1_sit_0_s3.png",
+  "worker_L1_sit_0_s4.png",
+  "worker_L1_sit_0_s5.png",
+  "worker_L1_sit_0_s6.png",
+  "worker_L1_sit_1_s1.png",
+  "worker_L1_sit_1_s2.png",
+  "worker_L1_sit_1_s3.png",
+  "worker_L1_sit_1_s4.png",
+  "worker_L1_sit_1_s5.png",
+  "worker_L1_sit_1_s6.png",
+  "worker_L1_wave_0_s1.png",
+  "worker_L1_wave_0_s2.png",
+  "worker_L1_wave_0_s3.png",
+  "worker_L1_wave_0_s4.png",
+  "worker_L1_wave_0_s5.png",
+  "worker_L1_wave_0_s6.png",
+  "worker_L1_wave_1_s1.png",
+  "worker_L1_wave_1_s2.png",
+  "worker_L1_wave_1_s3.png",
+  "worker_L1_wave_1_s4.png",
+  "worker_L1_wave_1_s5.png",
+  "worker_L1_wave_1_s6.png",
+  "worker_L2_done_s1.png",
+  "worker_L2_done_s2.png",
+  "worker_L2_done_s3.png",
+  "worker_L2_done_s4.png",
+  "worker_L2_done_s5.png",
+  "worker_L2_done_s6.png",
+  "worker_L2_mug_s1.png",
+  "worker_L2_mug_s2.png",
+  "worker_L2_mug_s3.png",
+  "worker_L2_mug_s4.png",
+  "worker_L2_mug_s5.png",
+  "worker_L2_mug_s6.png",
+  "worker_L2_sit_0_s1.png",
+  "worker_L2_sit_0_s2.png",
+  "worker_L2_sit_0_s3.png",
+  "worker_L2_sit_0_s4.png",
+  "worker_L2_sit_0_s5.png",
+  "worker_L2_sit_0_s6.png",
+  "worker_L2_sit_1_s1.png",
+  "worker_L2_sit_1_s2.png",
+  "worker_L2_sit_1_s3.png",
+  "worker_L2_sit_1_s4.png",
+  "worker_L2_sit_1_s5.png",
+  "worker_L2_sit_1_s6.png",
+  "worker_L2_wave_0_s1.png",
+  "worker_L2_wave_0_s2.png",
+  "worker_L2_wave_0_s3.png",
+  "worker_L2_wave_0_s4.png",
+  "worker_L2_wave_0_s5.png",
+  "worker_L2_wave_0_s6.png",
+  "worker_L2_wave_1_s1.png",
+  "worker_L2_wave_1_s2.png",
+  "worker_L2_wave_1_s3.png",
+  "worker_L2_wave_1_s4.png",
+  "worker_L2_wave_1_s5.png",
+  "worker_L2_wave_1_s6.png",
+  "worker_L3_done_s1.png",
+  "worker_L3_done_s2.png",
+  "worker_L3_done_s3.png",
+  "worker_L3_done_s4.png",
+  "worker_L3_done_s5.png",
+  "worker_L3_done_s6.png",
+  "worker_L3_mug_s1.png",
+  "worker_L3_mug_s2.png",
+  "worker_L3_mug_s3.png",
+  "worker_L3_mug_s4.png",
+  "worker_L3_mug_s5.png",
+  "worker_L3_mug_s6.png",
+  "worker_L3_sit_0_s1.png",
+  "worker_L3_sit_0_s2.png",
+  "worker_L3_sit_0_s3.png",
+  "worker_L3_sit_0_s4.png",
+  "worker_L3_sit_0_s5.png",
+  "worker_L3_sit_0_s6.png",
+  "worker_L3_sit_1_s1.png",
+  "worker_L3_sit_1_s2.png",
+  "worker_L3_sit_1_s3.png",
+  "worker_L3_sit_1_s4.png",
+  "worker_L3_sit_1_s5.png",
+  "worker_L3_sit_1_s6.png",
+  "worker_L3_wave_0_s1.png",
+  "worker_L3_wave_0_s2.png",
+  "worker_L3_wave_0_s3.png",
+  "worker_L3_wave_0_s4.png",
+  "worker_L3_wave_0_s5.png",
+  "worker_L3_wave_0_s6.png",
+  "worker_L3_wave_1_s1.png",
+  "worker_L3_wave_1_s2.png",
+  "worker_L3_wave_1_s3.png",
+  "worker_L3_wave_1_s4.png",
+  "worker_L3_wave_1_s5.png",
+  "worker_L3_wave_1_s6.png",
+  "worker_L4_done_s1.png",
+  "worker_L4_done_s2.png",
+  "worker_L4_done_s3.png",
+  "worker_L4_done_s4.png",
+  "worker_L4_done_s5.png",
+  "worker_L4_done_s6.png",
+  "worker_L4_mug_s1.png",
+  "worker_L4_mug_s2.png",
+  "worker_L4_mug_s3.png",
+  "worker_L4_mug_s4.png",
+  "worker_L4_mug_s5.png",
+  "worker_L4_mug_s6.png",
+  "worker_L4_sit_0_s1.png",
+  "worker_L4_sit_0_s2.png",
+  "worker_L4_sit_0_s3.png",
+  "worker_L4_sit_0_s4.png",
+  "worker_L4_sit_0_s5.png",
+  "worker_L4_sit_0_s6.png",
+  "worker_L4_sit_1_s1.png",
+  "worker_L4_sit_1_s2.png",
+  "worker_L4_sit_1_s3.png",
+  "worker_L4_sit_1_s4.png",
+  "worker_L4_sit_1_s5.png",
+  "worker_L4_sit_1_s6.png",
+  "worker_L4_wave_0_s1.png",
+  "worker_L4_wave_0_s2.png",
+  "worker_L4_wave_0_s3.png",
+  "worker_L4_wave_0_s4.png",
+  "worker_L4_wave_0_s5.png",
+  "worker_L4_wave_0_s6.png",
+  "worker_L4_wave_1_s1.png",
+  "worker_L4_wave_1_s2.png",
+  "worker_L4_wave_1_s3.png",
+  "worker_L4_wave_1_s4.png",
+  "worker_L4_wave_1_s5.png",
+  "worker_L4_wave_1_s6.png",
+  "worker_L5_done_s1.png",
+  "worker_L5_done_s2.png",
+  "worker_L5_done_s3.png",
+  "worker_L5_done_s4.png",
+  "worker_L5_done_s5.png",
+  "worker_L5_done_s6.png",
+  "worker_L5_mug_s1.png",
+  "worker_L5_mug_s2.png",
+  "worker_L5_mug_s3.png",
+  "worker_L5_mug_s4.png",
+  "worker_L5_mug_s5.png",
+  "worker_L5_mug_s6.png",
+  "worker_L5_sit_0_s1.png",
+  "worker_L5_sit_0_s2.png",
+  "worker_L5_sit_0_s3.png",
+  "worker_L5_sit_0_s4.png",
+  "worker_L5_sit_0_s5.png",
+  "worker_L5_sit_0_s6.png",
+  "worker_L5_sit_1_s1.png",
+  "worker_L5_sit_1_s2.png",
+  "worker_L5_sit_1_s3.png",
+  "worker_L5_sit_1_s4.png",
+  "worker_L5_sit_1_s5.png",
+  "worker_L5_sit_1_s6.png",
+  "worker_L5_wave_0_s1.png",
+  "worker_L5_wave_0_s2.png",
+  "worker_L5_wave_0_s3.png",
+  "worker_L5_wave_0_s4.png",
+  "worker_L5_wave_0_s5.png",
+  "worker_L5_wave_0_s6.png",
+  "worker_L5_wave_1_s1.png",
+  "worker_L5_wave_1_s2.png",
+  "worker_L5_wave_1_s3.png",
+  "worker_L5_wave_1_s4.png",
+  "worker_L5_wave_1_s5.png",
+  "worker_L5_wave_1_s6.png",
+  "worker_L6_done_s1.png",
+  "worker_L6_done_s2.png",
+  "worker_L6_done_s3.png",
+  "worker_L6_done_s4.png",
+  "worker_L6_done_s5.png",
+  "worker_L6_done_s6.png",
+  "worker_L6_mug_s1.png",
+  "worker_L6_mug_s2.png",
+  "worker_L6_mug_s3.png",
+  "worker_L6_mug_s4.png",
+  "worker_L6_mug_s5.png",
+  "worker_L6_mug_s6.png",
+  "worker_L6_sit_0_s1.png",
+  "worker_L6_sit_0_s2.png",
+  "worker_L6_sit_0_s3.png",
+  "worker_L6_sit_0_s4.png",
+  "worker_L6_sit_0_s5.png",
+  "worker_L6_sit_0_s6.png",
+  "worker_L6_sit_1_s1.png",
+  "worker_L6_sit_1_s2.png",
+  "worker_L6_sit_1_s3.png",
+  "worker_L6_sit_1_s4.png",
+  "worker_L6_sit_1_s5.png",
+  "worker_L6_sit_1_s6.png",
+  "worker_L6_wave_0_s1.png",
+  "worker_L6_wave_0_s2.png",
+  "worker_L6_wave_0_s3.png",
+  "worker_L6_wave_0_s4.png",
+  "worker_L6_wave_0_s5.png",
+  "worker_L6_wave_0_s6.png",
+  "worker_L6_wave_1_s1.png",
+  "worker_L6_wave_1_s2.png",
+  "worker_L6_wave_1_s3.png",
+  "worker_L6_wave_1_s4.png",
+  "worker_L6_wave_1_s5.png",
+  "worker_L6_wave_1_s6.png",
+  "worker_L7_done_s1.png",
+  "worker_L7_done_s2.png",
+  "worker_L7_done_s3.png",
+  "worker_L7_done_s4.png",
+  "worker_L7_done_s5.png",
+  "worker_L7_done_s6.png",
+  "worker_L7_mug_s1.png",
+  "worker_L7_mug_s2.png",
+  "worker_L7_mug_s3.png",
+  "worker_L7_mug_s4.png",
+  "worker_L7_mug_s5.png",
+  "worker_L7_mug_s6.png",
+  "worker_L7_sit_0_s1.png",
+  "worker_L7_sit_0_s2.png",
+  "worker_L7_sit_0_s3.png",
+  "worker_L7_sit_0_s4.png",
+  "worker_L7_sit_0_s5.png",
+  "worker_L7_sit_0_s6.png",
+  "worker_L7_sit_1_s1.png",
+  "worker_L7_sit_1_s2.png",
+  "worker_L7_sit_1_s3.png",
+  "worker_L7_sit_1_s4.png",
+  "worker_L7_sit_1_s5.png",
+  "worker_L7_sit_1_s6.png",
+  "worker_L7_wave_0_s1.png",
+  "worker_L7_wave_0_s2.png",
+  "worker_L7_wave_0_s3.png",
+  "worker_L7_wave_0_s4.png",
+  "worker_L7_wave_0_s5.png",
+  "worker_L7_wave_0_s6.png",
+  "worker_L7_wave_1_s1.png",
+  "worker_L7_wave_1_s2.png",
+  "worker_L7_wave_1_s3.png",
+  "worker_L7_wave_1_s4.png",
+  "worker_L7_wave_1_s5.png",
+  "worker_L7_wave_1_s6.png",
+  "xmas_tree_s1.png",
+  "xmas_tree_s2.png",
+  "xmas_tree_s3.png",
+  "xmas_tree_s4.png",
+  "xmas_tree_s5.png",
+  "xmas_tree_s6.png"
+ ]
+}

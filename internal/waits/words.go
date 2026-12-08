@@ -1,5 +1,7 @@
 package waits
 
+import "burnmon/internal/statewords"
+
 // kindWords names each kind of wait item for a person. The notification and
 // the lamp read this one table, so a kind has one word everywhere.
 var kindWords = map[string]string{
@@ -19,7 +21,7 @@ func KindWord(kind string) (word string, ok bool) {
 }
 
 // WordFor is the word that names an item: its kind's word, or for a kind
-// without one the word of its group ("Your turn" or "Blocked").
+// without one the word of its group ("Your turn" or the word of the blocked state).
 func WordFor(it Item) string {
 	if w, ok := KindWord(it.Kind); ok {
 		return w
@@ -27,7 +29,7 @@ func WordFor(it Item) string {
 	if it.Group == GroupYourTurn {
 		return "Your turn"
 	}
-	return "Blocked"
+	return statewords.Cap("blocked")
 }
 
 // moodWords names each mood of the lamp in plain words, for a person: the

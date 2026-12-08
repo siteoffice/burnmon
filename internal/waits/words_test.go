@@ -32,9 +32,9 @@ func TestWordForFallsBackToGroup(t *testing.T) {
 		want string
 	}{
 		{Item{Kind: KindGate, Group: GroupBlocked}, "Gate"},
-		{Item{Kind: "mystery", Group: GroupBlocked}, "Blocked"},
+		{Item{Kind: "mystery", Group: GroupBlocked}, "Needs you"},
 		{Item{Kind: "mystery", Group: GroupYourTurn}, "Your turn"},
-		{Item{Kind: "mystery", Group: GroupDone}, "Blocked"},
+		{Item{Kind: "mystery", Group: GroupDone}, "Needs you"},
 	}
 	for _, c := range cases {
 		if got := WordFor(c.it); got != c.want {

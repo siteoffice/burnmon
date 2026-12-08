@@ -18,7 +18,13 @@ var pageHTML string
 // assemblePage in cmd\burnmon-dev\main.go). System leaves the page as is.
 func assemblePage(s centre.Settings) string {
 	page := uistyle.Inject(pageHTML) // rule 19: the one block of button styles all three apps share
-	switch t := s.Normalized().Theme; t {
+	theme := s.Normalized().Theme
+	if sk := skinNow(); sk.Applied {
+		// A followed skin decides light or dark and sets its colours before the first paint (skins spec scope 6).
+		page = strings.Replace(page, `<style id="bm-skin"></style>`, `<style id="bm-skin">`+sk.CSS+`</style>`, 1)
+		theme = map[bool]string{true: "light", false: "dark"}[sk.Light]
+	}
+	switch t := theme; t {
 	case "light", "dark":
 		return strings.Replace(page, `<html lang="en">`, `<html lang="en" data-theme="`+t+`">`, 1)
 	}

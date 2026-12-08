@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -34,6 +35,9 @@ type Setting struct {
 	Default string  `json:"default"`
 	Help    string  `json:"help"`
 	Needs   string  `json:"-"`
+	// Pattern, when set, replaces the fixed list: a value is allowed when it matches.
+	// The scene key names a scene folder, so it has a pattern and an empty Values list.
+	Pattern *regexp.Regexp `json:"-"`
 }
 
 const (
@@ -41,7 +45,14 @@ const (
 	idHerdr      = "theme_follow_herdr"
 	idBurnmonDev = "theme_follow_burnmon_dev"
 	idCentre     = "theme_follow_control_centre"
+	idScene      = "scene"
+	idSkin       = "skin"
+	idAgentsList = "agents_list"
+	idSceneLight = "scene_light"
 )
+
+// sceneName is the name of a scene folder: 1 to 40 of a-z, 0-9 and a hyphen.
+var sceneName = regexp.MustCompile(`^[a-z0-9-]{1,40}$`)
 
 var themeValues = []Value{{"follow", "Follow"}, {"opt_out", "Opt out"}}
 
@@ -55,6 +66,16 @@ var table = []Setting{
 		Values: themeValues, Default: "follow", Help: "BurnMon Dev takes the current ZND theme, or keeps its own.", Needs: "skin-packs"},
 	{Key: idCentre, Title: "Control Centre follows the theme", Group: "Theme",
 		Values: themeValues, Default: "follow", Help: "The Control Centre takes the current ZND theme, or keeps its own.", Needs: "skin-packs"},
+	{Key: idScene, Title: "Station scene", Group: "Theme",
+		Values: []Value{}, Pattern: sceneName, Default: "building-site-v2", Help: "The room the Station draws: the name of a scene folder."},
+	{Key: idSkin, Title: "Skin", Group: "Theme",
+		Values: []Value{}, Pattern: sceneName, Default: "znd-dark", Help: "The colours of Herdr and the apps: the name of a Herdr theme file."},
+	{Key: idSceneLight, Title: "Scene light", Group: "Theme",
+		Values:  []Value{{"auto", "Follow the clock"}, {"day", "Day"}, {"night", "Night"}},
+		Default: "auto", Help: "A scene with a day and a night look: by the clock, or always one."},
+	{Key: idAgentsList, Title: "Agents list", Group: "Cockpit",
+		Values:  []Value{{"own", "Own list"}, {"herdr", "Herdr's list"}},
+		Default: "own", Help: "The list under the units: our own, or Herdr's own agents block."},
 }
 
 // Table returns a copy of the table, in screen order.
@@ -72,6 +93,9 @@ func Find(key string) (Setting, bool) {
 
 // Allowed reports whether v is one of the setting's values.
 func (s Setting) Allowed(v string) bool {
+	if s.Pattern != nil {
+		return s.Pattern.MatchString(v)
+	}
 	for _, a := range s.Values {
 		if a.Value == v {
 			return true
@@ -82,6 +106,9 @@ func (s Setting) Allowed(v string) bool {
 
 // AllowedList is the values joined for an error text: "refuse or foreman_read".
 func (s Setting) AllowedList() string {
+	if s.Pattern != nil {
+		return "a name of 1 to 40 characters from a-z, 0-9 and -"
+	}
 	var out []string
 	for _, a := range s.Values {
 		out = append(out, a.Value)
@@ -97,6 +124,8 @@ type Entry struct {
 	Valid   bool   `json:"valid"`
 	Raw     string `json:"raw,omitempty"`
 	Active  bool   `json:"active"`
+	// Set is true when the file holds a non-empty string value for the key (a pick), false for a default.
+	Set bool `json:"set"`
 }
 
 // Report is the output of znd settings show --json.
@@ -187,7 +216,7 @@ func Show(exeDir, dataDir, catalogPath string) (Report, error) {
 			case v == "":
 				// An empty value gives the default, as LoadZndConfig reads it.
 			case s.Allowed(v):
-				e.Current = v
+				e.Current, e.Set = v, true
 			default:
 				e.Valid, e.Raw = false, v
 			}

@@ -461,7 +461,7 @@ func TestFourPlacesOneCount(t *testing.T) {
 // ---- B6 Task 9: Waits on you is the ranked your-move queue ---------------
 
 func TestPageWaitsTiers(t *testing.T) {
-	for _, want := range []string{"'Blocked'", "'Your turn'", "'Done, needs close-out'", "'Done, can be closed'", "wait_counts", "your turn"} {
+	for _, want := range []string{"stateWordCap('blocked')", "'Your turn'", "'Done, needs close-out'", "'Done, can be closed'", "wait_counts", "your turn"} {
 		if !strings.Contains(pageHTML, want) {
 			t.Errorf("page lacks %q", want)
 		}

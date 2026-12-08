@@ -56,6 +56,11 @@ func assemblePage(theme, uiTheme string) string {
 		theme = "space"
 	}
 	page := uistyle.Inject(pageHTML)
+	if sk := skinNow(); sk.Applied {
+		// A followed skin decides light or dark and sets its colours before the first paint (skins spec scope 6).
+		page = strings.Replace(page, `<style id="bm-skin"></style>`, `<style id="bm-skin">`+sk.CSS+`</style>`, 1)
+		uiTheme = map[bool]string{true: "light", false: "dark"}[sk.Light]
+	}
 	if uiTheme == "light" {
 		// Light is set in the markup, so it is there before the first paint.
 		page = strings.Replace(page, `<html lang="en">`, `<html lang="en" data-theme="light">`, 1)
@@ -344,6 +349,23 @@ func bindDev(e devBindEnv) {
 		}
 	}); err != nil {
 		log.Println("could not bind bdevSetUITheme:", err)
+	}
+
+	// bdevSkin: the ZND skin state the page applies (CSS, light or dark, the gear line), read at
+	// start and every 5 s. bdevSetSkinFollow: the gear's opt out, written to znd.json (skin.go).
+	if err := w.Bind("bdevSkin", func() skinReply {
+		return skinFor(setDir)
+	}); err != nil {
+		log.Println("could not bind bdevSkin:", err)
+	}
+	if err := w.Bind("bdevSetSkinFollow", func(follow bool) error {
+		err := setSkinFollow(follow)
+		if err != nil {
+			log.Println("bdevSetSkinFollow:", err)
+		}
+		return err
+	}); err != nil {
+		log.Println("could not bind bdevSetSkinFollow:", err)
 	}
 
 	// bdevSetStationTheme: the "Station starts as" setting, saved to

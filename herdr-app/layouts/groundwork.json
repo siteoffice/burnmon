@@ -2,115 +2,170 @@
   "id": "root",
   "type": "column",
   "background": "canvas",
+  "theme": { "light": "win98", "dark": "ink" },
   "divider": { "width": 1, "color": "border" },
   "children": [
     {
       "id": "banner",
       "type": "block",
-      "size": { "px": 40 },
+      "size": { "px": 64 },
       "content": { "mod": "next-move", "props": { "view": "banner" } }
     },
     {
       "id": "body",
-      "type": "row",
-      "divider": { "width": 1, "color": "border" },
+      "type": "stack",
+      "active": "cockpit",
       "children": [
         {
-          "id": "units",
-          "type": "column",
-          "size": { "px": 232 },
-          "background": "chrome",
-          "resizable": false,
+          "id": "cockpit",
+          "type": "row",
           "divider": { "width": 1, "color": "border" },
+          "resizable": false,
           "children": [
             {
-              "id": "spaces",
-              "type": "block",
-              "content": { "mod": "spaces" }
-            },
-            {
-              "id": "agents",
-              "type": "block",
-              "content": { "mod": "agents" }
-            }
-          ]
-        },
-        {
-          "id": "work",
-          "type": "column",
-          "children": [
-            {
-              "id": "tabs",
-              "type": "block",
-              "size": { "px": 30 },
-              "content": { "mod": "tabs" }
-            },
-            {
-              "id": "centre",
-              "type": "stack",
-              "active": "terminals",
+              "id": "units-col",
+              "type": "column",
+              "size": { "px": 232 },
+              "background": "chrome",
+              "resizable": false,
               "children": [
                 {
-                  "id": "terminals",
+                  "id": "units",
                   "type": "block",
-                  "content": { "tab": "active" }
+                  "content": { "mod": "next-move", "props": { "view": "units" } }
                 },
                 {
-                  "id": "waits",
-                  "type": "block",
-                  "content": { "mod": "next-move", "props": { "view": "waits" } }
+                  "id": "unit-agents",
+                  "type": "stack",
+                  "active": "agents-own",
+                  "size": { "px": 224 },
+                  "children": [
+                    {
+                      "id": "agents-own",
+                      "type": "block",
+                      "content": { "mod": "next-move", "props": { "view": "agents" } }
+                    },
+                    {
+                      "id": "agents-stock",
+                      "type": "block",
+                      "content": { "mod": "agents" }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "main",
+              "type": "row",
+              "divider": { "width": 1, "color": "border" },
+              "resizable": true,
+              "children": [
+                {
+                  "id": "work",
+                  "type": "column",
+                  "children": [
+                    {
+                      "id": "tabs",
+                      "type": "block",
+                      "size": { "px": 30 },
+                      "content": { "mod": "tabs" }
+                    },
+                    {
+                      "id": "centre",
+                      "type": "stack",
+                      "active": "terminals",
+                      "children": [
+                        {
+                          "id": "terminals",
+                          "type": "column",
+                          "children": [
+                            {
+                              "id": "head",
+                              "type": "block",
+                              "size": { "px": 30 },
+                              "content": { "mod": "next-move", "props": { "view": "head" } }
+                            },
+                            {
+                              "id": "term",
+                              "type": "block",
+                              "content": { "tab": "active" }
+                            }
+                          ]
+                        },
+                        {
+                          "id": "settings",
+                          "type": "block",
+                          "content": { "mod": "znd-settings" }
+                        },
+                        {
+                          "id": "burn",
+                          "type": "block",
+                          "content": { "mod": "burn", "props": { "view": "burn" } }
+                        },
+                        {
+                          "id": "themes",
+                          "type": "block",
+                          "content": { "mod": "station", "props": { "view": "themes" } }
+                        }
+                      ]
+                    }
+                  ]
                 },
                 {
-                  "id": "settings",
-                  "type": "block",
-                  "content": { "mod": "znd-settings" }
-                },
-                {
-                  "id": "burn",
-                  "type": "block",
-                  "content": { "mod": "burn", "props": { "view": "burn" } }
-                },
-                {
-                  "id": "station",
-                  "type": "block",
-                  "content": { "mod": "station", "props": { "view": "floor" } }
+                  "id": "side",
+                  "type": "row",
+                  "size": { "px": 472 },
+                  "divider": { "width": 1, "color": "border" },
+                  "resizable": false,
+                  "children": [
+                    {
+                      "id": "rail",
+                      "type": "block",
+                      "size": { "px": 72 },
+                      "background": "chrome",
+                      "resizable": false,
+                      "content": { "mod": "next-move", "props": { "view": "rail" } }
+                    },
+                    {
+                      "id": "panels",
+                      "type": "stack",
+                      "active": "panel-waits",
+                      "background": "chrome",
+                      "children": [
+                        {
+                          "id": "panel-waits",
+                          "type": "block",
+                          "content": { "mod": "next-move", "props": { "view": "panel" } }
+                        },
+                        {
+                          "id": "panel-burn",
+                          "type": "block",
+                          "content": { "mod": "burn", "props": { "view": "panel" } }
+                        },
+                        {
+                          "id": "panel-soon",
+                          "type": "block",
+                          "content": { "mod": "next-move", "props": { "view": "soon" } }
+                        }
+                      ]
+                    }
+                  ]
                 }
               ]
             }
           ]
         },
         {
-          "id": "dock",
-          "type": "column",
-          "size": { "px": 336 },
-          "background": "chrome",
-          "divider": { "width": 1, "color": "border" },
-          "children": [
-            {
-              "id": "inspector",
-              "type": "block",
-              "size": { "px": 216 },
-              "content": { "mod": "station", "props": { "view": "inspector" } }
-            },
-            {
-              "id": "views",
-              "type": "block",
-              "content": { "mod": "next-move", "props": { "view": "views" } }
-            },
-            {
-              "id": "dock-buttons",
-              "type": "block",
-              "size": { "px": 44 },
-              "content": { "mod": "next-move", "props": { "view": "dock" } }
-            }
-          ]
+          "id": "world",
+          "type": "block",
+          "content": { "mod": "station", "props": { "view": "floor" } }
         }
       ]
     },
     {
       "id": "burn-line",
       "type": "block",
-      "size": { "px": 32 },
+      "size": { "px": 36 },
       "content": { "mod": "burn", "props": { "view": "line" } }
     }
   ]

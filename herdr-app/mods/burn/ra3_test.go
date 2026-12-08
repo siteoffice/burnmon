@@ -52,17 +52,16 @@ func TestR12StripIsAButtonAndLineDoesNotOverlap(t *testing.T) {
 			t.Errorf("renderStrip lacks %q", need)
 		}
 	}
+	// Since DA.05 the line has no rate and no strip (they are in the Burn panel); the sources, the order and
+	// the cost text that gives way first are pinned in da05_test.go.
 	line := fnSlice(t, src, "  renderLine(cx) {", "  // renderStrip is")
-	for _, need := range []string{"tokens_per_minute) + \" \" + w.tokens_per_minute))", "costText", "headerWord(r, st, now)"} {
+	for _, need := range []string{"costText", "headerWord(r, st, now)"} {
 		if !strings.Contains(line, need) {
 			t.Errorf("renderLine lacks %q", need)
 		}
 	}
-	if n := strings.Count(line, ".flex_none()"); n < 2 {
-		t.Errorf("renderLine has %d flex_none parts, want the rate and the source word (2)", n)
-	}
-	if !strings.Contains(line, ".flex_1().min_w(0).truncate()") {
-		t.Error("the cost text does not give way first (flex_1, min_w 0, truncate)")
+	if !strings.Contains(line, ".min_w(0).truncate()") {
+		t.Error("the cost text does not give way first (min_w 0, truncate)")
 	}
 }
 

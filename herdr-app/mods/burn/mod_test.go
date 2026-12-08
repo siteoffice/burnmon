@@ -729,9 +729,12 @@ func TestLayoutBurn(t *testing.T) {
 	if m, v := view("burn"); m != "burn" || v != "burn" {
 		t.Errorf("centre child burn holds %s/%s, want burn/burn", m, v)
 	}
+	if m, v := view("panel-burn"); m != "burn" || v != "panel" {
+		t.Errorf("panel-burn holds %s/%s, want burn/panel", m, v)
+	}
 	centre := byID["centre"]
-	if centre.Children[0].ID != "terminals" || centre.Children[1].ID != "waits" {
-		t.Errorf("terminals and waits must stay the first two centre children")
+	if centre.Children[0].ID != "terminals" || centre.Children[1].ID != "settings" {
+		t.Errorf("terminals and settings must stay the first two centre children")
 	}
 }
 

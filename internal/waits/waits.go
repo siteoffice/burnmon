@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"burnmon/internal/graph"
+	"burnmon/internal/statewords"
 )
 
 // Item kinds.
@@ -481,7 +482,7 @@ func Build(in Input) (wait, outcomes []Item) {
 		if since.IsZero() {
 			since = now
 		}
-		kind, detail := KindSession, "blocked"
+		kind, detail := KindSession, statewords.Word("blocked")
 		if a.Status == "waiting" && a.WaitingFor != "" {
 			detail = a.WaitingFor
 			switch a.WaitingFor {

@@ -282,6 +282,11 @@ func d24Wait(ok func(d24State) bool) (d24State, bool, error) {
 // caseD24 starts at 1600x900, dark, with the page focused (applyStart,
 // devCaseStart), so the key presses below reach the page.
 func caseD24(hwnd uintptr, args []string) error {
+	// While a ZND skin is applied it decides light or dark and the L key waits (skins spec scope 6).
+	if raw, err := evalRaw(`document.getElementById('bm-skin').textContent.length > 0`); err == nil && string(raw) == "true" {
+		fmt.Println("uicheck: d24 SKIPPED: a ZND skin is applied, so the L key does not switch the page")
+		return nil
+	}
 	if _, err := evalRaw(d24FakeJS); err != nil {
 		return fmt.Errorf("d24: fake paint: %w", err)
 	}

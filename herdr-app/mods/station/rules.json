@@ -1,5 +1,20 @@
 {
   "schema": 1,
+  "style": {
+    "font_mono": "JetBrains Mono",
+    "font_ui": "",
+    "label": { "size": 11, "mono": true, "caps": true, "colour": "text_muted" },
+    "sentence": { "size": 20, "weight": 600 },
+    "question": { "size": 14 },
+    "body": { "size": 13 },
+    "meta": { "size": 11, "mono": true, "colour": "text_muted" },
+    "unit": { "size": 14, "weight": 500 },
+    "card": { "line": 1, "radius": 9, "pad_y": 12, "pad_x": 14, "gap": 8, "bg": "surface_raised", "line_colour": "line" },
+    "button": { "radius": 9, "pad_x": 12, "min_h": 32, "size": 13, "weight": 600, "focus_ring": 2 },
+    "button_main": { "bg": "button", "text": "button_text" },
+    "button_other": { "bg": "", "text": "text", "line_colour": "line" },
+    "rail_entry": { "min_h": 44, "radius": 6, "size": 11, "mono": true }
+  },
   "note": "reduced_motion stays false: Herdr exposes no such value (night A2, turn N2.1, fact 6). Every .loop in main.js sits behind it.",
   "reduced_motion": false,
   "grid": [
@@ -19,6 +34,9 @@
   },
   "sprites": {
     "desk": "mods/station/sprites/desk.png",
+    "desk_empty": "mods/station/sprites/desk.png",
+    "agent_needs_you": "mods/station/sprites/agent_working_1.png",
+    "agent_done": "mods/station/sprites/agent_working_1.png",
     "agent_working_1": "mods/station/sprites/agent_working_1.png",
     "agent_working_2": "mods/station/sprites/agent_working_2.png",
     "agent_idle": "mods/station/sprites/agent_idle.png",
@@ -29,11 +47,60 @@
   },
   "states": {
     "working": { "word": "working", "colour": "state_working", "sprite": "agent_working_1", "motion": "working" },
-    "blocked": { "word": "needs you", "colour": "state_needs_you", "sprite": "agent_working_1", "motion": "blocked" },
-    "done": { "word": "done", "colour": "state_done", "sprite": "agent_working_1", "motion": "none" },
+    "blocked": { "word": "needs you", "colour": "state_needs_you", "sprite": "agent_needs_you", "motion": "blocked" },
+    "done": { "word": "done", "colour": "state_done", "sprite": "agent_done", "motion": "none" },
     "idle": { "word": "idle", "colour": "state_idle", "sprite": "agent_idle", "motion": "none" }
   },
   "motion": { "working_ms": 800, "blocked_ms": 1600 },
+  "nofar": {
+    "fixed_lines": ["help!", "can I help you?", "please clean!!", "?"],
+    "step_px": 24,
+    "say_ticks": 2,
+    "glide_ms": 4000
+  },
+  "gags": {
+    "idle_10min": 600,
+    "idle_60min": 3600,
+    "needs_you_5min": 300,
+    "needs_you_20min": 1200,
+    "done_just_now": 120,
+    "burn_high_tpm": 500000,
+    "friday_from": 16,
+    "night_from": 20,
+    "night_to": 6,
+    "monday_before": 10,
+    "lunch_from": 12,
+    "lunch_to": 13,
+    "long_run_s": 3600
+  },
+  "place": {
+    "note": "The numbers and words of the place engine (scene kind place). What belongs to one place (its demo cast, inks, landmark order, No.Far lines) is in that place's place.json. engine_keys are the keys a life or when entry of a place.json may name.",
+    "image_budget": 300,
+    "drop_order": ["mark", "prop", "life", "landmark", "furniture"],
+    "engine_keys": ["no_agents", "all_idle", "all_working", "any_working", "done_just_now", "burn_high", "friday_late", "night", "working_count",
+      "december", "monday_am", "lunch", "long_run", "all_done"],
+    "clock_keys": ["night", "december", "monday_am", "lunch"],
+    "nofar": {
+      "say_every": 4
+    },
+    "text_px": { "board": 8, "small": 6 },
+    "demo_slot": "znd.scene.demo",
+    "words": {
+      "demo_line": "demo agents, not your sessions",
+      "preview_demo": "Preview with demo agents",
+      "back_to_agents": "Back to your agents",
+      "plus_more": "plus {n} more",
+      "no_agent": "no agent",
+      "board_count": "{name}, {desks}",
+      "draw_failed": "The place could not be drawn: {why}",
+      "open_room": "Open this space in Terminals",
+      "demo_hover": "A demo agent. It is not one of your sessions."
+    }
+  },
+  "scene_set_argv": ["settings", "set", "scene", "{name}", "--yes"],
+  "skin_set_argv": ["settings", "set", "skin", "{name}", "--yes"],
+  "skin_znd_first": ["znd-dark", "znd-light", "arcade", "afterhours"],
+  "skin_swatch": ["surface", "foreground", "accent", "blocked", "working", "done", "idle"],
   "age_units": [
     { "min": 172800, "div": 86400, "unit": "d" },
     { "min": 3600, "div": 3600, "unit": "h" },
@@ -77,8 +144,9 @@
     "herdr-app/catalog.json",
     "herdr-app/tokens/znd.json"
   ],
-  "runs": ["znd waits --json", "znd answer"],
-  "commands": ["space.select", "tab.select", "pane.focus", "pane.split", "layout.select"],
+  "runs": ["znd waits --json", "znd answer", "znd settings set scene", "znd settings set skin", "znd settings show --json"],
+  "writes": ["herdr-app/skin-current.json", "herdr-app/settings.json (the appearance key only)"],
+  "commands": ["space.select", "tab.select", "pane.focus", "pane.split", "layout.select", "app.theme"],
   "words": {
     "no_terminal": "no terminal",
     "no_colour_file": "The ZND token file is missing; reading it again:",
@@ -94,6 +162,7 @@
     "room_desks": "desks",
     "room_need_you": "needs you",
     "kicker": "{space} / desk {n}",
+    "agent": "agent",
     "agents": "agents",
     "working": "working",
     "need_you": "needs you",
@@ -101,6 +170,27 @@
     "not_run": "not run while herdr-app check loads the mod",
     "no_znd": "znd not found; install it from the catalog",
     "timeout": "znd did not answer in 20 s",
-    "znd_failed": "znd could not run"
+    "znd_failed": "znd could not run",
+    "slow_text": "znd is slow, {age}",
+    "scene_unreadable": "scene {name} could not be read",
+    "parts_count": "{n} parts",
+    "parts_not_stage": "not a stage scene",
+    "build_line": "build {ms} ms, {images} images, {scene}",
+    "build_none": "build not measured yet",
+    "door_since": "since {time}",
+    "themes_title": "Scenes",
+    "skins_title": "Skins",
+    "skin_light": "light",
+    "skin_dark": "dark",
+    "skin_current": "in use",
+    "skin_light_note": "A light skin sets Herdr's appearance to light, a dark skin to dark.",
+    "skin_appearance_not_set": "The skin changed, but Herdr's appearance could not be set (settings.json)",
+    "skin_herdr_keeps": "Herdr keeps its own theme (Settings)",
+    "skin_not_saved": "The skin changed, but znd could not save it (is znd older than this mod?)",
+    "skin_unreadable": "Herdr could not apply the skin {name}",
+    "scene_current": "in use",
+    "scene_not_saved": "The scene changed, but znd could not save it (is znd older than this mod?)",
+    "nofar_hover": "No.Far, the cleaning robot",
+    "door_since": "since {time}"
   }
 }

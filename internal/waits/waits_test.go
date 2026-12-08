@@ -178,7 +178,7 @@ func TestAgentEntryReplacesSessionItem(t *testing.T) {
 	}
 	blocked := []AgentEntry{{ID: "ab12", State: "blocked", Cwd: `C:\example\proj`, Since: now.Add(-9 * time.Second)}}
 	w, _ = Build(Input{Now: now, Agents: blocked})
-	if len(w) != 1 || w[0].Kind != "session" || w[0].ID != "agentview:ab12" || w[0].Detail != "blocked" || w[0].Title != "proj ab12" {
+	if len(w) != 1 || w[0].Kind != "session" || w[0].ID != "agentview:ab12" || w[0].Detail != "needs you" || w[0].Title != "proj ab12" {
 		t.Fatalf("blocked = %+v", w)
 	}
 	in.Agents = []AgentEntry{{SessionID: "s1", Status: "busy", Cwd: `C:\example\proj`}}

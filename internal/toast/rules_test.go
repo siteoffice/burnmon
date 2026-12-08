@@ -62,7 +62,7 @@ func TestStep_NewWaitingItemSaysKindAndTitle(t *testing.T) {
 		{waits.KindSession, waits.GroupBlocked, "Session waiting: t"},
 		{waits.KindYourTurn, waits.GroupYourTurn, "Your turn: t"},
 		// A kind with no word of its own says its group.
-		{"novel", waits.GroupBlocked, "Blocked: t"},
+		{"novel", waits.GroupBlocked, "Needs you: t"},
 		{"novel", waits.GroupYourTurn, "Your turn: t"},
 	}
 	for _, c := range cases {
