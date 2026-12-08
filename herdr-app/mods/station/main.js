@@ -1214,17 +1214,54 @@ function stageBubbleText(S, title, word) {
 
 // stageCounts: the agents of the whole cast by state, for the top bar and the signal.
 function stageCounts(cast) {
-  const c = { working: 0, needs: 0, idle: 0, all: 0 };
+  const c = { working: 0, needs: 0, idle: 0, done: 0, all: 0 };
   for (const u of cast.units) {
     for (const d of u.desks) {
       if (!d.agent) continue;
       c.all++;
       if (d.status === "working") c.working++;
       else if (d.status === "blocked") c.needs++;
+      else if (d.status === "done") c.done++;
       else if (d.status === "idle") c.idle++;
     }
   }
   return c;
+}
+
+// stageOldestWait: the agent that has waited longest on you: the smallest since, a desk with no since after
+// those that have one, the first listed on a tie. Null when nobody waits. Returns { unit, title }.
+function stageOldestWait(cast) {
+  let best = null;
+  for (const u of cast.units) {
+    for (const d of u.desks) {
+      if (!d.agent || d.status !== "blocked") continue;
+      if (!best || (d.since != null && (best.since == null || d.since < best.since))) best = { unit: u.name, title: d.ask || d.text || "", since: d.since };
+    }
+  }
+  return best;
+}
+
+// stageCountSegments: the counts line of the top bar as segments of words, each with the token it takes
+// ("" for the plain colour of the line). A word names its count ({working}, {needs}, {done}, {idle}); a
+// done count of zero is left out; the wait count takes needs_tok; join stands between the segments.
+function stageCountSegments(T, c) {
+  const out = [];
+  for (const w of T.words) {
+    const n = w.indexOf("{done}") >= 0 ? c.done : w.indexOf("{needs}") >= 0 ? c.needs : w.indexOf("{idle}") >= 0 ? c.idle : c.working;
+    if (w.indexOf("{done}") >= 0 && n === 0) continue;
+    if (out.length) out.push({ txt: T.join || ", ", tok: "" });
+    out.push({ txt: fill(w, { working: c.working, needs: c.needs, done: c.done, idle: c.idle }), tok: w.indexOf("{needs}") >= 0 ? T.needs_tok || "" : "" });
+  }
+  return out;
+}
+
+// stageOrder: the draw order of a stage with a front: every picture first (the robot apart), then the front,
+// then No.Far (so the night ground does not hide him), then every live item, then every hit last, so no
+// picture takes a click. The order inside each group is kept.
+function stageOrder(items, front, robotId) {
+  const pic = (it) => it.t === "img" || it.t === "mask";
+  return items.filter((it) => pic(it) && it.id !== robotId).concat(front, items.filter((it) => it.id === robotId),
+    items.filter((it) => !pic(it) && it.t !== "hit"), items.filter((it) => it.t === "hit"));
 }
 
 // stageCastSig: what the picture shows of the cast, so the build cache sees a state change.
@@ -1601,12 +1638,53 @@ function stageBuild(S, cast, zoneW, zoneH, ctx) {
   const nx = N.x0 + placeWalkIndex(ctx.tick, stops) * N.step;
   img(N.frames[ctx.tick % N.frames.length], nx, N.y, N.w, N.h, { id: "stage-nofar", glide: true, tip: ctx.words.nofar_hover });
   const say = nofarSay(ctx.tick, ctx.say_every, ctx.nofar.say_ticks, N.lines);
-  if (say) items.push({ t: "say", id: "stage-nofar-say", x: Math.max(4, nx + N.w / 2 - N.say.w / 2), y: N.y + N.say.dy, w: N.say.w, h: N.say.h, txt: say, glide: true });
+  const NS = ST && ST.nofar_say;
+  if (say && NS) {
+    // his line in the paint of the look: a white box with a dark line by day, bare upper case text at night.
+    // It sits at fixed offsets from the robot's box and glides with him.
+    const words = NS.upper ? say.toUpperCase() : say;
+    const lw = Math.min(NS.w, words.length * (NS.per || 7.3) + (NS.pad || 0));
+    const at = { id: "stage-nofar-say", x: Math.max(4, nx + NS.dx), y: N.y + NS.dy, w: lw, h: NS.h, txt: words, px: NS.px, glide: true };
+    if (NS.box) items.push(Object.assign({ t: "plate", fill_col: NS.fill, text_col: NS.text, line_col: NS.line, line_w: 2, radius: 12, bold: false, tip: say }, at));
+    else items.push(Object.assign({ t: "text", col: NS.text, left: true, tip: say }, at));
+  } else if (say) items.push({ t: "say", id: "stage-nofar-say", x: Math.max(4, nx + N.w / 2 - N.say.w / 2), y: N.y + N.say.dy, w: N.say.w, h: N.say.h, txt: say, glide: true });
   const LG = S.legend;
-  // the legend on a clear band, so the fence posts do not run through the words
-  const lg = grow({ x: LG.x, y: LG.y, w: LG.w, h: LG.h, txt: LG.text, px: LG.px, left: true, pad: 6 });
-  if (LG.bg) items.push({ t: "rect", x: lg.x, y: lg.y, w: lg.w, h: lg.h, tok: LG.bg });
-  items.push({ t: "text", x: lg.x, y: lg.y, w: lg.w, h: lg.h, txt: LG.text, tok: "text_muted", px: LG.px, left: true, pad: lg.pad });
+  if (S.texts) {
+    // live texts at fixed places, each for one look: a source gives the words (legend, scene_title, counts,
+    // oldest_wait). The counts are segments, the wait count in its own token, laid from the right edge.
+    const oldest = stageOldestWait(cast);
+    for (const T of S.texts) {
+      if (T.set && T.set !== light) continue;
+      const base = { x: T.x, y: T.y, w: T.w, h: T.h, px: T.px, col: T.col };
+      if (T.source === "counts") {
+        const segs = stageCountSegments(T, c);
+        const widths = segs.map((g) => g.txt.length * T.px * 0.62);
+        let x = T.x + T.w - widths.reduce((a, b) => a + b, 0);
+        segs.forEach((g, i) => {
+          txt(Object.assign({}, base, { x: x, w: widths[i], txt: g.txt, left: true, tok: g.tok || undefined, col: g.tok ? undefined : T.col }));
+          x += widths[i];
+        });
+        continue;
+      }
+      let words = "";
+      if (T.source === "legend") words = LG.text;
+      else if (T.source === "scene_title") words = fill(T.words, { title: String(S.title).toUpperCase() });
+      else if (T.source === "oldest_wait" && oldest) words = fill(T.words, { unit: String(oldest.unit).toUpperCase().slice(0, 24), title: stageCut(oldest.title, T.cut || 60, S.sign.mark) });
+      if (words) txt(Object.assign({}, base, { txt: words, left: T.align === "left" || !T.align }));
+    }
+  } else {
+    // the legend on a clear band, so the fence posts do not run through the words
+    const lg = grow({ x: LG.x, y: LG.y, w: LG.w, h: LG.h, txt: LG.text, px: LG.px, left: true, pad: 6 });
+    if (LG.bg) items.push({ t: "rect", x: lg.x, y: lg.y, w: lg.w, h: lg.h, tok: LG.bg });
+    items.push({ t: "text", x: lg.x, y: lg.y, w: lg.w, h: lg.h, txt: LG.text, tok: "text_muted", px: LG.px, left: true, pad: lg.pad });
+  }
+  // a stage with a front draws it after every picture and before every live text, hits last
+  if (S.front) {
+    const front = S.front.filter((L) => !L.set || L.set === light).map((L) => ({ t: "img", part: L.part, x: L.x, y: L.y, w: L.w, h: L.h }));
+    const ordered = stageOrder(items, front, "stage-nofar");
+    items.length = 0;
+    items.push(...ordered);
+  }
   for (const it of items) it.x += left;
   const images = items.filter((it) => it.t === "img" || it.t === "mask").length;
   return { items: items, scale: s, images: images };
@@ -2397,6 +2475,8 @@ export default class Station extends View {
         const px = it.px ? stageTextPx(it.txt, it.w, it.px, s) : placeTextPx(it.txt, it.w, it.h, s);
         const el = div().absolute().left(it.x * s).top(it.y * s).w(it.w * s).h(it.h * s).flex().items_center().when(!it.left, (e) => e.justify_center()).truncate()
           .when(!!it.pad, (e) => e.px(Math.round(it.pad * s)))
+          .when(!!it.id, (e) => e.id(it.id))
+          .when(!!it.glide, (e) => e.when(this.motion, (e2) => e2.transition("left", { duration: this.rules.nofar.glide_ms, easing: "linear" })))
           .text_size(px).text_color(it.tok ? this.tok(it.tok) : it.col).tooltip(it.tip || it.txt).child(it.txt);
         return it.bold ? el.font_bold() : el;
       }
@@ -2409,6 +2489,8 @@ export default class Station extends View {
       // A stage plate: a sign, a name plate or a chip of the look in use. Its colours are the scene's own
       // (it.fill_col, it.text_col, it.line_col) or a token when the state decides (it.fill_tok and so on).
       case "plate": return div().absolute().left(it.x * s).top(it.y * s).w(it.w * s).h(it.h * s).flex().items_center().justify_center().truncate()
+        .when(!!it.id, (e) => e.id(it.id))
+        .when(!!it.glide, (e) => e.when(this.motion, (e2) => e2.transition("left", { duration: this.rules.nofar.glide_ms, easing: "linear" })))
         .rounded(Math.round((it.radius || 0) * s)).tooltip(it.tip || it.txt).text_size(stageTextPx(it.txt, it.w - 8, it.px, s, it.bold ? 0.85 : 0.76))
         .bg(it.fill_tok ? this.tok(it.fill_tok) : it.fill_col).text_color(it.text_tok ? this.tok(it.text_tok) : it.text_col)
         .when(it.line_w > 0, (e) => (it.line_w >= 2 ? e.border_2() : e.border_1()).border_color(it.line_tok ? this.tok(it.line_tok) : it.line_col))
@@ -3038,8 +3120,10 @@ export default class Station extends View {
     const st = d.agent ? r.states[d.status] || r.states.idle : null;
     const age = fmtAge(r, d.since, now);
     const word = st ? st.word + (age ? " " + age : "") : "";
-    return { address: d.address, space: spaceId, status: d.agent ? d.status : null, agent: d.agent || null,
-      text: d.agent ? stageBubbleText(S, d.title, word) : "", tip: deskName(d, r.words.no_name) + " / " + (word || r.place.words.no_agent) };
+    // ask: the agent's own words for the subtitle of the oldest wait (the whole title, not cut for a sign)
+    return { address: d.address, space: spaceId, status: d.agent ? d.status : null, agent: d.agent || null, since: d.agent ? d.since : null,
+      text: d.agent ? stageBubbleText(S, d.title, word) : "", ask: d.agent ? stageBubbleText({ sign: { generic: (S.sign || {}).generic, cut: 200, mark: "" } }, d.title, word) : "",
+      tip: deskName(d, r.words.no_name) + " / " + (word || r.place.words.no_agent) };
   }
 
   // stageMeter: the cost figure of the burn line for the meter board, from the shared value the burn mod
@@ -3066,7 +3150,7 @@ export default class Station extends View {
     const units = c.units.map((u) => ({ id: "demo:" + u.name, name: u.name,
       // the state "empty" is a terminal with no agent (the hat on a crate)
       desks: u.agents.map((a) => ({ address: "demo:" + u.name + ":" + a.slot, slot: a.slot, status: a.state === "empty" ? null : STAGE_FROM_STATE[a.state] || "idle",
-        agent: a.state === "empty" ? null : {}, variant: a.variant != null ? a.variant : null, text: a.text, tip: u.name + " / " + a.text + " / " + hover })) }));
+        agent: a.state === "empty" ? null : {}, variant: a.variant != null ? a.variant : null, text: a.text, ask: a.text, since: null, tip:u.name + " / " + a.text + " / " + hover })) }));
     return { units: units, order: c.order || "agents_first", meter: c.meter || null };
   }
 

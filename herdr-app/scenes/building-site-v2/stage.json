@@ -149,18 +149,34 @@
    "chip": { "plate": "#2b1b3d", "text": "#fff3d6", "px": 13, "radius": 9 },
    "hut_label": { "plate": "#2b1b3d", "text": "#fff3d6", "px": 12, "radius": 6, "per": 8.4, "y": 508 },
    "lamp_text": { "x": 1058, "y": 180, "w": 124, "h": 28, "px": 15, "plate": true, "upper": false, "radius": 9 },
-   "meter": { "x": 1094, "w": 112, "board": { "x": 1094, "y": 432, "w": 112, "h": 84 }, "label_y": 434, "label_px": 12, "label_col": "#ffd98a", "value_y": 452, "value_px": 19, "value_col": "#ffffff", "sub_y": 484, "sub_px": 10.5, "sub_col": "#ffd98a" }
+   "meter": { "x": 1094, "w": 112, "board": { "x": 1094, "y": 432, "w": 112, "h": 84 }, "label_y": 434, "label_px": 12, "label_col": "#ffd98a", "value_y": 452, "value_px": 19, "value_col": "#ffffff", "sub_y": 484, "sub_px": 10.5, "sub_col": "#ffd98a" },
+   "nofar_say": { "dx": 56, "dy": 24, "w": 150, "h": 30, "px": 13, "per": 7.3, "pad": 26, "box": true, "fill": "#ffffff", "line": "#2b1b3d", "text": "#2b1b3d", "upper": false }
   },
   "night": {
    "sign": { "fill": "#04080c", "line": "#eadcc8", "text": "#eadcc8", "line_w": 1, "line_needs_tok": "state_needs_you", "radius": 0, "h": 20, "px": 10.5, "per": 8.1, "pad": 16, "min_w": 54, "upper": true, "hang": "one", "hang_col": "#eadcc8" },
    "label": { "plate": "", "text": "#ffb066", "px": 11, "radius": 0, "per": 8.4, "upper": true },
    "label_empty": { "plate": "", "text": "#ffb066", "px": 13, "radius": 0, "per": 10, "pad": 20, "upper": true },
    "chip": { "plate": "#04080c", "line": "#ffb066", "line_w": 1, "text": "#ffb066", "px": 12, "radius": 0 },
-   "hut_label": { "plate": "", "text": "#ffb066", "px": 10.5, "radius": 0, "per": 8.4, "y": 512 },
+   "hut_label": { "plate": "", "text": "#ffb066", "px": 10.5, "radius": 0, "per": 8.4, "y": 508 },
    "lamp_text": { "x": 1147, "y": 196, "w": 180, "h": 18, "px": 14, "plate": false, "upper": true },
-   "meter": { "x": 1082, "w": 124, "board": { "x": 1082, "y": 430, "w": 124, "h": 88 }, "label_y": 436, "label_px": 11, "label_col": "#7ff5dc", "value_y": 452, "value_px": 22, "value_col": "#d8fff8", "sub_y": 484, "sub_px": 10.5, "sub_col": "#7ff5dc" }
+   "meter": { "x": 1082, "w": 124, "board": { "x": 1082, "y": 430, "w": 124, "h": 88 }, "label_y": 436, "label_px": 11, "label_col": "#7ff5dc", "value_y": 452, "value_px": 22, "value_col": "#d8fff8", "sub_y": 484, "sub_px": 10.5, "sub_col": "#7ff5dc" },
+   "nofar_say": { "dx": 48, "dy": 19, "w": 200, "h": 16, "px": 11, "per": 7.6, "pad": 0, "box": false, "text": "#d8fff8", "upper": true }
   }
  },
+ "front": [
+  { "part": "front_wet", "set": "night", "x": 0, "y": 600, "w": 1360, "h": 60 },
+  { "part": "front_rain", "set": "night", "x": 0, "y": 40, "w": 1360, "h": 620 },
+  { "part": "front_props", "set": "night", "x": 0, "y": 520, "w": 1360, "h": 140 },
+  { "part": "front_vignette", "set": "night", "x": 0, "y": 40, "w": 1360, "h": 620 },
+  { "part": "front_bars", "set": "night", "x": 0, "y": 0, "w": 1360, "h": 700 }
+ ],
+ "texts": [
+  { "id": "legend", "set": "day", "source": "legend", "x": 40, "y": 682, "w": 1280, "h": 18, "px": 13, "col": "#ffe7b0", "align": "center" },
+  { "id": "legend", "set": "night", "source": "legend", "x": 40, "y": 641, "w": 1280, "h": 14, "px": 10.5, "col": "#7a858f", "align": "center" },
+  { "id": "title", "set": "night", "source": "scene_title", "words": "SC 01, {title}, NIGHT", "x": 40, "y": 13, "w": 500, "h": 16, "px": 11, "col": "#8a8f96", "align": "left" },
+  { "id": "counts", "set": "night", "source": "counts", "words": ["{working} WORKING", "{needs} NEEDS YOU", "{done} DONE", "{idle} IDLE"], "join": ", ", "needs_tok": "state_needs_you", "x": 820, "y": 13, "w": 500, "h": 16, "px": 11, "col": "#8a8f96", "align": "right" },
+  { "id": "subtitle", "set": "night", "source": "oldest_wait", "words": "{unit} asks: {title}", "cut": 60, "x": 180, "y": 668, "w": 1000, "h": 26, "px": 19, "col": "#f4f1ea", "align": "center" }
+ ],
  "signal": {
   "off": { "part": "lamp_off", "x": 1096, "y": 50 },
   "on": {
