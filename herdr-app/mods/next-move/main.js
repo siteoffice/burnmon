@@ -76,6 +76,17 @@ function unitLine(rules, statuses) {
   return { text: parts.length ? parts.join(", ") : w.idle, token: token };
 }
 
+// snapRows: a height rounded up to whole grid rows. grid is the token file of the app home (znd.json),
+// which holds grid_row and grid_gap once (rule 16). n rows are n * grid_row + (n - 1) * grid_gap high.
+// The compact views of the later panel builds size their children with it.
+function snapRows(grid, h) {
+  const row = grid.grid_row;
+  const gap = grid.grid_gap;
+  if (!(h > 0)) return 0;
+  const n = Math.max(1, Math.ceil((h + gap) / (row + gap)));
+  return n * row + (n - 1) * gap;
+}
+
 // lastFolder: the last folder of a path, with either slash and no trailing slash.
 function lastFolder(p) {
   const s = String(p || "").replace(/\\/g, "/").replace(/\/+$/, "");
@@ -173,6 +184,7 @@ export default class NextMove extends View {
     if (typeof given.cockpit_demo === "boolean" && !checking()) this.toggleDemo(given.cockpit_demo);
     this.rules = null;
     this.tokens = {};
+    this.grid = {};
     this.skins = {};
     this.radiusRef = 9;
     this.tokensOk = false;
@@ -237,6 +249,11 @@ export default class NextMove extends View {
     this.rules = await readJson(appHome() + "/mods/next-move/rules.json");
     const tf = await readJson(appHome() + "/tokens/znd.json");
     this.tokens = (tf && tf.tokens) || {};
+    // The two grid numbers sit at the top level of the token file; snapRows(this.grid, h) reads them.
+    this.grid = {
+      grid_row: tf ? tf.grid_row : undefined,
+      grid_gap: tf ? tf.grid_gap : undefined,
+    };
     this.skins = (tf && tf.skins) || {};
     this.radiusRef = Number(tf && tf.radius_ref) || 9;
     this.tokensOk = !!(tf && tf.tokens);
@@ -960,7 +977,7 @@ export default class NextMove extends View {
       .child(this.renderStrip(cx, st.items));
   }
 
-  // renderRail: the panel rail (cockpit plan 4.4). Nine panel entries, a divider, then World, Theme and
+  // renderRail: the panel rail (cockpit plan 4.4). Eleven panel entries, a divider, then World, Theme and
   // Settings. The chosen entry is a card in the accent colour. An entry whose mod is not installed is
   // off, with its reason on hover (rule 20).
   renderRail(cx) {
@@ -990,7 +1007,8 @@ export default class NextMove extends View {
         .when(!on, (el) => el.tooltip(fill(r.not_installed, { mod: e.mod })))
         .child(this.styled(div(), Object.assign({}, re, { colour: !on ? "text_dim" : chosen ? "accent" : "text_muted" })).child(e.label));
     });
-    return v_flex().size_full().px(6).py(10).gap(4).children(rows);
+    // Entries keep their 44 px; on a low window the list scrolls inside the rail, vertical only.
+    return v_flex().id("rail-list").size_full().px(6).py(10).gap(4).overflow_y_scroll().children(rows);
   }
 
   // renderSoon: the panel of an entry that is not built: its name and the run it comes with.
@@ -1017,8 +1035,9 @@ export default class NextMove extends View {
     return !e.mod || !this.installed || this.installed[e.mod] !== false;
   }
 
-  // pressRail: a panel entry shows its panel (the Soon panel for the ones not built). Burn pressed a
-  // second time opens the full Burn view. World shows the body child world; Theme and Settings show
+  // pressRail: a panel entry shows its panel (the Soon panel for the ones not built). An entry with the
+  // field centre, pressed a second time while its panel shows, opens that full view in the stack centre
+  // (Burn is the first user). World shows the body child world; Theme and Settings show
   // their centre child, as the dock buttons did.
   pressRail(e, cx) {
     if (e.act === "world") {
@@ -1033,8 +1052,8 @@ export default class NextMove extends View {
       setShared(OPEN_SETTINGS_SLOT, Date.now());
       run("layout.select", { stack: "body", child: "cockpit" });
       this.showCentre("settings");
-    } else if (e.id === "burn" && shared("znd.panel") === "burn") {
-      this.showCentre("burn");
+    } else if (e.centre && shared("znd.panel") === e.id) {
+      this.showCentre(e.centre);
     } else {
       this.showPanel(e.id, e.child || "panel-soon");
     }
