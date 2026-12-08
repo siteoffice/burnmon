@@ -184,11 +184,12 @@ func dn5Segments(words []string, join, needsTok string, working, needs, done, id
 			continue
 		}
 		seg := dn5Seg{Txt: strings.Replace(w, key, itoa5(n), 1)}
-		if key == "{needs}" {
+		if key == "{needs}" && n > 0 {
 			seg.Tok = needsTok
 		}
+		// DN.07: the join belongs to the word before it, so no comma floats on its own
 		if len(out) > 0 {
-			out = append(out, dn5Seg{Txt: join})
+			out[len(out)-1].Txt += join
 		}
 		out = append(out, seg)
 	}

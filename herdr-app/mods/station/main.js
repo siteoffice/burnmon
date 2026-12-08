@@ -1243,14 +1243,16 @@ function stageOldestWait(cast) {
 
 // stageCountSegments: the counts line of the top bar as segments of words, each with the token it takes
 // ("" for the plain colour of the line). A word names its count ({working}, {needs}, {done}, {idle}); a
-// done count of zero is left out; the wait count takes needs_tok; join stands between the segments.
+// done count of zero is left out; the wait count takes needs_tok only above zero (a red zero would
+// signal a wait that is not there); join is the tail of the word before it, so no comma floats alone.
+// The words come from T.words, or T.counts_words for the top bar of the world view.
 function stageCountSegments(T, c) {
   const out = [];
-  for (const w of T.words) {
+  for (const w of T.words || T.counts_words) {
     const n = w.indexOf("{done}") >= 0 ? c.done : w.indexOf("{needs}") >= 0 ? c.needs : w.indexOf("{idle}") >= 0 ? c.idle : c.working;
     if (w.indexOf("{done}") >= 0 && n === 0) continue;
-    if (out.length) out.push({ txt: T.join || ", ", tok: "" });
-    out.push({ txt: fill(w, { working: c.working, needs: c.needs, done: c.done, idle: c.idle }), tok: w.indexOf("{needs}") >= 0 ? T.needs_tok || "" : "" });
+    if (out.length) out[out.length - 1].txt += T.join || ", ";
+    out.push({ txt: fill(w, { working: c.working, needs: c.needs, done: c.done, idle: c.idle }), tok: w.indexOf("{needs}") >= 0 && n > 0 ? T.needs_tok || "" : "" });
   }
   return out;
 }
@@ -3160,7 +3162,9 @@ export default class Station extends View {
     const demo = this.demoOn();
     const c = this.stageCounts;
     const title = fill(T.title, { title: String(this.scene.data.title || this.scene.title).toUpperCase() }) + (demo ? T.demo_title : "");
-    const counts = fill(T.counts, { working: c.working, needs: c.needs, idle: c.idle }) + (demo ? T.demo_counts : "");
+    // one count line for both places: a scene with counts_words takes the segments of the stage texts (done
+    // included), the others keep the plain template
+    const counts = (T.counts_words ? stageCountSegments(T, c).map((g) => g.txt).join("") : fill(T.counts, { working: c.working, needs: c.needs, idle: c.idle })) + (demo ? T.demo_counts : "");
     return v_flex().h(T.h).flex_none()
       .child(h_flex().flex_1().min_h(0).px(12).items_center().gap(12)
         .child(div().flex_1().min_w(0).truncate().text_size(11).text_color(this.tok("text_muted")).tooltip(title).child(title))

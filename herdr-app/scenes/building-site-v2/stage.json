@@ -205,12 +205,15 @@
   "w": 252,
   "h": 84,
   "say": { "dy": 24, "w": 150, "h": 28 },
-  "lines": ["please clean!!", "can I help you?", "mind the cones", "hub pass", "nothing to sweep"]
+  "lines": ["please clean!!", "can I help you?", "mind the cones", "watch your head", "nothing to sweep"]
  },
  "topbar": {
   "h": 44,
   "title": "WORLD VIEW, SCENE: {title}",
   "counts": "{working} working, {needs} needs you, {idle} idle",
+  "counts_words": ["{working} working", "{needs} needs you", "{done} done", "{idle} idle"],
+  "join": ", ",
+  "needs_tok": "state_needs_you",
   "back": "Back to the terminals",
   "demo_title": ", DEMO",
   "demo_counts": ", demo"
