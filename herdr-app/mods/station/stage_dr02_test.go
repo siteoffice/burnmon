@@ -20,11 +20,11 @@ import (
 var drFiles = map[string]string{
 	"back": "back_r.svg", "wing_sky": "wing_sky_r.svg", "wing_street": "wing_street_r.svg",
 	"crane": "crane_r.svg", "front_wet": "front_wet_f.svg", "front_rain": "front_rain_r.svg",
-	"back_glow": "back_glow.svg",
+	"back_glow": "back_glow.svg", "front_props": "front_props_e.svg", "seam_street": "seam_street_o.svg", // DR.06
 }
 
 // The files the scene no longer names (replaced by the row above). Left in place: nothing is deleted.
-var drRetired = []string{"back.svg", "wing_sky.svg", "wing_street.svg", "crane.svg", "front_wet.svg", "front_rain.svg"}
+var drRetired = []string{"back.svg", "wing_sky.svg", "wing_street.svg", "crane.svg", "front_wet.svg", "front_rain.svg", "front_props.svg", "seam_street.svg"}
 
 func drPart(t *testing.T, set, name string) string {
 	t.Helper()

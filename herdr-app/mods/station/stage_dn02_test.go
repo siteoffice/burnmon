@@ -35,6 +35,7 @@ var dnParts = map[string][2]int{
 	"front_wet": {1360, 60}, "front_rain": {1360, 620}, "front_props": {1360, 140},
 	"front_vignette": {1360, 620}, "front_bars": {1360, 700},
 	"back_glow": {880, 670}, // DR.02, the night backlight
+	"seam_street": {9, 100}, // DR.06, fills the gap between the left street wing and the backdrop
 }
 
 // dnFile is the file of a part: its name, or the new name turn DR.02 gave it (rule Q4).

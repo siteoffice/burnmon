@@ -76,6 +76,8 @@ rad("c-wet-r", [(0, "#ff9a4d", ".55"), (1, "#ff9a4d", 0)])
 rad("c-wet-red", [(0, "#ff3a2a", ".3"), (1, "#ff3a2a", 0)])
 # The night backlight behind the building (DR.02, F2): strong over 616 px, gone before the stage edge.
 rad("c-glow", [(0, "#ffb06a", ".7"), (".7", "#ff8a3d", ".3"), (1, "#ff8a3d", 0)])
+# A shape that starts at the backdrop edge fades in from nothing (DR.06, P1).
+lin("p-fade", 0, 0, 1, 0, [(0, "#010305", 0), (1, "#010305", 1)])
 
 
 def vig_alpha(y):
@@ -148,13 +150,14 @@ BOX = {
     "mask_lamp_glow": (789, 42, 571, 260), "mask_lamp_bulb": (1096, 50, 48, 144),
     "meter": (1054, 384, 180, 216), "nofar_a": (-22, -8, 252, 84), "nofar_b": (-22, -8, 252, 84),
     "front_wet": (0, 600, 1360, 60), "front_rain": (0, 40, 1360, 620), "front_props": (0, 520, 1360, 140),
+    "seam_street": (311, 600, 9, 100),
     "front_vignette": (0, 40, 1360, 620), "front_bars": (0, 0, 1360, 700),
 }
 # A part whose drawing changed gets a new file name: Herdr keeps a loaded picture until it restarts (rule Q4).
 # The files of the old names (back.svg, wing_sky.svg, wing_street.svg, crane.svg, front_wet.svg,
 # front_rain.svg) stay on disk, named by nothing; this script never deletes.
 FILE = {"back": "back_r", "wing_sky": "wing_sky_r", "wing_street": "wing_street_r", "crane": "crane_r",
-        "front_wet": "front_wet_f", "front_rain": "front_rain_r"}
+        "front_wet": "front_wet_f", "front_rain": "front_rain_r", "front_props": "front_props_e", "seam_street": "seam_street_o"}
 MASKS = ["mask_hat", "mask_flag", "mask_tick", "mask_glow_needs", "mask_lamp_glow", "mask_lamp_bulb"]
 NONE = ""
 
@@ -511,7 +514,10 @@ def c_front_rain():
 
 
 def c_front_props():
-    return '<g fill="#010305"><rect x="1282" y="520" width="34" height="140" rx="6"/><rect x="1258" y="550" width="82" height="10"/><path d="M0 660 V580 q40 10 60 80 z"/></g>'
+    # The wedge at the left edge fades in from nothing at x 0, so the backdrop is as dark as its wing where
+    # they meet (DR.06, P1).
+    return ('<g fill="#010305"><rect x="1282" y="520" width="34" height="140" rx="6"/><rect x="1258" y="550" width="82" height="10"/>'
+            '<path d="M0 660 V580 q40 10 60 80 z" fill="url(#p-fade)"/></g>')
 
 
 def c_front_vignette():
@@ -546,7 +552,7 @@ def table():
         "meter": (a_meter, c_meter),
         "nofar_a": (lambda: a_nofar(0), lambda: c_nofar(0)), "nofar_b": (lambda: a_nofar(1), lambda: c_nofar(1)),
         "front_wet": (lambda: NONE, c_front_wet), "front_rain": (lambda: NONE, c_front_rain),
-        "front_props": (lambda: NONE, c_front_props), "front_vignette": (lambda: NONE, c_front_vignette),
+        "front_props": (lambda: NONE, c_front_props), "seam_street": (a_wing_street, c_wing_street), "front_vignette": (lambda: NONE, c_front_vignette),
         "front_bars": (lambda: NONE, c_front_bars),
     }
     if set(t) != set(BOX):

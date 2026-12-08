@@ -61,13 +61,15 @@
   "nofar_b": { "file": "nofar_b.svg", "w": 252, "h": 84 },
   "front_wet": { "file": "front_wet_f.svg", "w": 1360, "h": 60 },
   "front_rain": { "file": "front_rain_r.svg", "w": 1360, "h": 620 },
-  "front_props": { "file": "front_props.svg", "w": 1360, "h": 140 },
+  "front_props": { "file": "front_props_e.svg", "w": 1360, "h": 140 },
+  "seam_street": { "file": "seam_street_o.svg", "w": 9, "h": 100 },
   "front_vignette": { "file": "front_vignette.svg", "w": 1360, "h": 620 },
   "front_bars": { "file": "front_bars.svg", "w": 1360, "h": 700 }
  },
  "layers": [
   { "part": "back", "x": 0, "y": 0, "w": 1360, "h": 700 },
   { "part": "back_glow", "set": "night", "x": 340, "y": 30, "w": 880, "h": 670 },
+  { "part": "seam_street", "x": -8, "y": 600, "w": 9, "h": 100 },
   { "part": "crane", "x": 696, "y": 0, "w": 640, "h": 604 },
   { "part": "cones", "set": "day", "x": 1270, "y": 566, "w": 62, "h": 38 },
   { "id": "truck", "part": "truck", "x": 26, "y": 515, "w": 278, "h": 96 },
