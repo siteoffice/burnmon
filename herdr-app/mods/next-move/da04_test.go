@@ -137,11 +137,11 @@ func TestDA04T7Units(t *testing.T) {
 // T5: twelve rail entries in the order of 4.4, the divider, the Soon table of seven runs.
 func TestDA04T5Rail(t *testing.T) {
 	r := loadDARules(t)
-	want := []string{"waits", "run", "review", "git", "burn", "files", "skills", "hooks", "pass", "divider", "world", "theme", "settings"}
+	want := []string{"waits", "run", "review", "git", "burn", "files", "skills", "rules", "machine", "plan", "pass", "divider", "world", "theme", "settings"}
 	if len(r.Rail) != len(want) {
-		t.Fatalf("rail has %d rows, want %d (twelve entries and a divider)", len(r.Rail), len(want))
+		t.Fatalf("rail has %d rows, want %d (eleven panels, a divider and three entries)", len(r.Rail), len(want))
 	}
-	labels := map[string]string{"waits": "Waits", "run": "Run", "review": "Review", "git": "Git", "burn": "Burn", "files": "Files", "skills": "Skills", "hooks": "Hooks", "pass": "Pass", "world": "World", "theme": "Theme", "settings": "Settings"}
+	labels := map[string]string{"waits": "Waits", "run": "Run", "review": "Review", "git": "Git", "burn": "Burn", "files": "Files", "skills": "Skills", "rules": "Rules", "machine": "Machine", "plan": "Plan", "pass": "Pass", "world": "World", "theme": "Theme", "settings": "Settings"}
 	for i, id := range want {
 		if r.Rail[i].ID != id {
 			t.Errorf("rail row %d = %q, want %q", i, r.Rail[i].ID, id)
@@ -163,9 +163,12 @@ func TestDA04T5Rail(t *testing.T) {
 			t.Errorf("rail %q mod = %q, want %q (off with a hover when it is not installed)", e.ID, e.Mod, m)
 		}
 	}
-	runs := map[string]string{"run": "B9", "review": "B11", "git": "B5", "files": "B10", "skills": "B7", "hooks": "B6", "pass": "B13"}
-	if len(r.Soon) != 7 {
-		t.Errorf("soon table has %d entries, want 7", len(r.Soon))
+	runs := map[string]string{"run": "B9", "review": "B11", "git": "B5", "files": "B10", "skills": "B7", "rules": "B6", "machine": "B8", "plan": "B12", "pass": "B13"}
+	if len(r.Soon) != 9 {
+		t.Errorf("soon table has %d entries, want 9", len(r.Soon))
+	}
+	if _, ok := r.Soon["hooks"]; ok {
+		t.Error("soon table still names hooks")
 	}
 	for k, v := range runs {
 		if r.Soon[k] != v {
@@ -186,7 +189,7 @@ func TestDA04T5Rail(t *testing.T) {
 		}
 	}
 	press := fnBody(t, src, "  pressRail(e, cx) {", "\n  }\n")
-	for _, need := range []string{`"znd.panel"`, `stack: "body"`, `"world"`, `"themes"`, `"settings"`, "OPEN_SETTINGS_SLOT", "znd.view.before", `showCentre("burn")`} {
+	for _, need := range []string{`"znd.panel"`, `stack: "body"`, `"world"`, `"themes"`, `"settings"`, "OPEN_SETTINGS_SLOT", "znd.view.before", "e.centre"} {
 		if !strings.Contains(press, need) {
 			t.Errorf("pressRail lacks %q", need)
 		}

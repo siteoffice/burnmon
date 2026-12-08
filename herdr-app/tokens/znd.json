@@ -2,6 +2,8 @@
   "schema": 1,
   "note": "Each name maps to a colour name of the current Herdr theme. No colour value lives here.",
   "radius_ref": 9,
+  "grid_row": 22,
+  "grid_gap": 8,
   "skins": {
     "znd-dark": { "label": "night", "radius": 9 },
     "znd-light": { "label": "paper", "radius": 9 },

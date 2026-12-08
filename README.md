@@ -47,7 +47,8 @@ Each tagged release attaches one zip per system that you can start at once, plus
   double-click. The exes are unsigned; what Windows shows for them on a fresh download is not tested.
 - Linux: no window app; the bare files run in browser mode.
 
-To build it yourself: `.\build.ps1` from `C:\ZND\50_projects\burnmon` builds the four Windows exes;
+To build it yourself: `.\build.ps1` from `C:\ZND\50_projects\burnmon` builds the four Windows exes and `znd.exe`.
+`build.ps1` does not copy `znd.exe`: copy it by hand to `%LOCALAPPDATA%\Programs\znd`, the folder on your PATH.
 `bash scripts/package.sh <tag>` on a Mac builds the macOS zip. Details are in each README, section 3.
 
 ## More

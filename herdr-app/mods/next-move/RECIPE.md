@@ -20,7 +20,7 @@ The layout is the cockpit of the design `Main.png` (run DA, 2026-12-07). Each zo
 - **Head line** (28 px, over the terminals). "<program>, <space name>" of the focused terminal, and on the right the state
   word of its agent in that state's colour ("no agent" for a terminal with none).
 - **Centre stack.** Terminals by default, then the settings page, the Burn view and the theme picker.
-- **Panel rail** (72 px). Waits, Run, Review, Git, Burn, Files, Skills, Hooks, Pass; a divider; World, Theme, Settings.
+- **Panel rail** (72 px). Waits, Run, Review, Git, Burn, Files, Skills, Rules, Machine, Plan, Pass; a divider; World, Theme, Settings. A rail entry may carry `centre`, the id of its full view in the stack `centre`: a second press on the entry opens it (Burn is the first user). The rail scrolls vertically when the window is low.
   The chosen entry is a card in the accent colour. The Settings button opens the settings page in the centre stack;
   Back returns to Terminals. World shows the Station floor, Theme the theme picker.
 - **Waits panel** (400 px column). "WAITS ON YOU" with the count, one card per wait (kind and project, the question,
