@@ -3,6 +3,7 @@
 package main
 
 import (
+	"burnmon/internal/testexec"
 	"os/exec"
 	"regexp"
 	"strconv"
@@ -72,7 +73,7 @@ func TestRightPanelWidth(t *testing.T) {
 	}
 	js := "var PANEL_PX = {narrow: 256, normal: 320, wide: 400}, PANEL_MIN = 220, PANEL_MAX = 640;\n" + pageFunc(t, "panelWidth") +
 		"\nconsole.log([panelWidth({panel:'wide', panel_px:0}), panelWidth({panel:'narrow', panel_px:345}), panelWidth({panel:'x', panel_px:9999}), panelWidth({})].join(','));"
-	b, err := exec.Command(node, "-e", js).CombinedOutput()
+	b, err := testexec.Command(node, "-e", js).CombinedOutput()
 	if err != nil {
 		t.Fatalf("node: %v\n%s", err, b)
 	}

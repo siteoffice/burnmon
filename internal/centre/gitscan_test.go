@@ -1,6 +1,7 @@
 package centre
 
 import (
+	"burnmon/internal/testexec"
 	"crypto/sha256"
 	"io/fs"
 	"os"
@@ -446,7 +447,7 @@ func laneRepo(t *testing.T) (root string, git func(args ...string), write func(n
 	}
 	run := func(dir string, args ...string) {
 		t.Helper()
-		cmd := exec.Command("git", args...)
+		cmd := testexec.Command("git", args...)
 		cmd.Dir = dir
 		cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+empty, "GIT_CONFIG_NOSYSTEM=1",
 			"GIT_AUTHOR_NAME=Fixture", "GIT_AUTHOR_EMAIL=fixture@example.invalid",

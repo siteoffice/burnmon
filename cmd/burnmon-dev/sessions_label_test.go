@@ -1,6 +1,7 @@
 package main
 
 import (
+	"burnmon/internal/testexec"
 	"os"
 	"os/exec"
 	"strings"
@@ -24,7 +25,7 @@ func TestHeaderSessionsLabelSingular(t *testing.T) {
 	}
 	e := s + strings.Index(page[s:], "\n")
 	js := page[s:e] + "\nconsole.log([0, 1, 2].map(sessionsLabel).join('|'));"
-	out, err := exec.Command(node, "-e", js).CombinedOutput()
+	out, err := testexec.Command(node, "-e", js).CombinedOutput()
 	if err != nil {
 		t.Fatalf("node: %v\n%s", err, out)
 	}
