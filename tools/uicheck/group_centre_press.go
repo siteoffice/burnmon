@@ -172,7 +172,7 @@ func caseCentreBoxPress(hwnd uintptr, args []string) error {
 		if !after.Sel {
 			bad = append(bad, fmt.Sprintf("after the release box %q is not selected (the click was lost)", label))
 		}
-		if !strings.HasPrefix(label, after.Det) || after.Det == "" {
+		if !centreTitleMatches(after.Det, label) {
 			bad = append(bad, fmt.Sprintf("after the release the detail title is %q, want the box title (label %q)", after.Det, label))
 		}
 	}
@@ -195,11 +195,8 @@ func caseCentreUnitPress(hwnd uintptr, args []string) error {
 		return err
 	}
 	bad := centrePressProblems(before, held)
-	title := label
-	if i := strings.Index(label, ","); i >= 0 {
-		title = label[:i]
-	}
-	selected := after.Found && after.Sel && strings.HasPrefix(label, after.Det) && after.Det != ""
+	title := centreBoxTitle(label)
+	selected := after.Found && after.Sel && centreTitleMatches(after.Det, label)
 	opened := !after.Found && strings.HasSuffix(after.Crumb, "\u203a"+title)
 	if !selected && !opened {
 		bad = append(bad, fmt.Sprintf("after the release box %q is neither selected nor opened (found %v, sel %v, detail %q, crumb %q): the click was lost",
@@ -227,12 +224,20 @@ type centrePageRead struct {
 	Det   string `json:"det"`
 }
 
-// centreBack presses the Back button and waits for the page to settle.
+// centreBack presses the Back button and waits for the page to settle: the crumb changes (up to 15 s, so a
+// slow Git page load is not read half drawn), then a short pause for the restored selection (F6 of the B21
+// blind check; it was a fixed 1200 ms).
 func centreBack(hwnd uintptr) error {
+	before, _ := evalString(`document.getElementById('crumb').textContent`)
 	if err := clickSelector(hwnd, `#back`); err != nil {
 		return err
 	}
-	time.Sleep(1200 * time.Millisecond)
+	for deadline := time.Now().Add(15 * time.Second); time.Now().Before(deadline); time.Sleep(200 * time.Millisecond) {
+		if now, err := evalString(`document.getElementById('crumb').textContent`); err == nil && now != before {
+			break
+		}
+	}
+	time.Sleep(600 * time.Millisecond)
 	return nil
 }
 
@@ -367,4 +372,17 @@ func caseCentreBackFile(hwnd uintptr, args []string) error {
 	}
 	fmt.Println("uicheck: centre/backfile ok: Back shows the unit page with the file selected")
 	return nil
+}
+
+// centreBoxTitle cuts a box label ("title, detail") at the first comma.
+func centreBoxTitle(label string) string {
+	if i := strings.Index(label, ","); i >= 0 {
+		return label[:i]
+	}
+	return label
+}
+
+// centreTitleMatches: the detail title is the title of the box, not just a prefix of its label.
+func centreTitleMatches(det, label string) bool {
+	return det != "" && det == centreBoxTitle(label)
 }

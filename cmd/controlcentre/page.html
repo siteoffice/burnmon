@@ -415,7 +415,7 @@ var api = {
   function btn(cls, txt, fn) {
     var b = h('button', cls, txt);
     b.type = 'button';
-    if (fn) b.addEventListener('click', fn);
+    if (fn) { b.addEventListener('click', fn); b.pickFn = fn; }
     return b;
   }
 
@@ -736,21 +736,17 @@ var api = {
   // a list whose rows feed action buttons (Waits) passes selectOnly, so every row of it only selects (RP.5 F9).
   // Enter selects and opens, Space selects.
   function wireOpen(el, pick, selectOnly) {
-    el.addEventListener('click', function() { if (openOnly && !restoring && !selectOnly) openSel(); });
+    el.addEventListener('click', function() { if (openOnly && !selectOnly) openSel(); });
     el.addEventListener('keydown', function(ev) {
       if (ev.key === 'Enter') { ev.preventDefault(); pick(); openSel(); }
       else if (ev.key === ' ') { ev.preventDefault(); pick(); }
     });
   }
 
-  // restorePick: after a draw, Back and a re-draw show the row that was selected (sub.sel) by running its own pick
-  // handler once. Only a person's click opens (rule 13), so wireOpen skips Open while restoring is up; a restored
-  // selection of an open-only row (a repo, a file) used to open it again and Back never left the page.
-  var restoring = false;
-  function restorePick(row) {
-    restoring = true;
-    try { row.click(); } finally { restoring = false; }
-  }
+  // restorePick: after a draw, Back and a re-draw show the row that was selected (sub.sel) by calling the pick function
+  // that btn kept on the row (pickFn), once. It never clicks, so no click listener (Open of an open-only row, rule 13)
+  // runs; a restored selection of a repo or a file used to open it again and Back never left the page.
+  function restorePick(row) { if (row.pickFn) row.pickFn(); }
 
   // curView: the view the main pane shows now, the fields of centre.View plus arg to draw it again.
   function curView() {

@@ -46,3 +46,22 @@ func TestCentrePressProblems(t *testing.T) {
 		t.Errorf("a box that is not :active should give one problem, got %v", p)
 	}
 }
+
+// F3 of the B21 blind check: the detail title must equal the box title, not merely start it.
+func TestCentreBoxTitle(t *testing.T) {
+	if got := centreBoxTitle("alpha, 3 files"); got != "alpha" {
+		t.Errorf("centreBoxTitle cut at the comma gave %q, want alpha", got)
+	}
+	if got := centreBoxTitle("ShopPilot"); got != "ShopPilot" {
+		t.Errorf("centreBoxTitle without a comma gave %q, want ShopPilot", got)
+	}
+	if centreTitleMatches("Shop", "ShopPilot, 2 items") {
+		t.Error("a short prefix of the title must not match")
+	}
+	if !centreTitleMatches("ShopPilot", "ShopPilot, 2 items") {
+		t.Error("the exact title must match")
+	}
+	if centreTitleMatches("", "ShopPilot") {
+		t.Error("an empty detail title must not match")
+	}
+}

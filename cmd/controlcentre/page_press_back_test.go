@@ -20,6 +20,8 @@ func TestNoButtonRoleCarriesATransformAttribute(t *testing.T) {
 		"controlcentre page.html": "page.html",
 		"burnmon-dev page.html":   "../burnmon-dev/page.html",
 		"burnmon template.html":   "../../internal/report/template.html",
+		"burnmon-dev lamp.html":   "../burnmon-dev/lamp.html",
+		"burnmon-dev lamp_card":   "../burnmon-dev/lamp_card.html",
 	}
 	role := regexp.MustCompile(`role\s*[:=]\s*['"]button['"]`)
 	attr := regexp.MustCompile(`\btransform\s*[:=]\s*['"]`)
@@ -28,9 +30,15 @@ func TestNoButtonRoleCarriesATransformAttribute(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		for i, line := range strings.Split(string(b), "\n") {
-			if role.MatchString(line) && attr.MatchString(line) {
-				t.Errorf("%s line %d has a button role and a transform attribute: %s", name, i+1, strings.TrimSpace(line))
+		// A window of the line and the two lines after it, so a call spread over lines is still one call.
+		lines := strings.Split(string(b), "\n")
+		for i, line := range lines {
+			if !role.MatchString(line) {
+				continue
+			}
+			win := strings.Join(lines[i:min(i+3, len(lines))], "\n")
+			if attr.MatchString(win) {
+				t.Errorf("%s line %d has a button role and a transform attribute within three lines: %s", name, i+1, strings.TrimSpace(line))
 			}
 		}
 	}
@@ -61,15 +69,18 @@ func TestRestoreNeverCallsClick(t *testing.T) {
 // TestRestorePickSelectsOnly: the helper runs the row's own pick handler once and the open handler never.
 // It raises a flag for the one scripted click, and wireOpen's click listener skips Open while it is up.
 func TestRestorePickSelectsOnly(t *testing.T) {
-	mustContain(t, "restorePick", "restoring = true", "restoring = false", "finally", ".click()")
-	if n := strings.Count(pageFunc(t, "restorePick"), ".click()"); n != 1 {
-		t.Errorf("restorePick calls .click() %d times, want exactly 1 (the pick handler runs once)", n)
+	// Chosen by lane A, for the gate (finding F1 of the blind check): the helper calls the pick function that
+	// btn kept on the row, so no click listener runs at all and no flag is needed.
+	mustContain(t, "btn", "b.pickFn = fn")
+	mustContain(t, "restorePick", "row.pickFn()")
+	body := pageFunc(t, "restorePick")
+	if strings.Contains(body, ".click") || strings.Contains(body, "openSel") {
+		t.Error("restorePick must call the pick function only: no .click and no openSel")
 	}
-	mustContain(t, "wireOpen", "!restoring")
-	if strings.Contains(pageFunc(t, "restorePick"), "openSel") {
-		t.Error("restorePick must never call openSel")
+	if strings.Count(body, "pickFn()") != 1 {
+		t.Error("restorePick must call the pick function exactly once")
 	}
-	if n := strings.Count(pageHTML, "var restoring"); n != 1 {
-		t.Errorf("page.html declares restoring %d times, want 1", n)
+	if strings.Contains(pageHTML, "restoring") {
+		t.Error("page.html still has the restoring flag; a restore needs none")
 	}
 }
