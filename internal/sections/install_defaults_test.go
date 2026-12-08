@@ -16,7 +16,7 @@ var wantInstallSections = map[string]map[string]int{
 var wantInstallPanes = map[string]map[string]int{
 	ModeStandard: {
 		"status_row1": 100,
-		"burn_30min": 30, "sessions_list": 30, "vendor_strip": 15, "activity_heatmap": 10, "turn_ticker": 15,
+		"burn_30min": 25, "sessions_list": 37, "vendor_strip": 15, "activity_heatmap": 10, "turn_ticker": 13,
 		"system": 50, "process_groups": 50, "processes": 20,
 	},
 	ModePlain: {
@@ -91,6 +91,18 @@ func TestInstallDefaultsPassCheckPctAndAddUpTo100(t *testing.T) {
 	}
 	if got := d.ShownSections(ModeStandard); !reflect.DeepEqual(got, []string{"status", "sessions_30min", "processes_30min"}) {
 		t.Errorf("standard shows %v", got)
+	}
+}
+
+// A stacked window (900 to 1599 px wide) leaves the Sessions section about
+// 600 px of height; the install Standard list must still hold its head and two
+// rows, 28 x 3 + 4 = 88 px (gear/g2), so Save layout is not refused on a fresh
+// install. Chosen by lane A (B20f), 37 percent.
+func TestInstallStandardListHolds88pxInAStackedWindow(t *testing.T) {
+	sec := float64(DefaultSectionsPct[ModeStandard]["sessions_30min"])
+	list := float64(DefaultPanesPct[ModeStandard]["sessions_list"])
+	if px := 600 * sec / 100 * list / 100; px < 88 {
+		t.Errorf("install Standard list is %.1f px at a room of 600 px, want at least 88", px)
 	}
 }
 

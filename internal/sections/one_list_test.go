@@ -70,7 +70,7 @@ func TestDefaultPctAddsUp(t *testing.T) {
 			t.Errorf("%s: defaults refused: %v", mode, err)
 		}
 	}
-	want := map[string]int{"status_row1": 100, "burn_30min": 30, "sessions_list": 30, "vendor_strip": 15, "activity_heatmap": 10, "turn_ticker": 15}
+	want := map[string]int{"status_row1": 100, "burn_30min": 25, "sessions_list": 37, "vendor_strip": 15, "activity_heatmap": 10, "turn_ticker": 13}
 	for k, v := range want {
 		if DefaultPanesPct[ModeStandard][k] != v {
 			t.Errorf("standard %s = %d, want %d", k, DefaultPanesPct[ModeStandard][k], v)
@@ -111,8 +111,8 @@ func TestMigrateOldPanes(t *testing.T) {
 	}
 	// The panes of the old section fall back to the defaults; status_row1 is
 	// another section's pane and keeps its saved 60 (blind check F2).
-	wantStd := map[string]int{"status_row1": 60, "burn_30min": 30, "sessions_list": 30, "vendor_strip": 15,
-		"activity_heatmap": 10, "turn_ticker": 15}
+	wantStd := map[string]int{"status_row1": 60, "burn_30min": 25, "sessions_list": 37, "vendor_strip": 15,
+		"activity_heatmap": 10, "turn_ticker": 13}
 	if got := st.PanesPctOf(ModeStandard); !reflect.DeepEqual(got, wantStd) {
 		t.Errorf("standard panes after migration = %v, want %v", got, wantStd)
 	}
