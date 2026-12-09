@@ -70,6 +70,10 @@ type Skill struct {
 	Verdict        string `json:"verdict"`
 	Private        bool   `json:"private"`
 	Wall           string `json:"wall,omitempty"`
+	// SharedName is true when another row has the same name; CountsHere is true on the row that carries the
+	// store count of that name (the first one in the fixed order of discover).
+	SharedName bool `json:"shared_name,omitempty"`
+	CountsHere bool `json:"counts_here,omitempty"`
 }
 
 // Report is the document of znd skills --json.
@@ -135,6 +139,10 @@ func Evaluate(env Env) Report {
 	}
 
 	claimed := map[string]bool{}
+	nameRows := map[string]int{}
+	for _, f := range list {
+		nameRows[f.name]++
+	}
 	cutoff := now().AddDate(0, 0, -window)
 	type row struct {
 		Skill
@@ -149,11 +157,14 @@ func Evaluate(env Env) Report {
 		if f.plugin != "" {
 			keys = append(keys, "skill:"+f.plugin+":"+f.name)
 		}
-		for _, k := range keys {
+		for ki, k := range keys {
 			if claimed[k] {
 				continue
 			}
 			claimed[k] = true
+			if ki == 0 {
+				s.CountsHere = true
+			}
 			s.CallsWindow += windowCalls[k].Calls
 			s.SessionsWindow += windowCalls[k].Sessions
 			s.CallsTotal += totalCalls[k].Calls
@@ -171,10 +182,13 @@ func Evaluate(env Env) Report {
 			// A file made inside the window has had no time to be called: not unused yet.
 			s.Verdict = VerdictIdle
 		}
-		if w := wallOf(walls, f); w != "" {
+		s.SharedName = nameRows[f.name] > 1
+		s.CountsHere = s.CountsHere && s.SharedName
+		if w := wallOf(walls, f, s.Desc); w != "" {
 			s.Private, s.Wall = true, w
 			s.ID, s.Path, s.Desc = "", "", ""
 			s.Source = f.kind
+			s.SharedName, s.CountsHere = false, false
 		}
 		rows = append(rows, row{Skill: s, name: f.name})
 		r.TotalTokens += s.EstTokens
@@ -291,9 +305,11 @@ func listing(path string) (bytesN int, desc string, capped bool) {
 	return bytesN, desc, capped
 }
 
-// wallOf returns the name of the first wall whose term appears in the skill's name, path or source.
-func wallOf(walls []rules.Wall, f found) string {
-	hay := strings.ToLower(f.name + "\n" + f.path + "\n" + f.source)
+// wallOf returns the name of the first wall whose term appears in the skill's name, description, source or
+// the part of its path below the .claude folder. The home folder is left out: its name says who owns the
+// laptop, not what the skill is, and one match there would make every skill private.
+func wallOf(walls []rules.Wall, f found, desc string) string {
+	hay := strings.ToLower(f.name + "\n" + desc + "\n" + belowClaude(f.path) + "\n" + f.source)
 	for _, w := range walls {
 		for _, t := range w.Terms {
 			if t != "" && strings.Contains(hay, strings.ToLower(t)) {
@@ -302,6 +318,15 @@ func wallOf(walls []rules.Wall, f found) string {
 		}
 	}
 	return ""
+}
+
+// belowClaude is the path from the first .claude folder on, or the whole path when it has none.
+func belowClaude(path string) string {
+	slash := filepath.ToSlash(path)
+	if i := strings.Index(slash, "/.claude/"); i >= 0 {
+		return slash[i+1:]
+	}
+	return slash
 }
 
 func firstErr(errs ...error) error {

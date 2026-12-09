@@ -31,7 +31,7 @@ func readFile(t *testing.T, rel string) string {
 // pureFns are the top-level functions of main.js that the scenarios may call.
 var pureFns = []string{"pad2", "fmtExact", "fmtAge", "fill", "firstLine", "verdictWord", "verdictMark", "verdictToken", "sortSkills",
 	"rowKey", "countLine", "sourceLine", "tokensText", "openSkill", "detailLines", "parseReport", "rejectedText", "errorText", "runDue",
-	"nextSlot", "noticeOf", "viewerSteps", "viewOpened", "gridH", "gridPlan", "compactRows", "pickSkill", "displayName", "compactSub"}
+	"nextSlot", "noticeOf", "needsFileCheck", "viewerSteps", "viewOpened", "gridH", "gridPlan", "compactRows", "pickSkill", "displayName", "compactSub"}
 
 func fnSource(t *testing.T, src, name string) string {
 	t.Helper()
@@ -181,7 +181,7 @@ out.count = countLine(rules, doc); out.source = sourceLine(rules, doc, 12); out.
 const nodata = { count: 3, total_tokens: 90, window_days: 30, by_verdict: { "in use": 0, "idle": 0, "unused": 0, "no data": 3 }, store: "no usage data: open BurnMon Dev once so it writes the store" };
 out.nodataCount = countLine(rules, nodata); out.nodataSource = sourceLine(rules, nodata, 5);
 out.failed = sourceLine(rules, { store: "the store could not be read: database is locked" }, 5);`)
-	if got := str(t, m, "count"); got != "50 skills, about 2400 tokens per session, 10 in use, 5 idle, 34 unused" {
+	if got := str(t, m, "count"); got != "50 skills, about 2400 tokens per session, 10 in use, 5 idle, 34 unused, verdicts are a rule of this panel, not your decision" {
 		t.Errorf("count line %q", got)
 	}
 	if got := str(t, m, "source"); got != "from znd skills, usage from BurnMon's store, read 12 s ago" {
@@ -190,7 +190,7 @@ out.failed = sourceLine(rules, { store: "the store could not be read: database i
 	if got := str(t, m, "old"); got != "from znd skills, usage from BurnMon's store, read 1 h ago" {
 		t.Errorf("old source line %q", got)
 	}
-	if got := str(t, m, "nodataCount"); got != "3 skills, about 90 tokens per session, 0 in use, 0 idle, 0 unused, 3 no data" {
+	if got := str(t, m, "nodataCount"); got != "3 skills, about 90 tokens per session, 0 in use, 0 idle, 0 unused, 3 no data, verdicts are a rule of this panel, not your decision" {
 		t.Errorf("a store that cannot be read adds the no data count: %q", got)
 	}
 	if got := str(t, m, "nodataSource"); got != "no usage data: open BurnMon Dev once so it writes the store" {
@@ -527,7 +527,7 @@ func TestRecipeParts(t *testing.T) {
 	// Every "done when" line says whether a test or Wilco's eyes prove it.
 	done := r[strings.Index(r, "### 5. Done when"):strings.Index(r, "### Chosen by lane A")]
 	for _, line := range strings.Split(done, "\n") {
-		if strings.HasPrefix(line, "- ") && !strings.HasSuffix(line, "Test.") && !strings.HasSuffix(line, "Waits on Wilco's eyes.") {
+		if strings.HasPrefix(line, "- ") && !strings.HasSuffix(line, "Test.") && !strings.HasSuffix(line, "Waits on Wilco's eyes.") && !strings.HasSuffix(line, "Measured by herdr-app check.") {
 			t.Errorf("a done when line has no proof mark: %q", line)
 		}
 	}
@@ -565,5 +565,65 @@ func TestWiring(t *testing.T) {
 		if !strings.Contains(cat, need) {
 			t.Errorf("catalog lacks %s", need)
 		}
+	}
+}
+
+// Blind check F1 (B7.3): the count line says the verdict is a rule of this panel, not the person's decision
+// (spec step 4, A-L5), also when the store gives no data.
+func TestCountLineSaysTheVerdictIsARule(t *testing.T) {
+	m := runJS(t, `out.a = countLine(rules, { count: 1, total_tokens: 5, by_verdict: { "in use": 1 } });
+out.b = countLine(rules, { count: 2, total_tokens: 9, by_verdict: { "no data": 2 } });`)
+	for _, k := range []string{"a", "b"} {
+		if got := str(t, m, k); !strings.HasSuffix(got, "verdicts are a rule of this panel, not your decision") {
+			t.Errorf("count line %s lacks the rule words: %q", k, got)
+		}
+	}
+}
+
+// Blind check F2: a row whose name also shows in another source says which row carries the store count.
+func TestDetailSaysWhichRowCarriesASharedNameCount(t *testing.T) {
+	m := runJS(t, `const here = detailLines(rules, skill({ shared_name: true, counts_here: true }), { window_days: 30 });
+const other = detailLines(rules, skill({ shared_name: true, counts_here: false }), { window_days: 30 });
+const plain = detailLines(rules, skill(), { window_days: 30 });
+out.here = here.map((r) => r[1]).join(" | "); out.other = other.map((r) => r[1]).join(" | "); out.plain = plain.map((r) => r[1]).join(" | ");`)
+	if got := str(t, m, "here"); !strings.Contains(got, "Two skills have this name. The store count shows on this row.") {
+		t.Errorf("the counting row says nothing: %s", got)
+	}
+	if got := str(t, m, "other"); !strings.Contains(got, "Two skills have this name. The store count shows on the other row.") {
+		t.Errorf("the other row says nothing: %s", got)
+	}
+	if got := str(t, m, "plain"); strings.Contains(got, "Two skills have this name") {
+		t.Errorf("a plain row names a shared count: %s", got)
+	}
+}
+
+// Blind check F4: Tab reaches every row, so the pool of focus handles holds one per listed row and the two
+// buttons.
+func TestFocusHandlePoolCoversEveryRow(t *testing.T) {
+	src := readFile(t, "main.js")
+	if !strings.Contains(src, "const FOCUS_HANDLES = MAX_ROWS + 2;") {
+		t.Error("main.js must size the focus handle pool as MAX_ROWS + 2")
+	}
+	if !strings.Contains(src, "i < FOCUS_HANDLES") || strings.Contains(src, "i < 48") {
+		t.Error("init must fill the pool with FOCUS_HANDLES handles")
+	}
+}
+
+// Blind check F5: the row shown with no click gets its file check too, once.
+func TestDefaultRowGetsItsFileCheck(t *testing.T) {
+	m := runJS(t, `out.fresh = needsFileCheck(skill(), {}, {}); out.known = needsFileCheck(skill(), { "C:/u/.claude/skills/graphify/SKILL.md": false }, {});
+out.running = needsFileCheck(skill(), {}, { "C:/u/.claude/skills/graphify/SKILL.md": true });
+out.priv = needsFileCheck(skill({ private: true, id: "", path: "" }), {}, {}); out.none = needsFileCheck(null, {}, {});`)
+	if !boolean(t, m, "fresh") || boolean(t, m, "known") || boolean(t, m, "running") || boolean(t, m, "priv") || boolean(t, m, "none") {
+		t.Errorf("needsFileCheck %v", m)
+	}
+	src := readFile(t, "main.js")
+	full := src[strings.Index(src, "  renderFull(cx)"):strings.Index(src, "  renderColumns()")]
+	if !strings.Contains(full, "this.checkFile(sel, cx)") {
+		t.Error("renderFull must check the file of the shown row")
+	}
+	sel := src[strings.Index(src, "  selectSkill(key, cx)"):strings.Index(src, "  // openSkill opens")]
+	if !strings.Contains(sel, "this.checkFile(pickSkill(this.list(), key), cx)") {
+		t.Error("selectSkill must use the same file check")
 	}
 }

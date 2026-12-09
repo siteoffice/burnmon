@@ -19,6 +19,9 @@ import { appHome, exec, readTextFile, checking, theme, run, props, shared, setSh
 const SLOT = "znd.skills.state";
 const PROGRAM = "znd";
 const MAX_ROWS = 500;
+// One focus handle per listed row and one per button, so Tab reaches every row (a row past the pool would
+// share the root handle).
+const FOCUS_HANDLES = MAX_ROWS + 2;
 
 function pad2(n) {
   return (n < 10 ? "0" : "") + n;
@@ -93,7 +96,7 @@ function countLine(rules, doc) {
   const v = doc.by_verdict || {};
   let line = fill(rules.words.count, { n: doc.count || 0, tokens: doc.total_tokens || 0, in_use: v["in use"] || 0, idle: v["idle"] || 0, unused: v["unused"] || 0 });
   if ((v["no data"] || 0) > 0) line += fill(rules.words.count_no_data, { n: v["no data"] });
-  return line;
+  return line + rules.words.count_rule;
 }
 
 // sourceLine: the source of the data in plain words (rule 20). A store that is missing or unreadable
@@ -123,6 +126,13 @@ function openSkill(rules, skill, fileMissing) {
   return { on: true, reason: "", path: skill.path };
 }
 
+// needsFileCheck: whether the file of the shown skill still has to be checked: a skill with a path that is
+// not private, whose check has neither finished (missing) nor started (running).
+function needsFileCheck(skill, missing, running) {
+  if (!skill || skill.private || !skill.path) return false;
+  return missing[skill.path] === undefined && !running[skill.path];
+}
+
 // detailLines: the rows of the detail for one skill, each [label, text, colour token]. A private skill has
 // no name and no path.
 function detailLines(rules, skill, doc) {
@@ -135,6 +145,7 @@ function detailLines(rules, skill, doc) {
   if (skill.private && skill.wall) out.push(["", fill(w.wall, { wall: skill.wall }), "text_muted"]);
   if (!skill.private && skill.path) out.push([w.label_path, skill.path, "text"]);
   if (skill.desc) out.push([w.label_desc, skill.desc, "text_muted"]);
+  if (skill.shared_name) out.push(["", skill.counts_here ? w.shared_here : w.shared_other, "text_muted"]);
   out.push([w.label_cost, tokensText(rules, skill), "text"]);
   out.push([w.label_use, fill(w.calls_window, { calls: skill.calls_window || 0, sessions: skill.sessions_window || 0, days: days }), "text"]);
   out.push([w.label_all, fill(w.calls_total, { n: skill.calls_total || 0 }), "text"]);
@@ -300,11 +311,12 @@ export default class Skills extends View {
     this.missingTokens = {};
     this.selected = "";
     this.fileMissing = {};
+    this.fileRunning = {};
     this.fhs = {};
     this.fhSeen = {};
     this.fhPool = [];
     this.focus = cx.focus_handle();
-    for (let i = 0; i < 48; i++) this.fhPool.push(cx.focus_handle());
+    for (let i = 0; i < FOCUS_HANDLES; i++) this.fhPool.push(cx.focus_handle());
     cx.spawn(async (cx2) => {
       await this.loadStatic();
       cx2.notify();
@@ -389,19 +401,24 @@ export default class Skills extends View {
     return doc ? sortSkills(doc.skills).slice(0, MAX_ROWS) : [];
   }
 
-  // selectSkill selects a row and checks, for this one skill, whether its file is still there. The check
-  // reads the SKILL.md the viewer would open, and nothing else.
+  // checkFile checks, for one skill, whether its file is still there, once. The check reads the SKILL.md the
+  // viewer would open, and nothing else. It runs for the selected row and for the row shown with no click.
+  checkFile(sel, cx) {
+    if (!needsFileCheck(sel, this.fileMissing, this.fileRunning)) return;
+    this.fileRunning[sel.path] = true;
+    cx.spawn(async (cx2) => {
+      const r = await readText(sel.path);
+      this.fileMissing[sel.path] = r.text == null;
+      delete this.fileRunning[sel.path];
+      cx2.notify();
+    });
+  }
+
+  // selectSkill selects a row and checks its file.
   selectSkill(key, cx) {
     this.selected = key;
     this.focus.focus();
-    const sel = pickSkill(this.list(), key);
-    if (sel && sel.path && this.fileMissing[sel.path] === undefined) {
-      cx.spawn(async (cx2) => {
-        const r = await readText(sel.path);
-        this.fileMissing[sel.path] = r.text == null;
-        cx2.notify();
-      });
-    }
+    this.checkFile(pickSkill(this.list(), key), cx);
     cx.notify();
   }
 
@@ -561,6 +578,7 @@ export default class Skills extends View {
       .child(this.mono(div().flex_1().truncate().tooltip(count), 13, "text").child(count))
       .child(this.mono(div().flex_none().truncate().tooltip(age + (st.atMs ? " | " + fmtExact(st.atMs) : "")), 12, st.doc && st.doc.store !== "read" ? "warn" : "text_dim").child(age));
     const sel = pickSkill(list, this.selected);
+    this.checkFile(sel, cx);
     const selIndex = sel ? list.indexOf(sel) : -1;
     const left = v_flex().flex_1().h_full();
     if (note) {

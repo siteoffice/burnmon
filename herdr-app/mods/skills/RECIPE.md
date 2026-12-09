@@ -109,7 +109,7 @@ Row results of the first turn of run B7 (2026-12-09), each from a test over a fi
 
 ### 5. Done when
 
-- `herdr-app check <mod folder>` passes. Test.
+- `herdr-app check <mod folder>` passes. Measured by herdr-app check.
 - The catalog check passes with `acts: no` next to `znd skills --json`. Test.
 - Every skill under `.claude\skills` shows a row, and no skill of `.trash` does. Test.
 - A skill called in the last 30 days reads "in use", one never called reads "unused". Test.
@@ -129,4 +129,4 @@ Row results of the first turn of run B7 (2026-12-09), each from a test over a fi
 - Skills joins the rail as Rules did: an entry with `child`, `mod` and `centre`, a compact `panel-skills` and a full `skills` view in the centre stack after `rules`.
 - A skill file made inside the window with no call reads "idle", not "unused".
 - The key `skills_window_days` is read from `znd.json` and has no row in the settings table yet.
-- Open skill checks once, on selection, that the file is still there.
+- Open skill checks once per skill, when its row is shown or selected, that the file is still there.

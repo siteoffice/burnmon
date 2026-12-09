@@ -255,6 +255,45 @@ func TestTwoSourcesWithOneNameCountTheKeyOnTheFirstRow(t *testing.T) {
 	if user.CallsWindow != 1 || plug.CallsWindow != 0 {
 		t.Errorf("the call must show once, on the user row: user %d plugin %d", user.CallsWindow, plug.CallsWindow)
 	}
+	// Blind check F2: both rows say the name is shared, and which one carries the count.
+	if !user.SharedName || !user.CountsHere || !plug.SharedName || plug.CountsHere {
+		t.Errorf("shared name flags: user %+v plugin %+v", user, plug)
+	}
+	userSkill(t, claude, "alone", "One copy.")
+	if a := byID(t, Evaluate(env(claude, nil)), "alone"); a.SharedName || a.CountsHere {
+		t.Errorf("a name with one row is not shared: %+v", a)
+	}
+}
+
+// Blind check F3: the wall match reads the description, and reads the path only below the .claude folder,
+// so a wall term in the home folder name does not make every skill private.
+func TestWallMatchReadsTheDescriptionNotTheHomeFolder(t *testing.T) {
+	claude := filepath.Join(t.TempDir(), "zebracorp-home", ".claude")
+	e := env(claude, nil)
+	put(t, filepath.Join(e.DataDir, "rules.json"),
+		`{"rules":[{"id":"w","sentence":"A wall.","kind":"wall","wall":"one","terms":["Zebracorp"]}]}`, daysAgo(1))
+	userSkill(t, claude, "graphify", "A graph.")
+	userSkill(t, claude, "plain-name", "Built for Zebracorp reports.")
+	r := Evaluate(e)
+	if byID(t, r, "graphify").Private {
+		t.Error("a term in the home folder name made a plain skill private")
+	}
+	b, _ := json.Marshal(r)
+	if strings.Contains(strings.ToLower(string(b)), "plain-name") || strings.Contains(strings.ToLower(string(b)), "built for") {
+		t.Fatalf("the private row leaked its name or description: %s", b)
+	}
+	privates := 0
+	for _, s := range r.Skills {
+		if s.Private {
+			privates++
+			if s.Desc != "" || s.ID != "" || s.Path != "" {
+				t.Errorf("a private row shows a name, path or description: %+v", s)
+			}
+		}
+	}
+	if privates != 1 {
+		t.Errorf("want one private row (the description holds the term), got %d", privates)
+	}
 }
 
 func TestAtMostFiveHundredSkills(t *testing.T) {
