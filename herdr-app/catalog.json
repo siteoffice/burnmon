@@ -107,6 +107,18 @@
     "view": "git"
   },
   {
+    "id": "rules",
+    "kind": "mod",
+    "title": "Rules",
+    "does": "Lists every rule ZND keeps, who guards it and what it caught; runs znd rules, which only reads.",
+    "needs": ["groundwork-layout", "znd", "znd-viewer"],
+    "recommends": [],
+    "source": { "repo": "burnmon", "folder": "herdr-app/mods/rules" },
+    "platforms": ["windows", "macos"],
+    "recipe": "herdr-app/mods/rules/RECIPE.md",
+    "view": "rules"
+  },
+  {
     "id": "station",
     "kind": "mod",
     "title": "Station",

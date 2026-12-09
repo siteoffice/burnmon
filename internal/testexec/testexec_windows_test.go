@@ -31,6 +31,34 @@ var allowedRaw = map[string]bool{
 	"cmd/burnmon-dev/lamp_attr_windows_test.go:Command(exe, \"lamp\")": true,
 }
 
+// skipRawExecDir reports whether the raw exec scan leaves a folder out:
+// every folder whose name starts with "_" or ".", as go test ./... does, plus
+// the vendored and generated folders. Scratch tests in a gitignored _log
+// folder are not part of the build and must not fail the scan.
+func skipRawExecDir(name string) bool {
+	if strings.HasPrefix(name, "_") || strings.HasPrefix(name, ".") {
+		return true
+	}
+	switch name {
+	case "node_modules", "graphify-out", "testdata":
+		return true
+	}
+	return false
+}
+
+func TestSkipRawExecDir(t *testing.T) {
+	for _, name := range []string{"_log", "_scratch", ".git", ".groundwork", "node_modules", "graphify-out", "testdata"} {
+		if !skipRawExecDir(name) {
+			t.Errorf("%q must be skipped", name)
+		}
+	}
+	for _, name := range []string{"internal", "cmd", "log", "b5_3", "tools"} {
+		if skipRawExecDir(name) {
+			t.Errorf("%q must be scanned", name)
+		}
+	}
+}
+
 // TestNoRawExecInTests fails when a *_test.go file (or the jscheck helper
 // that tests call) starts a child through exec.Command or exec.CommandContext
 // instead of this package, because that child flashes a console window.
@@ -45,8 +73,7 @@ func TestNoRawExecInTests(t *testing.T) {
 			return err
 		}
 		if d.IsDir() {
-			switch d.Name() {
-			case ".git", "node_modules", "graphify-out", "testdata":
+			if skipRawExecDir(d.Name()) {
 				return fs.SkipDir
 			}
 			return nil

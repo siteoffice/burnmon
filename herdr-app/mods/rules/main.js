@@ -1,0 +1,570 @@
+// rules: the Herdr mod of the Rules panel. One file, two views chosen by props.view: panel (the compact
+// panel in the panel column of the cockpit) and rules (the full view in the centre stack).
+//
+// It runs one read command, `znd rules --json`, and draws the document: every rule ZND keeps, its state
+// (guarded, by hand or hook missing), who guards it and what it caught. No button acts, so there is no
+// confirm and no audit line. The mod runs only `znd` and writes no file. Open source opens
+// the source file of the selected rule in the viewer of Herdr through pane.split.
+//
+// The pure rules sit at the top as plain functions (stateWord, sortRules, countLine, runDue, gridPlan,
+// the error words); the Go tests run them in node. The class below only draws and calls them. Words,
+// limits and the argument list live in rules.json. The mod never reads a wall term: znd prints the wall
+// name and the count of terms only.
+import { View, div } from "gpui-kit";
+import { v_flex, h_flex } from "gpui-base";
+import { appHome, exec, readTextFile, checking, theme, run, props, shared, setShared, spaces, panes, focused, window } from "herdr";
+
+// The shared slot: the last report both views read, with the run bookkeeping.
+const SLOT = "znd.rules.state";
+const PROGRAM = "znd";
+const MAX_ROWS = 100;
+
+function pad2(n) {
+  return (n < 10 ? "0" : "") + n;
+}
+
+// fmtExact is the exact local time for a hover (UI rule 17): 24 hours, as the other ZND apps print it.
+function fmtExact(ms) {
+  const d = new Date(ms);
+  if (isNaN(d.getTime())) return "";
+  return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()) + " " +
+    pad2(d.getHours()) + ":" + pad2(d.getMinutes()) + ":" + pad2(d.getSeconds());
+}
+
+// fmtAge: "45 s", "12 min", "5 h", "19 d" from the units of rules.json.
+function fmtAge(rules, sec) {
+  const s = Math.max(0, Math.floor(Number(sec) || 0));
+  for (const u of rules.age_units) {
+    if (s >= u.min) return Math.floor(s / u.div) + " " + u.unit;
+  }
+  return s + " s";
+}
+
+function fill(text, values) {
+  let out = String(text);
+  for (const k of Object.keys(values)) out = out.split("{" + k + "}").join(String(values[k]));
+  return out;
+}
+
+function firstLine(text) {
+  return String(text || "").split("\n").map((l) => l.trim()).filter((l) => l.length > 0)[0] || "";
+}
+
+// stateWord, stateMark and stateToken: a state is a word with a mark in a colour of the theme (A6). The
+// words are the ones of internal\statewords (rule 15); a state with no entry keeps its name.
+function stateWord(rules, state) {
+  return rules.state_words[state] || state;
+}
+
+function stateMark(rules, state) {
+  return rules.marks[rules.state_marks[state] || "round"];
+}
+
+function stateToken(rules, state) {
+  return rules.state_tokens[state] || "state_idle";
+}
+
+// sortRules: hook missing first, then by hand, then guarded; the list order stays inside a state. It
+// returns a new list.
+function sortRules(list) {
+  const rank = { "hook missing": 0, "by hand": 1, "guarded": 2 };
+  const key = (r) => (r.state in rank ? rank[r.state] : 3);
+  return list.map((r, i) => ({ r: r, i: i })).sort((a, b) => (key(a.r) - key(b.r)) || (a.i - b.i)).map((x) => x.r);
+}
+
+// countLine: "12 rules, 4 guarded, 7 by hand, 1 hook missing".
+function countLine(rules, counts) {
+  const w = rules.words;
+  return [fill(w.rules_n, { n: counts.rules }), counts.guarded + " " + stateWord(rules, "guarded"),
+    counts.by_hand + " " + stateWord(rules, "by hand"), counts.hook_missing + " " + stateWord(rules, "hook missing")].join(", ");
+}
+
+// sourceLine: the source of the data in plain words (rule 20), with the age of the last read.
+function sourceLine(rules, ageSec) {
+  return fill(rules.words.source, { age: fmtAge(rules, ageSec) });
+}
+
+// guardText: the hook file name that guards the rule, or "by hand".
+function guardText(rules, rule) {
+  return rule.guarded_by ? rule.guarded_by : rules.words.by_hand;
+}
+
+// catchesText: "no log" while no log is read, else the count of catches in 30 days.
+function catchesText(rules, rule) {
+  const c = rule.catches || {};
+  return c.state === "no log" ? rules.words.no_log : String(c.count || 0);
+}
+
+// lastCatchText: the age of the last catch, "" when there is none.
+function lastCatchText(rules, rule, nowMs) {
+  const c = rule.catches || {};
+  const at = c.last ? Date.parse(c.last) : NaN;
+  return isNaN(at) ? "" : fmtAge(rules, (nowMs - at) / 1000);
+}
+
+// wallText: a wall rule shows its name and the count of terms, never a term.
+function wallText(rules, rule) {
+  if (rule.kind !== "wall" || !rule.wall) return "";
+  return fill(rules.words.wall, { wall: rule.wall, n: rule.term_count || 0 });
+}
+
+// openSource: whether the button Open source is on, the hover when it is off, and the file to open.
+function openSource(rules, rule) {
+  if (!rule) return { on: false, reason: rules.words.no_rule, path: "" };
+  if (!rule.source) return { on: false, reason: rules.words.no_source, path: "" };
+  return { on: true, reason: "", path: rule.source };
+}
+
+// parseReport: the document of znd rules --json, or the reason it cannot be read.
+function parseReport(rules, text) {
+  if (!String(text || "").trim()) return { doc: null, err: rules.words.no_output };
+  let doc = null;
+  try {
+    doc = JSON.parse(text);
+  } catch (e) {
+    return { doc: null, err: rules.words.bad_output };
+  }
+  if (!doc || !Array.isArray(doc.rules) || !doc.counts) return { doc: null, err: rules.words.bad_output };
+  return { doc: doc, err: "" };
+}
+
+// reportProblem: the line for a rules.json that znd could not read, with its path.
+function reportProblem(rules, doc) {
+  const e = doc && doc.rules_file_error;
+  return e ? fill(rules.words.bad_rules_file, { message: e.message, file: e.file }) : "";
+}
+
+// rejectedText: a refused start in plain words plus the first error line (a timeout is not "not found").
+function rejectedText(rules, stderr) {
+  const w = rules.words;
+  const s = String(stderr || "");
+  const words = /time(d)? ?out/i.test(s) ? w.timeout : /not found|no such file|cannot find|not installed/i.test(s) ? w.no_znd : w.znd_failed;
+  const line = firstLine(s);
+  return words + (line ? ": " + line : "");
+}
+
+// errorText: the one line for a non-zero exit of znd rules.
+function errorText(rules, res) {
+  const t = rules.exit_text;
+  const line = firstLine(res.stderr);
+  if (res.code === 1) return t["1"] + (line ? ": " + line : "");
+  if (res.code === 2) return t["2"] + (line ? ": " + line : "");
+  return fill(t.other, { code: res.code }) + (line ? ": " + line : "");
+}
+
+// runDue: znd rules runs when the view opens, then once the last run ended rerun_after_ms ago, and never
+// two at once. st is the shared slot: { running, endMs }.
+function runDue(rules, st, nowMs) {
+  if (!st) return true;
+  if (st.running) return false;
+  if (!st.endMs) return true;
+  return nowMs - st.endMs >= rules.rerun_after_ms;
+}
+
+// gridH: the height of n whole grid rows (n rows and n-1 gaps).
+function gridH(rules, n) {
+  return n * rules.grid.row + Math.max(0, n - 1) * rules.grid.gap;
+}
+
+// gridPlan: the compact panel as children of whole grid rows. Each child is {rows, top, height}; the
+// top and the height are whole rows plus gaps, so a card spans whole rows (A9).
+function gridPlan(rules, rowCounts) {
+  const out = [];
+  let top = 0;
+  for (const rows of rowCounts) {
+    const height = gridH(rules, rows);
+    out.push({ rows: rows, top: top, height: height });
+    top += height + rules.grid.gap;
+  }
+  return out;
+}
+
+// compactRows: the row count of each child of the compact panel: the label row, one card (the count
+// line and at most max_rules rules of two rows each), the foot line. The card has a fixed size.
+function compactRows(rules, ruleCount) {
+  return [1, rules.compact.card_rows, 1];
+}
+
+// pickRule: the selected rule, else the first one, else null.
+function pickRule(list, id) {
+  return list.find((r) => r.id === id) || list[0] || null;
+}
+
+// logLines: where the catches were looked for (the detail of "no log", spec row R1).
+function logLines(rules, doc) {
+  const w = rules.words;
+  const looked = (doc && doc.log && doc.log.looked) || [];
+  if (looked.length === 0) return [w.log_none];
+  return looked.map((l) => l.exists
+    ? fill(w.log_found, { path: l.path, last: l.last_line || w.last_none })
+    : fill(w.log_missing, { path: l.path }));
+}
+
+async function readText(path) {
+  try {
+    const text = await readTextFile(path);
+    return { text: text, err: text == null ? "file not found" : "" };
+  } catch (e) {
+    return { text: null, err: String(e) };
+  }
+}
+
+function parseJson(text) {
+  try {
+    return JSON.parse(text);
+  } catch (e) {
+    return null;
+  }
+}
+
+// znd is the only place a program starts: the program znd with the one fixed argument list of rules.json.
+// While herdr-app check loads the mod nothing starts. The program runs by its bare name, so Herdr must have
+// started with znd on its PATH; otherwise the run is "program not found" and the panel says so.
+async function znd(rules) {
+  if (checking()) return { code: -1, stdout: "", stderr: "not run while herdr-app check loads the mod", rejected: true };
+  try {
+    return await exec(PROGRAM, rules.argv, { timeout: rules.timeout_ms });
+  } catch (e) {
+    return { code: -1, stdout: "", stderr: String(e), rejected: true };
+  }
+}
+
+export default class Rules extends View {
+  init(initProps, cx) {
+    const given = props() || initProps || {};
+    this.kind = given.view || "rules";
+    this.rules = null;
+    this.tokens = {};
+    this.tokensOk = false;
+    this.tokensRead = false;
+    this.missingTokens = {};
+    this.selected = "";
+    this.fhs = {};
+    this.fhSeen = {};
+    this.fhPool = [];
+    this.focus = cx.focus_handle();
+    for (let i = 0; i < MAX_ROWS + 4; i++) this.fhPool.push(cx.focus_handle());
+    cx.spawn(async (cx2) => {
+      await this.loadStatic();
+      await this.maybeRun(true);
+      cx2.notify();
+      if (checking()) return;
+      this.startTimer(cx2);
+    });
+  }
+
+  async loadStatic() {
+    const r = await readText(appHome() + "/mods/rules/rules.json");
+    this.rules = r.text ? parseJson(r.text) : null;
+    const t = await readText(appHome() + "/tokens/znd.json");
+    const tf = t.text ? parseJson(t.text) : null;
+    this.tokens = (tf && tf.tokens) || {};
+    this.tokensOk = !!(tf && tf.tokens);
+    this.tokensRead = true;
+  }
+
+  cur() {
+    return shared(SLOT) || { doc: null, err: "", atMs: 0, endMs: 0, running: false };
+  }
+
+  // maybeRun: one `znd rules --json` run at a time for both views, kept in the shared slot. force runs it
+  // when the view opens, even when the last run is younger than rerun_after_ms.
+  async maybeRun(force) {
+    if (!this.rules) return;
+    const st = this.cur();
+    if (st.running) return;
+    if (!force && !runDue(this.rules, st, Date.now())) return;
+    setShared(SLOT, Object.assign({}, st, { running: true }));
+    const res = await znd(this.rules);
+    const end = Date.now();
+    let doc = st.doc;
+    let err = "";
+    if (res.rejected) {
+      err = rejectedText(this.rules, res.stderr);
+    } else if (res.code !== 0) {
+      err = errorText(this.rules, res);
+    } else {
+      const p = parseReport(this.rules, res.stdout);
+      if (p.doc) doc = p.doc;
+      err = p.err;
+    }
+    setShared(SLOT, { doc: doc, err: err, atMs: end, endMs: end, running: false });
+  }
+
+  // Redraw: on opening, then 60 s after the last run ended. A 5 s timer only decides whether a run is due
+  // (timers are for data only, DOCUMENTED). A hidden window skips the tick.
+  startTimer(cx) {
+    cx.timer.every(this.rules.tick_ms, (cx2) => {
+      const w = window();
+      if (w && w.visible === false) return;
+      cx2.spawn(async (cx3) => {
+        if (!this.tokensOk) await this.loadStatic();
+        await this.maybeRun(false);
+        cx3.notify();
+      });
+    });
+  }
+
+  tok(name) {
+    const t = theme();
+    const themeName = this.tokens[name];
+    if (!themeName || !t[themeName]) {
+      if (!this.missingTokens[name]) {
+        this.missingTokens[name] = true;
+        console.log("znd token missing: " + name);
+      }
+      return t.foreground;
+    }
+    return t[themeName];
+  }
+
+  fh(id) {
+    this.fhSeen[id] = true;
+    if (!this.fhs[id]) this.fhs[id] = this.fhPool.pop() || this.focus;
+    return this.fhs[id];
+  }
+
+  fhRelease() {
+    const seen = this.fhSeen;
+    this.fhSeen = {};
+    for (const id of Object.keys(this.fhs)) {
+      if (seen[id]) continue;
+      if (this.fhs[id] !== this.focus) this.fhPool.push(this.fhs[id]);
+      delete this.fhs[id];
+    }
+  }
+
+  list() {
+    const doc = this.cur().doc;
+    return doc ? sortRules(doc.rules) : [];
+  }
+
+  selectRule(id, cx) {
+    this.selected = id;
+    this.focus.focus();
+    cx.notify();
+  }
+
+  // openSource opens the source file of the selected rule in the viewer. It runs nothing and writes nothing.
+  openSource(rule) {
+    const s = openSource(this.rules, rule);
+    if (!s.on) return;
+    run("pane.split", { direction: "right", mod: "znd-viewer", props: { file: s.path } });
+  }
+
+  focusTerminal() {
+    const f = focused();
+    let address = f && f.terminal ? f.terminal : null;
+    if (!address) {
+      const sp = (spaces() || []).find((s) => s.active);
+      const tab = sp ? (sp.tabs || []).find((tb) => tb.active) : null;
+      const pane = tab ? (panes() || []).find((p) => p.tab === tab.id && p.terminal) : null;
+      address = pane ? pane.terminal : null;
+    }
+    if (address) run("pane.focus", { terminal: address });
+  }
+
+  // back: the view before the full Rules view, else Terminals.
+  back() {
+    const v = String(shared("znd.view.before") || "terminals");
+    const child = v !== "rules" && ["terminals", "settings", "burn", "git"].indexOf(v) >= 0 ? v : "terminals";
+    setShared("znd.view", child);
+    run("layout.select", { stack: "body", child: "cockpit" });
+    run("layout.select", { stack: "centre", child: child });
+    if (child === "terminals") this.focusTerminal();
+  }
+
+  render(cx) {
+    this.rcx = cx;
+    this.fhRelease();
+    if (!this.tokensOk) return this.renderNoTokens();
+    if (!this.rules) return v_flex().size_full().bg(this.tok("surface")).p(8).child(div().text_size(13).text_color(this.tok("text_dim")).child("Loading"));
+    return this.kind === "panel" ? this.renderCompact(cx) : this.renderFull(cx);
+  }
+
+  renderNoTokens() {
+    const t = theme();
+    if (!this.tokensRead) return h_flex().size_full().bg(t.surface);
+    const path = appHome() + "/tokens/znd.json";
+    return h_flex().size_full().items_center().px(8).bg(t.surface)
+      .child(div().flex_1().truncate().text_size(12).text_color(t.blocked).tooltip(path).child("The ZND token file is missing: " + path));
+  }
+
+  mono(el, size, colour) {
+    return el.text_size(size).font_family(this.rules.style.font_mono).text_color(this.tok(colour));
+  }
+
+  label(text, colour) {
+    const s = this.rules.style;
+    return div().flex_none().text_size(s.label.size).font_family(s.font_mono).text_color(this.tok(colour || s.label.colour)).child(String(text).toUpperCase());
+  }
+
+  // button: the five looks of UI rule 19 (default, hover, pressed, focus ring, off). An off button shows
+  // its reason on hover and still takes the keyboard focus.
+  button(id, label, onClick, enabled, other, offTip) {
+    const on = enabled !== false;
+    const b = this.rules.style.button;
+    const o = this.rules.style.button_other;
+    return div().id(id).h(b.h).px(b.pad_x).flex().items_center().flex_none().rounded(b.radius).track_focus(this.fh(id))
+      .when(!other, (el) => el.bg(this.tok("button")))
+      .when(!!other, (el) => el.border_1().border_color(this.tok(o.line_colour)))
+      .when(!on, (el) => el.opacity(this.rules.button_off_opacity))
+      .text_color(this.tok(other ? o.text : "button_text")).text_size(b.size)
+      .focus((s) => s.border_2().border_color(this.tok("text")))
+      .when(!on && !!offTip, (el) => el.tooltip(offTip))
+      .when(on, (el) => el
+        .hover((s) => s.bg(this.tok(other ? "surface_hover" : "accent")))
+        .active((s) => s.bg(this.tok("surface_selected")))
+        .on_click((e, cx) => onClick(e, cx))
+        .on_key_down((e, cx) => {
+          if (e.keystroke === "enter" || e.keystroke === "space") {
+            cx.stop_propagation();
+            onClick(e, cx);
+          }
+        }))
+      .child(label);
+  }
+
+  // What the panel has to say instead of rules: reading, an error, a problem with rules.json, or no rules.
+  // Plain words (rule 20): the source and what is missing.
+  notice() {
+    const w = this.rules.words;
+    const st = this.cur();
+    if (st.err && !st.doc) return { head: st.err, tail: w.needs, token: "warn" };
+    if (!st.doc) return { head: w.reading, tail: w.needs, token: "text_muted" };
+    if (st.doc.rules.length === 0) return { head: w.empty, tail: "", token: "text_muted" };
+    return null;
+  }
+
+  // renderCompact: the compact panel of the cockpit. Three children of whole grid rows (gridPlan): the label
+  // row, one card with the count line and at most max_rules rules of two rows each, the foot line.
+  renderCompact(cx) {
+    const r = this.rules;
+    const w = r.words;
+    const s = r.style;
+    const st = this.cur();
+    const plan = gridPlan(r, compactRows(r, st.doc ? st.doc.rules.length : 0));
+    const age = st.atMs ? sourceLine(r, (Date.now() - st.atMs) / 1000) : "";
+    const head = h_flex().h(plan[0].height).items_center().gap(8)
+      .child(this.label(w.panel_label, "accent")).child(div().flex_1())
+      .child(this.mono(div().flex_none().truncate().tooltip(age + (st.atMs ? " | " + fmtExact(st.atMs) : "")), 11, "text_muted").child(age));
+    const card = v_flex().id("rules-card").h(plan[1].height).w_full().flex_none().px(s.card.pad_x).rounded(s.card.radius)
+      .bg(this.tok(s.card.bg)).border_1().border_color(this.tok(s.card.line_colour)).overflow_hidden();
+    const note = this.notice();
+    if (note) {
+      card.child(this.mono(div().h(r.grid.row).flex().items_center().truncate().tooltip(note.head), 13, note.token).child(note.head));
+      if (note.tail) card.child(this.mono(div().h(r.grid.row * 2).tooltip(note.tail), 11, "text_muted").child(note.tail));
+    } else {
+      const counts = st.doc.counts;
+      const problem = reportProblem(r, st.doc);
+      const line = problem || countLine(r, counts);
+      card.child(this.mono(div().h(r.grid.row).flex().items_center().truncate().tooltip(line), 13, problem ? "warn" : "text").child(line));
+      sortRules(st.doc.rules).slice(0, r.compact.max_rules).forEach((rule) => {
+        const sentence = rule.sentence;
+        const sub = guardText(r, rule) + " | " + catchesText(r, rule);
+        card.child(h_flex().h(r.grid.row).items_center().gap(8)
+          .child(this.mono(div().flex_1().truncate().tooltip(sentence), 13, "text").child(sentence))
+          .child(this.mono(div().flex_none().tooltip(rule.state), 12, stateToken(r, rule.state)).child(stateMark(r, rule.state) + " " + stateWord(r, rule.state))));
+        card.child(h_flex().h(r.grid.row).items_center()
+          .child(this.mono(div().flex_1().truncate().tooltip(sub), 11, "text_muted").child(sub)));
+      });
+    }
+    return v_flex().id("rules-panel").size_full().p(12).gap(r.grid.gap).child(head).child(card)
+      .child(this.mono(div().h(plan[2].height).flex().items_center().truncate().tooltip(w.foot_compact), 11, "text_muted").child(w.foot_compact));
+  }
+
+  // renderFull: the full view. Three parts of fixed size: head (back, count line, source), the rule rows on
+  // the left, the detail of the selected rule on the right. The list scrolls inside itself, vertical only.
+  renderFull(cx) {
+    const r = this.rules;
+    const w = r.words;
+    const st = this.cur();
+    const list = this.list();
+    const note = this.notice();
+    const count = st.doc ? countLine(r, st.doc.counts) : "";
+    const age = st.atMs ? sourceLine(r, (Date.now() - st.atMs) / 1000) : "";
+    const problem = st.doc ? reportProblem(r, st.doc) : "";
+    const head = h_flex().h(r.row_px).px(8).gap(8).items_center()
+      .child(this.button("rules-back", w.back, () => this.back(), true))
+      .child(this.mono(div().flex_1().truncate().tooltip(count), 13, "text").child(count))
+      .child(this.mono(div().flex_none().tooltip(age + (st.atMs ? " | " + fmtExact(st.atMs) : "")), 12, "text_dim").child(age));
+    const sel = pickRule(list, this.selected);
+    const left = v_flex().flex_1().h_full();
+    if (problem) left.child(this.mono(div().h(r.row_px).px(8).flex().items_center().truncate().tooltip(problem), 12, "warn").child(problem));
+    if (note) {
+      left.child(this.mono(div().p(10).tooltip(note.head), 13, note.token).child(note.head))
+        .child(this.mono(div().px(10).tooltip(note.tail), 12, "text_muted").child(note.tail));
+    } else {
+      left.child(this.renderColumns()).child(v_flex().flex_1().overflow_y_scrollbar().children(list.map((rule) => this.renderRow(rule, sel))));
+    }
+    return v_flex().id("rules-root").size_full().bg(this.tok("surface")).track_focus(this.focus)
+      .on_mouse_down("back", () => this.back())
+      .on_window_mouse_up("back", () => this.back())
+      .child(head)
+      .child(h_flex().flex_1().child(left).child(this.renderDetail(sel)));
+  }
+
+  renderColumns() {
+    const r = this.rules;
+    const cell = (text, width) => {
+      const d = this.mono(div(), 12, "text_dim").child(text);
+      return width ? d.w(width) : d.flex_1();
+    };
+    const c = r.columns;
+    return h_flex().h(r.row_px).px(8).gap(8).items_center().bg(this.tok("surface_raised"))
+      .child(cell(c[0], 130)).child(cell(c[1])).child(cell(c[2], 60)).child(cell(c[3], 150)).child(cell(c[4], 60)).child(cell(c[5], 50));
+  }
+
+  // renderRow: one dense row. The state is a mark and a word, so colour is never the only signal. A single
+  // click selects the row, because the row feeds the button Open source (rule 13).
+  renderRow(rule, sel) {
+    const r = this.rules;
+    const now = Date.now();
+    const state = stateMark(r, rule.state) + " " + stateWord(r, rule.state);
+    const guard = guardText(r, rule);
+    const last = lastCatchText(r, rule, now);
+    return h_flex().id("rules-row-" + rule.id).h(r.row_px).px(8).gap(8).items_center().track_focus(this.fh("row-" + rule.id))
+      .bg(sel && sel.id === rule.id ? this.tok("surface_selected") : this.tok("surface"))
+      .hover((s) => s.bg(this.tok("surface_hover")))
+      .on_click((e, cx2) => this.selectRule(rule.id, cx2))
+      .on_key_down((e, cx2) => {
+        if (e.keystroke === "enter") this.selectRule(rule.id, cx2);
+      })
+      .child(this.mono(div().w(130).flex_none().tooltip(rule.state), 12, stateToken(r, rule.state)).child(state))
+      .child(this.mono(div().flex_1().truncate().tooltip(rule.sentence), 13, "text").child(rule.sentence))
+      .child(this.mono(div().w(60).flex_none().truncate().tooltip(rule.kind), 12, "text_muted").child(rule.kind))
+      .child(this.mono(div().w(150).flex_none().truncate().tooltip(guard), 12, "text_muted").child(guard))
+      .child(this.mono(div().w(60).flex_none().truncate().tooltip(catchesText(r, rule)), 12, "text_muted").child(catchesText(r, rule)))
+      .child(this.mono(div().w(50).flex_none().tooltip(last && rule.catches.last ? fmtExact(Date.parse(rule.catches.last)) : ""), 12, "text_muted").child(last));
+  }
+
+  // renderDetail: fixed width. For the selected rule: the full sentence, the state, the source file and
+  // line, each enforcer with found or not found, the wall line, the note, where the catches were looked
+  // for, and the button Open source.
+  renderDetail(rule) {
+    const r = this.rules;
+    const w = r.words;
+    const box = v_flex().id("rules-detail").w(r.detail_px).h_full().flex_none().px(8).py(4).gap(2).bg(this.tok("surface_raised")).overflow_hidden();
+    if (!rule) return box.child(this.mono(div().tooltip(w.detail_hover), 12, "text_dim").child(w.no_rule));
+    const line = (a, b, c) => h_flex().min_h(r.row_px).gap(8).items_start()
+      .child(this.mono(div().w(70).flex_none(), 11, "text_muted").child(a))
+      .child(this.mono(div().flex_1().tooltip(b), 12, c || "text").child(b));
+    box.child(this.mono(div().tooltip(rule.sentence), 13, "text").child(rule.sentence));
+    box.child(line(w.label_state, stateMark(r, rule.state) + " " + stateWord(r, rule.state), stateToken(r, rule.state)));
+    const src = rule.source ? rule.source + (rule.source_line ? ":" + rule.source_line : "") : w.no_source;
+    box.child(line(w.label_source, src, rule.source ? "text" : "text_muted"));
+    const wall = wallText(r, rule);
+    if (wall) box.child(line("", wall, "text_muted"));
+    if ((rule.guards || []).length === 0) box.child(line(w.label_guards, w.by_hand, "text_muted"));
+    for (const g of (rule.guards || [])) {
+      const text = g.match + " (" + g.scope + ", " + (g.found ? w.found : w.not_found) + ")";
+      box.child(line(w.label_guards, text, g.found ? "text" : "warn").tooltip(g.where));
+    }
+    box.child(line("", w.found_note + " " + w.harness_note, "text_muted"));
+    if (rule.note) box.child(line(w.label_note, rule.note, "text_muted"));
+    box.child(line(w.label_catches, catchesText(r, rule), "text"));
+    for (const l of logLines(r, this.cur().doc)) box.child(line("", l, "text_muted"));
+    const s = openSource(r, rule);
+    return box.child(div().flex_1()).child(h_flex().h(r.row_px).items_center().child(this.button("rules-open-source", w.open_source, () => this.openSource(rule), s.on, false, s.reason)));
+  }
+}

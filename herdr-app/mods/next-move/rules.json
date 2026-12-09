@@ -40,7 +40,7 @@
     { "id": "burn", "label": "Burn", "child": "panel-burn", "mod": "burn", "centre": "burn" },
     { "id": "files", "label": "Files" },
     { "id": "skills", "label": "Skills" },
-    { "id": "rules", "label": "Rules" },
+    { "id": "rules", "label": "Rules", "child": "panel-rules", "mod": "rules", "centre": "rules" },
     { "id": "machine", "label": "Machine" },
     { "id": "plan", "label": "Plan" },
     { "id": "pass", "label": "Pass" },
@@ -49,7 +49,7 @@
     { "id": "theme", "label": "Theme", "act": "theme", "mod": "station" },
     { "id": "settings", "label": "Settings", "act": "settings", "mod": "znd-settings" }
   ],
-  "soon": { "run": "B9", "review": "B11", "files": "B10", "skills": "B7", "rules": "B6", "machine": "B8", "plan": "B12", "pass": "B13" },
+  "soon": { "run": "B9", "review": "B11", "files": "B10", "skills": "B7", "machine": "B8", "plan": "B12", "pass": "B13" },
   "soon_text": "Not built yet. It comes with run {run}.",
   "not_installed": "{mod} not installed",
   "panel_title": "WAITS ON YOU",

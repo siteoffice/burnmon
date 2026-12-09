@@ -108,6 +108,11 @@
                           "content": { "mod": "git", "props": { "view": "git" } }
                         },
                         {
+                          "id": "rules",
+                          "type": "block",
+                          "content": { "mod": "rules", "props": { "view": "rules" } }
+                        },
+                        {
                           "id": "themes",
                           "type": "block",
                           "content": { "mod": "station", "props": { "view": "themes" } }
@@ -151,6 +156,11 @@
                           "id": "panel-git",
                           "type": "block",
                           "content": { "mod": "git", "props": { "view": "panel" } }
+                        },
+                        {
+                          "id": "panel-rules",
+                          "type": "block",
+                          "content": { "mod": "rules", "props": { "view": "panel" } }
                         },
                         {
                           "id": "panel-soon",

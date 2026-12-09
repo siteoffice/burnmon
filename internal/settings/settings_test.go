@@ -232,3 +232,16 @@ func TestSetRaw(t *testing.T) {
 		t.Error("broken JSON must be refused")
 	}
 }
+
+func TestLocateFileFindsAnyNameWithTheSameLookup(t *testing.T) {
+	exe, data := t.TempDir(), t.TempDir()
+	if f, ok, _ := LocateFile("rules.json", exe, data); ok || f != filepath.Join(data, "rules.json") {
+		t.Fatalf("no file: got %q, %v", f, ok)
+	}
+	os.WriteFile(filepath.Join(data, "rules.json"), []byte(`{}`), 0o644)
+	os.WriteFile(filepath.Join(exe, "rules.json"), []byte(`{}`), 0o644)
+	f, ok, second := LocateFile("rules.json", exe, data)
+	if !ok || f != filepath.Join(exe, "rules.json") || second != filepath.Join(data, "rules.json") {
+		t.Fatalf("got %q %v %q", f, ok, second)
+	}
+}
