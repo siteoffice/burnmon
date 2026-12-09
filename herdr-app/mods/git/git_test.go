@@ -31,7 +31,10 @@ func readFile(t *testing.T, rel string) string {
 var pureFns = []string{"pad2", "fmtExact", "fmtAge", "fill", "firstLine", "stageOf", "fitsTable", "isUnsafePath", "savePaths",
 	"saveChecks", "tagChecks", "buildArgv", "exitText", "stripPick", "stripCopy", "stripEdit", "stripOnDry", "stripConfirm",
 	"stripKey", "stripCancel", "stripSelect", "stripDone", "snapState", "applyTick", "countLine", "gridH", "gridPlan", "compactRows",
-	"keyOutcome", "landNote", "stripClickAway", "isShown", "tickMark", "hiddenPublished", "detailExtra"}
+	"keyOutcome", "landNote", "stripClickAway", "isShown", "tickMark", "hiddenPublished", "detailExtra",
+	// The Review view (run B11).
+	"lastFolder", "reviewKey", "parseReviewKey", "groupFiles", "headlineOf", "landHandOff", "landGate", "landStripRepo",
+	"diffStart", "diffAnswer", "diffRows", "isListedRead", "reportOpen", "viewerSteps", "backChild"}
 
 func fnSource(t *testing.T, src, name string) string {
 	t.Helper()
@@ -541,7 +544,7 @@ func TestRecipeParts(t *testing.T) {
 		}
 		last = i
 	}
-	for _, line := range []string{"runs: znd git save, znd git share, znd git land, znd git tag, znd git sync\n", "acts: yes\n"} {
+	for _, line := range []string{"runs: znd git save, znd git share, znd git land, znd git tag, znd git sync, znd review show --json, znd review diff --json\n", "acts: yes\n"} {
 		if !strings.Contains(r, "\n"+line) {
 			t.Errorf("RECIPE.md lacks the line %q", strings.TrimSpace(line))
 		}
@@ -652,7 +655,7 @@ func TestWiring(t *testing.T) {
 		}
 	}
 	cat := readFile(t, herdrRoot+"/catalog.json")
-	for _, need := range []string{`"id": "git"`, `"does": "Reads repo stages from the BurnMon snapshot; runs znd git after your confirm."`,
+	for _, need := range []string{`"id": "git"`, `"does": "Reads repo stages; runs znd git after your confirm. Shows a pull request by risk before Land."`,
 		`"needs": ["groundwork-layout", "znd"]`, `"reason": "Writes the snapshot that lists your repos"`, `"recipe": "herdr-app/mods/git/RECIPE.md"`} {
 		if !strings.Contains(cat, need) {
 			t.Errorf("catalog lacks %s", need)

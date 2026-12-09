@@ -305,6 +305,8 @@ export default class NextMove extends View {
       if (!c.view) continue;
       const mod = await readTextFile(appHome() + "/mods/" + c.id + "/mod.json");
       if (mod != null) out.push({ id: c.id, title: c.title, child: c.view });
+      // A row may list more views of the same mod (Git lists Review): each is a row of the Views list.
+      if (mod != null && Array.isArray(c.views)) for (const v of c.views) out.push({ id: c.id + "-" + v.id, title: v.title, child: v.id });
     }
     this.views = out;
   }
@@ -1105,6 +1107,12 @@ export default class NextMove extends View {
         setShared(OPEN_SETTINGS_SLOT, Date.now());
         run("layout.select", { stack: "body", child: "cockpit" });
         this.showCentre("settings");
+      });
+    } else if (e.centre && !e.child) {
+      // An entry with a centre view and no panel of its own (Review): one press opens the view, the next goes back.
+      this.toggleView(e.centre, () => {
+        run("layout.select", { stack: "body", child: "cockpit" });
+        this.showCentre(e.centre);
       });
     } else if (e.centre && shared("znd.panel") === e.id) {
       this.toggleView(e.centre, () => this.showCentre(e.centre));

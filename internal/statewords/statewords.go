@@ -45,3 +45,8 @@ var MachineWords = map[string]string{"ok": "ok", "watch": "watch", "critical": "
 // no longer there (rule 15). They are not state words of an agent, because a file has none. The mod's
 // rules.json holds the same words; a test keeps the two files equal.
 var FileWords = map[string]string{"written": "written", "edited": "edited", "gone": "gone"}
+
+// LayerWords are the six layers of the Review view, riskiest first (rule 15). They name a kind of file, not a
+// state of an agent, so no state word is reused. The znd command review and the Git mod's rules.json hold the
+// same six words; a test keeps them equal.
+var LayerWords = map[string]string{"policy": "policy", "build": "build", "acting": "acting", "code": "code", "tests": "tests", "docs": "docs"}

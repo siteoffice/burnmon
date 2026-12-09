@@ -106,7 +106,7 @@ live, because the ZND program checks the repo itself.
 - **Fixed lines** (recipe format part 2, lane 6, E3). `RECIPE.md` holds these two lines, each on its own line:
 
 ```text
-runs: znd git save, znd git share, znd git land, znd git tag, znd git sync
+runs: znd git save, znd git share, znd git land, znd git tag, znd git sync, znd review show --json, znd review diff --json
 acts: yes
 ```
 
@@ -201,3 +201,19 @@ Each is chosen by lane A, for the gate.
    panel cannot know a pull request exists then, and says so on hover.
 6. The compact panel shows at most three open repos, the first with the five buttons. A button there
    opens the full view with that recipe pending; the Confirm lives in the full view only.
+
+## The Review view (run B11)
+
+The same mod draws a second view, `props: { "view": "review" }`, in the centre stack of `groundwork`. It shows
+one pull request as layers by risk (policy, build, acting, code, tests, docs), the diff of the picked file and
+an accept card, and Land sits at the foot of the card. The first press on Land in the Git panel or in the Git
+view opens Review on the pull request of that repo's branch and runs nothing. In Review, Land reads the pull
+request again, turns itself off when it changed, and then runs the same two-press confirm step as above.
+
+- The view reads only while it shows, and only on three events: it opens on a new pull request, Refresh is
+  pressed, or Land is pressed. There is no timer.
+- It runs only `znd review show --json` and `znd review diff --json`, both read commands. `znd` runs `gh`; the
+  mod makes no network call. The head line names its source in plain words: "from GitHub through gh".
+- Report files come from the folders in the key `review_report_dirs` of `znd.json` (a list, empty by default).
+  Open report and Open blind check start the viewer with `pane.split`. With no file the button is off.
+- A secret-looking file shows its name and layer, never its text. A binary file reads "binary".

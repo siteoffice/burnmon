@@ -75,3 +75,22 @@ func TestFileWordsAreWrittenEditedAndGone(t *testing.T) {
 		}
 	}
 }
+
+func TestLayerWordsAreTheSixLayers(t *testing.T) {
+	want := []string{"policy", "build", "acting", "code", "tests", "docs"}
+	if len(LayerWords) != len(want) {
+		t.Fatalf("%d layer words, want %d", len(LayerWords), len(want))
+	}
+	for _, w := range want {
+		if LayerWords[w] != w {
+			t.Errorf("layer word %q reads %q", w, LayerWords[w])
+		}
+	}
+	for _, w := range LayerWords {
+		for _, state := range []string{"working", "needs you", "idle", "done", "waiting", "blocked"} {
+			if w == state {
+				t.Errorf("layer word %q reuses the state word %q (a layer is a kind of file, rule 15)", w, state)
+			}
+		}
+	}
+}

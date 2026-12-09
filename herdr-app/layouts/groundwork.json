@@ -128,6 +128,11 @@
                           "content": { "mod": "znd-files", "props": { "view": "files" } }
                         },
                         {
+                          "id": "review",
+                          "type": "block",
+                          "content": { "mod": "git", "props": { "view": "review" } }
+                        },
+                        {
                           "id": "themes",
                           "type": "block",
                           "content": { "mod": "station", "props": { "view": "themes" } }

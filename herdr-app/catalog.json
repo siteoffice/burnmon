@@ -96,7 +96,7 @@
     "id": "git",
     "kind": "mod",
     "title": "Git",
-    "does": "Reads repo stages from the BurnMon snapshot; runs znd git after your confirm.",
+    "does": "Reads repo stages; runs znd git after your confirm. Shows a pull request by risk before Land.",
     "needs": ["groundwork-layout", "znd"],
     "recommends": [
       { "id": "burnmon-dev", "reason": "Writes the snapshot that lists your repos" }
@@ -104,7 +104,8 @@
     "source": { "repo": "burnmon", "folder": "herdr-app/mods/git" },
     "platforms": ["windows", "macos"],
     "recipe": "herdr-app/mods/git/RECIPE.md",
-    "view": "git"
+    "view": "git",
+    "views": [{ "id": "review", "title": "Review" }]
   },
   {
     "id": "rules",

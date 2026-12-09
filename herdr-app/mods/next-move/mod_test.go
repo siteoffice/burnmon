@@ -641,3 +641,33 @@ func TestModFolders(t *testing.T) {
 		}
 	}
 }
+
+// The Views list holds more views of one row (run B11): the git row lists Review next to Git, and an entry of
+// the rail with a centre view and no panel opens that view by one press and toggles back by the next.
+func TestViewsListHoldsTheReviewViewOfGit(t *testing.T) {
+	src := readFile(t, "main.js")
+	for _, need := range []string{"Array.isArray(c.views)", `e.centre && !e.child`} {
+		if !strings.Contains(src, need) {
+			t.Errorf("main.js lacks %q", need)
+		}
+	}
+	var real []struct {
+		ID    string `json:"id"`
+		Views []struct {
+			ID    string `json:"id"`
+			Title string `json:"title"`
+		} `json:"views"`
+	}
+	if err := json.Unmarshal([]byte(readFile(t, root+"/herdr-app/catalog.json")), &real); err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, r := range real {
+		if r.ID == "git" && len(r.Views) == 1 && r.Views[0].ID == "review" && r.Views[0].Title == "Review" {
+			found = true
+		}
+	}
+	if !found {
+		t.Error("the git catalog row does not list the view review")
+	}
+}
