@@ -204,7 +204,10 @@ function viewerProps(text, title) {
 function sourceLine(rules, quick, full, nowMs) {
   const w = rules.words;
   const ago = (s) => fmtAge(rules, (nowMs - s.atMs) / 1000);
-  const slow = full && full.doc ? fill(w.slow_ago, { age: ago(full) }) : w.slow_none;
+  // A failed full run is named: with an older report beside its age, without one instead of "not read yet".
+  let slow = w.slow_none;
+  if (full && full.doc) slow = full.err ? fill(w.slow_ago_failed, { age: ago(full), err: full.err }) : fill(w.slow_ago, { age: ago(full) });
+  else if (full && full.err) slow = fill(w.slow_failed, { err: full.err });
   return fill(w.source, { age: quick && quick.doc ? ago(quick) : "-", slow: slow });
 }
 
@@ -276,7 +279,8 @@ function nextSlot(rules, st, res, endMs) {
 function noticeOf(rules, state) {
   const w = rules.words;
   const q = state ? state.quick : null;
-  if (q && q.err) return { head: q.err, tail: w.needs, token: "warn" };
+  // The PATH sentence fits only a znd that was not found; an exit or a timeout has its own words in the head.
+  if (q && q.err) return { head: q.err, tail: String(q.err).indexOf(w.no_znd) === 0 ? w.needs : "", token: "warn" };
   if (!q || !q.doc) return { head: w.reading, tail: w.needs, token: "text_muted" };
   return null;
 }

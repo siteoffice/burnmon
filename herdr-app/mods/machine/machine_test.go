@@ -462,8 +462,49 @@ func TestFullViewSource(t *testing.T) {
 	if !strings.Contains(src, `v !== "machine" && ["terminals", "settings", "burn", "git", "rules", "skills", "world"].indexOf(v)`) {
 		t.Error("Back must know the views it can return to, world included, and not machine")
 	}
-	for _, f := range []string{"fixed size", "keeps its size"} {
-		_ = f
+	// Rule 6: the verdict box and the detail box keep a fixed size from rules.json, whatever they hold.
+	for _, need := range []string{`h(r.verdict_px)`, `w(r.detail_px)`, `.flex_none()`, `.overflow_hidden()`} {
+		if !strings.Contains(src, need) {
+			t.Errorf("main.js lacks the fixed size piece %q", need)
+		}
+	}
+	var fixed struct {
+		VerdictPX int `json:"verdict_px"`
+		DetailPX  int `json:"detail_px"`
+	}
+	if err := json.Unmarshal([]byte(readFile(t, "rules.json")), &fixed); err != nil || fixed.VerdictPX <= 0 || fixed.DetailPX <= 0 {
+		t.Errorf("rules.json needs verdict_px and detail_px above zero: %+v %v", fixed, err)
+	}
+}
+
+// Blind check B8.3 F1: a failed full run shows its error in the source line, with or without an older report.
+func TestFailedFullRunShowsInTheSourceLine(t *testing.T) {
+	m := runJS(t, `const q = { doc: {}, atMs: 292000 };
+out.none = sourceLine(rules, q, { doc: null, err: "znd did not answer in time", atMs: 0 }, 300000);
+out.old = sourceLine(rules, q, { doc: {}, err: "znd stopped with exit 3", atMs: 60000 }, 300000);
+out.ok = sourceLine(rules, q, { doc: {}, err: "", atMs: 60000 }, 300000);`)
+	if got := str(t, m, "none"); !strings.Contains(got, "znd did not answer in time") || strings.Contains(got, "not read yet") {
+		t.Errorf("a failed full run with no report reads %q, want its error", got)
+	}
+	if got := str(t, m, "old"); !strings.Contains(got, "znd stopped with exit 3") || !strings.Contains(got, "4 min ago") {
+		t.Errorf("a failed full run with an old report reads %q, want the age and the error", got)
+	}
+	if got := str(t, m, "ok"); got != "from znd machine, read 8 s ago, slow checks 4 min ago" {
+		t.Errorf("a good full run reads %q", got)
+	}
+}
+
+// Blind check B8.3 F9: the PATH sentence shows only when znd was not found.
+func TestPathSentenceOnlyWhenZndIsNotFound(t *testing.T) {
+	w := loadRules(t).Words
+	m := runJS(t, `out.a = noticeOf(rules, { quick: { doc: null, err: rules.words.no_znd + ": cannot find" } }).tail;
+out.b = noticeOf(rules, { quick: { doc: null, err: "znd stopped with exit 1: boom" } }).tail;
+out.c = noticeOf(rules, { quick: { doc: null, err: rules.words.timeout } }).tail;`)
+	if str(t, m, "a") != w["needs"] {
+		t.Errorf("a missing znd keeps the PATH sentence, got %q", m["a"])
+	}
+	if str(t, m, "b") != "" || str(t, m, "c") != "" {
+		t.Errorf("an exit or a timeout must not say znd is missing from the PATH: %q %q", m["b"], m["c"])
 	}
 }
 

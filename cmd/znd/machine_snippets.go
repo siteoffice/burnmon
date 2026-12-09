@@ -36,7 +36,7 @@ func fixSnippet(id, subject string) string {
 			"Stop-Service -InputObject $svc -Force",
 			"Set-Service -Name $svc.Name -StartupType Disabled",
 			"# undo, same window: Set-Service -Name $svc.Name -StartupType $before; Start-Service -Name $svc.Name",
-			"# undo, new window: Get-Service -DisplayName '" + subject + "' | Set-Service -StartupType Automatic; Start-Service -DisplayName '" + subject + "'",
+			"# undo, new window: Get-Service -DisplayName '" + subject + "' | Set-Service -StartupType <the Start type before printed above>; Start-Service -DisplayName '" + subject + "'",
 			"",
 		}, "\n")
 	case "W9":
@@ -61,7 +61,8 @@ func fixSnippet(id, subject string) string {
 			"$before = (Get-ItemProperty -Path $regPath -Name $exe -ErrorAction SilentlyContinue).$exe",
 			"Write-Host \"Choice before: $before\"",
 			"Set-ItemProperty -Path $regPath -Name $exe -Value 'GpuPreference=2;'",
-			"# undo: Set-ItemProperty -Path $regPath -Name $exe -Value 'GpuPreference=0;'   (0 = Windows decides)",
+			"# undo: if ($before) { Set-ItemProperty -Path $regPath -Name $exe -Value $before } else { Set-ItemProperty -Path $regPath -Name $exe -Value 'GpuPreference=0;' }",
+			"# (no choice before: 0 means Windows decides, the same as no value)",
 			"",
 		}, "\n")
 	}

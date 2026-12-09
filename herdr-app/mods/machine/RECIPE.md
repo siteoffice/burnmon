@@ -117,6 +117,7 @@ Row results of the first turn of run B8 (2026-12-09), each from a test on this l
 - A wall lane label shows "private lane", never the label. Test.
 - Show fix and Show stop are off, with a hover, when there is no snippet. Test.
 - With `znd` off the PATH, the view shows the znd words of the error state, not a blank. Waits on Wilco's eyes.
+- A failed slow run is named in the source line, and the PATH sentence shows only when znd was not found. Test.
 - Every child of the compact view has a top and a height of whole grid rows. Test.
 - Show fix opens the snippet in the viewer with its label. Waits on Wilco's eyes.
 - At widths of 60, 80 and 100 percent there is no horizontal bar, and cut text shows on hover. Waits on Wilco's eyes.

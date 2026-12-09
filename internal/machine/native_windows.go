@@ -175,8 +175,15 @@ func readCrashes(in *Input) {
 	evs := make([]uintptr, 64)
 	for {
 		var got uint32
-		r, _, _ := wevt.NewProc("EvtNext").Call(h, uintptr(len(evs)), uintptr(unsafe.Pointer(&evs[0])), 2000, 0, uintptr(unsafe.Pointer(&got)))
+		r, _, nerr := wevt.NewProc("EvtNext").Call(h, uintptr(len(evs)), uintptr(unsafe.Pointer(&evs[0])), 2000, 0, uintptr(unsafe.Pointer(&got)))
 		if r == 0 {
+			// Only the end of the list counts. A timeout or any other stop leaves W5 not measured, with the reason.
+			errno, _ := nerr.(windows.Errno)
+			if why := crashReadStop(uintptr(errno)); why != "" {
+				in.Crashes = nil
+				in.CrashWhy = why
+				return
+			}
 			break
 		}
 		for i := 0; i < int(got); i++ {

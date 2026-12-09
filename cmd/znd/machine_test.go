@@ -162,6 +162,22 @@ func TestMachineSnippetsAreLabelledAsciiWithUndo(t *testing.T) {
 	}
 }
 
+// Blind check B8.3 F3: an undo line puts back what the snippet printed before, it never sets a fixed value
+// over an unknown one.
+func TestMachineUndoLinesRestoreTheValueBefore(t *testing.T) {
+	w10 := fixSnippet("W10", "")
+	if !strings.Contains(w10, "if ($before) { Set-ItemProperty -Path $regPath -Name $exe -Value $before }") {
+		t.Errorf("W10 undo must restore $before when there was one:\n%s", w10)
+	}
+	w5 := fixSnippet("W5", "Windows Audio")
+	if strings.Contains(w5, "-StartupType Automatic") || !strings.Contains(w5, "Start type before") || !strings.Contains(w5, "-StartupType $before") {
+		t.Errorf("W5 undo must use the start type printed before, not Automatic:\n%s", w5)
+	}
+	if !strings.Contains(w5, "-StartupType <the Start type before printed above>") {
+		t.Errorf("W5 new-window undo must tell the reader to use the printed start type:\n%s", w5)
+	}
+}
+
 func TestMachineStopSnippetHoldsPidAndStartAndNoLabel(t *testing.T) {
 	_, out, _ := runMachineCmd(machineDeps(nil), "--json")
 	var doc struct {

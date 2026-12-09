@@ -93,6 +93,37 @@ func TestTestRunAndHeadlessBrowserAreOneLaneEach(t *testing.T) {
 	}
 }
 
+// Blind check B8.3 F5: a running go test shows as a test run with the owner of its nearest named ancestor.
+func TestTestRunNamesItsOwner(t *testing.T) {
+	owner := proc(50, 1, "claude.exe", "")
+	owner.Owner = "claude"
+	shell := proc(51, 50, "pwsh.exe", "")
+	g := proc(52, 51, "go.exe", `go test ./... -count=1`)
+	g.CPUPct = 100
+	got := runLanes([]Proc{owner, shell, g}, cfg())
+	if len(got) != 1 || got[0].Kind != KindTest || got[0].Owner != "claude" {
+		t.Errorf("lanes = %+v, want one test run owned by claude", got)
+	}
+}
+
+// Blind check B8.3 F2: the pressure detail says why the panel redraws only every 60 s.
+func TestPressureDetailNamesTheSixtySecondSpacing(t *testing.T) {
+	d := check(t, Evaluate(healthy(), cfg()), "W1").Detail
+	if !strings.Contains(d, "every 60 s") {
+		t.Errorf("W1 detail %q must say the panel reads again only every 60 s", d)
+	}
+}
+
+// Blind check B8.3 F6: an event log read that stops for any reason but the end of the list is not a count.
+func TestCrashReadStopOnlyAtTheEndOfTheList(t *testing.T) {
+	if why := crashReadStop(259); why != "" {
+		t.Errorf("ERROR_NO_MORE_ITEMS is the normal end, got %q", why)
+	}
+	if why := crashReadStop(258); !strings.Contains(why, "258") || !strings.Contains(why, "W5") {
+		t.Errorf("a timeout must say the read stopped early and name W5, got %q", why)
+	}
+}
+
 func TestProcessWithUnreadableCommandLineIsNoLaneExceptHeadlessShell(t *testing.T) {
 	got := runLanes([]Proc{proc(1, 0, "claude.exe", ""), proc(2, 0, "go.exe", ""), proc(3, 0, "chrome.exe", ""),
 		proc(4, 0, "headless_shell.exe", "")}, cfg())

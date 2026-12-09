@@ -206,6 +206,15 @@ func measured(c Check, v float64, detail string, cfg Config) Check {
 	return c
 }
 
+// crashReadStop is the reason a System event log read must not count, or "" when the read ended at the end
+// of the list (ERROR_NO_MORE_ITEMS, 259). Any other stop, a 2 s timeout included, would undercount W5.
+func crashReadStop(errno uintptr) string {
+	if errno == 259 {
+		return ""
+	}
+	return fmt.Sprintf("the System event log read stopped early (error %d), so W5 would undercount", errno)
+}
+
 func round2(v float64) float64 { return math.Round(v*100) / 100 }
 
 func pressure(id string, in Input, cfg Config, source string) Check {
@@ -214,7 +223,7 @@ func pressure(id string, in Input, cfg Config, source string) Check {
 		return notMeasured(c, "the machine counters could not be read")
 	}
 	score := sysmon.PressureScore(in.Sample)
-	return measured(c, float64(score), "score 0 to 100 from CPU, run queue, disk latency, memory and GPU load; one run costs up to 0.8 CPU s, and a second Herdr window pays its own run", cfg)
+	return measured(c, float64(score), "score 0 to 100 from CPU, run queue, disk latency, memory and GPU load; one run costs up to 0.8 CPU s, so the panel reads again only every 60 s, and a second Herdr window pays its own run", cfg)
 }
 
 // diskFree reports the drive with the least free space.

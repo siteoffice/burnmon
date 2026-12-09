@@ -49,6 +49,8 @@
     "source": "from znd machine, read {age} ago, slow checks {slow}",
     "slow_none": "not read yet",
     "slow_ago": "{age} ago",
+    "slow_failed": "failed: {err}",
+    "slow_ago_failed": "{age} ago, the newer run failed: {err}",
     "reading": "reading",
     "needs": "Needs znd on the PATH of Herdr. znd machine reads the machine counters and the process list",
     "no_znd": "znd not found; install it from the catalog",
