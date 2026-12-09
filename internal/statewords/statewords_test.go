@@ -10,3 +10,14 @@ func TestBlockedReadsNeedsYou(t *testing.T) {
 		t.Error("a state without an entry keeps its name")
 	}
 }
+
+func TestRuleStatesHaveOneWordEach(t *testing.T) {
+	if len(RuleWords) != 3 {
+		t.Fatalf("%d rule states, want 3", len(RuleWords))
+	}
+	for state, word := range RuleWords {
+		if word != state || word == "" {
+			t.Errorf("rule state %q reads %q", state, word)
+		}
+	}
+}

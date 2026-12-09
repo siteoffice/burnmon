@@ -16,6 +16,7 @@ import (
 	"burnmon/internal/controls"
 	"burnmon/internal/controlsenv"
 	"burnmon/internal/livecmd"
+	"burnmon/internal/rules"
 	"burnmon/internal/snapshot"
 	"burnmon/internal/store"
 	"burnmon/internal/waitscmd"
@@ -43,6 +44,8 @@ type deps struct {
 	// live is the environment of the read command live; nil means the real
 	// store, the real session trails and the clock d.now.
 	live func(warn io.Writer) livecmd.Env
+	// rules is where the read command rules looks; nil means there is nothing to read.
+	rules func() rules.Env
 }
 
 func realDeps() deps {
@@ -72,6 +75,12 @@ func realDeps() deps {
 			home, _ := os.UserHomeDir()
 			return settingsEnv{ExeDir: exeDir, DataDir: dataDir, CatalogPath: filepath.Join(home, ".config", "herdr-app", "catalog.json")}
 		},
+		rules: func() rules.Env {
+			home, _ := os.UserHomeDir()
+			cwd, _ := os.Getwd()
+			return rules.Env{ExeDir: exeDir, DataDir: dataDir, ClaudeDir: filepath.Join(home, ".claude"),
+				LogPaths: []string{filepath.Join(cwd, ".groundwork", "agent-log.ndjson")}, Now: time.Now}
+		},
 		zndConfig: func() (controlsenv.ZndConfig, error) { return controlsenv.LoadZndConfig(exeDir, dataDir) },
 		env: func(z controlsenv.ZndConfig) controls.Env {
 			snapPath, _ := snapshot.DefaultPath()
@@ -93,7 +102,8 @@ const usage = "usage: znd answer <gate-wait-id> approve|send-back (--dry-run | -
 	"       znd live [--json] [-config <file>]   (read command)\n" +
 	"       znd settings show --json   (read command)\n" +
 	"       znd settings set <key> <value> (--dry-run | --yes)\n" +
-	"       znd skin --json   (read command)"
+	"       znd skin --json   (read command)\n" +
+	"       znd rules --json   (read command)"
 
 func run(args []string, stdout, stderr io.Writer, d deps) int {
 	if len(args) == 0 {
@@ -117,6 +127,8 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		return runSettings(args[1:], stdout, stderr, d)
 	case "skin":
 		return runSkin(args[1:], stdout, stderr, d)
+	case "rules":
+		return runRules(args[1:], stdout, stderr, d)
 	case "--version":
 		fmt.Fprintln(stdout, "znd "+version)
 		return exitOK

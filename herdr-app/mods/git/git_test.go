@@ -586,7 +586,7 @@ func TestWiring(t *testing.T) {
 		}
 	}
 	for _, mod := range []string{"burn", "next-move", "station"} {
-		if !strings.Contains(readFile(t, herdrRoot+"/mods/"+mod+"/main.js"), `["terminals", "settings", "burn", "git", "world"]`) {
+		if !strings.Contains(readFile(t, herdrRoot+"/mods/"+mod+"/main.js"), `["terminals", "settings", "burn", "git", "rules", "world"]`) {
 			t.Errorf("%s keptView does not know the git view", mod)
 		}
 	}

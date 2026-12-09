@@ -25,3 +25,7 @@ func Cap(state string) string {
 	}
 	return strings.ToUpper(w[:1]) + w[1:]
 }
+
+// RuleWords are the three states of a rule in the Rules panel (rule 15, one word per meaning). The
+// mod's rules.json holds the same three words; a test keeps the two files equal.
+var RuleWords = map[string]string{"guarded": "guarded", "by hand": "by hand", "hook missing": "hook missing"}

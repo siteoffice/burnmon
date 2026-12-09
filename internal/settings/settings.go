@@ -152,20 +152,26 @@ func (r Report) Entry(key string) Entry {
 // exists, else dataDir\znd.json. second is another existing file that is
 // ignored, or "".
 func Locate(exeDir, dataDir string) (file string, exists bool, second string) {
+	return LocateFile(FileName, exeDir, dataDir)
+}
+
+// LocateFile is Locate for another file of the same two folders, for example rules.json: the
+// same lookup, so one rule decides where every ZND file lives.
+func LocateFile(name, exeDir, dataDir string) (file string, exists bool, second string) {
 	var found []string
 	dirs := []string{dataDir}
 	if exeDir != "" {
 		dirs = []string{exeDir, dataDir}
 	}
 	for _, d := range dirs {
-		p := filepath.Join(d, FileName)
+		p := filepath.Join(d, name)
 		if fi, err := os.Stat(p); err == nil && !fi.IsDir() {
 			found = append(found, p)
 		}
 	}
 	switch len(found) {
 	case 0:
-		return filepath.Join(dataDir, FileName), false, ""
+		return filepath.Join(dataDir, name), false, ""
 	case 1:
 		return found[0], true, ""
 	}
