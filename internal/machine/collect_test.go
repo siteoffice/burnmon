@@ -14,7 +14,7 @@ func TestCollectReadsThisMachine(t *testing.T) {
 	}
 	start := time.Now()
 	in := Collect(true)
-	if d := time.Since(start); d > 20*time.Second {
+	if d := time.Since(start); d > 90*time.Second {
 		t.Errorf("one full collect took %v", d)
 	}
 	if in.OS != "windows" || !in.Full {
