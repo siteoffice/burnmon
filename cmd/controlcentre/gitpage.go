@@ -9,6 +9,7 @@ import (
 	"sync"
 
 	"burnmon/internal/centre"
+	"burnmon/internal/settings"
 	"burnmon/internal/snapshot"
 )
 
@@ -133,8 +134,19 @@ func gitView(e bindEnv, req GitRequest) centre.GitView {
 	if e.git == nil {
 		return centre.GitView{Root: e.rootNow(), Line: "The Git page is not available in this build.", Repos: []centre.GitRepo{}, Pages: []centre.Span{}}
 	}
-	return e.git.ViewStage(e.rootNow(), e.settings.get().GitPRs, req.Refresh, req.Rows, req.Stage)
+	// One setting for every Git view: git_read of znd.json. Off reads nothing, local runs git only,
+	// github also runs gh. While znd.json has no key, the old git_prs of controlcentre.json counts.
+	switch settings.GitRead("", e.dataDir) {
+	case centre.GitReadOff:
+		return centre.GitView{Root: e.rootNow(), Line: GitReadOffLine, Repos: []centre.GitRepo{}, Pages: []centre.Span{}, Summary: centre.LaneSummaryOf(nil)}
+	case centre.GitReadGithub:
+		return e.git.ViewStage(e.rootNow(), true, req.Refresh, req.Rows, req.Stage)
+	}
+	return e.git.ViewStage(e.rootNow(), false, req.Refresh, req.Rows, req.Stage)
 }
+
+// GitReadOffLine is what a Git view says while git_read is off.
+const GitReadOffLine = "Git reading is off. Turn it on in Settings, Git reading."
 
 // gitRepo is the ccGitRepo handler.
 func gitRepo(e bindEnv, id string) centre.GitDetailView {

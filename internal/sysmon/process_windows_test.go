@@ -185,3 +185,48 @@ func TestProcessSamplerProcsListsSelf(t *testing.T) {
 	}
 	t.Fatalf("own pid %d not in %d rows", pid, len(rows))
 }
+
+// fakeSizes makes ntQueryProcesses ask for need(call) bytes: a buffer shorter than that gets a
+// length mismatch and the asked size, a longer one succeeds. It returns the call counter.
+func fakeSizes(t *testing.T, need func(call int) uint32) *int {
+	t.Helper()
+	calls := new(int)
+	real := ntQueryProcesses
+	ntQueryProcesses = func(buf []byte, retLen *uint32) uint32 {
+		*calls++
+		n := need(*calls)
+		if uint32(len(buf)) < n {
+			*retLen = n
+			return statusInfoLengthMismatch
+		}
+		return 0
+	}
+	t.Cleanup(func() { ntQueryProcesses = real })
+	return calls
+}
+
+// A process count that grows by one byte on every call used to fail after 8 growths, because the
+// buffer was grown to exactly the asked size. With a quarter of headroom it succeeds.
+func TestQuerySystemProcesses_GrowingSizeHasHeadroom(t *testing.T) {
+	fakeSizes(t, func(call int) uint32 { return 3<<20 + uint32(call) })
+	if _, _, err := querySystemProcesses(nil); err != nil {
+		t.Fatalf("a size that grows one byte per call failed: %v", err)
+	}
+}
+
+// The second tick asks for one byte more than the first: the buffer is kept, not replaced.
+func TestQuerySystemProcesses_KeepsBufferWhenSecondSizeFits(t *testing.T) {
+	fakeSizes(t, func(call int) uint32 { return 3<<20 + uint32(call) })
+	_, buf, err := querySystemProcesses(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := &buf[0]
+	_, buf2, err := querySystemProcesses(buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if &buf2[0] != first {
+		t.Error("the buffer was replaced although the second size fits in it")
+	}
+}

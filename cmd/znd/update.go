@@ -20,6 +20,21 @@ import (
 // itself belongs to the update grill, not to this program.
 const version = "0.1.0"
 
+// commit and buildDate are set by build.ps1 through -ldflags "-X main.commit=... -X main.buildDate=...".
+// They stay empty in a plain go build.
+var (
+	commit    string
+	buildDate string
+)
+
+// versionLine is what --version prints: the version with the commit and the date of the build.
+func versionLine() string {
+	if commit == "" {
+		return "znd " + version + " (no stamp)"
+	}
+	return "znd " + version + " (" + commit + ", " + buildDate + ")"
+}
+
 // auditEnv is what the audit-writing commands need from the machine.
 type auditEnv struct {
 	Path string

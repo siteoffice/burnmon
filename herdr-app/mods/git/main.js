@@ -1,8 +1,9 @@
 // git: the Herdr mod of the Git panel. One file, two views chosen by props.view: panel (the compact
 // panel in the panel column of the cockpit) and git (the full view in the centre stack).
 //
-// It reads git_repos[] of the BurnMon snapshot file. The stage line of every repo comes from BurnMon
-// (internal\centre, the rule the Control Centre Git page uses); this file works out no stage. The five
+// It reads `znd git list --json` (one reader with a cache of 30 s, set by the setting git_read) and only
+// while one of its views shows. The stage line of every repo comes from internal\centre, the rule the
+// Control Centre Git page uses; this file works out no stage. The five
 // buttons (Save, Share, Land, Tag, Sync) run `znd git <recipe> --cwd <repo>` with the flags below and
 // --dry-run, show the snippet, and after a Confirm run the same argument list with --yes. The mod runs
 // only `znd`, never a shell, and writes no file. Land needs a second press on its Confirm button.
@@ -12,7 +13,7 @@
 // them. Words, limits and argument templates live in rules.json.
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState, Checkbox } from "gpui-base";
-import { appHome, home, exec, readTextFile, watchFolder, checking, theme, run, props, shared, setShared, terminals, spaces, panes, focused, window } from "herdr";
+import { appHome, home, exec, readTextFile, checking, theme, run, props, shared, setShared, terminals, spaces, panes, focused, window } from "herdr";
 
 // The shared slots: the data both views read, the pick the compact view hands to the full view.
 const SLOT = "znd.git.state";
@@ -246,20 +247,39 @@ function stripDone(rules, s, res) {
   return stripCopy(s, { phase: "done", result: exitText(rules, res.code, res.stderr) });
 }
 
-// snapState: what the data says. missing: no snapshot read. old: a snapshot without git_repos (an older
-// BurnMon). ok: repos, and stale once written_at is older than stale_after_s.
+// snapState: what the data says. missing: znd gave no answer. off: the setting git_read is off. bad: an
+// answer without repos. line: nothing was read and the answer says why (no folder to scan). ok: repos,
+// and stale once read_at is older than stale_after_s.
 function snapState(rules, snap, nowMs) {
   if (!snap) return { kind: "missing" };
-  if (!Array.isArray(snap.git_repos)) return { kind: "old" };
-  const written = Date.parse(snap.written_at);
-  const age = isFinite(written) ? Math.max(0, (nowMs - written) / 1000) : null;
+  if (snap.setting === "off") return { kind: "off" };
+  if (!Array.isArray(snap.repos)) return { kind: "bad" };
+  const read = Date.parse(snap.read_at);
+  if (!isFinite(read) && snap.line) return { kind: "line", line: snap.line };
+  const age = isFinite(read) ? Math.max(0, (nowMs - read) / 1000) : null;
   return { kind: "ok", ageSec: age, stale: age === null || age > rules.stale_after_s };
+}
+
+// tickMark: the indicator of a Save row. The Checkbox has no styling, so the mod draws it (rules.tick_marks).
+function tickMark(rules, on) {
+  return on ? rules.tick_marks.on : rules.tick_marks.off;
+}
+
+// hiddenPublished: how many published repos the compact list leaves out (it lists the open ones only).
+function hiddenPublished(repos) {
+  return repos.filter((r) => r.published).length;
+}
+
+// isShown: whether a view of this mod shows. The compact view (kind panel) shows while the panel column
+// holds Git; the full view (kind git) shows while the centre stack holds Git. A hidden view reads nothing.
+function isShown(kind, panel, view) {
+  return kind === "panel" ? String(panel || "") === "git" : String(view || "") === "git";
 }
 
 // applyTick: a data tick replaces the repos and the freshness. The strip, with its typed message and
 // ticked files, is the same object after the tick: nothing a user typed is lost.
 function applyTick(model, snap, nowMs) {
-  return Object.assign({}, model, { snap: snap, atMs: nowMs, repos: (snap && snap.git_repos) || [] });
+  return Object.assign({}, model, { snap: snap, atMs: nowMs, repos: (snap && snap.repos) || [] });
 }
 
 // countLine: "<n> repos, <m> open, <p> published", and "stale, <age>" when the snapshot is stale.
@@ -407,39 +427,56 @@ export default class Git extends View {
     return shared(SLOT) || { snap: null, atMs: 0, err: "", repos: [] };
   }
 
-  // refresh reads the snapshot file and keeps it in the shared slot for both views. A text read over
-  // 1 MiB fails and the error names it.
-  async refresh() {
+  // shows: whether a view of this mod shows now (see isShown).
+  shows() {
+    return isShown(this.kind, shared("znd.panel"), shared("znd.view"));
+  }
+
+  // refresh runs `znd git list --json` and keeps the answer in the shared slot for both views. znd serves
+  // its own cache for 30 s, so a call inside that time is cheap; force adds --refresh. A failed run keeps
+  // the last answer and names the reason.
+  async refresh(force) {
     if (!this.rules || this.busy) return;
     this.busy = true;
     try {
-      const r = await readText(home() + "/.burnmon/snapshot.json");
-      const snap = r.text ? parseJson(r.text) : null;
-      const err = r.err || (r.text && !snap ? "the snapshot did not parse" : "");
-      setShared(SLOT, Object.assign(applyTick(this.cur(), snap, Date.now()), { err: err }));
+      const res = await znd(this.rules, ["git", "list", "--json"].concat(force ? ["--refresh"] : []));
+      let snap = null;
+      let err = "";
+      if (res.rejected) err = rejectedText(this.rules, res.stderr);
+      else if (res.code !== 0) err = exitText(this.rules, res.code, res.stderr);
+      else {
+        snap = parseJson(res.stdout);
+        if (!snap) err = "znd git list did not print JSON";
+      }
+      setShared(SLOT, Object.assign(applyTick(this.cur(), snap || this.cur().snap, Date.now()), { err: err }));
     } finally {
       this.busy = false;
     }
   }
 
-  // Redraw on a change of the folder %USERPROFILE%\.burnmon\ (row A11 passed), and on a 5 s data timer
-  // as the fallback. Nothing else redraws.
-  startWatching(cx) {
-    const dir = home() + "/.burnmon";
+  // wake: the first draw after a view starts to show reads at once, so the list is not 5 s late.
+  wake(cx) {
+    if (!this.shows()) {
+      this.wasShown = false;
+      return;
+    }
+    if (this.wasShown) return;
+    this.wasShown = true;
     cx.spawn(async (cx2) => {
-      for (;;) {
-        try {
-          await watchFolder(dir);
-        } catch (e) {
-          return;
-        }
-        await this.refresh();
-        cx2.notify();
-      }
+      await this.refresh();
+      cx2.notify();
     });
+  }
+
+  // A 5 s data timer, and only while a view of this mod shows. Nothing else reads.
+  startWatching(cx) {
     cx.timer.every(this.rules.poll_ms, (cx2) => {
       const w = window();
       if (w && w.visible === false) return;
+      if (!this.shows()) {
+        this.wasShown = false;
+        return;
+      }
       cx2.spawn(async (cx3) => {
         if (!this.tokensOk) await this.loadStatic();
         await this.refresh();
@@ -554,7 +591,7 @@ export default class Git extends View {
       const r = res.rejected ? { code: -1, stderr: rejectedText(this.rules, res.stderr) } : res;
       if (this.strip && this.strip.repoId === s.repoId) this.strip = stripDone(this.rules, this.strip, r);
       // After a result the panel forces one redraw from a fresh read.
-      await this.refresh();
+      await this.refresh(true);
       cx2.notify();
     });
   }
@@ -621,6 +658,7 @@ export default class Git extends View {
     if (!this.tokensOk) return this.renderNoTokens();
     if (!this.rules) return v_flex().size_full().bg(this.tok("surface")).p(8).child(div().text_size(13).text_color(this.tok("text_dim")).child("Loading"));
     this.takePick(cx);
+    this.wake(cx);
     return this.kind === "panel" ? this.renderCompact(cx) : this.renderFull(cx);
   }
 
@@ -693,11 +731,12 @@ export default class Git extends View {
     return (repo.stops_at || "") + (st.state && st.state !== "done" ? " (" + (r.state_words[st.state] || st.state) + ")" : "");
   }
 
-  // Why the panel has nothing to list: a missing snapshot, an old one, no repos. Plain words (rule 20).
+  // Why the panel has nothing to list: Git reading is off, no answer from znd, no folder, no repos. Plain words (rule 20).
   emptyText(st, repos) {
     const w = this.rules.words;
-    if (st.kind === "missing") return { head: w.no_snapshot, tail: w.needs + "  |  " + home() + "/.burnmon/snapshot.json" + (this.cur().err ? "  |  " + this.cur().err : "") };
-    if (st.kind === "old") return { head: w.too_old, tail: w.needs };
+    if (st.kind === "off") return { head: w.git_off, tail: w.git_off_why };
+    if (st.kind === "line") return { head: st.line, tail: w.no_repos_why };
+    if (st.kind === "missing" || st.kind === "bad") return { head: w.no_snapshot, tail: w.needs + (this.cur().err ? "  |  " + this.cur().err : "") };
     if (repos.length === 0) return { head: w.no_repos, tail: w.no_repos_why };
     return null;
   }
@@ -742,7 +781,9 @@ export default class Git extends View {
       }
       body.child(card);
     });
-    return body.child(this.mono(div().h(plan[plan.length - 1].height).flex().items_center().truncate().tooltip(w.foot_land), 11, "text_muted").child(w.foot_compact));
+    const hid = hiddenPublished(repos);
+    const foot = w.foot_compact + (hid ? " | " + fill(w.published_hidden, { p: hid }) : "");
+    return body.child(this.mono(div().h(plan[plan.length - 1].height).flex().items_center().truncate().tooltip(w.foot_land), 11, "text_muted").child(foot));
   }
 
   // renderFull: the full view. Four parts of fixed size: head (back, count line, freshness), repo rows,
@@ -834,7 +875,7 @@ export default class Git extends View {
     box.child(line(w.path_label, repo.path, "text_muted").tooltip(w.folder_hover));
     for (const s of (repo.lane || [])) {
       box.child(h_flex().h(r.row_px).gap(8).items_center()
-        .child(this.mono(div().w(70).flex_none(), 12, r.state_tokens[s.state] || "stage_off").child(this.stateMark(s.state) + " " + s.stage))
+        .child(this.mono(div().w(r.stage_col_px).flex_none().truncate().tooltip(s.stage + ": " + (r.state_words[s.state] || s.state)), 12, r.state_tokens[s.state] || "stage_off").child(this.stateMark(s.state) + " " + s.stage))
         .child(this.mono(div().w(60).flex_none(), 12, "text").child(r.state_words[s.state] || s.state))
         .child(this.mono(div().flex_1().truncate().tooltip(s.note), 12, "text_muted").child(s.note)));
     }
@@ -906,7 +947,7 @@ export default class Git extends View {
         .child(Checkbox.new("git-f-" + f).checked(s.checked[f] === true).on_change((checked, cx2) => {
           this.strip = stripEdit(this.strip, { checked: Object.assign({}, this.strip.checked, { [f]: checked }) });
           cx2.notify();
-        }))
+        }).child(this.mono(div().flex_none(), 12, "text").child(tickMark(r, s.checked[f] === true))))
         .child(this.mono(div().flex_1().truncate().tooltip(f), 12, "text").child(f)));
       const more = repo.files_total > (repo.files || []).length ? [this.mono(div().h(r.row_px).flex().items_center(), 11, "text_muted").child(fill(w.files_shown, { shown: (repo.files || []).length, total: repo.files_total }))] : [];
       out.child(v_flex().flex_1().overflow_y_scrollbar().children(list.concat(more)));

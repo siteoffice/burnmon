@@ -31,7 +31,7 @@ func readFile(t *testing.T, rel string) string {
 // pureFns are the top-level functions of main.js that the scenarios may call.
 var pureFns = []string{"pad2", "fmtExact", "fmtAge", "fill", "firstLine", "stateWord", "stateMark", "stateToken", "sortRules",
 	"countLine", "sourceLine", "guardText", "catchesText", "lastCatchText", "wallText", "openSource", "parseReport", "reportProblem",
-	"rejectedText", "errorText", "runDue", "gridH", "gridPlan", "compactRows", "pickRule", "logLines", "nextSlot", "noticeOf", "viewOpened"}
+	"rejectedText", "errorText", "runDue", "gridH", "gridPlan", "compactRows", "pickRule", "logLines", "nextSlot", "noticeOf", "viewOpened", "viewerSteps"}
 
 func fnSource(t *testing.T, src, name string) string {
 	t.Helper()
@@ -370,7 +370,7 @@ func TestRunsOnlyZndRulesJSON(t *testing.T) {
 // Back is at the top left and the mouse back button acts window-wide (rules 13, 14, 19).
 func TestFullViewSource(t *testing.T) {
 	src := readFile(t, "main.js")
-	for _, need := range []string{`.on_click((e, cx2) => this.selectRule(`, `run("pane.split", { direction: "right", mod: "znd-viewer", props: { file: `,
+	for _, need := range []string{`.on_click((e, cx2) => this.selectRule(`, `this.openInViewer("znd-viewer", s.path)`, `run("pane.split", { direction: "right", mod: mod, props: { file: file } })`,
 		`.on_mouse_down("back", () => this.back())`, `.on_window_mouse_up("back", () => this.back())`, `"rules-back"`, `"rules-open-source"`} {
 		if !strings.Contains(src, need) {
 			t.Errorf("main.js lacks %q", need)
@@ -511,14 +511,38 @@ out.n2 = noticeOf(rules, s2).head; out.n1 = noticeOf(rules, s1); out.n0 = notice
 	}
 }
 
+// viewer_helper (run B26, step 8): the viewer opens beside a terminal. A centre view that covers the terminals
+// is kept in znd.view.before and Terminals show first; with the terminals showing nothing changes.
+func TestViewerStepsShowTerminalsFirst(t *testing.T) {
+	m := runJS(t, `out.a = viewerSteps("terminals"); out.b = viewerSteps("rules"); out.c = viewerSteps(undefined); out.d = viewerSteps("world");`)
+	want := map[string]string{"a": `{"before":"","terminals":false}`, "b": `{"before":"rules","terminals":true}`,
+		"c": `{"before":"","terminals":false}`, "d": `{"before":"world","terminals":true}`}
+	for k, w := range want {
+		b, _ := json.Marshal(m[k])
+		if got := string(b); got != w {
+			t.Errorf("%s = %s, want %s", k, got, w)
+		}
+	}
+	src := readFile(t, "main.js")
+	open := src[strings.Index(src, "  openSource(rule)"):strings.Index(src, "  openInViewer(")]
+	if !strings.Contains(open, "this.openInViewer(") || strings.Contains(open, `run("pane.split"`) {
+		t.Error("Open source must go through openInViewer, not call pane.split itself")
+	}
+	if !regexp.MustCompile(`openInViewer\([\s\S]{0,400}"znd.view.before"[\s\S]{0,400}pane\.split`).MatchString(src) {
+		t.Error("openInViewer must keep the view in znd.view.before and show Terminals before pane.split")
+	}
+}
+
 // F2: a run starts when the full view opens (the view value turns to rules), not only when the mod loads.
-// The compact panel is always shown.
+// The compact panel shows while the panel column holds Rules (run B26: a panel reads only while it shows).
 func TestViewOpeningAsksForARun(t *testing.T) {
 	m := runJS(t, `out.a = viewOpened("rules", "terminals", false); out.b = viewOpened("rules", "rules", false);
 out.c = viewOpened("rules", "rules", true); out.d = viewOpened("rules", "terminals", true);
-out.e = viewOpened("panel", "terminals", false); out.f = viewOpened("panel", "burn", true);`)
+out.e = viewOpened("panel", "terminals", false, "rules"); out.f = viewOpened("panel", "burn", true, "rules");
+out.g = viewOpened("panel", "terminals", false, "waits"); out.h = viewOpened("panel", "terminals", true, "git");`)
 	want := map[string]string{"a": `{"open":false,"shown":false}`, "b": `{"open":true,"shown":true}`, "c": `{"open":false,"shown":true}`,
-		"d": `{"open":false,"shown":false}`, "e": `{"open":true,"shown":true}`, "f": `{"open":false,"shown":true}`}
+		"d": `{"open":false,"shown":false}`, "e": `{"open":true,"shown":true}`, "f": `{"open":false,"shown":true}`,
+		"g": `{"open":false,"shown":false}`, "h": `{"open":false,"shown":false}`}
 	for k, w := range want {
 		b, _ := json.Marshal(m[k])
 		if got := string(b); got != w {
@@ -528,5 +552,10 @@ out.e = viewOpened("panel", "terminals", false); out.f = viewOpened("panel", "bu
 	src := readFile(t, "main.js")
 	if !regexp.MustCompile(`viewOpened\(this\.kind[\s\S]{0,300}maybeRun\(true\)`).MatchString(src) {
 		t.Error("render must ask for a forced run when the view opens")
+	}
+	tick := src[strings.Index(src, "cx.timer.every("):]
+	tick = tick[:strings.Index(tick, "\n    });")]
+	if !strings.Contains(tick, "this.wasShown") {
+		t.Error("the timer must skip a tick while no view of this mod shows (this.wasShown)")
 	}
 }

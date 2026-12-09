@@ -76,6 +76,9 @@ var table = []Setting{
 	{Key: idAgentsList, Title: "Agents list", Group: "Cockpit",
 		Values:  []Value{{"own", "Own list"}, {"herdr", "Herdr's list"}},
 		Default: "own", Help: "The list under the units: our own, or Herdr's own agents block."},
+	{Key: idGitRead, Title: "Git reading", Group: "Git",
+		Values:  []Value{{"off", "Off"}, {"local", "Local git only"}, {"github", "Git and GitHub"}},
+		Default: "local", Help: "Off reads no repo. Local runs git. GitHub also runs gh."},
 }
 
 // Table returns a copy of the table, in screen order.

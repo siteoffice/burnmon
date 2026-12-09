@@ -362,7 +362,7 @@ func TestSettingsShowJSONShape(t *testing.T) {
 		}
 	}
 	var rows []map[string]any
-	if err := json.Unmarshal(top["settings"], &rows); err != nil || len(rows) != 8 {
+	if err := json.Unmarshal(top["settings"], &rows); err != nil || len(rows) != 9 {
 		t.Fatalf("settings = %v err %v", rows, err)
 	}
 	for _, row := range rows {

@@ -31,6 +31,7 @@ func TestTableRows(t *testing.T) {
 		"skin":                        {"Theme", "znd-dark", ""},
 		"agents_list":                 {"Cockpit", "own", ""},
 		"scene_light":                 {"Theme", "auto", ""},
+		"git_read":                    {"Git", "local", ""},
 	}
 	rows := Table()
 	if len(rows) != len(want) {
@@ -42,7 +43,7 @@ func TestTableRows(t *testing.T) {
 			t.Errorf("unexpected key %q", s.Key)
 			continue
 		}
-		if s.Group != w.group || s.Default != w.def || s.Needs != w.needs || s.Title == "" || s.Help == "" || (s.Key != "scene" && s.Key != "skin" && s.Key != "scene_light" && len(s.Values) != 2) {
+		if s.Group != w.group || s.Default != w.def || s.Needs != w.needs || s.Title == "" || s.Help == "" || (s.Key != "scene" && s.Key != "skin" && s.Key != "scene_light" && s.Key != "git_read" && len(s.Values) != 2) {
 			t.Errorf("%s = %+v", s.Key, s)
 		}
 		if !s.Allowed(s.Default) {

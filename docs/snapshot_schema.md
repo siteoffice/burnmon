@@ -54,7 +54,7 @@ of the graph edge they come from) and its `age_seconds`. `agent_sessions[]` item
 | `next_move` | the `id` of the next move, or null when nothing waits (added in run B2, still version 1). See "The wait contract" |
 | `burn_units[]` | `sessions[]` rolled up per project folder (added in run B4, still version 1). See "burn_units[]" |
 | `burn_units_total` | the sum of `burn_units[]`: `tokens`, `cost`, `no_price` (added in run RP, still version 1). See "burn_units[]" |
-| `git_repos[]` | one item per repo the Control Centre scans (added in run B5, still version 1). See "Git repos" |
+| `git_repos[]` | removed in run B26. The repo list is `znd git list --json`. See "Git repos" |
 | `agent_sessions[]` | the last agent view poll (added in R10, still version 1). See "Agent sessions" |
 | `agent_view` | the writer's agent view state (added in B8, still version 1). See "Agent view state" |
 
@@ -328,19 +328,14 @@ The Herdr burn line draws its 30 minute strip from it. `znd live --json` carries
 It is absent in files written before N3, and a reader must then say that history needs a newer
 BurnMon, not that it is collecting.
 
-## Git repos: git_repos[] (added in run B5, still version 1)
+## Git repos: removed from the snapshot (run B26, still version 1)
 
-A new top-level field only, so `schema_version` stays 1. One item per repo under the root the
-Control Centre scans (`controlcentre.json`), never null, empty when no root is set. Every value
-comes from the scan the Control Centre Git page reads, so the stage line cannot differ between
-screens: `id`, `name`, `path` (absolute), `branch`, `detached`, `dirty`, `ahead`, `behind`,
-`conflicts`, `github` (owner/name or ""), `prs` (open pull requests, -1 when not read; the
-Control Centre setting `git_prs` decides whether gh runs), `lane` (six stages, each `stage`,
-`state`, `note`), `stops_at`, `next`, `published`, `files` (at most 30 changed paths relative to
-the repo, for the save form), `files_total` (all changed paths) and `missing` (true when the folder
-is gone since the last reading, until the next reading drops the repo). The Herdr Git panel reads it.
-It is absent in files written before run B5, and a reader must then say that this BurnMon is too
-old to list repos.
+`git_repos[]` was added in run B5 and is gone since run B26: BurnMon and BurnMon Dev scan no repo and
+start no git and no gh. A reader that finds `git_repos` in an older file ignores it. The repo list is
+`znd git list --json`: one reader, one cache file `git_read.json` in the `.burnmon` folder of the user profile (30 s), and one
+setting `git_read` in `znd.json` (`off`, `local` or `github`). The cache holds `read_at`, `setting`,
+`root`, `line`, `pr_line` and `repos`; each repo has the fields the old item had, plus `open_branches`
+and `worktrees`.
 
 ## What is not in version 1
 

@@ -178,9 +178,9 @@ func TestGitViewFollowsSwitchAndRoot(t *testing.T) {
 	if v.Root != root || len(v.Repos) != 1 || v.Repos[0].PRs != -1 || ghRuns != 0 {
 		t.Fatalf("switch off: root %q, repos %+v, gh runs %d", v.Root, v.Repos, ghRuns)
 	}
-	s := e.settings.get()
-	s.GitPRs = true
-	e.settings.set(s)
+	// The switch is git_read of znd.json now, not git_prs of controlcentre.json.
+	e.dataDir = t.TempDir()
+	writeTo(t, e.dataDir, "znd.json", `{"git_read":"github"}`)
 	v = read()
 	if v.Repos[0].PRs != 1 || ghRuns != 1 {
 		t.Errorf("switch on: PRs %d, gh runs %d", v.Repos[0].PRs, ghRuns)

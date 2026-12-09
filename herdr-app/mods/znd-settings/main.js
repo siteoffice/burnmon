@@ -14,6 +14,37 @@ import { appHome, home, exec, readTextFile, checking, theme, run, shared, setSha
 // The dock button of next-move puts a stamp here, so a reopened page reads again.
 const OPEN_SLOT = "znd.settings.open";
 
+// viewerSteps: what runs before pane.split opens the viewer. The viewer opens beside a terminal, so while
+// a centre view covers the terminals the mod shows Terminals first and keeps that view in znd.view.before,
+// so Back returns to it (run B26, step 8). Each mod holds its copy of this function: a mod cannot call another.
+function viewerSteps(view) {
+  const v = String(view || "terminals");
+  return v === "terminals" ? { terminals: false, before: "" } : { terminals: true, before: v };
+}
+
+// versionParts: the version line of the page. zndText is the answer of `znd --version` ("znd 0.1.0 (7485df6,
+// 2026-12-09)" or "... (no stamp)"), stamps maps a mod name to its stamp.json ({commit, date}) or null. A mod
+// whose commit differs from znd's is "older" or "newer" by date (else "differs"); a mod with no stamp is
+// "nostamp". The square mark goes on every state that is not "same" (rule A6 of the cockpit spec).
+function versionParts(rules, zndText, stamps, layout) {
+  const m = String(zndText || "").trim().match(/^znd\s+(\S+)(?:\s+\(([0-9a-f]+),\s*([0-9-]+)\))?/);
+  const zv = m ? m[1] : "";
+  const zc = m && m[2] ? m[2] : "";
+  const zd = m && m[3] ? m[3] : "";
+  const mods = [];
+  for (const name of Object.keys(stamps || {})) {
+    const s = stamps[name];
+    let state = "same";
+    if (!s || !s.commit) state = "nostamp";
+    else if (zc && s.commit !== zc) state = s.date && zd && s.date < zd ? "older" : s.date && zd && s.date > zd ? "newer" : "differs";
+    const word = state === "same" ? (s ? s.commit : "") : state === "nostamp" ? rules.version_words.nostamp : rules.version_words[state] + (s && s.commit ? " " + s.commit : "");
+    mods.push({ name: name, state: state, mark: state !== "same", text: name + " " + word });
+  }
+  const head = zv ? (zc ? "znd " + zv + " (" + zc + ", " + zd + ")" : "znd " + zv + " (" + rules.version_words.nostamp + ")") : rules.version_words.unknown;
+  const text = [head].concat(mods.map((x) => (x.mark ? rules.marks.square + " " : "") + x.text)).concat(layout ? [rules.version_words.layout + " " + layout] : []).join("  |  ");
+  return { text: text, mods: mods };
+}
+
 function fill(text, values) {
   let out = String(text);
   for (const k of Object.keys(values)) out = out.split("{" + k + "}").join(String(values[k]));
@@ -131,6 +162,7 @@ export default class ZndSettings extends View {
     this.busy = true;
     this.again = false;
     try {
+      await this.readVersions();
       await this.refreshOnce();
       while (this.again) {
         this.again = false;
@@ -139,6 +171,14 @@ export default class ZndSettings extends View {
     } finally {
       this.busy = false;
     }
+  }
+
+  // readVersions: `znd --version` and the stamp.json of each installed mod, read on each open. Nothing is written.
+  async readVersions() {
+    const stamps = {};
+    for (const name of this.rules.version_mods || []) stamps[name] = await readJson(appHome() + "/mods/" + name + "/stamp.json");
+    const res = await zndRun(this.rules, ["--version"]);
+    this.ver = { zndText: res && !res.rejected && res.code === 0 ? res.stdout : "", stamps: stamps };
   }
 
   async refreshOnce() {
@@ -175,7 +215,19 @@ export default class ZndSettings extends View {
   // A click on the file path opens znd.json in the build's own viewer mod (rule 13).
   openFile() {
     if (!this.report || !this.report.exists) return;
-    run("pane.split", { direction: "right", mod: this.rules.viewer_mod, props: { file: this.report.file } });
+    this.openInViewer(this.rules.viewer_mod, this.report.file);
+  }
+
+  // openInViewer: show Terminals first when a centre view covers them, then open the viewer beside a terminal.
+  openInViewer(mod, file) {
+    const p = viewerSteps(shared("znd.view"));
+    if (p.terminals) {
+      setShared("znd.view.before", p.before);
+      setShared("znd.view", "terminals");
+      run("layout.select", { stack: "body", child: "cockpit" });
+      run("layout.select", { stack: "centre", child: "terminals" });
+    }
+    run("pane.split", { direction: "right", mod: mod, props: { file: file } });
   }
 
   // A press on a value runs the dry run. Its stdout is the confirm text.
@@ -361,6 +413,8 @@ export default class ZndSettings extends View {
     } else if (!this.err) {
       rows.push(div().px(10).py(4).text_size(13).text_color(this.tok("text_muted")).child(this.loaded ? "No settings" : "Loading"));
     }
+    const vp = versionParts(r, this.ver ? this.ver.zndText : "", this.ver ? this.ver.stamps : {}, String(shared("layout") || ""));
+    rows.unshift(div().id("version-line").h(r.row_px).px(10).flex().items_center().truncate().text_size(11).text_color(this.tok(vp.mods.some((x) => x.mark) ? "warn" : "text_muted")).tooltip(vp.text).child(vp.text));
     return v_flex().id("settings-root").size_full().bg(this.tok("surface")).track_focus(this.focus)
       .on_mouse_down("back", () => this.showCentre("terminals"))
       // Rule 14: the mouse back button acts anywhere in the window while this page shows

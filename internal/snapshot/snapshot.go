@@ -13,7 +13,6 @@ import (
 	"path/filepath"
 	"time"
 
-	"burnmon/internal/centre"
 	"burnmon/internal/graph"
 	"burnmon/internal/live"
 	"burnmon/internal/sysmon"
@@ -147,11 +146,6 @@ type Snapshot struct {
 	SessionsList  []live.ListRow `json:"sessions_list"`
 	SessionCounts live.Counts    `json:"session_counts"`
 
-	// Run B5, added to version 1 as a new field only: one item per repo the
-	// Control Centre scans, with the lane the Git page shows. Built by
-	// centre.GitScanner, so no second stage rule exists.
-	GitRepos []centre.GitRepoItem `json:"git_repos"`
-
 	// Run B4, added to version 1 as a new field only: sessions[] rolled up per
 	// project folder, the one sum the Herdr Burn panel reads.
 	BurnUnits []BurnUnit `json:"burn_units"`
@@ -229,9 +223,6 @@ type Input struct {
 	SessionsList  []live.ListRow
 	SessionCounts live.Counts
 
-	// Run B5: from centre.GitScanner.Items.
-	GitRepos []centre.GitRepoItem
-
 	// B8: the writer's agent view state; nil leaves agent_view out.
 	AgentView *AgentViewStatus
 }
@@ -269,7 +260,6 @@ func Build(in Input) Snapshot {
 		AgentSessions: append([]AgentSession{}, in.AgentSessions...),
 		SessionsList:  append([]live.ListRow{}, in.SessionsList...),
 		SessionCounts: in.SessionCounts,
-		GitRepos:      append([]centre.GitRepoItem{}, in.GitRepos...),
 	}
 	if in.AgentView != nil {
 		av := *in.AgentView

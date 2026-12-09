@@ -7,8 +7,8 @@ Source: the section "Recipe" of the spec C:\ZND\10_holding\05_docs\superpowers\s
 The full view is the child `git` of the centre stack of the cockpit, opened by the second press on the
 rail entry Git (the compact panel is the first press). It has four parts. Each keeps
 its size when its content changes (rule 6).
-- **Count line** (one row): repos scanned, repos open, repos published, read from `git_repos[]`. It
-  adds "stale, <age>" when the snapshot is stale.
+- **Count line** (one row): repos scanned, repos open, repos published, read from `znd git list --json`. It
+  adds "stale, <age>" when the reading is stale.
 - **Repo rows**: one dense row per repo (rule 7). Columns: name, branch, the stage line, next, ahead
   and behind. The stage line is six short marks in a fixed order: Changes, Saved, Shared, Review,
   Merged, Released. Each mark takes its colour from the token of its state. The row also shows the
@@ -37,10 +37,10 @@ Sizes come from the standard. Colours come from `tokens\znd.json` only. Rule 2 (
 (theme switch) belong to the Herdr window.
 
 Empty state: with no repos, the rows area says "No repos found under your roots".
-Error state: when the snapshot is missing or unreadable, the panel says "No snapshot: start BurnMon
-or BurnMon Dev" and shows the file path and the read error. A snapshot without `git_repos` says
-"This BurnMon is too old to list repos", and no button runs.
-Stale state: when `written_at` is older than 60 s, the count line adds "stale, <age>". Buttons stay
+Error state: when `znd git list` gives no answer, the panel says "No answer from znd git list" and shows
+the read error. With the setting Git reading off it says "Git reading is off. Turn it on in Settings,
+Git reading." and no button runs. The mod reads only while its compact or full view shows.
+Stale state: when `read_at` is older than 60 s, the count line adds "stale, <age>". Buttons stay
 live, because the ZND program checks the repo itself.
 
 ### 2. How it behaves
@@ -117,7 +117,7 @@ acts: yes
 
 | File | Owner | Read limit |
 |---|---|---|
-| `%USERPROFILE%\.burnmon\snapshot.json` | BurnMon, BurnMon Dev | 1 MiB per read (DOCUMENTED) |
+| `%USERPROFILE%\.burnmon\git_read.json` | `znd git list` (its cache, read through znd) | 30 s old at most |
 | `herdr-app\catalog.json` | the ZND program, on install | 1 MiB |
 | `herdr-app\tokens\znd.json` | the ZND program, on install | 1 MiB |
 
@@ -144,8 +144,7 @@ Host calls:
 
 ### 4. Watch out
 
-- The snapshot is missing or has no `git_repos`: the error state shows, and no button runs.
-- The snapshot is over 1 MiB: the read fails, and the error state names the limit.
+- `znd git list` gives no answer, or Git reading is off: the error state shows, and no button runs.
 - `znd` is not installed: the strip shows "znd not found; install it from the catalog".
 - A repo path that no longer exists: the row shows "folder missing", its buttons are off.
 - A detached HEAD: the stage line stops at Changes with "detached"; Share and Land are off.
@@ -183,10 +182,10 @@ disposable test repo with a local bare repo as its origin (never a real repo):
 
 ### Depends on
 
-The Git panel needs BurnMon or BurnMon Dev running: they write `%USERPROFILE%\.burnmon\snapshot.json`, whose
-`git_repos[]` carries the stage line of each repo, from the root set in the Control Centre. It also needs
-`znd` on the PATH of Herdr for the five buttons, and `groundwork_engine` in `burnmon.json` for Land.
-Without the snapshot the panel says "No snapshot: start BurnMon or BurnMon Dev" and names the file.
+The Git panel needs `znd` on the PATH of Herdr: `znd git list --json` reads the repos under the root set in
+the Control Centre, by the setting Git reading, and the five buttons run through it. BurnMon does not need
+to run. Land needs `groundwork_engine` in `burnmon.json`. Without a `znd` answer the panel says
+"No answer from znd git list".
 
 ### Changes in the build
 

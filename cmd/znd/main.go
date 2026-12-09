@@ -17,6 +17,7 @@ import (
 	"burnmon/internal/controlsenv"
 	"burnmon/internal/livecmd"
 	"burnmon/internal/rules"
+	"burnmon/internal/settings"
 	"burnmon/internal/snapshot"
 	"burnmon/internal/store"
 	"burnmon/internal/waitscmd"
@@ -46,6 +47,8 @@ type deps struct {
 	live func(warn io.Writer) livecmd.Env
 	// rules is where the read command rules looks; nil means there is nothing to read.
 	rules func() rules.Env
+	// gitList is the environment of the read command git list; nil means the folders of settings.
+	gitList func() settings.GitListEnv
 }
 
 func realDeps() deps {
@@ -100,6 +103,7 @@ const usage = "usage: znd answer <gate-wait-id> approve|send-back (--dry-run | -
 	"       znd audit --control <name> --target <text> --exit <code>\n" +
 	"       znd waits [--json] [-foreman <dir>] [-config <file>] [-snapshot <file>]   (read command)\n" +
 	"       znd live [--json] [-config <file>]   (read command)\n" +
+	"       znd git list --json [--refresh] [--root <path>]   (read command)\n" +
 	"       znd settings show --json   (read command)\n" +
 	"       znd settings set <key> <value> (--dry-run | --yes)\n" +
 	"       znd skin --json   (read command)\n" +
@@ -114,6 +118,9 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 	case "answer":
 		return runAnswer(args[1:], stdout, stderr, d)
 	case "git":
+		if len(args) > 1 && args[1] == "list" {
+			return runGitList(args[2:], stdout, stderr, d)
+		}
 		return runGit(args[1:], stdout, stderr, d)
 	case "update-mods":
 		return runUpdateMods(args[1:], stdout, stderr, d)
@@ -130,7 +137,7 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 	case "rules":
 		return runRules(args[1:], stdout, stderr, d)
 	case "--version":
-		fmt.Fprintln(stdout, "znd "+version)
+		fmt.Fprintln(stdout, versionLine())
 		return exitOK
 	}
 	fmt.Fprintf(stderr, "unknown command %q\n%s\n", args[0], usage)

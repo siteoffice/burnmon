@@ -194,10 +194,18 @@ function noticeOf(rules, st) {
   return null;
 }
 
+// viewerSteps: what runs before pane.split opens the viewer. The viewer opens beside a terminal, so while
+// a centre view covers the terminals the mod shows Terminals first and keeps that view in znd.view.before,
+// so Back returns to it (run B26, step 8). Each mod holds its copy of this function: a mod cannot call another.
+function viewerSteps(view) {
+  const v = String(view || "terminals");
+  return v === "terminals" ? { terminals: false, before: "" } : { terminals: true, before: v };
+}
+
 // viewOpened: whether this block's view shows now, and whether it just opened (it did not show at the last
-// render). The compact panel always shows; the full view shows while znd.view is rules.
-function viewOpened(kind, view, wasShown) {
-  const shown = kind === "panel" || view === "rules";
+// render). The compact panel shows while znd.panel is rules; the full view shows while znd.view is rules.
+function viewOpened(kind, view, wasShown, panel) {
+  const shown = kind === "panel" ? panel === "rules" : view === "rules";
   return { shown: shown, open: shown && !wasShown };
 }
 
@@ -325,6 +333,7 @@ export default class Rules extends View {
     cx.timer.every(this.rules.tick_ms, (cx2) => {
       const w = window();
       if (w && w.visible === false) return;
+      if (!this.wasShown) return; // no view of this mod shows: no run (run B26)
       cx2.spawn(async (cx3) => {
         if (!this.tokensOk) await this.loadStatic();
         await this.maybeRun(false);
@@ -377,7 +386,19 @@ export default class Rules extends View {
   openSource(rule) {
     const s = openSource(this.rules, rule);
     if (!s.on) return;
-    run("pane.split", { direction: "right", mod: "znd-viewer", props: { file: s.path } });
+    this.openInViewer("znd-viewer", s.path);
+  }
+
+  // openInViewer: show Terminals first when a centre view covers them, then open the viewer beside a terminal.
+  openInViewer(mod, file) {
+    const p = viewerSteps(shared("znd.view"));
+    if (p.terminals) {
+      setShared("znd.view.before", p.before);
+      setShared("znd.view", "terminals");
+      run("layout.select", { stack: "body", child: "cockpit" });
+      run("layout.select", { stack: "centre", child: "terminals" });
+    }
+    run("pane.split", { direction: "right", mod: mod, props: { file: file } });
   }
 
   focusTerminal() {
@@ -411,7 +432,7 @@ export default class Rules extends View {
     this.rcx = cx;
     this.fhRelease();
     // A run starts when the view opens, not only when the mod loads (a run in flight makes this a no-op).
-    const vo = viewOpened(this.kind, String(shared("znd.view") || "terminals"), this.wasShown);
+    const vo = viewOpened(this.kind, String(shared("znd.view") || "terminals"), this.wasShown, String(shared("znd.panel") || ""));
     this.wasShown = vo.shown;
     if (vo.open) cx.spawn(async (cx2) => { await this.maybeRun(true); cx2.notify(); });
     if (!this.tokensOk) return this.renderNoTokens();

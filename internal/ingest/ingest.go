@@ -135,7 +135,6 @@ func NewSnapshotWriter(st *store.Store, path string, cfgFn func() pricing.Config
 		w.Graph.Rows = ps.Procs
 		w.Graph.ConfigPath = loadedCfg
 		w.Graph.IgnoreDir = cloudpull.PullDir() // the pull's own claude runs are not sessions
-		w.Graph.GitRepos = defaultGitReposSource()
 		if cfg.AgentView {
 			w.Graph.EnableAgentViewWith(cfg.ClaudePath, exec.LookPath)
 		}
