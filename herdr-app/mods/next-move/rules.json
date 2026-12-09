@@ -36,7 +36,7 @@
     { "id": "waits", "label": "Waits", "child": "panel-waits", "mod": "next-move" },
     { "id": "run", "label": "Run" },
     { "id": "review", "label": "Review" },
-    { "id": "git", "label": "Git" },
+    { "id": "git", "label": "Git", "child": "panel-git", "mod": "git", "centre": "git" },
     { "id": "burn", "label": "Burn", "child": "panel-burn", "mod": "burn", "centre": "burn" },
     { "id": "files", "label": "Files" },
     { "id": "skills", "label": "Skills" },
@@ -49,7 +49,7 @@
     { "id": "theme", "label": "Theme", "act": "theme", "mod": "station" },
     { "id": "settings", "label": "Settings", "act": "settings", "mod": "znd-settings" }
   ],
-  "soon": { "run": "B9", "review": "B11", "git": "B5", "files": "B10", "skills": "B7", "rules": "B6", "machine": "B8", "plan": "B12", "pass": "B13" },
+  "soon": { "run": "B9", "review": "B11", "files": "B10", "skills": "B7", "rules": "B6", "machine": "B8", "plan": "B12", "pass": "B13" },
   "soon_text": "Not built yet. It comes with run {run}.",
   "not_installed": "{mod} not installed",
   "panel_title": "WAITS ON YOU",

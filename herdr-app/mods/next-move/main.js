@@ -1084,7 +1084,7 @@ export default class NextMove extends View {
   // Terminals.
   keptView(own) {
     const v = String(shared("znd.view.before") || "terminals");
-    return v !== own && ["terminals", "settings", "burn", "world"].indexOf(v) >= 0 ? v : "terminals";
+    return v !== own && ["terminals", "settings", "burn", "git", "world"].indexOf(v) >= 0 ? v : "terminals";
   }
 
   // backView: show the view kept before an entry's view, else Terminals.
