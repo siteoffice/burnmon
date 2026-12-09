@@ -31,7 +31,7 @@ func readFile(t *testing.T, rel string) string {
 // pureFns are the top-level functions of main.js that the scenarios may call.
 var pureFns = []string{"pad2", "fmtExact", "fmtAge", "fill", "firstLine", "stateWord", "stateMark", "stateToken", "sortRules",
 	"countLine", "sourceLine", "guardText", "catchesText", "lastCatchText", "wallText", "openSource", "parseReport", "reportProblem",
-	"rejectedText", "errorText", "runDue", "gridH", "gridPlan", "compactRows", "pickRule", "logLines"}
+	"rejectedText", "errorText", "runDue", "gridH", "gridPlan", "compactRows", "pickRule", "logLines", "nextSlot", "noticeOf", "viewOpened"}
 
 func fnSource(t *testing.T, src, name string) string {
 	t.Helper()
@@ -465,7 +465,68 @@ func TestWiring(t *testing.T) {
 			t.Errorf("%s keptView does not know the rules view", mod)
 		}
 	}
-	if !regexp.MustCompile(`\["terminals", "settings", "burn"[^\]]*\]`).MatchString(readFile(t, "main.js")) {
-		t.Error("Back must know the views it can return to")
+	// Back knows the same views as the other mods, the world view included, and never its own (F7).
+	if !strings.Contains(readFile(t, "main.js"), `["terminals", "settings", "burn", "git", "world"].indexOf(v)`) {
+		t.Error("Back must know the views it can return to, world included, and not rules")
+	}
+	if !regexp.MustCompile(`child === "world"[\s\S]{0,120}layout\.select", \{ stack: "body", child: "world"`).MatchString(readFile(t, "main.js")) {
+		t.Error("Back to the world view must select the body child world")
+	}
+}
+
+// F1: a failed run after a good run keeps the old rules but shows the error, and the age stays the age of
+// the last good read. A good run clears the error.
+func TestFailedRunAfterGoodRunShowsTheError(t *testing.T) {
+	m := runJS(t, `const good = JSON.stringify({ schema: 1, rules: [rule({id:"a"})], counts: { rules: 1 } });
+const s1 = nextSlot(rules, { doc: null, err: "", atMs: 0, endMs: 0, running: true }, { code: 0, stdout: good }, 1000);
+const s2 = nextSlot(rules, s1, { code: -1, stdout: "", stderr: "program not found", rejected: true }, 5000);
+const s3 = nextSlot(rules, s2, { code: 1, stdout: "", stderr: "cannot read" }, 9000);
+const s4 = nextSlot(rules, s3, { code: 0, stdout: good }, 70000);
+out.s1 = [s1.err, s1.atMs, s1.endMs, s1.running, !!s1.doc];
+out.s2 = [s2.err, s2.atMs, s2.endMs, s2.running, !!s2.doc];
+out.s3 = [s3.err, s3.atMs, s3.endMs];
+out.s4 = [s4.err, s4.atMs, s4.endMs];
+out.n2 = noticeOf(rules, s2).head; out.n1 = noticeOf(rules, s1); out.n0 = noticeOf(rules, null).head;`)
+	j := func(k string) string { b, _ := json.Marshal(m[k]); return string(b) }
+	if j("s1") != `["",1000,1000,false,true]` {
+		t.Errorf("good run %s", j("s1"))
+	}
+	if !strings.HasPrefix(j("s2"), `["znd not found; install it from the catalog: program not found",1000,5000,false,true]`) {
+		t.Errorf("a failed run must keep doc and atMs, move endMs: %s", j("s2"))
+	}
+	if !strings.HasPrefix(j("s3"), `["znd rules could not read: cannot read",1000,9000]`) {
+		t.Errorf("second failure %s", j("s3"))
+	}
+	if j("s4") != `["",70000,70000]` {
+		t.Errorf("a good run clears the error: %s", j("s4"))
+	}
+	if got := str(t, m, "n2"); got != "znd not found; install it from the catalog: program not found" {
+		t.Errorf("the notice must show the error with a report held: %q", got)
+	}
+	if m["n1"] != nil {
+		t.Errorf("a good report with rules has no notice: %v", m["n1"])
+	}
+	if got := str(t, m, "n0"); got != loadRules(t).Words["reading"] {
+		t.Errorf("no slot reads %q", got)
+	}
+}
+
+// F2: a run starts when the full view opens (the view value turns to rules), not only when the mod loads.
+// The compact panel is always shown.
+func TestViewOpeningAsksForARun(t *testing.T) {
+	m := runJS(t, `out.a = viewOpened("rules", "terminals", false); out.b = viewOpened("rules", "rules", false);
+out.c = viewOpened("rules", "rules", true); out.d = viewOpened("rules", "terminals", true);
+out.e = viewOpened("panel", "terminals", false); out.f = viewOpened("panel", "burn", true);`)
+	want := map[string]string{"a": `{"open":false,"shown":false}`, "b": `{"open":true,"shown":true}`, "c": `{"open":false,"shown":true}`,
+		"d": `{"open":false,"shown":false}`, "e": `{"open":true,"shown":true}`, "f": `{"open":false,"shown":true}`}
+	for k, w := range want {
+		b, _ := json.Marshal(m[k])
+		if got := string(b); got != w {
+			t.Errorf("%s = %s, want %s", k, got, w)
+		}
+	}
+	src := readFile(t, "main.js")
+	if !regexp.MustCompile(`viewOpened\(this\.kind[\s\S]{0,300}maybeRun\(true\)`).MatchString(src) {
+		t.Error("render must ask for a forced run when the view opens")
 	}
 }

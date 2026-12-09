@@ -161,6 +161,46 @@ function runDue(rules, st, nowMs) {
   return nowMs - st.endMs >= rules.rerun_after_ms;
 }
 
+// nextSlot: the shared slot after one run of znd rules. A good run replaces the report and the age. A failed
+// run keeps the last good report and its age, so old data never looks fresh, and sets the error; endMs
+// still moves so the rerun spacing holds.
+function nextSlot(rules, st, res, endMs) {
+  const old = st || { doc: null, atMs: 0 };
+  let err = "";
+  let doc = old.doc;
+  let atMs = old.atMs;
+  if (res.rejected) {
+    err = rejectedText(rules, res.stderr);
+  } else if (res.code !== 0) {
+    err = errorText(rules, res);
+  } else {
+    const p = parseReport(rules, res.stdout);
+    err = p.err;
+    if (p.doc) {
+      doc = p.doc;
+      atMs = endMs;
+    }
+  }
+  return { doc: doc, err: err, atMs: atMs, endMs: endMs, running: false };
+}
+
+// noticeOf: what the panel says instead of rules: an error first (also when an old report is held), then
+// reading, then no rules. null when the rules show.
+function noticeOf(rules, st) {
+  const w = rules.words;
+  if (st && st.err) return { head: st.err, tail: w.needs, token: "warn" };
+  if (!st || !st.doc) return { head: w.reading, tail: w.needs, token: "text_muted" };
+  if (st.doc.rules.length === 0) return { head: w.empty, tail: "", token: "text_muted" };
+  return null;
+}
+
+// viewOpened: whether this block's view shows now, and whether it just opened (it did not show at the last
+// render). The compact panel always shows; the full view shows while znd.view is rules.
+function viewOpened(kind, view, wasShown) {
+  const shown = kind === "panel" || view === "rules";
+  return { shown: shown, open: shown && !wasShown };
+}
+
 // gridH: the height of n whole grid rows (n rows and n-1 gaps).
 function gridH(rules, n) {
   return n * rules.grid.row + Math.max(0, n - 1) * rules.grid.gap;
@@ -276,19 +316,7 @@ export default class Rules extends View {
     if (!force && !runDue(this.rules, st, Date.now())) return;
     setShared(SLOT, Object.assign({}, st, { running: true }));
     const res = await znd(this.rules);
-    const end = Date.now();
-    let doc = st.doc;
-    let err = "";
-    if (res.rejected) {
-      err = rejectedText(this.rules, res.stderr);
-    } else if (res.code !== 0) {
-      err = errorText(this.rules, res);
-    } else {
-      const p = parseReport(this.rules, res.stdout);
-      if (p.doc) doc = p.doc;
-      err = p.err;
-    }
-    setShared(SLOT, { doc: doc, err: err, atMs: end, endMs: end, running: false });
+    setShared(SLOT, nextSlot(this.rules, st, res, Date.now()));
   }
 
   // Redraw: on opening, then 60 s after the last run ended. A 5 s timer only decides whether a run is due
@@ -367,8 +395,13 @@ export default class Rules extends View {
   // back: the view before the full Rules view, else Terminals.
   back() {
     const v = String(shared("znd.view.before") || "terminals");
-    const child = v !== "rules" && ["terminals", "settings", "burn", "git"].indexOf(v) >= 0 ? v : "terminals";
+    const child = v !== "rules" && ["terminals", "settings", "burn", "git", "world"].indexOf(v) >= 0 ? v : "terminals";
     setShared("znd.view", child);
+    // The value "world" is the body child; every other value is a centre child of the cockpit.
+    if (child === "world") {
+      run("layout.select", { stack: "body", child: "world" });
+      return;
+    }
     run("layout.select", { stack: "body", child: "cockpit" });
     run("layout.select", { stack: "centre", child: child });
     if (child === "terminals") this.focusTerminal();
@@ -377,6 +410,10 @@ export default class Rules extends View {
   render(cx) {
     this.rcx = cx;
     this.fhRelease();
+    // A run starts when the view opens, not only when the mod loads (a run in flight makes this a no-op).
+    const vo = viewOpened(this.kind, String(shared("znd.view") || "terminals"), this.wasShown);
+    this.wasShown = vo.shown;
+    if (vo.open) cx.spawn(async (cx2) => { await this.maybeRun(true); cx2.notify(); });
     if (!this.tokensOk) return this.renderNoTokens();
     if (!this.rules) return v_flex().size_full().bg(this.tok("surface")).p(8).child(div().text_size(13).text_color(this.tok("text_dim")).child("Loading"));
     return this.kind === "panel" ? this.renderCompact(cx) : this.renderFull(cx);
@@ -428,12 +465,7 @@ export default class Rules extends View {
   // What the panel has to say instead of rules: reading, an error, a problem with rules.json, or no rules.
   // Plain words (rule 20): the source and what is missing.
   notice() {
-    const w = this.rules.words;
-    const st = this.cur();
-    if (st.err && !st.doc) return { head: st.err, tail: w.needs, token: "warn" };
-    if (!st.doc) return { head: w.reading, tail: w.needs, token: "text_muted" };
-    if (st.doc.rules.length === 0) return { head: w.empty, tail: "", token: "text_muted" };
-    return null;
+    return noticeOf(this.rules, this.cur());
   }
 
   // renderCompact: the compact panel of the cockpit. Three children of whole grid rows (gridPlan): the label

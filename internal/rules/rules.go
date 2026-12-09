@@ -187,10 +187,16 @@ func Evaluate(env Env) Report {
 			x.Guards = []Enforcer{}
 		}
 		x.Catches = Catches{State: "no log", Recent: []Catch{}}
+		// The guard column comes only from the guards, never from a guarded_by written in rules.json.
+		x.GuardedBy = ""
 		allFound := true
+		firstMissing := -1
 		for i := range x.Guards {
 			g := &x.Guards[i]
 			g.Found, g.Where = cache.check(*g)
+			if !g.Found && firstMissing < 0 {
+				firstMissing = i
+			}
 			allFound = allFound && g.Found
 		}
 		switch {
@@ -200,8 +206,9 @@ func Evaluate(env Env) Report {
 			x.State = StateGuarded
 			x.GuardedBy = guardName(x.Guards[0])
 		default:
+			// A hook missing row names the enforcer that is missing.
 			x.State = StateHookMissing
-			x.GuardedBy = guardName(x.Guards[0])
+			x.GuardedBy = guardName(x.Guards[firstMissing])
 		}
 		switch x.State {
 		case StateGuarded:

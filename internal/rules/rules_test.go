@@ -177,6 +177,20 @@ func TestEveryEnforcerMustBeFound(t *testing.T) {
 	if got := find(t, Evaluate(h.env()), "two").State; got != StateHookMissing {
 		t.Errorf("state %q", got)
 	}
+	// F5: the guard column names the enforcer that is missing, not the one that was found.
+	if got := find(t, Evaluate(h.env()), "two").GuardedBy; got != "b.ps1" {
+		t.Errorf("guarded_by %q, want the missing b.ps1", got)
+	}
+}
+
+// F6: a guarded_by written in rules.json never shows on a rule with no guards.
+func TestUserGuardedByWithoutGuardsIsIgnored(t *testing.T) {
+	h := newHome(t)
+	h.write(filepath.Join(h.data, "rules.json"), `{"rules":[{"id":"x","sentence":"By hand.","guarded_by":"made-up.ps1"}]}`)
+	x := find(t, Evaluate(h.env()), "x")
+	if x.State != StateByHand || x.GuardedBy != "" {
+		t.Errorf("state %q guarded_by %q", x.State, x.GuardedBy)
+	}
 }
 
 func TestProjectSettingsFileByFullPath(t *testing.T) {
