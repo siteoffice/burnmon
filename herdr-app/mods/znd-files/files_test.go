@@ -33,7 +33,7 @@ func readFile(t *testing.T, rel string) string {
 var pureFns = []string{"pad2", "fmtExact", "fmtAge", "fmtSize", "fill", "firstLine", "lastPart", "kindWord", "kindMark", "kindToken", "ageSec",
 	"outputRow", "entryRow", "rowAction", "parseDoc", "rejectedText", "errorText", "failText", "pathNote", "runDue", "nextSlot", "sourceLine",
 	"countLine", "parentOf", "isDriveRoot", "peekRoot", "joinPath", "pathParts", "rootsOf", "openState", "viewerProps", "viewerSteps",
-	"viewOpened", "acceptAnswer", "overviewRows", "previewText", "gridH", "gridPlan", "compactRows", "compactLine", "compactCounts"}
+	"viewOpened", "acceptAnswer", "isBusy", "overviewEmpty", "overviewRows", "previewText", "gridH", "gridPlan", "compactRows", "compactLine", "compactCounts"}
 
 func fnSource(t *testing.T, src, name string) string {
 	t.Helper()
@@ -306,7 +306,7 @@ out.d = parseDoc(rules, "entries", JSON.stringify({ outputs: [] })).err; out.e =
 // The redraw: when the view opens, then 15 s after the last run ended; never two runs at once; a failed run
 // keeps the last good document and its age.
 func TestRunDueAndNextSlot(t *testing.T) {
-	m := runJS(t, `out.none = runDue(rules, null, NOW); out.running = runDue(rules, { running: true, endMs: 0 }, NOW);
+	m := runJS(t, `out.none = runDue(rules, null, NOW); out.running = runDue(rules, { running: true, startMs: NOW - 1000, endMs: 0 }, NOW);
 out.soon = runDue(rules, { running: false, endMs: NOW - 14000 }, NOW); out.late = runDue(rules, { running: false, endMs: NOW - 15000 }, NOW);
 const good = nextSlot(rules, null, { code: 0, stdout: JSON.stringify({ outputs: [outp()], total: 1 }) }, NOW);
 const bad = nextSlot(rules, good, { code: 1, stdout: "", stderr: "boom" }, NOW + 20000);
@@ -326,6 +326,123 @@ const rej = nextSlot(rules, null, { rejected: true, stderr: "program not found" 
 	}
 	if !strings.Contains(j(m, "rej"), "znd not found") {
 		t.Errorf("rejected %s", j(m, "rej"))
+	}
+}
+
+// Blind check F1 of run B10: the busy flag lives in the shared slot, which survives a reload or a close of
+// Herdr. A flag older than twice the timeout is stale: it no longer blocks a read, a forced one included.
+func TestStaleBusyFlagDoesNotBlockReads(t *testing.T) {
+	m := runJS(t, `const to = rules.timeout_ms;
+out.fresh = isBusy(rules, { running: true, startMs: NOW - 1000 }, NOW); out.edge = isBusy(rules, { running: true, startMs: NOW - 2 * to }, NOW);
+out.stale = isBusy(rules, { running: true, startMs: NOW - 2 * to - 1 }, NOW); out.nostart = isBusy(rules, { running: true }, NOW);
+out.idle = isBusy(rules, { running: false, startMs: NOW }, NOW); out.none = isBusy(rules, null, NOW);
+out.dueStale = runDue(rules, { running: true, startMs: NOW - 3 * to, endMs: NOW - 1000 }, NOW + 20000);
+out.dueFresh = runDue(rules, { running: true, startMs: NOW - 1000, endMs: 0 }, NOW);`)
+	if m["fresh"] != true || m["edge"] != true || m["stale"] != false || m["nostart"] != false || m["idle"] != false || m["none"] != false {
+		t.Errorf("busy: %v", m)
+	}
+	if m["dueStale"] != true || m["dueFresh"] != false {
+		t.Errorf("due with a stale flag %v, with a fresh flag %v", m["dueStale"], m["dueFresh"])
+	}
+	src := readFile(t, "main.js")
+	run := src[strings.Index(src, "async maybeRun("):]
+	run = run[:strings.Index(run, "\n  }\n")]
+	if !strings.Contains(run, "isBusy(") || !strings.Contains(run, "startMs: Date.now()") || strings.Contains(run, "slot.running)") {
+		t.Errorf("maybeRun must test isBusy and stamp startMs when it sets running:\n%s", run)
+	}
+}
+
+// Blind check F2 of run B10: the full view has a Refresh button that runs the outputs read at once (spec
+// section 2), off while a read runs, with the word in rules.json.
+func TestRefreshButton(t *testing.T) {
+	src := readFile(t, "main.js")
+	r := loadRules(t)
+	if r.Words["refresh"] != "Refresh" {
+		t.Errorf("word refresh = %q", r.Words["refresh"])
+	}
+	for _, need := range []string{`"files-refresh"`, "w.refresh", "this.refresh(cx2)"} {
+		if !strings.Contains(src, need) {
+			t.Errorf("main.js lacks %q", need)
+		}
+	}
+	fn := src[strings.Index(src, "\n  refresh("):]
+	fn = fn[:strings.Index(fn, "\n  }\n")]
+	if !strings.Contains(fn, "maybeRun(true)") || !strings.Contains(fn, "loadList(") {
+		t.Errorf("refresh must force an outputs run and reload the folder list:\n%s", fn)
+	}
+}
+
+// Blind check F3 and F4 of run B10: the age row of the overview hovers the exact time (rule 17), and with
+// nothing selected the overview shows the counts and "Select a file".
+func TestOverviewAgeHoverAndEmptyCounts(t *testing.T) {
+	m := runJS(t, `const sel = { kind: "output", name: "a.md", path: "C:\\proj\\a.md", exists: true, size: 120, at: "2026-12-09T11:59:00Z", agent: "claude-code", calls: 2, secret: false, private: false };
+const age = overviewRows(rules, sel, NOW).find((r) => r[0] === rules.words.label_age);
+out.ageText = age[1]; out.ageTip = age[3]; out.exact = fmtExact(Date.parse(sel.at));
+const priv = overviewRows(rules, { kind: "output", private: true, at: "2026-12-09T11:59:00Z", agent: "x", calls: 1 }, NOW).find((r) => r[0] === rules.words.label_age);
+out.privTip = priv[3];
+const st = { doc: { store: "read", total: 3, outputs: [outp({ kind: "written" }), outp({ kind: "edited" }), outp({ exists: false })] }, err: "" };
+out.empty = overviewEmpty(rules, st, NOW); out.emptyNoDoc = overviewEmpty(rules, null, NOW);
+out.emptyNoStore = overviewEmpty(rules, { doc: { store: "no outputs list: x", total: 0, outputs: [] }, err: "" }, NOW);`)
+	if str(t, m, "ageTip") != str(t, m, "exact") || str(t, m, "ageTip") == str(t, m, "ageText") || str(t, m, "privTip") != str(t, m, "exact") {
+		t.Errorf("the age row hovers %q and %q, want the exact time %q", m["ageTip"], m["privTip"], m["exact"])
+	}
+	w := loadRules(t).Words
+	if got := j(m, "empty"); !strings.Contains(got, "1 written | 1 edited | 1 gone") || !strings.Contains(got, w["select_file"]) {
+		t.Errorf("empty overview with a read: %s", got)
+	}
+	if got := j(m, "emptyNoDoc"); strings.Contains(got, "written") || !strings.Contains(got, w["select_file"]) {
+		t.Errorf("empty overview with no read: %s", got)
+	}
+	if got := j(m, "emptyNoStore"); strings.Contains(got, "no outputs list") || !strings.Contains(got, w["select_file"]) {
+		t.Errorf("empty overview with no store must not invent counts: %s", got)
+	}
+	src := readFile(t, "main.js")
+	if !strings.Contains(src, "overviewEmpty(r,") || !strings.Contains(src, "l[3] || l[1]") {
+		t.Error("renderOverview must draw overviewEmpty and the tooltip of each row")
+	}
+}
+
+// Blind check F6 of run B10: a peek that znd refused, or that timed out, turns Open off with its own hover.
+func TestOpenOffWhenPeekFailed(t *testing.T) {
+	m := runJS(t, `const sel = { kind: "output", path: "C:\\proj\\a.md", exists: true, size: 10, secret: false, private: false, link: false, type: "file" };
+out.refused = openState(rules, sel, { lines: [], reason: "znd refused the call: a link is not followed" });
+out.timeout = openState(rules, sel, { lines: [], reason: rules.words.timeout });
+out.drive = openState(rules, sel, { lines: [], reason: "the folder is a drive root" });
+out.gone = openState(rules, sel, { lines: [], reason: "gone" }); out.bin = openState(rules, sel, { lines: [], reason: "binary file" });
+out.ok = openState(rules, sel, { lines: ["a"], reason: "" }); out.wait = openState(rules, sel, null);`)
+	w := loadRules(t).Words
+	for _, k := range []string{"refused", "timeout", "drive"} {
+		s := m[k].(map[string]interface{})
+		reason, _ := s["reason"].(string)
+		if s["on"] != false || !strings.HasPrefix(reason, w["off_peek"][:strings.Index(w["off_peek"], "{")]) {
+			t.Errorf("%s: Open must be off with the off_peek words, got %v", k, s)
+		}
+	}
+	if !strings.Contains(m["refused"].(map[string]interface{})["reason"].(string), "a link is not followed") {
+		t.Errorf("the hover names the reason: %v", m["refused"])
+	}
+	if m["gone"].(map[string]interface{})["reason"] != w["off_gone"] || m["bin"].(map[string]interface{})["reason"] != w["off_binary"] {
+		t.Errorf("gone and binary keep their own words: %v %v", m["gone"], m["bin"])
+	}
+	if m["ok"].(map[string]interface{})["on"] != true || m["wait"].(map[string]interface{})["on"] != true {
+		t.Errorf("a good peek and a peek still running keep Open on: %v %v", m["ok"], m["wait"])
+	}
+}
+
+// Blind check F8 of run B10: the host calls the mod makes are all named in the recipe.
+func TestRecipeNamesEveryHostCall(t *testing.T) {
+	r := readFile(t, "RECIPE.md")
+	calls := r[strings.Index(r, "Host calls:"):strings.Index(r, "| Herdr fact")]
+	for _, need := range []string{"layout.select", "pane.focus", "focused()", "panes()", "pane.split", "pickFolder", "spaces()", "window()"} {
+		if !strings.Contains(calls, need) {
+			t.Errorf("the host call list lacks %s", need)
+		}
+	}
+	src := readFile(t, "main.js")
+	for _, used := range []string{`run("layout.select"`, `run("pane.focus"`, "focused()", "panes()"} {
+		if !strings.Contains(src, used) {
+			t.Errorf("main.js no longer makes the call %s, so the list may drop it", used)
+		}
 	}
 }
 

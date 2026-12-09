@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -185,6 +186,26 @@ func TestUsageNamesFiles(t *testing.T) {
 	for _, need := range []string{"znd files outputs --json", "znd files list --json", "znd files peek --json"} {
 		if !strings.Contains(usage, need) {
 			t.Errorf("usage lacks %q", need)
+		}
+	}
+}
+
+// Blind check F5 of run B10: a store that cannot be opened must not put the store path (the user folder is in
+// it) into the line the panel shows. The words name what is wrong and what to do, and no path.
+func TestFilesEnvUnopenableStorePrintsNoPath(t *testing.T) {
+	dir := storeHome(t)
+	os.MkdirAll(dir, 0o755)
+	os.WriteFile(filepath.Join(dir, "burnmon.db"), []byte("this is not a database, only text that is long enough to be read as a bad header"), 0o644)
+	e := realFilesEnv(t.TempDir(), t.TempDir())
+	if e.Calls != nil {
+		t.Error("a store that cannot be opened must give no reader")
+	}
+	if !strings.HasPrefix(e.StoreReason, "no outputs list: BurnMon's store cannot be opened") {
+		t.Errorf("reason %q", e.StoreReason)
+	}
+	for _, leak := range []string{dir, filepath.Dir(dir), "burnmon.db", `\`, ":/"} {
+		if strings.Contains(e.StoreReason, leak) {
+			t.Errorf("the reason %q holds the path part %q", e.StoreReason, leak)
 		}
 	}
 }

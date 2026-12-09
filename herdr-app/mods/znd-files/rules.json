@@ -77,6 +77,8 @@
     "off_folder": "a folder cannot be opened in the viewer",
     "off_large": "file over 1 MiB, the viewer does not read it",
     "off_binary": "No preview: binary file",
+    "off_peek": "znd would not read this file: {reason}",
+    "refresh": "Refresh",
     "foot_compact": "Press again: outputs, files and an overview",
     "label_name": "NAME",
     "label_path": "PATH",

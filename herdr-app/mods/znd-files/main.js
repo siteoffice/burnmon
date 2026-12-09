@@ -163,10 +163,17 @@ function pathNote(rules, err) {
   return String(err || "").indexOf(rules.words.no_znd) === 0 ? rules.words.needs : "";
 }
 
+// isBusy: a run is in flight. The flag lives in the shared slot, which outlives a reload or a close of Herdr, so
+// a flag older than twice the timeout is stale and counts as no run (a forced read is not blocked for good).
+function isBusy(rules, st, nowMs) {
+  if (!st || !st.running) return false;
+  return nowMs - (st.startMs || 0) <= 2 * rules.timeout_ms;
+}
+
 // runDue: a run starts when the view opens, then once the last run ended 15 s ago, and never two at once.
 function runDue(rules, st, nowMs) {
   if (!st) return true;
-  if (st.running) return false;
+  if (isBusy(rules, st, nowMs)) return false;
   if (!st.endMs) return true;
   return nowMs - st.endMs >= rules.rerun_ms;
 }
@@ -283,6 +290,8 @@ function openState(rules, sel, peek) {
   if (sel.exists === false || (peek && peek.reason === "gone")) return off(w.off_gone);
   if ((sel.size || 0) > rules.max_file_bytes) return off(w.off_large);
   if (peek && peek.reason === "binary file") return off(w.off_binary);
+  // Any other reason is a peek that znd refused or that failed or timed out: the viewer would not read it either.
+  if (peek && peek.reason) return off(fill(w.off_peek, { reason: peek.reason }));
   return { on: true, reason: "" };
 }
 
@@ -312,7 +321,18 @@ function acceptAnswer(heldStart, startMs, curKey, answerKey) {
   return curKey === answerKey && startMs > heldStart;
 }
 
-// overviewRows: the fields of the selected row, each [label, text, colour token]. A private row names no path.
+// overviewEmpty: the overview with nothing selected: the counts of the outputs read (when there are some) and
+// "Select a file". Each line is [text, colour token]. No read, or no store, shows no counts.
+function overviewEmpty(rules, st, nowMs) {
+  const out = [];
+  const d = st && st.doc;
+  if (d && (!d.store || d.store === "read")) out.push([compactCounts(rules, d), "text"]);
+  out.push([rules.words.select_file, "text_dim"]);
+  return out;
+}
+
+// overviewRows: the fields of the selected row, each [label, text, colour token, hover]. A private row names no
+// path. The age row hovers the exact time (rule 17).
 function overviewRows(rules, sel, nowMs) {
   const w = rules.words;
   const out = [];
@@ -323,7 +343,7 @@ function overviewRows(rules, sel, nowMs) {
     out.push([w.label_path, sel.path, "text_muted"]);
     if (sel.type !== "dir") out.push([w.label_size, fmtSize(sel.size), "text"]);
   }
-  out.push([w.label_age, fmtAge(rules, ageSec(sel.at, nowMs)), "text"]);
+  out.push([w.label_age, fmtAge(rules, ageSec(sel.at, nowMs)), "text", fmtExact(Date.parse(sel.at))]);
   if (sel.kind === "output") {
     out.push([w.label_agent, sel.agent, "text"]);
     out.push([w.label_calls, String(sel.calls), "text"]);
@@ -468,9 +488,9 @@ export default class ZndFiles extends View {
     if (!this.rules) return;
     const st = this.cur();
     const slot = st.outputs;
-    if (slot && slot.running) return;
+    if (isBusy(this.rules, slot, Date.now())) return;
     if (!force && !runDue(this.rules, slot, Date.now())) return;
-    setShared(SLOT, { outputs: Object.assign({}, slot || { doc: null, err: "", atMs: 0, endMs: 0 }, { running: true }) });
+    setShared(SLOT, { outputs: Object.assign({}, slot || { doc: null, err: "", atMs: 0, endMs: 0 }, { running: true, startMs: Date.now() }) });
     const argv = this.rules.argv_outputs.concat(["--since", String(this.rules.outputs_since_hours), "--limit", String(this.rules.outputs_limit)]);
     const res = await znd(this.rules, argv);
     setShared(SLOT, { outputs: nextSlot(this.rules, slot, res, Date.now()) });
@@ -645,6 +665,21 @@ export default class ZndFiles extends View {
     if (address) run("pane.focus", { terminal: address });
   }
 
+  // refresh: the Refresh button. It runs the outputs read at once (a read in flight makes this a no-op, and the
+  // button is off then) and reads the folder shown again.
+  refresh(cx) {
+    cx.spawn(async (cx2) => {
+      await this.maybeRun(true);
+      cx2.notify();
+    });
+    if (this.root) {
+      cx.spawn(async (cx2) => {
+        await this.loadList(this.root, this.dir, cx2);
+      });
+    }
+    cx.notify();
+  }
+
   // back: the view before the full Files view, else Terminals.
   back() {
     const v = String(shared("znd.view.before") || "terminals");
@@ -769,9 +804,11 @@ export default class ZndFiles extends View {
     const now = Date.now();
     const count = countLine(r, st, now);
     const tail = st && st.err ? pathNote(r, st.err) : "";
+    const busy = isBusy(r, st, now);
     const head = h_flex().h(r.row_px).px(8).gap(8).items_center()
       .child(this.button("files-back", w.back, () => this.back(), true))
-      .child(this.mono(div().flex_1().truncate().tooltip(count.text + (tail ? " | " + tail : "")), 12, count.tone).child(count.text));
+      .child(this.mono(div().flex_1().truncate().tooltip(count.text + (tail ? " | " + tail : "")), 12, count.tone).child(count.text))
+      .child(this.button("files-refresh", w.refresh, (e, cx2) => this.refresh(cx2), !busy, true, w.reading));
     const left = v_flex().flex_1().h_full().child(this.renderOutputs(st, now)).child(this.renderPath(roots)).child(this.renderFiles(roots, now));
     const body = h_flex().flex_1().child(left).child(this.renderOverview(now));
     return v_flex().id("files-root").size_full().bg(this.tok("surface")).track_focus(this.focus)
@@ -920,11 +957,14 @@ export default class ZndFiles extends View {
     const w = r.words;
     const box = v_flex().id("files-overview").w(r.detail_px).h_full().flex_none().px(8).py(4).gap(2).bg(this.tok("surface_raised")).overflow_hidden();
     const sel = this.sel;
-    if (!sel) return box.child(this.mono(div().tooltip(w.detail_hover), 12, "text_dim").child(w.select_file));
+    if (!sel) {
+      for (const l of overviewEmpty(r, this.cur().outputs, now)) box.child(this.mono(div().tooltip(l[0] === w.select_file ? w.detail_hover : l[0]), 12, l[1]).child(l[0]));
+      return box;
+    }
     for (const l of overviewRows(r, sel, now)) {
       box.child(h_flex().min_h(r.row_px).gap(8).items_start()
         .child(this.mono(div().w(70).flex_none(), 11, "text_muted").child(l[0]))
-        .child(this.mono(div().flex_1().tooltip(l[1]), 12, l[2]).child(l[1])));
+        .child(this.mono(div().flex_1().tooltip(l[3] || l[1]), 12, l[2]).child(l[1])));
     }
     const text = previewText(r, this.peek);
     box.child(v_flex().id("files-preview").flex_1().overflow_y_scrollbar().child(this.mono(div().tooltip(text), 12, this.peek && this.peek.reason ? "text_muted" : "text").child(text)));

@@ -142,8 +142,8 @@ func realFilesEnv(exeDir, dataDir string) files.Env {
 	}
 	st, err := store.Open(path)
 	if err != nil {
-		line, _, _ := strings.Cut(err.Error(), "\n")
-		e.StoreReason = "no outputs list: BurnMon's store cannot be opened (" + line + ")"
+		// The open error names the store path, which holds the user folder, so the words carry no part of it.
+		e.StoreReason = "no outputs list: BurnMon's store cannot be opened; check the store file in the BurnMon data folder"
 		return e
 	}
 	e.Close = func() { st.Close() }

@@ -12,10 +12,10 @@ children of whole grid rows (rows of 22 px, a gap of 8 px): a label row, one car
 
 The full view is the child `files` of the centre stack, opened by the second press on the rail entry. It has
 four parts. Each keeps its size when its content changes (rule 6). The page never scrolls (rule 1).
-- **Count line** (top, after Back): outputs in the last 24 hours and the source in plain words (rule 20). Without a store it says "no outputs list: run BurnMon Dev once so it has read your sessions". Without `znd` it says "znd not found; install it from the catalog".
+- **Count line** (top, after Back, with the button Refresh at its right): outputs in the last 24 hours and the source in plain words (rule 20). Without a store it says "no outputs list: run BurnMon Dev once so it has read your sessions". Without `znd` it says "znd not found; install it from the catalog".
 - **Outputs** (left, above): one dense row per file an agent wrote or edited, newest first (rule 8). Columns: kind as word and mark, file, folder, agent, age. The list scrolls inside itself, vertical only.
 - **Path row and Files** (left, below): the folder shown as clickable parts, then its entries, folders first. A click on a part goes to that folder. With several projects open the first part is "Projects".
-- **Overview** (right, fixed width): for the selected row the name, the full path, the size, the age (exact time on hover), the agent and the number of calls for an output, and the first 12 lines of the file as text, and the button Open.
+- **Overview** (right, fixed width): for the selected row the name, the full path, the size, the age (exact time on hover), the agent and the number of calls for an output, and the first 12 lines of the file as text, and the button Open. With nothing selected it shows the counts ("1 written | 2 edited | 1 gone") and "Select a file".
 
 Rules relied on:
 - 1: 16:9, no page scroll.
@@ -46,7 +46,10 @@ large file shows "No preview: <reason>".
   Enter does what a single click does.
 - **Open** shows the selected file in a pane at the right: `pane.split` with the `znd-viewer` mod, direction
   right and `props.file` set to the path. It is off, with its own hover, for a file that is gone, a secret
-  name, a private file, a link, a folder, a file over 1 MiB and a binary file.
+  name, a private file, a link, a folder, a file over 1 MiB, a binary file and a file that znd refused to
+  peek at or did not answer for ("znd would not read this file: <reason>").
+- **Refresh** (button after the count line) runs `znd files outputs --json` at once and reads the shown folder
+  again. It is off while a read runs.
 - **Back** (a fixed button at the top left of the centre zone, and the mouse back button) returns to the view
   before. The path row is how a person goes up.
 - **Redraw**: `znd files outputs --json` runs when a view opens, then 15 s after the last run ended, while a
@@ -85,6 +88,8 @@ Host calls:
 - read a text file
 - run a program and read its stdout and exit code
 - open the viewer with a file (`pane.split`)
+- show Terminals before the viewer and go Back (`layout.select`)
+- focus a terminal after Back (`pane.focus`, with `focused()` and `panes()` to find it)
 - the folders of the spaces (`spaces()`) and the folder picker (`pickFolder`)
 - a data timer
 - the window state (`window()?.visible`)
@@ -129,6 +134,11 @@ Row results of the first turn of run B10 (2026-12-09), each from a test on this 
 - `znd files list --root <folder> --dir <outside>` exits 2 and writes nothing. Test.
 - With `znd` off the PATH the view shows the znd words, not a blank. Waits on Wilco's eyes.
 - A newer peek answer is never overwritten by an older one. Test.
+- A busy flag in the shared slot that is older than twice the timeout no longer blocks a read. Test.
+- Refresh runs the outputs read at once and is off while a read runs. Test.
+- The age of the selected row hovers its exact time, and with nothing selected the overview shows the counts. Test.
+- Open is off with its own hover when znd refused the peek or did not answer. Test.
+- The commands print no path in an error line beyond the one the caller gave. Test.
 - Every child of the compact view has a top and a height of whole grid rows. Test.
 - The Outputs list and the Files list scroll apart in one view. Waits on Wilco's eyes.
 - The space folders reach the mod, or the Files list offers "Pick a folder". Waits on Wilco's eyes.
@@ -142,5 +152,7 @@ Row results of the first turn of run B10 (2026-12-09), each from a test on this 
 - L4 `list` and `peek` refuse every link or reparse point below the root, found by `os.Lstat`; no native resolve call, so the code is the same on the Mac.
 - L5 `outputs` leaves out rows of the agent `cowork-cloud` and the `Artifact` tool.
 - L6 `outputs` filters with `at >= ?` on the index and orders by `julianday(at)`.
+- L7 A store that cannot be opened reads "no outputs list: BurnMon's store cannot be opened; check the store file in the BurnMon data folder", with no part of the path (blind check F5).
+- L8 A busy flag older than twice `timeout_ms` (40 s) counts as no read (blind check F1). Other mods keep the same pattern until their own checks.
 - With several projects open the Files list starts with a list of them, and the path row begins with "Projects".
 - The overview shows the first 12 lines of the file; the viewer shows the rest.
