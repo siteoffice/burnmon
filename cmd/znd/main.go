@@ -18,6 +18,7 @@ import (
 	"burnmon/internal/livecmd"
 	"burnmon/internal/rules"
 	"burnmon/internal/settings"
+	"burnmon/internal/skills"
 	"burnmon/internal/snapshot"
 	"burnmon/internal/store"
 	"burnmon/internal/waitscmd"
@@ -49,6 +50,8 @@ type deps struct {
 	rules func() rules.Env
 	// gitList is the environment of the read command git list; nil means the folders of settings.
 	gitList func() settings.GitListEnv
+	// skills is where the read command skills looks; nil means there is nothing to read.
+	skills func() skills.Env
 }
 
 func realDeps() deps {
@@ -84,6 +87,7 @@ func realDeps() deps {
 			return rules.Env{ExeDir: exeDir, DataDir: dataDir, ClaudeDir: filepath.Join(home, ".claude"),
 				LogPaths: []string{filepath.Join(cwd, ".groundwork", "agent-log.ndjson")}, Now: time.Now}
 		},
+		skills:    func() skills.Env { return realSkillsEnv(exeDir, dataDir) },
 		zndConfig: func() (controlsenv.ZndConfig, error) { return controlsenv.LoadZndConfig(exeDir, dataDir) },
 		env: func(z controlsenv.ZndConfig) controls.Env {
 			snapPath, _ := snapshot.DefaultPath()
@@ -107,7 +111,8 @@ const usage = "usage: znd answer <gate-wait-id> approve|send-back (--dry-run | -
 	"       znd settings show --json   (read command)\n" +
 	"       znd settings set <key> <value> (--dry-run | --yes)\n" +
 	"       znd skin --json   (read command)\n" +
-	"       znd rules --json   (read command)"
+	"       znd rules --json   (read command)\n" +
+	"       znd skills --json   (read command)"
 
 func run(args []string, stdout, stderr io.Writer, d deps) int {
 	if len(args) == 0 {
@@ -136,6 +141,8 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		return runSkin(args[1:], stdout, stderr, d)
 	case "rules":
 		return runRules(args[1:], stdout, stderr, d)
+	case "skills":
+		return runSkills(args[1:], stdout, stderr, d)
 	case "--version":
 		fmt.Fprintln(stdout, versionLine())
 		return exitOK

@@ -125,7 +125,7 @@ func TestDA03T1LayoutTree(t *testing.T) {
 	if w := by["work"]; w.Type != "column" || daKids(w) != "tabs,centre" {
 		t.Errorf("work = %s children %s, want a column of tabs,centre", w.Type, daKids(w))
 	}
-	if c := by["centre"]; c.Type != "stack" || c.Active != "terminals" || daKids(c) != "terminals,settings,burn,git,rules,themes" {
+	if c := by["centre"]; c.Type != "stack" || c.Active != "terminals" || daKids(c) != "terminals,settings,burn,git,rules,skills,themes" {
 		t.Errorf("centre = %s active %s children %s", c.Type, c.Active, daKids(c))
 	}
 	if x := by["terminals"]; x.Type != "column" || daKids(x) != "head,term" || parent["terminals"] != "centre" {
@@ -134,7 +134,7 @@ func TestDA03T1LayoutTree(t *testing.T) {
 	if x := by["term"]; x.Content["tab"] != "active" {
 		t.Errorf("term content = %v, want the active tab", x.Content)
 	}
-	if p := by["panels"]; p.Type != "stack" || p.Active != "panel-waits" || p.Size["px"] != 0 || daKids(p) != "panel-waits,panel-burn,panel-git,panel-rules,panel-soon" {
+	if p := by["panels"]; p.Type != "stack" || p.Active != "panel-waits" || p.Size["px"] != 0 || daKids(p) != "panel-waits,panel-burn,panel-git,panel-rules,panel-skills,panel-soon" {
 		t.Errorf("panels = %s active %s px %d children %s", p.Type, p.Active, p.Size["px"], daKids(p))
 	}
 	for _, id := range []string{"units-col", "rail", "panels"} {

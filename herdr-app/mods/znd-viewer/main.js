@@ -11,7 +11,7 @@ const MAX_LINES = 4000;
 // viewer kept the centre view that covered the terminals there; "" means none (Terminals showed already).
 function restoreChild(before) {
   const v = String(before || "");
-  return ["settings", "burn", "git", "rules", "world"].indexOf(v) >= 0 ? v : "";
+  return ["settings", "burn", "git", "rules", "skills", "world"].indexOf(v) >= 0 ? v : "";
 }
 
 export default class ZndViewer extends View {

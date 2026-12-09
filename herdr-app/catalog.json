@@ -119,6 +119,20 @@
     "view": "rules"
   },
   {
+    "id": "skills",
+    "kind": "mod",
+    "title": "Skills",
+    "does": "Lists each skill, its cost per session and its use; runs znd skills, which only reads.",
+    "needs": ["groundwork-layout", "znd", "znd-viewer"],
+    "recommends": [
+      { "id": "burnmon-dev", "reason": "Keeps the usage store that the verdicts read" }
+    ],
+    "source": { "repo": "burnmon", "folder": "herdr-app/mods/skills" },
+    "platforms": ["windows", "macos"],
+    "recipe": "herdr-app/mods/skills/RECIPE.md",
+    "view": "skills"
+  },
+  {
     "id": "station",
     "kind": "mod",
     "title": "Station",

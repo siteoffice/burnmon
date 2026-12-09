@@ -54,7 +54,7 @@
   "strip_snippet_prefixes": ["# change:", "# expect:"],
   "row_px": 28,
   "marks": { "square": "\u25a0" },
-  "version_mods": ["next-move", "znd-viewer", "znd-settings", "burn", "git", "rules", "station"],
+  "version_mods": ["next-move", "znd-viewer", "znd-settings", "burn", "git", "rules", "skills", "station"],
   "version_words": { "nostamp": "no stamp", "older": "older", "newer": "newer", "differs": "differs", "unknown": "znd version not known", "layout": "layout" },
   "strip_rows": 4
 }

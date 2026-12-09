@@ -461,12 +461,12 @@ func TestWiring(t *testing.T) {
 		}
 	}
 	for _, mod := range []string{"burn", "next-move", "station"} {
-		if !strings.Contains(readFile(t, herdrRoot+"/mods/"+mod+"/main.js"), `["terminals", "settings", "burn", "git", "rules", "world"]`) {
+		if !strings.Contains(readFile(t, herdrRoot+"/mods/"+mod+"/main.js"), `["terminals", "settings", "burn", "git", "rules", "skills", "world"]`) {
 			t.Errorf("%s keptView does not know the rules view", mod)
 		}
 	}
 	// Back knows the same views as the other mods, the world view included, and never its own (F7).
-	if !strings.Contains(readFile(t, "main.js"), `["terminals", "settings", "burn", "git", "world"].indexOf(v)`) {
+	if !strings.Contains(readFile(t, "main.js"), `["terminals", "settings", "burn", "git", "skills", "world"].indexOf(v)`) {
 		t.Error("Back must know the views it can return to, world included, and not rules")
 	}
 	if !regexp.MustCompile(`child === "world"[\s\S]{0,120}layout\.select", \{ stack: "body", child: "world"`).MatchString(readFile(t, "main.js")) {
