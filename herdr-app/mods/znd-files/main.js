@@ -1,0 +1,935 @@
+// znd-files: the Herdr mod of the Files and Outputs panel. One file, two views chosen by props.view: panel (the
+// compact panel in the panel column of the cockpit) and files (the full view in the centre stack).
+//
+// It runs three read commands, `znd files outputs --json`, `znd files list --json` and `znd files peek --json`,
+// and draws the documents: the files the agents wrote lately (Outputs), the folders of the open projects
+// (Files), and an overview of the selected file with its first lines. The one button, Open, shows the file in
+// a pane at the right through the viewer mod of Herdr. The panel only reads: no button acts, so there is no
+// confirm and no audit line. The mod runs only `znd` and writes no file.
+//
+// The pure rules sit at the top as plain functions (the rows, the words, the count line, the roots, the Open
+// state, the redraw rule, the answer order, the grid plan); the Go tests run them in node. The class below only
+// draws and calls them. Words, limits and the argument lists live in rules.json. The mod never reads a wall
+// term: znd prints a private file with its time only, and the mod shows "private file" for it.
+import { View, div } from "gpui-kit";
+import { v_flex, h_flex } from "gpui-base";
+import { appHome, exec, readTextFile, checking, theme, run, props, shared, setShared, spaces, panes, focused, window, home, pickFolder } from "herdr";
+
+// The shared slot: the last outputs read, both views read it, with the run bookkeeping.
+const SLOT = "znd.files.state";
+const PROGRAM = "znd";
+const MAX_ROWS = 220;
+// One focus handle per listed row and one per button and path part, so Tab reaches every row (a row past the
+// pool would share the root handle).
+const FOCUS_HANDLES = MAX_ROWS * 2 + 24;
+
+function pad2(n) {
+  return (n < 10 ? "0" : "") + n;
+}
+
+// fmtExact is the exact local time for a hover (UI rule 17): 24 hours, as the other ZND apps print it.
+function fmtExact(ms) {
+  const d = new Date(ms);
+  if (isNaN(d.getTime())) return "";
+  return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()) + " " +
+    pad2(d.getHours()) + ":" + pad2(d.getMinutes()) + ":" + pad2(d.getSeconds());
+}
+
+// fmtAge: "45 s", "12 min", "5 h", "19 d" from the units of rules.json.
+function fmtAge(rules, sec) {
+  const s = Math.max(0, Math.floor(Number(sec) || 0));
+  for (const u of rules.age_units) {
+    if (s >= u.min) return Math.floor(s / u.div) + " " + u.unit;
+  }
+  return s + " s";
+}
+
+// fmtSize: "120 B", "2 KB", "1.5 MB".
+function fmtSize(n) {
+  const v = Math.max(0, Number(n) || 0);
+  const one = (x) => String(Math.round(x * 10) / 10);
+  if (v >= 1048576) return one(v / 1048576) + " MB";
+  if (v >= 1024) return one(v / 1024) + " KB";
+  return v + " B";
+}
+
+function fill(text, values) {
+  let out = String(text);
+  for (const k of Object.keys(values)) out = out.split("{" + k + "}").join(String(values[k]));
+  return out;
+}
+
+function firstLine(text) {
+  return String(text || "").split("\n").map((l) => l.trim()).filter((l) => l.length > 0)[0] || "";
+}
+
+// lastPart: the last folder or file name of a path, with either kind of separator.
+function lastPart(p) {
+  const s = String(p || "").replace(/[\\/]+$/, "");
+  const i = Math.max(s.lastIndexOf("\\"), s.lastIndexOf("/"));
+  return i < 0 ? s : s.slice(i + 1);
+}
+
+// kindWord, kindMark and kindToken: a file row is a word with a mark in a colour of the theme. The words are
+// the ones of internal\statewords (rule 15). A file that is gone takes the muted colour with the word "gone".
+function kindWord(rules, kind, exists) {
+  return exists === false ? rules.file_words.gone : (rules.file_words[kind] || kind);
+}
+
+function kindMark(rules, kind, exists) {
+  const name = exists === false ? "gone" : kind;
+  return String.fromCodePoint(rules.marks[rules.kind_marks[name] || "round"]);
+}
+
+function kindToken(rules, kind, exists) {
+  return rules.kind_tokens[exists === false ? "gone" : kind] || "state_idle";
+}
+
+function ageSec(iso, nowMs) {
+  const t = Date.parse(iso);
+  return isNaN(t) ? 0 : (nowMs - t) / 1000;
+}
+
+// outputRow: one Outputs row. A private row has its word, its time and the words "private file", and no path.
+function outputRow(rules, o, nowMs) {
+  const base = {
+    word: kindWord(rules, o.kind, o.exists), mark: kindMark(rules, o.kind, o.exists), token: kindToken(rules, o.kind, o.exists),
+    agent: o.agent || "", age: fmtAge(rules, ageSec(o.at, nowMs)), ageTitle: fmtExact(Date.parse(o.at)),
+    exists: o.exists, calls: o.calls, private: !!o.private,
+  };
+  if (o.private) return Object.assign(base, { key: ["out", "private", o.at, o.agent].join("|"), name: rules.words.private, folder: "", path: "", secret: false });
+  return Object.assign(base, { key: ["out", o.path].join("|"), name: o.name, folder: lastPart(o.dir), path: o.path, secret: !!o.secret, size: o.size });
+}
+
+// entryRow: one Files row. A folder has no size; a private row has its time and the words "private file".
+function entryRow(rules, e, nowMs) {
+  const m = rules.marks;
+  const mark = String.fromCodePoint(e.link ? m.link : e.type === "dir" ? m.dir : m.file);
+  const hasAge = !!e.mtime;
+  return {
+    key: ["ent", e.path || "private|" + e.mtime].join("|"), type: e.type, name: e.private ? rules.words.private : e.name, path: e.path || "",
+    size: e.type === "dir" || e.private || e.link ? "" : fmtSize(e.size), age: hasAge ? fmtAge(rules, ageSec(e.mtime, nowMs)) : "",
+    ageTitle: hasAge ? fmtExact(Date.parse(e.mtime)) : "", secret: !!e.secret, private: !!e.private, link: !!e.link, mark: mark,
+  };
+}
+
+// rowAction: a single click opens a folder and selects a file (rule 13: the file row feeds the Open button).
+// A private or link row is never entered.
+function rowAction(e) {
+  if (e.private || e.link) return "select";
+  return e.type === "dir" ? "folder" : "select";
+}
+
+// parseDoc: the document of a znd files command, or the reason it cannot be read. key is the array it must hold.
+function parseDoc(rules, key, text) {
+  if (!String(text || "").trim()) return { doc: null, err: rules.words.no_output };
+  let doc = null;
+  try {
+    doc = JSON.parse(text);
+  } catch (e) {
+    return { doc: null, err: rules.words.bad_output };
+  }
+  if (!doc || !Array.isArray(doc[key])) return { doc: null, err: rules.words.bad_output };
+  return { doc: doc, err: "" };
+}
+
+// rejectedText: a refused start in plain words plus the first error line (a timeout is not "not found").
+function rejectedText(rules, stderr) {
+  const w = rules.words;
+  const s = String(stderr || "");
+  const words = /time(d)? ?out/i.test(s) ? w.timeout : /not found|no such file|cannot find|not installed/i.test(s) ? w.no_znd : w.znd_failed;
+  const line = firstLine(s);
+  return words + (line ? ": " + line : "");
+}
+
+// errorText: the one line for a non-zero exit of a znd files command.
+function errorText(rules, res) {
+  const t = rules.exit_text;
+  const line = firstLine(res.stderr);
+  if (res.code === 1) return t["1"] + (line ? ": " + line : "");
+  if (res.code === 2) return t["2"] + (line ? ": " + line : "");
+  return fill(t.other, { code: res.code }) + (line ? ": " + line : "");
+}
+
+// failText: the words for a run that did not work, or "" for a run that did.
+function failText(rules, res) {
+  if (res.rejected) return rejectedText(rules, res.stderr);
+  if (res.code !== 0) return errorText(rules, res);
+  return "";
+}
+
+// pathNote: the PATH sentence fits only a znd that was not found; an exit or a timeout has its own words.
+function pathNote(rules, err) {
+  return String(err || "").indexOf(rules.words.no_znd) === 0 ? rules.words.needs : "";
+}
+
+// runDue: a run starts when the view opens, then once the last run ended 15 s ago, and never two at once.
+function runDue(rules, st, nowMs) {
+  if (!st) return true;
+  if (st.running) return false;
+  if (!st.endMs) return true;
+  return nowMs - st.endMs >= rules.rerun_ms;
+}
+
+// nextSlot: the slot after a run. A good run replaces the document and the age. A failed run keeps the last
+// good document and its age, so old data never looks fresh, and sets the error; endMs still moves so the rerun
+// spacing holds.
+function nextSlot(rules, st, res, endMs) {
+  const old = st || { doc: null, atMs: 0 };
+  let err = "";
+  let doc = old.doc;
+  let atMs = old.atMs;
+  if (res.rejected || res.code !== 0) {
+    err = failText(rules, res);
+  } else {
+    const p = parseDoc(rules, "outputs", res.stdout);
+    err = p.err;
+    if (p.doc) {
+      doc = p.doc;
+      atMs = endMs;
+    }
+  }
+  return { doc: doc, err: err, atMs: atMs, endMs: endMs, running: false };
+}
+
+// sourceLine: the source of the data in plain words (rule 20).
+function sourceLine(rules, st, nowMs) {
+  return fill(rules.words.source, { age: st && st.doc ? fmtAge(rules, (nowMs - st.atMs) / 1000) : "-" });
+}
+
+// countLine: the one line over the lists: the count with its source, or what is missing and what to do
+// (rule 20). A failed newer read keeps the old count and names the error.
+function countLine(rules, st, nowMs) {
+  const w = rules.words;
+  if (!st || (!st.doc && !st.err)) return { text: w.reading + " | " + w.source_reading, tone: "text_muted" };
+  if (!st.doc) return { text: st.err, tone: "warn" };
+  const d = st.doc;
+  if (d.store && d.store !== "read") return { text: d.store, tone: "text_muted" };
+  const src = sourceLine(rules, st, nowMs);
+  const hours = d.since_hours || rules.outputs_since_hours;
+  const shown = (d.outputs || []).length;
+  let text;
+  if (d.truncated) text = fill(w.count_truncated, { shown: shown, total: d.total, hours: hours, source: src });
+  else if (d.total === 1) text = fill(w.count_one, { hours: hours, source: src });
+  else text = fill(w.count, { n: d.total, hours: hours, source: src });
+  if (st.err) return { text: fill(w.count_failed, { count: text, err: st.err }), tone: "warn" };
+  return { text: text, tone: "text_dim" };
+}
+
+// parentOf: the folder that holds a path, with either kind of separator; "" when it has none.
+function parentOf(path) {
+  const s = String(path || "").replace(/[\\/]+$/, "");
+  const i = Math.max(s.lastIndexOf("\\"), s.lastIndexOf("/"));
+  if (i < 0) return "";
+  if (i === 0) return "/";
+  return s.slice(0, i);
+}
+
+function isDriveRoot(p) {
+  return /^[A-Za-z]:[\\/]?$/.test(p) || p === "/" || p === "";
+}
+
+// peekRoot: the root of one peek is the parent folder of the file, never a drive root (spec step 2).
+function peekRoot(path) {
+  const p = parentOf(path);
+  return isDriveRoot(p) ? null : p;
+}
+
+function joinPath(dir, name) {
+  const sep = dir.indexOf("\\") >= 0 ? "\\" : "/";
+  return /[\\/]$/.test(dir) ? dir + name : dir + sep + name;
+}
+
+// pathParts: the folder shown as clickable parts, from the root down. A click on a part goes to that folder.
+function pathParts(root, dir) {
+  const parts = [{ label: lastPart(root), path: root }];
+  const rl = root.replace(/[\\/]+$/, "");
+  if (dir && dir.toLowerCase().indexOf(rl.toLowerCase()) === 0 && dir.length > rl.length) {
+    let cur = rl;
+    for (const seg of dir.slice(rl.length).split(/[\\/]+/).filter((x) => x.length > 0)) {
+      cur = joinPath(cur, seg);
+      parts.push({ label: seg, path: cur });
+    }
+  }
+  return parts;
+}
+
+// rootsOf: the project folders of the spaces of this computer, once each. A space with no folder starts at
+// the home folder (DOCUMENTED, herdr.d.ts). With no space folder at all, the folder the person picked.
+function rootsOf(list, home, picked) {
+  const out = [];
+  const seen = {};
+  for (const s of list || []) {
+    if (s.machine !== null && s.machine !== undefined) continue;
+    const folder = s.folder ? s.folder : home;
+    if (!folder || seen[folder.toLowerCase()]) continue;
+    seen[folder.toLowerCase()] = true;
+    out.push({ name: s.name || lastPart(folder), folder: folder });
+  }
+  if (out.length === 0 && picked) out.push({ name: lastPart(picked), folder: picked });
+  return out;
+}
+
+// openState: whether the button Open is on, and the hover when it is off (rule 19). Each reason has its own
+// words. A binary file is off with its reason; a large file is off because the viewer reads up to 1 MiB.
+function openState(rules, sel, peek) {
+  const w = rules.words;
+  const off = (reason) => ({ on: false, reason: reason });
+  if (!sel) return off(w.none_selected);
+  if (sel.private) return off(w.off_private);
+  if (sel.secret) return off(w.off_looks);
+  if (sel.link) return off(w.off_link);
+  if (sel.type === "dir") return off(w.off_folder);
+  if (sel.exists === false || (peek && peek.reason === "gone")) return off(w.off_gone);
+  if ((sel.size || 0) > rules.max_file_bytes) return off(w.off_large);
+  if (peek && peek.reason === "binary file") return off(w.off_binary);
+  return { on: true, reason: "" };
+}
+
+// viewerProps: the props of the viewer for a file: its path.
+function viewerProps(path) {
+  return { file: path };
+}
+
+// viewerSteps: what runs before pane.split opens the viewer. The viewer opens beside a terminal, so while a
+// centre view covers the terminals the mod shows Terminals first and keeps that view in znd.view.before, so
+// Back returns to it (run B26, step 8). Each mod holds its copy of this function: a mod cannot call another.
+function viewerSteps(view) {
+  const v = String(view || "terminals");
+  return v === "terminals" ? { terminals: false, before: "" } : { terminals: true, before: v };
+}
+
+// viewOpened: whether this block's view shows now, and whether it just opened (it did not show at the last
+// render). The compact panel shows while znd.panel is files; the full view shows while znd.view is files.
+function viewOpened(kind, view, wasShown, panel) {
+  const shown = kind === "panel" ? panel === "files" : view === "files";
+  return { shown: shown, open: shown && !wasShown };
+}
+
+// acceptAnswer: a peek or list answer replaces the held one only when it is for the selection that shows now
+// and started after the held one started. An older answer never overwrites a newer one.
+function acceptAnswer(heldStart, startMs, curKey, answerKey) {
+  return curKey === answerKey && startMs > heldStart;
+}
+
+// overviewRows: the fields of the selected row, each [label, text, colour token]. A private row names no path.
+function overviewRows(rules, sel, nowMs) {
+  const w = rules.words;
+  const out = [];
+  if (sel.private) {
+    out.push([w.label_name, w.private, "text"]);
+  } else {
+    out.push([w.label_name, sel.name, "text"]);
+    out.push([w.label_path, sel.path, "text_muted"]);
+    if (sel.type !== "dir") out.push([w.label_size, fmtSize(sel.size), "text"]);
+  }
+  out.push([w.label_age, fmtAge(rules, ageSec(sel.at, nowMs)), "text"]);
+  if (sel.kind === "output") {
+    out.push([w.label_agent, sel.agent, "text"]);
+    out.push([w.label_calls, String(sel.calls), "text"]);
+  }
+  return out;
+}
+
+// previewText: the first lines of the selected file, or why there are none.
+function previewText(rules, peek) {
+  const w = rules.words;
+  if (!peek) return w.reading_preview;
+  if (peek.reason === "gone") return w.gone_preview + (peek.path ? ": " + peek.path : "");
+  if (peek.reason) return fill(w.no_preview, { reason: peek.reason });
+  return (peek.lines || []).join("\n");
+}
+
+// gridH: the height of n whole grid rows (n rows and n-1 gaps).
+function gridH(rules, n) {
+  return n * rules.grid.row + Math.max(0, n - 1) * rules.grid.gap;
+}
+
+// gridPlan: the compact panel as children of whole grid rows. Each child is {rows, top, height}.
+function gridPlan(rules, rowCounts) {
+  const out = [];
+  let top = 0;
+  for (const rows of rowCounts) {
+    const height = gridH(rules, rows);
+    out.push({ rows: rows, top: top, height: height });
+    top += height + rules.grid.gap;
+  }
+  return out;
+}
+
+// compactRows: the row count of each child of the compact panel: the label row, one card, the foot line.
+function compactRows(rules, n) {
+  return [1, rules.compact.card_rows, 1];
+}
+
+// compactCounts: "1 written | 2 edited | 1 gone" for the rows shown, or the empty state.
+function compactCounts(rules, doc) {
+  const rows = (doc && doc.outputs) || [];
+  if (rows.length === 0) return rules.words.no_outputs;
+  const n = { written: 0, edited: 0, gone: 0 };
+  for (const o of rows) n[o.exists === false ? "gone" : o.kind === "written" ? "written" : "edited"]++;
+  return ["written", "edited", "gone"].filter((k) => n[k] > 0)
+    .map((k) => fill(rules.words.count_word, { n: n[k], word: rules.file_words[k] })).join(rules.words.counts_sep);
+}
+
+// compactLine: one output in the compact card: the word, the name, the age.
+function compactLine(rules, o, nowMs) {
+  return fill(rules.words.compact_line, { word: kindWord(rules, o.kind, o.exists), name: o.private ? rules.words.private : o.name, age: fmtAge(rules, ageSec(o.at, nowMs)) });
+}
+
+// selOfOutput and selOfEntry: the one selection shape the overview, the Open button and the peek read.
+function selOfOutput(row, o) {
+  return { key: row.key, kind: "output", name: o.name, path: o.path || "", type: "file", size: o.size, at: o.at, agent: o.agent, calls: o.calls,
+    exists: o.exists, secret: !!o.secret, private: !!o.private, link: false, root: "" };
+}
+
+function selOfEntry(row, e, root) {
+  return { key: row.key, kind: "entry", name: e.name, path: e.path || "", type: e.type, size: e.size, at: e.mtime, agent: "", calls: 0,
+    exists: true, secret: !!e.secret, private: !!e.private, link: !!e.link, root: root };
+}
+
+async function readText(path) {
+  try {
+    const text = await readTextFile(path);
+    return { text: text, err: text == null ? "file not found" : "" };
+  } catch (e) {
+    return { text: null, err: String(e) };
+  }
+}
+
+function parseJson(text) {
+  try {
+    return JSON.parse(text);
+  } catch (e) {
+    return null;
+  }
+}
+
+// znd is the only place a program starts: the program znd with an argument list built from rules.json. While
+// herdr-app check loads the mod nothing starts. The program runs by its bare name, so Herdr must have started
+// with znd on its PATH; otherwise the run is "program not found" and the panel says so.
+async function znd(rules, argv) {
+  if (checking()) return { code: -1, stdout: "", stderr: "not run while herdr-app check loads the mod", rejected: true };
+  try {
+    return await exec(PROGRAM, argv, { timeout: rules.timeout_ms });
+  } catch (e) {
+    return { code: -1, stdout: "", stderr: String(e), rejected: true };
+  }
+}
+
+export default class ZndFiles extends View {
+  init(initProps, cx) {
+    const given = props() || initProps || {};
+    this.kind = given.view || "files";
+    this.rules = null;
+    this.tokens = {};
+    this.tokensOk = false;
+    this.tokensRead = false;
+    this.missingTokens = {};
+    this.sel = null;
+    this.peek = null;
+    this.peekStart = 0;
+    this.peekKey = "";
+    this.root = "";
+    this.dir = "";
+    this.list = null;
+    this.listStart = 0;
+    this.listKey = "";
+    this.fhs = {};
+    this.fhSeen = {};
+    this.fhPool = [];
+    this.focus = cx.focus_handle();
+    for (let i = 0; i < FOCUS_HANDLES; i++) this.fhPool.push(cx.focus_handle());
+    cx.spawn(async (cx2) => {
+      await this.loadStatic();
+      cx2.notify();
+      if (checking()) return;
+      this.startTimer(cx2);
+    });
+  }
+
+  async loadStatic() {
+    const r = await readText(appHome() + "/mods/znd-files/rules.json");
+    this.rules = r.text ? parseJson(r.text) : null;
+    const t = await readText(appHome() + "/tokens/znd.json");
+    const tf = t.text ? parseJson(t.text) : null;
+    this.tokens = (tf && tf.tokens) || {};
+    this.tokensOk = !!(tf && tf.tokens);
+    this.tokensRead = true;
+  }
+
+  cur() {
+    return shared(SLOT) || { outputs: null };
+  }
+
+  // maybeRun: one outputs run at a time for both views, kept in the shared slot. force runs it when the view
+  // opens, even when the last run is younger than its spacing.
+  async maybeRun(force) {
+    if (!this.rules) return;
+    const st = this.cur();
+    const slot = st.outputs;
+    if (slot && slot.running) return;
+    if (!force && !runDue(this.rules, slot, Date.now())) return;
+    setShared(SLOT, { outputs: Object.assign({}, slot || { doc: null, err: "", atMs: 0, endMs: 0 }, { running: true }) });
+    const argv = this.rules.argv_outputs.concat(["--since", String(this.rules.outputs_since_hours), "--limit", String(this.rules.outputs_limit)]);
+    const res = await znd(this.rules, argv);
+    setShared(SLOT, { outputs: nextSlot(this.rules, slot, res, Date.now()) });
+  }
+
+  // Redraw: on opening, then 15 s after the last run ended, while a view shows. A 5 s timer only decides whether
+  // a run is due (timers are for data only, DOCUMENTED). A hidden window skips the tick, and so does a tick
+  // while no view of this mod shows (the on-demand rule: a panel reads only while it shows).
+  startTimer(cx) {
+    cx.timer.every(this.rules.tick_ms, (cx2) => {
+      const w = window();
+      if (w && w.visible === false) return;
+      if (!this.wasShown) return;
+      cx2.spawn(async (cx3) => {
+        if (!this.tokensOk) await this.loadStatic();
+        await this.maybeRun(false);
+        cx3.notify();
+      });
+    });
+  }
+
+  tok(name) {
+    const t = theme();
+    const themeName = this.tokens[name];
+    if (!themeName || !t[themeName]) {
+      if (!this.missingTokens[name]) {
+        this.missingTokens[name] = true;
+        console.log("znd token missing: " + name);
+      }
+      return t.foreground;
+    }
+    return t[themeName];
+  }
+
+  fh(id) {
+    this.fhSeen[id] = true;
+    if (!this.fhs[id]) this.fhs[id] = this.fhPool.pop() || this.focus;
+    return this.fhs[id];
+  }
+
+  fhRelease() {
+    const seen = this.fhSeen;
+    this.fhSeen = {};
+    for (const id of Object.keys(this.fhs)) {
+      if (seen[id]) continue;
+      if (this.fhs[id] !== this.focus) this.fhPool.push(this.fhs[id]);
+      delete this.fhs[id];
+    }
+  }
+
+  roots() {
+    return rootsOf(spaces(), home(), shared("znd.files.picked") || null);
+  }
+
+  // loadList: one `znd files list` for a folder of a root, on each folder change. An older answer never
+  // overwrites a newer one (start-time compare).
+  async loadList(root, dir, cx) {
+    if (!this.rules) return;
+    const key = root + "|" + dir;
+    const start = Date.now();
+    this.listKey = key;
+    this.root = root;
+    this.dir = dir;
+    const res = await znd(this.rules, this.rules.argv_list.concat(["--root", root, "--dir", dir]));
+    if (!acceptAnswer(this.listStart, start, this.listKey, key)) return;
+    this.listStart = start;
+    const fail = failText(this.rules, res);
+    const p = fail ? { doc: null, err: fail } : parseDoc(this.rules, "entries", res.stdout);
+    this.list = { key: key, doc: p.doc, err: p.err };
+    cx.notify();
+  }
+
+  // loadPeek: one `znd files peek` for the selected file, at most one answer kept, the newest selection wins.
+  async loadPeek(sel, cx) {
+    this.peek = null;
+    this.peekKey = sel.key;
+    if (sel.private || sel.secret || sel.link || sel.type === "dir" || !sel.path) {
+      this.peek = { lines: [], reason: sel.private ? "private file" : sel.secret ? "secret file" : sel.link ? "link, not followed" : "folder" };
+      return;
+    }
+    const root = sel.kind === "output" ? peekRoot(sel.path) : sel.root;
+    if (!root) {
+      this.peek = { lines: [], reason: "the folder is a drive root" };
+      return;
+    }
+    const start = Date.now();
+    const res = await znd(this.rules, this.rules.argv_peek.concat(["--root", root, "--path", sel.path, "--lines", String(this.rules.peek_lines)]));
+    if (!acceptAnswer(this.peekStart, start, (this.sel && this.sel.key) || "", sel.key)) return;
+    this.peekStart = start;
+    const fail = failText(this.rules, res);
+    const p = fail ? { doc: null, err: fail } : parseDoc(this.rules, "lines", res.stdout);
+    this.peek = p.doc || { lines: [], reason: p.err };
+    cx.notify();
+  }
+
+  select(sel, cx) {
+    this.sel = sel;
+    this.focus.focus();
+    cx.spawn(async (cx2) => {
+      await this.loadPeek(sel, cx2);
+      cx2.notify();
+    });
+    cx.notify();
+  }
+
+  // A single click on an Outputs row selects it, because the row feeds the Open button (rule 13).
+  clickOutput(row, o, cx) {
+    this.select(selOfOutput(row, o), cx);
+  }
+
+  // A single click on a Files row opens a folder and selects a file (rule 13).
+  clickEntry(row, e, cx) {
+    if (rowAction(e) === "folder") {
+      this.sel = null;
+      this.peek = null;
+      cx.spawn(async (cx2) => {
+        await this.loadList(this.root, e.path, cx2);
+      });
+      cx.notify();
+      return;
+    }
+    this.select(selOfEntry(row, e, this.root), cx);
+  }
+
+  enterRoot(folder, cx) {
+    this.sel = null;
+    this.peek = null;
+    this.root = folder;
+    this.dir = folder;
+    cx.spawn(async (cx2) => {
+      await this.loadList(folder, folder, cx2);
+    });
+    cx.notify();
+  }
+
+  leaveRoot(cx) {
+    this.sel = null;
+    this.peek = null;
+    this.root = "";
+    this.dir = "";
+    this.list = null;
+    cx.notify();
+  }
+
+  // openFile shows the selected file in a pane at the right. It runs nothing and writes nothing.
+  openFile(s) {
+    if (!s.on) return;
+    this.openInViewer("znd-viewer", s.file);
+  }
+
+  // openInViewer: show Terminals first when a centre view covers them, then open the viewer beside a terminal.
+  openInViewer(mod, file) {
+    const p = viewerSteps(shared("znd.view"));
+    setShared("znd.view.before", p.before);
+    if (p.terminals) {
+      setShared("znd.view", "terminals");
+      run("layout.select", { stack: "body", child: "cockpit" });
+      run("layout.select", { stack: "centre", child: "terminals" });
+    }
+    run("pane.split", { direction: "right", mod: mod, props: viewerProps(file) });
+  }
+
+  focusTerminal() {
+    const f = focused();
+    let address = f && f.terminal ? f.terminal : null;
+    if (!address) {
+      const sp = (spaces() || []).find((s) => s.active);
+      const tab = sp ? (sp.tabs || []).find((tb) => tb.active) : null;
+      const pane = tab ? (panes() || []).find((p) => p.tab === tab.id && p.terminal) : null;
+      address = pane ? pane.terminal : null;
+    }
+    if (address) run("pane.focus", { terminal: address });
+  }
+
+  // back: the view before the full Files view, else Terminals.
+  back() {
+    const v = String(shared("znd.view.before") || "terminals");
+    const child = v !== "files" && ["terminals", "settings", "burn", "git", "rules", "skills", "machine", "world"].indexOf(v) >= 0 ? v : "terminals";
+    setShared("znd.view", child);
+    // The value "world" is the body child; every other value is a centre child of the cockpit.
+    if (child === "world") {
+      run("layout.select", { stack: "body", child: "world" });
+      return;
+    }
+    run("layout.select", { stack: "body", child: "cockpit" });
+    run("layout.select", { stack: "centre", child: child });
+    if (child === "terminals") this.focusTerminal();
+  }
+
+  render(cx) {
+    this.rcx = cx;
+    this.fhRelease();
+    // A run starts when the view opens, not only when the mod loads (a run in flight makes this a no-op).
+    const vo = viewOpened(this.kind, String(shared("znd.view") || "terminals"), this.wasShown, String(shared("znd.panel") || ""));
+    this.wasShown = vo.shown;
+    if (vo.open) cx.spawn(async (cx2) => { await this.maybeRun(true); cx2.notify(); });
+    if (!this.tokensOk) return this.renderNoTokens();
+    if (!this.rules) return v_flex().size_full().bg(this.tok("surface")).p(8).child(div().text_size(13).text_color(this.tok("text_dim")).child("Loading"));
+    // With one project open its folder is listed at once; several projects give a list of them first.
+    const roots = this.roots();
+    if (this.kind === "files" && vo.shown && roots.length === 1 && !this.root) this.enterRoot(roots[0].folder, cx);
+    return this.kind === "panel" ? this.renderCompact(cx) : this.renderFull(cx, roots);
+  }
+
+  renderNoTokens() {
+    const t = theme();
+    if (!this.tokensRead) return h_flex().size_full().bg(t.surface);
+    const path = appHome() + "/tokens/znd.json";
+    return h_flex().size_full().items_center().px(8).bg(t.surface)
+      .child(div().flex_1().truncate().text_size(12).text_color(t.blocked).tooltip(path).child("The ZND token file is missing: " + path));
+  }
+
+  mono(el, size, colour) {
+    return el.text_size(size).font_family(this.rules.style.font_mono).text_color(this.tok(colour));
+  }
+
+  label(text, colour) {
+    const s = this.rules.style;
+    return div().flex_none().text_size(s.label.size).font_family(s.font_mono).text_color(this.tok(colour || s.label.colour)).child(String(text).toUpperCase());
+  }
+
+  // button: the five looks of UI rule 19 (default, hover, pressed, focus ring, off). An off button shows its
+  // reason on hover and still takes the keyboard focus.
+  button(id, label, onClick, enabled, other, offTip) {
+    const on = enabled !== false;
+    const b = this.rules.style.button;
+    const o = this.rules.style.button_other;
+    return div().id(id).h(b.h).px(b.pad_x).flex().items_center().flex_none().rounded(b.radius).track_focus(this.fh(id))
+      .when(!other, (el) => el.bg(this.tok("button")))
+      .when(!!other, (el) => el.border_1().border_color(this.tok(o.line_colour)))
+      .when(!on, (el) => el.opacity(this.rules.button_off_opacity))
+      .text_color(this.tok(other ? o.text : "button_text")).text_size(b.size)
+      .focus((s) => s.border_2().border_color(this.tok("text")))
+      .when(!on && !!offTip, (el) => el.tooltip(offTip))
+      .when(on, (el) => el
+        .hover((s) => s.bg(this.tok(other ? "surface_hover" : "accent")))
+        .active((s) => s.bg(this.tok("surface_selected")))
+        .on_click((e, cx) => onClick(e, cx))
+        .on_key_down((e, cx) => {
+          if (e.keystroke === "enter" || e.keystroke === "space") {
+            cx.stop_propagation();
+            onClick(e, cx);
+          }
+        }))
+      .child(label);
+  }
+
+  kindCell(row, width) {
+    const d = this.mono(div().flex_none().tooltip(row.word), 12, row.token).child(row.mark + " " + row.word);
+    return width ? d.w(width) : d;
+  }
+
+  // renderCompact: the compact panel of the cockpit. Three children of whole grid rows (gridPlan): the label
+  // row, one card (the counts, the newest outputs), the foot line.
+  renderCompact(cx) {
+    const r = this.rules;
+    const w = r.words;
+    const s = r.style;
+    const st = this.cur().outputs;
+    const now = Date.now();
+    const plan = gridPlan(r, compactRows(r, 0));
+    const count = countLine(r, st, now);
+    const src = st && st.doc ? sourceLine(r, st, now) : "";
+    const head = h_flex().h(plan[0].height).items_center().gap(8)
+      .child(this.label(w.panel_label, "accent")).child(div().flex_1())
+      .child(this.mono(div().flex_none().truncate().tooltip(src), 11, "text_muted").child(src));
+    const card = v_flex().id("files-card").h(plan[1].height).w_full().flex_none().px(s.card.pad_x).rounded(s.card.radius)
+      .bg(this.tok(s.card.bg)).border_1().border_color(this.tok(s.card.line_colour)).overflow_hidden();
+    const doc = st && st.doc;
+    if (!doc || (doc.store && doc.store !== "read")) {
+      card.child(this.mono(div().h(r.grid.row).flex().items_center().truncate().tooltip(count.text), 13, count.tone).child(count.text));
+      const tail = st && st.err ? pathNote(r, st.err) : "";
+      if (tail) card.child(this.mono(div().h(r.grid.row * 2).tooltip(tail), 11, "text_muted").child(tail));
+    } else {
+      const counts = compactCounts(r, doc);
+      card.child(this.mono(div().h(r.grid.row).flex().items_center().truncate().tooltip(counts), 12, "text").child(counts));
+      doc.outputs.slice(0, r.compact.max_rows).forEach((o) => {
+        const row = outputRow(r, o, now);
+        const text = compactLine(r, o, now);
+        card.child(h_flex().h(r.grid.row).items_center().gap(8)
+          .child(this.mono(div().flex_none(), 12, row.token).child(row.mark))
+          .child(this.mono(div().flex_1().truncate().tooltip(text), 12, "text").child(text)));
+      });
+    }
+    return v_flex().id("files-panel").size_full().p(12).gap(r.grid.gap).child(head).child(card)
+      .child(this.mono(div().h(plan[2].height).flex().items_center().truncate().tooltip(w.foot_compact), 11, "text_muted").child(w.foot_compact));
+  }
+
+  // renderFull: the full view. Four parts of fixed size: the head (Back and the count line), the Outputs list,
+  // the path row and the Files list, and the overview of the selected row on the right. Each list scrolls
+  // inside itself, vertical only.
+  renderFull(cx, roots) {
+    const r = this.rules;
+    const w = r.words;
+    const st = this.cur().outputs;
+    const now = Date.now();
+    const count = countLine(r, st, now);
+    const tail = st && st.err ? pathNote(r, st.err) : "";
+    const head = h_flex().h(r.row_px).px(8).gap(8).items_center()
+      .child(this.button("files-back", w.back, () => this.back(), true))
+      .child(this.mono(div().flex_1().truncate().tooltip(count.text + (tail ? " | " + tail : "")), 12, count.tone).child(count.text));
+    const left = v_flex().flex_1().h_full().child(this.renderOutputs(st, now)).child(this.renderPath(roots)).child(this.renderFiles(roots, now));
+    const body = h_flex().flex_1().child(left).child(this.renderOverview(now));
+    return v_flex().id("files-root").size_full().bg(this.tok("surface")).track_focus(this.focus)
+      .on_mouse_down("back", () => this.back())
+      .on_window_mouse_up("back", () => this.back())
+      .child(head).child(body);
+  }
+
+  column(cols) {
+    const r = this.rules;
+    const row = h_flex().h(r.row_px).px(8).gap(8).items_center().bg(this.tok("surface_raised"));
+    cols.forEach((c) => {
+      const d = this.mono(div(), 12, "text_dim").child(String(c[0]).toUpperCase());
+      row.child(c[1] ? d.w(c[1]) : d.flex_1());
+    });
+    return row;
+  }
+
+  // renderOutputs: one dense row per output, newest first. A single click selects the row (rule 13).
+  renderOutputs(st, now) {
+    const r = this.rules;
+    const w = r.words;
+    const c = r.outputs_columns;
+    const doc = st && st.doc;
+    const list = v_flex().flex_1().overflow_y_scrollbar();
+    const outs = doc && Array.isArray(doc.outputs) ? doc.outputs.slice(0, MAX_ROWS) : [];
+    if (doc && outs.length === 0 && (!doc.store || doc.store === "read")) list.child(this.mono(div().p(10), 13, "text_muted").child(w.no_outputs));
+    outs.forEach((o) => {
+      const row = outputRow(r, o, now);
+      const selected = this.sel && this.sel.key === row.key;
+      const tip = row.private ? w.private : row.path;
+      list.child(h_flex().id("files-out-" + row.key).h(r.row_px).px(8).gap(8).items_center().track_focus(this.fh("row-" + row.key))
+        .bg(selected ? this.tok("surface_selected") : this.tok("surface"))
+        .hover((s) => s.bg(this.tok("surface_hover")))
+        .on_click((e, cx2) => this.clickOutput(row, o, cx2))
+        .on_key_down((e, cx2) => {
+          if (e.keystroke === "enter") this.clickOutput(row, o, cx2);
+        })
+        .child(this.kindCell(row, 100))
+        .child(this.mono(div().flex_1().truncate().tooltip(tip), 13, "text").child(row.name))
+        .child(this.mono(div().w(140).flex_none().truncate().tooltip(row.folder), 12, "text_muted").child(row.folder))
+        .child(this.mono(div().w(100).flex_none().truncate().tooltip(row.agent), 12, "text_muted").child(row.agent))
+        .child(this.mono(div().w(60).flex_none().tooltip(row.ageTitle), 12, "text_muted").child(row.age)));
+    });
+    return v_flex().id("files-outputs").h(r.outputs_px).w_full().flex_none().overflow_hidden()
+      .child(h_flex().h(r.row_px).px(8).items_center().child(this.label(w.outputs_label, "accent")))
+      .child(this.column([[c[0], 100], [c[1]], [c[2], 140], [c[3], 100], [c[4], 60]]))
+      .child(list);
+  }
+
+  // renderPath: the folder shown as clickable parts, above the Files list. Back leaves the view, so this is how
+  // a person goes up (rule 14). The parts are links with the focus ring.
+  renderPath(roots) {
+    const r = this.rules;
+    const w = r.words;
+    const row = h_flex().h(r.row_px).px(8).gap(6).items_center().flex_none().overflow_hidden().bg(this.tok("surface_raised"));
+    row.child(this.label(w.files_label, "accent"));
+    const part = (id, text, onClick) => this.mono(div().id(id).flex_none().truncate().track_focus(this.fh(id))
+      .hover((s) => s.text_color(this.tok("accent")))
+      .focus((s) => s.border_1().border_color(this.tok("text")))
+      .tooltip(text)
+      .on_click((e, cx2) => onClick(cx2))
+      .on_key_down((e, cx2) => {
+        if (e.keystroke === "enter") onClick(cx2);
+      }), 12, "text").child(text);
+    if (roots.length > 1) {
+      row.child(part("files-path-projects", w.projects, (cx2) => this.leaveRoot(cx2)));
+    }
+    if (this.root) {
+      pathParts(this.root, this.dir).forEach((p, i) => {
+        row.child(this.mono(div().flex_none(), 12, "text_muted").child("/"));
+        row.child(part("files-path-" + i, p.label, (cx2) => {
+          this.sel = null;
+          this.peek = null;
+          cx2.spawn(async (cx3) => { await this.loadList(this.root, p.path, cx3); });
+          cx2.notify();
+        }));
+      });
+    }
+    return row;
+  }
+
+  // renderFiles: the folders of the open projects, or the entries of the folder shown. A folder of 500 or more
+  // entries shows 500 and "showing 500 of N".
+  renderFiles(roots, now) {
+    const r = this.rules;
+    const w = r.words;
+    const c = r.files_columns;
+    const list = v_flex().flex_1().overflow_y_scrollbar();
+    if (roots.length === 0) {
+      list.child(this.mono(div().p(10), 13, "text_muted").child(w.no_project));
+      list.child(h_flex().px(10).gap(8).items_center()
+        .child(this.button("files-pick", w.pick_folder, (e, cx2) => {
+          cx2.spawn(async (cx3) => {
+            const p = await pickFolder({ prompt: w.pick_folder });
+            if (p) setShared("znd.files.picked", p);
+            cx3.notify();
+          });
+        }, true, true))
+        .child(this.mono(div().flex_1().truncate().tooltip(w.pick_hint), 11, "text_muted").child(w.pick_hint)));
+    } else if (!this.root) {
+      roots.slice(0, MAX_ROWS).forEach((p) => {
+        list.child(h_flex().id("files-root-" + p.folder).h(r.row_px).px(8).gap(8).items_center().track_focus(this.fh("root-" + p.folder))
+          .hover((s) => s.bg(this.tok("surface_hover")))
+          .on_click((e, cx2) => this.enterRoot(p.folder, cx2))
+          .on_key_down((e, cx2) => {
+            if (e.keystroke === "enter") this.enterRoot(p.folder, cx2);
+          })
+          .child(this.mono(div().flex_none(), 12, "text_muted").child(String.fromCodePoint(r.marks.dir)))
+          .child(this.mono(div().flex_1().truncate().tooltip(p.folder), 13, "text").child(p.name)));
+      });
+    } else if (this.list && this.list.err) {
+      list.child(this.mono(div().p(10).tooltip(this.list.err), 13, "warn").child(this.list.err));
+    } else if (!this.list || !this.list.doc) {
+      list.child(this.mono(div().p(10), 13, "text_muted").child(w.reading));
+    } else {
+      const entries = this.list.doc.entries.slice(0, MAX_ROWS);
+      entries.forEach((ent) => {
+        const row = entryRow(r, ent, now);
+        const selected = this.sel && this.sel.key === row.key;
+        const tip = row.private ? w.private : row.link ? row.path + " (" + w.link_mark + ")" : row.path;
+        list.child(h_flex().id("files-ent-" + row.key).h(r.row_px).px(8).gap(8).items_center().track_focus(this.fh("row-" + row.key))
+          .bg(selected ? this.tok("surface_selected") : this.tok("surface"))
+          .hover((s) => s.bg(this.tok("surface_hover")))
+          .on_click((e, cx2) => this.clickEntry(row, ent, cx2))
+          .on_key_down((e, cx2) => {
+            if (e.keystroke === "enter") this.clickEntry(row, ent, cx2);
+          })
+          .child(this.mono(div().flex_none(), 12, "text_muted").child(row.mark))
+          .child(this.mono(div().flex_1().truncate().tooltip(tip), 13, "text").child(row.name))
+          .child(this.mono(div().w(70).flex_none(), 12, "text_muted").child(row.size))
+          .child(this.mono(div().w(60).flex_none().tooltip(row.ageTitle), 12, "text_muted").child(row.age)));
+      });
+      if (this.list.doc.truncated) {
+        const more = "showing " + this.list.doc.entries.length + " of " + this.list.doc.total;
+        list.child(this.mono(div().h(r.row_px).px(8).flex().items_center(), 12, "text_muted").child(more));
+      }
+    }
+    return v_flex().flex_1().child(this.column([[c[0]], [c[1], 70], [c[2], 60]])).child(list);
+  }
+
+  // renderOverview: fixed width, always shown. For the selected row: its fields, the first lines of the file
+  // and the button Open. Nothing selected: "Select a file".
+  renderOverview(now) {
+    const r = this.rules;
+    const w = r.words;
+    const box = v_flex().id("files-overview").w(r.detail_px).h_full().flex_none().px(8).py(4).gap(2).bg(this.tok("surface_raised")).overflow_hidden();
+    const sel = this.sel;
+    if (!sel) return box.child(this.mono(div().tooltip(w.detail_hover), 12, "text_dim").child(w.select_file));
+    for (const l of overviewRows(r, sel, now)) {
+      box.child(h_flex().min_h(r.row_px).gap(8).items_start()
+        .child(this.mono(div().w(70).flex_none(), 11, "text_muted").child(l[0]))
+        .child(this.mono(div().flex_1().tooltip(l[1]), 12, l[2]).child(l[1])));
+    }
+    const text = previewText(r, this.peek);
+    box.child(v_flex().id("files-preview").flex_1().overflow_y_scrollbar().child(this.mono(div().tooltip(text), 12, this.peek && this.peek.reason ? "text_muted" : "text").child(text)));
+    const open = openState(r, sel, this.peek);
+    box.child(h_flex().h(r.row_px).items_center().child(this.button("files-open", w.open, () => this.openFile({ on: open.on, file: sel.path }), open.on, false, open.reason)));
+    return box;
+  }
+}

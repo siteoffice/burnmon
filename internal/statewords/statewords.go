@@ -40,3 +40,8 @@ var SkillWords = map[string]string{"in use": "in use", "idle": "idle", "unused":
 // holds the same words; a test keeps the two files equal.
 var MachineWords = map[string]string{"ok": "ok", "watch": "watch", "critical": "critical", "not measured": "not measured",
 	"night lane": "night lane", "test run": "test run", "headless browser": "headless browser"}
+
+// FileWords are the words of a file row in the Files panel: how the last call touched it, and a file that is
+// no longer there (rule 15). They are not state words of an agent, because a file has none. The mod's
+// rules.json holds the same words; a test keeps the two files equal.
+var FileWords = map[string]string{"written": "written", "edited": "edited", "gone": "gone"}

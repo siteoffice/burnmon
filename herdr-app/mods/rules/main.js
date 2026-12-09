@@ -416,7 +416,7 @@ export default class Rules extends View {
   // back: the view before the full Rules view, else Terminals.
   back() {
     const v = String(shared("znd.view.before") || "terminals");
-    const child = v !== "rules" && ["terminals", "settings", "burn", "git", "skills", "machine", "world"].indexOf(v) >= 0 ? v : "terminals";
+    const child = v !== "rules" && ["terminals", "settings", "burn", "git", "skills", "machine", "files", "world"].indexOf(v) >= 0 ? v : "terminals";
     setShared("znd.view", child);
     // The value "world" is the body child; every other value is a centre child of the cockpit.
     if (child === "world") {

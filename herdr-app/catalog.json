@@ -145,6 +145,20 @@
     "view": "machine"
   },
   {
+    "id": "znd-files",
+    "kind": "mod",
+    "title": "Files and Outputs",
+    "does": "What the agents wrote lately and your project files, opened in a side pane; znd files only reads.",
+    "needs": ["groundwork-layout", "znd", "znd-viewer"],
+    "recommends": [
+      { "id": "burnmon-dev", "reason": "Keeps the store that the Outputs list reads" }
+    ],
+    "source": { "repo": "burnmon", "folder": "herdr-app/mods/znd-files" },
+    "platforms": ["windows", "macos"],
+    "recipe": "herdr-app/mods/znd-files/RECIPE.md",
+    "view": "files"
+  },
+  {
     "id": "station",
     "kind": "mod",
     "title": "Station",

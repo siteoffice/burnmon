@@ -123,6 +123,11 @@
                           "content": { "mod": "machine", "props": { "view": "machine" } }
                         },
                         {
+                          "id": "files",
+                          "type": "block",
+                          "content": { "mod": "znd-files", "props": { "view": "files" } }
+                        },
+                        {
                           "id": "themes",
                           "type": "block",
                           "content": { "mod": "station", "props": { "view": "themes" } }
@@ -181,6 +186,11 @@
                           "id": "panel-machine",
                           "type": "block",
                           "content": { "mod": "machine", "props": { "view": "panel" } }
+                        },
+                        {
+                          "id": "panel-files",
+                          "type": "block",
+                          "content": { "mod": "znd-files", "props": { "view": "panel" } }
                         },
                         {
                           "id": "panel-soon",

@@ -15,6 +15,7 @@ import (
 
 	"burnmon/internal/controls"
 	"burnmon/internal/controlsenv"
+	"burnmon/internal/files"
 	"burnmon/internal/livecmd"
 	"burnmon/internal/rules"
 	"burnmon/internal/settings"
@@ -54,6 +55,8 @@ type deps struct {
 	skills func() skills.Env
 	// machine is where the read command machine looks; nil means there is nothing to read.
 	machine func() machineEnv
+	// files is where the read command files looks; nil means there is nothing to read.
+	files func() files.Env
 }
 
 func realDeps() deps {
@@ -91,6 +94,7 @@ func realDeps() deps {
 		},
 		skills:    func() skills.Env { return realSkillsEnv(exeDir, dataDir) },
 		machine:   func() machineEnv { return realMachineEnv(exeDir, dataDir) },
+		files:     func() files.Env { return realFilesEnv(exeDir, dataDir) },
 		zndConfig: func() (controlsenv.ZndConfig, error) { return controlsenv.LoadZndConfig(exeDir, dataDir) },
 		env: func(z controlsenv.ZndConfig) controls.Env {
 			snapPath, _ := snapshot.DefaultPath()
@@ -116,7 +120,10 @@ const usage = "usage: znd answer <gate-wait-id> approve|send-back (--dry-run | -
 	"       znd skin --json   (read command)\n" +
 	"       znd rules --json   (read command)\n" +
 	"       znd skills --json   (read command)\n" +
-	"       znd machine --json [--full]   (read command)"
+	"       znd machine --json [--full]   (read command)\n" +
+	"       znd files outputs --json [--since <hours>] [--limit <n>]   (read command)\n" +
+	"       znd files list --json --root <folder> [--dir <folder>]   (read command)\n" +
+	"       znd files peek --json --root <folder> --path <file> [--lines <n>]   (read command)"
 
 func run(args []string, stdout, stderr io.Writer, d deps) int {
 	if len(args) == 0 {
@@ -149,6 +156,8 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		return runSkills(args[1:], stdout, stderr, d)
 	case "machine":
 		return runMachine(args[1:], stdout, stderr, d)
+	case "files":
+		return runFiles(args[1:], stdout, stderr, d)
 	case "--version":
 		fmt.Fprintln(stdout, versionLine())
 		return exitOK

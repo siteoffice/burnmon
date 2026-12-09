@@ -56,3 +56,22 @@ func TestMachineWordsAreTheFourVerdictsAndTheThreeLaneKinds(t *testing.T) {
 		}
 	}
 }
+
+func TestFileWordsAreWrittenEditedAndGone(t *testing.T) {
+	want := []string{"written", "edited", "gone"}
+	if len(FileWords) != len(want) {
+		t.Fatalf("%d file words, want %d", len(FileWords), len(want))
+	}
+	for _, w := range want {
+		if FileWords[w] != w {
+			t.Errorf("file word %q reads %q", w, FileWords[w])
+		}
+	}
+	for _, w := range FileWords {
+		for _, state := range []string{"working", "needs you", "idle", "done"} {
+			if w == state {
+				t.Errorf("file word %q reuses the state word %q (a file has no state of the agent, rule 15)", w, state)
+			}
+		}
+	}
+}

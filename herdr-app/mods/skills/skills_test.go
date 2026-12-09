@@ -452,7 +452,7 @@ func TestFullViewSource(t *testing.T) {
 	if !regexp.MustCompile(`openInViewer\([\s\S]{0,400}"znd.view.before"[\s\S]{0,400}pane\.split`).MatchString(src) {
 		t.Error("openInViewer must keep the view in znd.view.before and show Terminals before pane.split")
 	}
-	if !strings.Contains(src, `["terminals", "settings", "burn", "git", "rules", "machine", "world"].indexOf(v)`) {
+	if !strings.Contains(src, `["terminals", "settings", "burn", "git", "rules", "machine", "files", "world"].indexOf(v)`) {
 		t.Error("Back must know the views it can return to, world included, and not skills")
 	}
 }
