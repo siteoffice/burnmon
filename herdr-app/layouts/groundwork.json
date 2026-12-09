@@ -118,6 +118,11 @@
                           "content": { "mod": "skills", "props": { "view": "skills" } }
                         },
                         {
+                          "id": "machine",
+                          "type": "block",
+                          "content": { "mod": "machine", "props": { "view": "machine" } }
+                        },
+                        {
                           "id": "themes",
                           "type": "block",
                           "content": { "mod": "station", "props": { "view": "themes" } }
@@ -171,6 +176,11 @@
                           "id": "panel-skills",
                           "type": "block",
                           "content": { "mod": "skills", "props": { "view": "panel" } }
+                        },
+                        {
+                          "id": "panel-machine",
+                          "type": "block",
+                          "content": { "mod": "machine", "props": { "view": "panel" } }
                         },
                         {
                           "id": "panel-soon",

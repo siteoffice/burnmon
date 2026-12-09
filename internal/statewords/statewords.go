@@ -34,3 +34,9 @@ var RuleWords = map[string]string{"guarded": "guarded", "by hand": "by hand", "h
 // them: it means a person waits. The mod's rules.json holds the same four words; a test keeps the two
 // files equal.
 var SkillWords = map[string]string{"in use": "in use", "idle": "idle", "unused": "unused", "no data": "no data"}
+
+// MachineWords are the four verdicts of a check and the three lane kinds of the Machine panel (rule 15).
+// "critical" is a colour of the panel (needs you), not the word of a waiting person. The mod's rules.json
+// holds the same words; a test keeps the two files equal.
+var MachineWords = map[string]string{"ok": "ok", "watch": "watch", "critical": "critical", "not measured": "not measured",
+	"night lane": "night lane", "test run": "test run", "headless browser": "headless browser"}

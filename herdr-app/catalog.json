@@ -133,6 +133,18 @@
     "view": "skills"
   },
   {
+    "id": "machine",
+    "kind": "mod",
+    "title": "Machine and Lanes",
+    "does": "Says whether the laptop is the problem and which lane holds it; runs znd machine, which only reads.",
+    "needs": ["groundwork-layout", "znd", "znd-viewer"],
+    "recommends": [],
+    "source": { "repo": "burnmon", "folder": "herdr-app/mods/machine" },
+    "platforms": ["windows", "macos"],
+    "recipe": "herdr-app/mods/machine/RECIPE.md",
+    "view": "machine"
+  },
+  {
     "id": "station",
     "kind": "mod",
     "title": "Station",

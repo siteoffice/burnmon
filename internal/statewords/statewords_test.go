@@ -39,3 +39,20 @@ func TestRuleStatesHaveOneWordEach(t *testing.T) {
 		}
 	}
 }
+
+func TestMachineWordsAreTheFourVerdictsAndTheThreeLaneKinds(t *testing.T) {
+	want := []string{"ok", "watch", "critical", "not measured", "night lane", "test run", "headless browser"}
+	if len(MachineWords) != len(want) {
+		t.Fatalf("%d machine words, want %d", len(MachineWords), len(want))
+	}
+	for _, w := range want {
+		if MachineWords[w] != w {
+			t.Errorf("machine word %q reads %q", w, MachineWords[w])
+		}
+	}
+	for _, v := range []string{"ok", "watch", "critical", "not measured"} {
+		if MachineWords[v] == Word("blocked") {
+			t.Errorf("verdict %q reads like a person who waits", v)
+		}
+	}
+}

@@ -52,6 +52,8 @@ type deps struct {
 	gitList func() settings.GitListEnv
 	// skills is where the read command skills looks; nil means there is nothing to read.
 	skills func() skills.Env
+	// machine is where the read command machine looks; nil means there is nothing to read.
+	machine func() machineEnv
 }
 
 func realDeps() deps {
@@ -88,6 +90,7 @@ func realDeps() deps {
 				LogPaths: []string{filepath.Join(cwd, ".groundwork", "agent-log.ndjson")}, Now: time.Now}
 		},
 		skills:    func() skills.Env { return realSkillsEnv(exeDir, dataDir) },
+		machine:   func() machineEnv { return realMachineEnv(exeDir, dataDir) },
 		zndConfig: func() (controlsenv.ZndConfig, error) { return controlsenv.LoadZndConfig(exeDir, dataDir) },
 		env: func(z controlsenv.ZndConfig) controls.Env {
 			snapPath, _ := snapshot.DefaultPath()
@@ -112,7 +115,8 @@ const usage = "usage: znd answer <gate-wait-id> approve|send-back (--dry-run | -
 	"       znd settings set <key> <value> (--dry-run | --yes)\n" +
 	"       znd skin --json   (read command)\n" +
 	"       znd rules --json   (read command)\n" +
-	"       znd skills --json   (read command)"
+	"       znd skills --json   (read command)\n" +
+	"       znd machine --json [--full]   (read command)"
 
 func run(args []string, stdout, stderr io.Writer, d deps) int {
 	if len(args) == 0 {
@@ -143,6 +147,8 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		return runRules(args[1:], stdout, stderr, d)
 	case "skills":
 		return runSkills(args[1:], stdout, stderr, d)
+	case "machine":
+		return runMachine(args[1:], stdout, stderr, d)
 	case "--version":
 		fmt.Fprintln(stdout, versionLine())
 		return exitOK

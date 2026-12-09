@@ -328,7 +328,8 @@ func (ps *ProcessSampler) Tick(copilotVSCodeConfigured bool) ([]ProcessGroupSamp
 	ps.rows = make([]ProcRow, 0, len(infoByPID))
 	for pid, p := range infoByPID {
 		ps.rows = append(ps.rows, ProcRow{PID: pid, PPID: p.PPID, Name: p.Name, Cmdline: p.Cmdline,
-			CreateTime: ps.reg[pid].createTime, Harness: harnessByPID[pid]})
+			CreateTime: ps.reg[pid].createTime, Harness: harnessByPID[pid],
+			CPUPct: cpuPctByPID[pid], MemMB: ramByPID[pid]})
 	}
 
 	sums := map[Harness]*ProcessGroupSample{}

@@ -86,6 +86,8 @@ type ProcRow struct {
 	Cmdline    string
 	CreateTime int64 // FILETIME, the process identity together with PID
 	Harness    Harness
+	CPUPct     float64 // percent of one core over the last two ticks; 0 on the first tick
+	MemMB      float64 // working set
 }
 
 // TickTiming is how long each phase of one Sampler.Tick took (WS2 alpha.7

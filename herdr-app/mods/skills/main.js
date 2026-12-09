@@ -456,7 +456,7 @@ export default class Skills extends View {
   // back: the view before the full Skills view, else Terminals.
   back() {
     const v = String(shared("znd.view.before") || "terminals");
-    const child = v !== "skills" && ["terminals", "settings", "burn", "git", "rules", "world"].indexOf(v) >= 0 ? v : "terminals";
+    const child = v !== "skills" && ["terminals", "settings", "burn", "git", "rules", "machine", "world"].indexOf(v) >= 0 ? v : "terminals";
     setShared("znd.view", child);
     // The value "world" is the body child; every other value is a centre child of the cockpit.
     if (child === "world") {

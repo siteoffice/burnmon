@@ -11,7 +11,7 @@ const MAX_LINES = 4000;
 // viewer kept the centre view that covered the terminals there; "" means none (Terminals showed already).
 function restoreChild(before) {
   const v = String(before || "");
-  return ["settings", "burn", "git", "rules", "skills", "world"].indexOf(v) >= 0 ? v : "";
+  return ["settings", "burn", "git", "rules", "skills", "machine", "world"].indexOf(v) >= 0 ? v : "";
 }
 
 export default class ZndViewer extends View {
@@ -19,6 +19,9 @@ export default class ZndViewer extends View {
     // The props come from props() (herdr.d.ts), as in next-move and burn.
     const given = props() || initProps || {};
     this.file = given.file || "";
+    // props.text is a snippet shown as text, not a file (the Machine panel's fix and stop snippets); props.title names it.
+    this.text = typeof given.text === "string" ? given.text : null;
+    this.title = given.title || "";
     this.tokens = {};
     this.tokensOk = false;
     this.tokensRead = false;
@@ -28,7 +31,7 @@ export default class ZndViewer extends View {
     this.fhPool = [];
     this.focus = cx.focus_handle();
     for (let i = 0; i < 48; i++) this.fhPool.push(cx.focus_handle());
-    this.note = this.file ? "Loading" : "No file given";
+    this.note = this.text !== null ? this.title : this.file ? "Loading" : "No file given";
     cx.spawn(async (cx2) => {
       try {
         const tf = await readTextFile(appHome() + "/tokens/znd.json");
@@ -39,6 +42,11 @@ export default class ZndViewer extends View {
         this.tokens = {};
       }
       this.tokensRead = true;
+      if (this.text !== null) {
+        this.lines = this.text.split("\n").slice(0, MAX_LINES);
+        cx2.notify();
+        return;
+      }
       if (!this.file) {
         cx2.notify();
         return;
