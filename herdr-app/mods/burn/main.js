@@ -217,6 +217,14 @@ function flatten(doc) {
   return rows;
 }
 
+// burnReads: whether a view of this mod shows, so the data timer may read. The burn line shows all the
+// time and keeps its timer, so the needs-you colour needs no panel open. The compact panel shows while the
+// panel column holds Burn; the full view shows while the centre stack holds Burn (run B26, step 6).
+function burnReads(kind, panel, view) {
+  if (kind === "line") return true;
+  return kind === "panel" ? String(panel || "") === "burn" : String(view || "") === "burn";
+}
+
 function normDoc(doc) {
   return {
     atMs: Date.parse(doc.written_at),
@@ -292,6 +300,10 @@ export default class Burn extends View {
   startTimer(cx) {
     cx.timer.every(this.rules.poll_ms, (cx2) => {
       const w = window();
+      if (!burnReads(this.kind, shared("znd.panel"), shared("znd.view"))) {
+        this.wasShown = false;
+        return;
+      }
       if (w && w.visible === false && Date.now() - this.lastReadMs < this.rules.hidden_poll_ms) return;
       cx2.spawn(async (cx3) => {
         // A copy that started before the token file was in the app home reads it
@@ -300,6 +312,20 @@ export default class Burn extends View {
         await this.refresh(cx3);
         cx3.notify();
       });
+    });
+  }
+
+  // wakeRead: the first draw after a view starts to show reads at once, so the data is not a tick late.
+  wakeRead(cx) {
+    if (!this.rules || !burnReads(this.kind, shared("znd.panel"), shared("znd.view"))) {
+      this.wasShown = false;
+      return;
+    }
+    if (this.wasShown) return;
+    this.wasShown = true;
+    cx.spawn(async (cx2) => {
+      await this.refresh(cx2);
+      cx2.notify();
     });
   }
 
@@ -496,6 +522,7 @@ export default class Burn extends View {
   render(cx) {
     this.rcx = cx;
     this.fhRelease();
+    this.wakeRead(cx);
     if (!this.tokensOk) return this.renderNoTokens();
     if (!this.rules) {
       return v_flex().size_full().bg(this.tok("surface")).p(8).child(div().text_size(13).text_color(this.tok("text_dim")).child("Loading"));

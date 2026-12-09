@@ -308,7 +308,7 @@ func TestPageGitAsksAgainWhileLoading(t *testing.T) {
 // remotes; each section keeps its size and puts the rest behind "+N more".
 func TestPageGitRepoSections(t *testing.T) {
 	mustContain(t, "drawRepo", "laneEl(w.lane", "laneEl(br.lane", "'Worktrees, sessions matched by folder name'", "'Local branches'", "'Pull requests'",
-		"'Tags, newest first'", "'Remotes'", "w.sessions", "br.merged", "d.pr_line", "'Switch on GitHub pull requests in Settings to see them.'")
+		"'Tags, newest first'", "'Remotes'", "w.sessions", "br.merged", "d.pr_line", "'Set Git reading to Git and GitHub in Settings to see them.'")
 	mustContain(t, "gitSection", "'+' + (list.length - fit) + ' more'", "more.title", "data-title")
 }
 

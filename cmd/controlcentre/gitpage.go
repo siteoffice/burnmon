@@ -134,15 +134,83 @@ func gitView(e bindEnv, req GitRequest) centre.GitView {
 	if e.git == nil {
 		return centre.GitView{Root: e.rootNow(), Line: "The Git page is not available in this build.", Repos: []centre.GitRepo{}, Pages: []centre.Span{}}
 	}
-	// One setting for every Git view: git_read of znd.json. Off reads nothing, local runs git only,
-	// github also runs gh. While znd.json has no key, the old git_prs of controlcentre.json counts.
-	switch settings.GitRead("", e.dataDir) {
-	case centre.GitReadOff:
+	// One setting for every Git view: git_read of znd.json, looked up beside the exe first as znd does.
+	// Off reads nothing, local runs git only, github also runs gh.
+	setting := gitReadNow(e)
+	if setting == centre.GitReadOff {
 		return centre.GitView{Root: e.rootNow(), Line: GitReadOffLine, Repos: []centre.GitRepo{}, Pages: []centre.Span{}, Summary: centre.LaneSummaryOf(nil)}
-	case centre.GitReadGithub:
-		return e.git.ViewStage(e.rootNow(), true, req.Refresh, req.Rows, req.Stage)
 	}
-	return e.git.ViewStage(e.rootNow(), false, req.Refresh, req.Rows, req.Stage)
+	// The one reader (settings.ReadGitList) runs in the background and writes the shared cache, so the
+	// read time here is the one znd git list prints. The scanner below still builds the rows and the
+	// detail page, which need more than the cache holds.
+	readAt, reading := "", false
+	if e.gitRead != nil {
+		readAt, reading = e.gitRead.start(req.Refresh)
+	}
+	v := e.git.ViewStage(e.rootNow(), setting == centre.GitReadGithub, req.Refresh, req.Rows, req.Stage)
+	if readAt != "" {
+		v.ReadAt = readAt
+	}
+	if reading {
+		v.Loading = true
+	}
+	return v
+}
+
+// gitReadNow is the setting git_read: znd.json beside the exe, else in the data folder.
+func gitReadNow(e bindEnv) string { return settings.GitRead(e.exeDir, e.dataDir) }
+
+// gitReadSet is the ccGitReadSet handler: it saves git_read to znd.json through internal\settings.
+func gitReadSet(e bindEnv, value string) error { return settings.SetGitRead(e.exeDir, e.dataDir, value) }
+
+// gitListEnv is one call of the one reader.
+type gitListEnv = settings.GitListEnv
+
+// gitReadBox runs the one reader in the background and keeps its last answer.
+type gitReadBox struct {
+	mu      sync.Mutex
+	env     func(refresh bool) settings.GitListEnv
+	running bool
+	readAt  string
+	done    chan struct{}
+}
+
+func newGitReadBox(env func(refresh bool) settings.GitListEnv) *gitReadBox {
+	return &gitReadBox{env: env}
+}
+
+// start begins a reading unless one runs. It returns the read time of the last finished reading and
+// whether one still runs.
+func (b *gitReadBox) start(refresh bool) (string, bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if !b.running {
+		b.running = true
+		done := make(chan struct{})
+		b.done = done
+		env := b.env(refresh)
+		go func() {
+			res, err := settings.ReadGitList(env)
+			b.mu.Lock()
+			if err == nil && res.ReadAt != "" {
+				b.readAt = res.ReadAt
+			}
+			b.running = false
+			b.mu.Unlock()
+			close(done)
+		}()
+	}
+	return b.readAt, b.running
+}
+
+// wait blocks until the reading that runs now has finished (tests).
+func (b *gitReadBox) wait() {
+	b.mu.Lock()
+	d := b.done
+	b.mu.Unlock()
+	if d != nil {
+		<-d
+	}
 }
 
 // GitReadOffLine is what a Git view says while git_read is off.

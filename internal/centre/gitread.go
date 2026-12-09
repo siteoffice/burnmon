@@ -22,6 +22,9 @@ const GitReadFresh = 30 * time.Second
 // GitReadPRLine is the line of a reading that runs no gh.
 const GitReadPRLine = "Pull requests not read. Turn on GitHub in Settings, Git reading."
 
+// GitReadNotRead is the note of the Review and Merged stages in a reading that runs no gh.
+const GitReadNotRead = "not read"
+
 // GitReadRepo is one repo of the cache: the list item, its open branches and its worktrees.
 type GitReadRepo struct {
 	GitRepoItem
@@ -158,9 +161,23 @@ func scanForCache(o GitReadOptions) GitReadResult {
 	}
 	for _, rs := range sc.repos {
 		it := rs.item()
+		if !prsOn {
+			it.Lane = markNotRead(it.Lane)
+		}
 		wts := append([]GitWorktree{}, rs.worktrees...)
 		ob := append([]OpenBranch{}, rs.repo.OpenBranches...)
 		res.Repos = append(res.Repos, GitReadRepo{GitRepoItem: it, OpenBranches: ob, Worktrees: wts})
 	}
 	return res
+}
+
+// markNotRead returns a copy of lane whose Review and Merged stages carry the note "not read".
+func markNotRead(lane []LaneStage) []LaneStage {
+	out := append([]LaneStage(nil), lane...)
+	for i := range out {
+		if out[i].Stage == "Review" || out[i].Stage == "Merged" {
+			out[i].Note = GitReadNotRead
+		}
+	}
+	return out
 }

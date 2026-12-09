@@ -251,3 +251,36 @@ func TestReadGitListsWorkRepoBesideBareOrigin(t *testing.T) {
 		t.Errorf("repos = %v, want only 50_projects/zz-git-test/work", ids)
 	}
 }
+
+// B26.4, F11: in local the Review and Merged stages say "not read" in their own note, as the pull request
+// line does, so the list never shows a quiet stage that was not looked at. github keeps the real notes.
+func TestReadGitLocalMarksReviewAndMergedNotRead(t *testing.T) {
+	root := gitFixtures(t)
+	d := newReadDeps()
+	local, err := ReadGit(readOpts(t, root, d, GitReadLocal))
+	if err != nil || len(local.Repos) == 0 {
+		t.Fatalf("local read = %+v, %v", local, err)
+	}
+	for _, r := range local.Repos {
+		for _, s := range r.Lane {
+			isPR := s.Stage == "Review" || s.Stage == "Merged"
+			if isPR && s.Note != GitReadNotRead {
+				t.Errorf("%s: stage %s note %q, want %q", r.Name, s.Stage, s.Note, GitReadNotRead)
+			}
+			if !isPR && s.Note == GitReadNotRead {
+				t.Errorf("%s: stage %s must not say not read", r.Name, s.Stage)
+			}
+		}
+	}
+	gh, err := ReadGit(readOpts(t, root, newReadDeps(), GitReadGithub))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range gh.Repos {
+		for _, s := range r.Lane {
+			if s.Note == GitReadNotRead {
+				t.Errorf("github: %s stage %s says not read", r.Name, s.Stage)
+			}
+		}
+	}
+}

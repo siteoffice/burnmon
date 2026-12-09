@@ -37,6 +37,12 @@ const SKIN_CHIP_H = 12;
 const SKIN_SWATCH_H = 6 * 2 + ROW_H + 4 + SKIN_CHIP_H;
 const SKIN_H = SKIN_SWATCH_H + ROW_H + 2 + 4 + 6 * 2 + 4;
 
+// floorReads: whether the floor shows, so its data tick may read. The floor is the world view; while another
+// view covers the body the tick reads nothing (run B26, step 6).
+function floorReads(view) {
+  return String(view || "") === "world";
+}
+
 function fill(text, values) {
   let out = String(text);
   for (const k of Object.keys(values)) out = out.split("{" + k + "}").join(String(values[k]));
@@ -1813,6 +1819,7 @@ export default class Station extends View {
       // The data tick of the floor: a new snapshot or burn state moves No.Far one step.
       if (this.kind === "floor") {
         cx2.timer.every(this.rules ? this.rules.poll_ms : 3000, (cx3) => {
+          if (!floorReads(shared(VIEW_SLOT))) return;
           cx3.spawn(async (cx4) => {
             if (await this.tickData()) cx4.notify();
           });

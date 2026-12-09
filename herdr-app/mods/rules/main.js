@@ -392,8 +392,8 @@ export default class Rules extends View {
   // openInViewer: show Terminals first when a centre view covers them, then open the viewer beside a terminal.
   openInViewer(mod, file) {
     const p = viewerSteps(shared("znd.view"));
+    setShared("znd.view.before", p.before);
     if (p.terminals) {
-      setShared("znd.view.before", p.before);
       setShared("znd.view", "terminals");
       run("layout.select", { stack: "body", child: "cockpit" });
       run("layout.select", { stack: "centre", child: "terminals" });

@@ -261,6 +261,23 @@ function snapState(rules, snap, nowMs) {
 }
 
 // tickMark: the indicator of a Save row. The Checkbox has no styling, so the mod draws it (rules.tick_marks).
+// detailExtra: the lines of the right half under the six stages: the open branches (name, kind, where each
+// stops) and the worktrees (name, branch, changed count or "clean", the sessions in its folder). An empty list
+// gets one plain line, so the half never reads as broken (rule 20).
+function detailExtra(rules, repo) {
+  const w = rules.words;
+  const branches = (repo.open_branches || []).map((b) => ({ text: b.name + " (" + (b.kind || "branch") + ")", note: b.note || "" }));
+  if (branches.length === 0) branches.push({ text: w.no_open_branches, note: "" });
+  const worktrees = (repo.worktrees || []).map((x) => {
+    const where = x.detached || !x.branch ? w.detached : x.branch;
+    const state = x.missing ? w.worktree_missing : x.dirty > 0 ? fill(w.worktree_dirty, { n: x.dirty }) : w.worktree_clean;
+    const note = [state].concat(x.main ? [w.worktree_main] : [], x.sessions || []).join(", ");
+    return { text: x.name + " on " + where, note: note };
+  });
+  if (worktrees.length === 0) worktrees.push({ text: w.no_worktrees, note: "" });
+  return { branches: branches, worktrees: worktrees };
+}
+
 function tickMark(rules, on) {
   return on ? rules.tick_marks.on : rules.tick_marks.off;
 }
@@ -827,9 +844,9 @@ export default class Git extends View {
         }
       })
       .child(head)
-      .child(this.renderColumns())
-      .child(v_flex().flex_1().overflow_y_scrollbar().children(rows))
-      .child(this.renderDetail(sel, st))
+      .child(h_flex().id("git-split").flex_1().min_h(0)
+        .child(v_flex().flex_1().min_w(0).child(this.renderColumns()).child(v_flex().flex_1().overflow_y_scrollbar().children(rows)))
+        .child(this.renderDetail(sel, st)))
       .child(this.renderStrip(sel, cx));
   }
 
@@ -867,7 +884,7 @@ export default class Git extends View {
   renderDetail(repo, st) {
     const r = this.rules;
     const w = r.words;
-    const box = v_flex().h(r.row_px * 8).px(8).bg(this.tok("surface_raised"));
+    const box = v_flex().id("git-detail").flex_1().min_w(0).px(8).bg(this.tok("surface_raised")).overflow_y_scrollbar();
     if (!repo) return box.child(this.mono(div(), 12, "text_dim").child(w.pick));
     const line = (a, b, c) => h_flex().h(r.row_px).gap(8).items_center()
       .child(this.mono(div().w(70).flex_none(), 11, "text_muted").child(a))
@@ -885,7 +902,17 @@ export default class Git extends View {
       const f = fits[recipe];
       buttons.child(this.button("git-b-" + recipe, r.recipe_labels[recipe], (e, cx2) => this.pick(repo, recipe, cx2), f.on, !(this.strip && this.strip.recipe === recipe && this.strip.repoId === repo.id), f.reason));
     }
-    return box.child(buttons);
+    box.child(buttons);
+    // The open branches and the worktrees (run B26, step 7), each line with its note on hover.
+    const extra = detailExtra(r, repo);
+    box.child(this.mono(div().h(r.row_px).flex().items_center(), 11, "text_muted").child(w.open_branches_label));
+    const pair = (x) => h_flex().h(r.row_px).gap(8).items_center()
+      .child(this.mono(div().flex_1().truncate().tooltip(x.text), 12, "text").child(x.text))
+      .child(this.mono(div().flex_1().truncate().tooltip(x.note), 12, "text_muted").child(x.note));
+    for (const b of extra.branches) box.child(pair(b));
+    box.child(this.mono(div().h(r.row_px).flex().items_center(), 11, "text_muted").child(w.worktrees_label));
+    for (const x of extra.worktrees) box.child(pair(x));
+    return box;
   }
 
   // renderStrip: the confirm strip, six rows, fixed. Empty it says "Pick a button on a repo". It holds the

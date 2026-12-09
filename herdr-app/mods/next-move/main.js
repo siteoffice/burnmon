@@ -174,6 +174,22 @@ async function readJson(path) {
   }
 }
 
+// waitsReads: whether a view that reads the waits shows. The banner shows all the time and keeps its timer, so
+// the needs-you colour comes on with no panel open. The compact panel shows while the panel column holds
+// Waits (run B26, step 6).
+function waitsReads(kind, panel, view) {
+  if (kind === "panel") return String(panel || "") === "waits";
+  return true;
+}
+
+// viewerSteps: what runs before pane.split opens the viewer. The viewer opens beside a terminal, so while
+// a centre view covers the terminals the mod shows Terminals first and keeps that view in znd.view.before,
+// so Back returns to it (run B26, step 8). Each mod holds its copy of this function: a mod cannot call another.
+function viewerSteps(view) {
+  const v = String(view || "terminals");
+  return v === "terminals" ? { terminals: false, before: "" } : { terminals: true, before: v };
+}
+
 export default class NextMove extends View {
   init(initProps, cx) {
     // The layout props come from props() (herdr.d.ts); the first argument of init
@@ -302,6 +318,7 @@ export default class NextMove extends View {
         } catch (e) {
           return;
         }
+        if (!waitsReads(this.kind, shared("znd.panel"), shared("znd.view"))) continue;
         await this.refresh();
         cx2.notify();
       }
@@ -309,10 +326,28 @@ export default class NextMove extends View {
     // A Foreman change writes no snapshot, and a closed BurnMon writes nothing, so the
     // data tick runs for every source: refresh re-reads the snapshot and its age.
     cx.timer.every(this.rules ? this.rules.poll_ms : 3000, (cx2) => {
+      if (!waitsReads(this.kind, shared("znd.panel"), shared("znd.view"))) {
+        this.wasShown = false;
+        return;
+      }
       cx2.spawn(async (cx3) => {
         await this.refresh();
         cx3.notify();
       });
+    });
+  }
+
+  // wakeRead: the first draw after the panel starts to show reads at once, so the list is not a tick late.
+  wakeRead(cx) {
+    if (!this.rules || this.kind === "banner" || !waitsReads(this.kind, shared("znd.panel"), shared("znd.view"))) {
+      this.wasShown = false;
+      return;
+    }
+    if (this.wasShown) return;
+    this.wasShown = true;
+    cx.spawn(async (cx2) => {
+      await this.refresh();
+      cx2.notify();
     });
   }
 
@@ -452,7 +487,19 @@ export default class NextMove extends View {
   openItem(item) {
     const file = this.itemFile(item);
     if (!file) return;
-    run("pane.split", { direction: "right", mod: "znd-viewer", props: { file: file } });
+    this.openInViewer("znd-viewer", file);
+  }
+
+  // openInViewer: show Terminals first when a centre view covers them, then open the viewer beside a terminal.
+  openInViewer(mod, file) {
+    const p = viewerSteps(shared("znd.view"));
+    setShared("znd.view.before", p.before);
+    if (p.terminals) {
+      setShared("znd.view", "terminals");
+      run("layout.select", { stack: "body", child: "cockpit" });
+      run("layout.select", { stack: "centre", child: "terminals" });
+    }
+    run("pane.split", { direction: "right", mod: mod, props: { file: file } });
   }
 
   showCentre(child) {
@@ -559,6 +606,7 @@ export default class NextMove extends View {
   render(cx) {
     this.rcx = cx;
     this.fhRelease();
+    if (this.kind === "waits" || this.kind === "panel") this.wakeRead(cx);
     if (!this.tokensOk) return this.renderNoTokens();
     if (!this.rules) {
       return v_flex().size_full().bg(this.tok("surface")).p(8).child(div().text_size(13).text_color(this.tok("text_dim")).child("Loading"));
