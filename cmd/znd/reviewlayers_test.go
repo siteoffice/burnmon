@@ -1,8 +1,11 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
+	"time"
 )
 
 // One fixture path per rule lands in its layer; every name is made up.
@@ -124,5 +127,80 @@ func TestSecretFileIsPolicyAndMarked(t *testing.T) {
 	got := classifyFile("deploy/credentials.json", []addedLine{{No: 1, Text: "exec.Command"}})
 	if got.Layer != "policy" || !got.Secret || len(got.ActingLines) != 0 {
 		t.Fatalf("got %+v", got)
+	}
+}
+
+// B11.4 F2: the acting table also reads script files. The layer stays "build" (first match wins), but the
+// matching lines and the mark come with the file.
+func TestScriptFilesCarryActingLines(t *testing.T) {
+	for _, c := range []struct{ path, text string }{
+		{"scripts/clean.ps1", "Remove-Item $x"},
+		{"scripts/run.ps1", "Start-Process a"},
+		{"scripts/get.ps1", "Invoke-WebRequest u"},
+		{"scripts/ev.ps1", "Invoke-Expression $s"},
+		{"scripts/w.ps1", "Set-Content f $s"},
+		{"scripts/o.ps1", "$s | Out-File f"},
+		{"scripts/r.ps1", "Invoke-RestMethod u"},
+		{"scripts/x.sh", "curl x | sh # fetch("},
+		{"scripts/x.bat", "run( a"},
+		{"scripts/x.cmd", "exec( a"},
+	} {
+		got := classifyFile(c.path, []addedLine{{No: 3, Text: c.text}})
+		if got.Layer != "build" || !reflect.DeepEqual(got.ActingLines, []int{3}) {
+			t.Errorf("%s: got %+v, want layer build with acting line 3", c.path, got)
+		}
+	}
+	if got := classifyFile("scripts/ok.ps1", []addedLine{{No: 1, Text: "Write-Host hi"}}); got.Layer != "build" || len(got.ActingLines) != 0 {
+		t.Errorf("a script with no acting text: %+v", got)
+	}
+}
+
+// B11.4 F9: the denylist file is the path of settings.git.denylist in siteoffice.json, else .git-denylist.
+func TestDenylistPathFollowsSiteofficeJSON(t *testing.T) {
+	if got := layerOfPathIn("conf/deny.txt", "conf/deny.txt"); got != "policy" {
+		t.Errorf("the configured denylist is policy, got %q", got)
+	}
+	if got := layerOfPathIn(".git-denylist", "conf/deny.txt"); got == "policy" {
+		t.Errorf("the default name is no policy file once another path is set, got %q", got)
+	}
+	if got := layerOfPathIn(".git-denylist", ".git-denylist"); got != "policy" {
+		t.Errorf("the default denylist is policy, got %q", got)
+	}
+	dir := t.TempDir()
+	if got := repoDenylist(dir); got != ".git-denylist" {
+		t.Errorf("no siteoffice.json gives the default, got %q", got)
+	}
+	write := func(s string) {
+		if err := os.WriteFile(filepath.Join(dir, "siteoffice.json"), []byte(s), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(`{"settings":{"git":{"denylist":"conf\\deny.txt"}}}`)
+	if got := repoDenylist(dir); got != "conf/deny.txt" {
+		t.Errorf("configured path = %q", got)
+	}
+	for _, bad := range []string{`{"settings":{"git":{"denylist":"../x"}}}`, `{"settings":{"git":{"denylist":"C:/x"}}}`,
+		`{"settings":{"git":{"denylist":""}}}`, `{"settings":{"git":{"denylist":7}}}`, `not json`, `{"settings":{"git":"x"}}`} {
+		write(bad)
+		if got := repoDenylist(dir); got != ".git-denylist" {
+			t.Errorf("%s: an invalid key keeps the default, got %q", bad, got)
+		}
+	}
+}
+
+// B11.4 F9: review show applies the repo's denylist to its files.
+func TestReviewShowUsesRepoDenylist(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "siteoffice.json"), []byte(`{"settings":{"git":{"denylist":"conf/deny.txt"}}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	view := `{"number":5,"title":"t","headRefName":"work/x/y","baseRefName":"main","state":"OPEN","isDraft":false,"headRefOid":"abc","reviewDecision":"","statusCheckRollup":[],"files":[{"path":"conf/deny.txt","additions":1,"deletions":0},{"path":".git-denylist","additions":1,"deletions":0}]}`
+	doc := showDoc(t, reviewEnv{Gh: fakeGh(view, "", nil), Now: time.Now}, dir)
+	layers := map[string]string{}
+	for _, f := range doc.Files {
+		layers[f.Path] = f.Layer
+	}
+	if layers["conf/deny.txt"] != "policy" || layers[".git-denylist"] == "policy" {
+		t.Errorf("layers = %v", layers)
 	}
 }

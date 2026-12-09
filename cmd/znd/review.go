@@ -312,9 +312,10 @@ func reviewShowDoc(env reviewEnv, repo string, pr int) (reviewShow, error) {
 	for _, l := range reviewLayers {
 		doc.LayerCounts[l] = 0
 	}
+	denylist := repoDenylist(repo)
 	for _, f := range v.Files {
 		block := blocks[f.Path]
-		rf := classifyFile(f.Path, parseAddedLines(strings.Join(block, "\n")))
+		rf := classifyFileIn(f.Path, parseAddedLines(strings.Join(block, "\n")), denylist)
 		rf.Adds, rf.Dels = f.Additions, f.Deletions
 		rf.Binary = blockIsBinary(block)
 		rf.OldPath = blockRenamedFrom(block)

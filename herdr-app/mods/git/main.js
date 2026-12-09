@@ -332,7 +332,10 @@ function headlineOf(rules, doc) {
   if (c.acting > 0) return c.acting === 1 ? h.acting_one : fill(h.acting_many, { n: c.acting });
   const checks = doc && doc.pr ? doc.pr.checks : "";
   if (checks === "fail") return h.checks_fail;
-  if (!(doc && doc.receipt && doc.receipt.found)) return h.no_receipt;
+  // A diff that was too large or too slow was never read for acting code, so it never reads as calm.
+  if (doc && doc.diff_note) return doc.diff_note;
+  const rec = doc && doc.receipt;
+  if (!(rec && rec.found)) return (rec && rec.reason) || h.no_receipt;
   if (checks === "pending") return h.checks_pending;
   if (checks === "") return h.no_checks;
   return h.calm;
@@ -353,6 +356,39 @@ function landGate(rules, onScreenSha, fresh) {
   if (fresh.pr.state !== "OPEN") return { ok: false, text: w.review_closed };
   if (fresh.pr.head_sha !== onScreenSha) return { ok: false, text: w.review_changed };
   return { ok: true, text: "" };
+}
+
+// landState: whether the Land button works, and the hover when it does not. A read error (gh signed out, a
+// timeout) turns it off with the error line, a merged or closed pull request with its own line.
+function landState(rules, doc, err) {
+  if (err) return { on: false, tip: err };
+  if (!doc) return { on: false, tip: "" };
+  if (doc.pr.state !== "OPEN") return { on: false, tip: rules.words.review_closed };
+  return { on: true, tip: "" };
+}
+
+// headMoved: a head that differs from the one the screen showed means the diff on screen is of the old head.
+// It returns the diff state with a newer sequence number and no diff, and the picked file to read again, or
+// no pick when that file left the pull request. A first read (no old head) is no move.
+function headMoved(st, selected, oldSha, doc) {
+  const sha = doc && doc.pr ? doc.pr.head_sha : "";
+  if (!oldSha || !sha || oldSha === sha) return { moved: false, st: st, selected: selected, reread: "" };
+  const still = (doc.files || []).some((f) => f.path === selected);
+  return { moved: true, st: Object.assign({}, st, { latest: st.latest + 1, diff: null }), selected: still ? selected : "", reread: still ? selected : "" };
+}
+
+// rowPress: Enter on a focused row of the layers list does what a single click does.
+function rowPress(key) {
+  return key === "enter";
+}
+
+// receiptRows: the checks of the pass receipt as rows, the failed ones first, at most six, then one line with
+// the count of the rest, so a failed check never hides behind a pass receipt.
+function receiptRows(rules, checks) {
+  const all = (checks || []).slice().sort((a, b) => (a.exit !== 0 ? 0 : 1) - (b.exit !== 0 ? 0 : 1));
+  const rows = all.slice(0, 6).map((ck) => ({ text: fill(rules.review_words.receipt_check, { command: ck.command, exit: ck.exit }), ok: ck.exit === 0 }));
+  if (all.length > 6) rows.push({ text: fill(rules.review_words.more_checks, { n: all.length - 6 }), ok: true });
+  return rows;
 }
 
 // landStripRepo: the repo object the Land strip works on, built from the pull request on screen.
@@ -667,7 +703,8 @@ export default class Git extends View {
 
   fh(id) {
     this.fhSeen[id] = true;
-    if (!this.fhs[id]) this.fhs[id] = this.fhPool.pop() || this.focus;
+    // A pull request can have more rows than the pool holds, so a row gets a handle of its own when the pool is empty.
+    if (!this.fhs[id]) this.fhs[id] = this.fhPool.pop() || (this.rcx ? this.rcx.focus_handle() : this.focus);
     return this.fhs[id];
   }
 
@@ -878,7 +915,19 @@ export default class Git extends View {
     if (this.rcx) this.rcx.notify();
     const got = await this.readShow(k.repo, k.pr);
     if (!this.rv || this.rv.key !== key) return;
+    const before = this.rv.doc;
     this.rv = Object.assign({}, this.rv, { doc: got.doc || this.rv.doc, err: got.err, loading: false, readAtMs: got.doc ? Date.now() : this.rv.readAtMs });
+    if (got.doc) this.resetDiffOnMove(before, got.doc);
+  }
+
+  // resetDiffOnMove: a head that moved leaves the diff on screen stale, because the diff state is keyed by path
+  // only. Clear it and read the picked file again (or drop the pick when the file left the pull request).
+  resetDiffOnMove(before, after) {
+    const m = headMoved(this.diffSt, this.selectedFile, before && before.pr ? before.pr.head_sha : "", after);
+    if (!m.moved) return;
+    this.diffSt = m.st;
+    this.selectedFile = m.selected;
+    if (m.reread && this.rcx) this.loadDiff(m.reread, this.rcx);
   }
 
   // Refresh (event 2 of 3): read the same pull request again.
@@ -926,7 +975,7 @@ export default class Git extends View {
       this.diffBusy = false;
       const next = this.diffPending;
       this.diffPending = "";
-      if (next && next !== path) this.loadDiff(next, cx2);
+      if (next) this.loadDiff(next, cx2);
       cx2.notify();
     });
   }
@@ -940,7 +989,12 @@ export default class Git extends View {
     const onScreen = rv.doc.pr.head_sha;
     cx.spawn(async (cx2) => {
       const got = await this.readShow(rv.repo, rv.doc.pr.number);
-      if (got.doc && this.rv) this.rv = Object.assign({}, this.rv, { doc: got.doc, err: "", readAtMs: Date.now() });
+      if (got.doc && this.rv) {
+        this.rv = Object.assign({}, this.rv, { doc: got.doc, err: "", readAtMs: Date.now() });
+        this.resetDiffOnMove(rv.doc, got.doc);
+      } else if (!got.doc && this.rv) {
+        this.rv = Object.assign({}, this.rv, { err: got.err });
+      }
       const gate = landGate(this.rules, onScreen, got.doc);
       if (!gate.ok) {
         this.landMsg = gate.text || got.err;
@@ -1191,13 +1245,16 @@ export default class Git extends View {
         fill(rw.totals, { n: doc.totals.files, a: doc.totals.adds, d: doc.totals.dels }) + (p.state !== "OPEN" ? "  " + String(p.state).toLowerCase() : "");
       const ageS = rv.readAtMs ? Math.max(0, (Date.now() - rv.readAtMs) / 1000) : 0;
       source = ageS < 2 ? rw.source_now : fill(rw.source, { age: fmtAge(r, ageS) });
+      if (doc.diff_note) headText += "  " + doc.diff_note;
     } else if (rv && rv.loading) {
       headText = rw.reading;
     }
+    // A read error shows in the head line, also when an older read is still on screen.
+    if (rv && rv.err) headText = rv.err;
     const busy = !!rv && rv.loading;
     const head = h_flex().h(r.row_px).px(8).gap(8).items_center()
       .child(this.button("review-back", w.back, () => this.back(), true))
-      .child(this.mono(div().flex_1().truncate().tooltip(headText), 13, "text").child(headText))
+      .child(this.mono(div().flex_1().truncate().tooltip(headText), 13, rv && rv.err ? "warn" : "text").child(headText))
       .child(this.mono(div().flex_none().tooltip(rv && rv.readAtMs ? fmtExact(rv.readAtMs) : ""), 12, "text_dim").child(source))
       .child(this.button("review-refresh", w.review_refresh, () => this.refreshReview(cx), !!rv && !busy, true, busy ? rw.reading : ""));
     if (!doc) return frame([head, this.renderReviewEmpty(cx)]);
@@ -1207,8 +1264,16 @@ export default class Git extends View {
     const listRows = [];
     for (const g of groups) {
       listRows.push(h_flex().id("review-g-" + g.layer).h(r.row_px).px(8).gap(8).items_center().bg(this.tok("surface_raised"))
+        .track_focus(this.fh("review-g-" + g.layer))
+        .focus((s) => s.border_2().border_color(this.tok("text")))
         .hover((s) => s.bg(this.tok("surface_hover")))
         .on_click((e, cx2) => this.toggleGroup(g.layer, cx2))
+        .on_key_down((e, cx2) => {
+          if (rowPress(e.keystroke)) {
+            cx2.stop_propagation();
+            this.toggleGroup(g.layer, cx2);
+          }
+        })
         .child(this.mono(div().flex_1().truncate().tooltip(g.word), 12, r.layer_tokens[g.layer] || "text")
           .child((g.folded ? "+ " : "- ") + (g.count === 1 ? fill(rw.group_one, { layer: g.word }) : fill(rw.group, { layer: g.word, n: g.count })))));
       if (g.folded) continue;
@@ -1260,8 +1325,16 @@ export default class Git extends View {
     const path = f.old_path ? f.old_path + " -> " + f.path : f.path;
     return h_flex().id("review-f-" + f.path).h(r.row_px).px(8).gap(8).items_center()
       .bg(picked ? this.tok("surface_selected") : this.tok("surface"))
+      .track_focus(this.fh("review-f-" + f.path))
+      .focus((s) => s.border_2().border_color(this.tok("text")))
       .hover((s) => s.bg(this.tok("surface_hover")))
       .on_click((e, cx2) => this.selectFile(f.path, cx2))
+      .on_key_down((e, cx2) => {
+        if (rowPress(e.keystroke)) {
+          cx2.stop_propagation();
+          this.selectFile(f.path, cx2);
+        }
+      })
       .child(this.mono(div().w(56).flex_none(), 11, r.layer_tokens[f.layer] || "text").child(word))
       .child(this.mono(div().flex_1().min_w(0).truncate().tooltip(path), 12, "text").child(path))
       .child(this.mono(div().w(64).flex_none(), 11, "text_muted").child("+" + f.adds + " -" + f.dels))
@@ -1306,7 +1379,7 @@ export default class Git extends View {
     const sinceRead = this.rv && this.rv.readAtMs ? Math.max(0, (Date.now() - this.rv.readAtMs) / 1000) : 0;
     const head1 = headlineOf(r, doc);
     const c = doc.layer_counts || {};
-    const loud = c.policy > 0 || c.acting > 0 || doc.pr.checks === "fail";
+    const loud = c.policy > 0 || c.acting > 0 || doc.pr.checks === "fail" || !!doc.diff_note;
     const kv = (label, value, tip, colour) => h_flex().h(r.row_px).gap(8).items_center()
       .child(this.mono(div().w(86).flex_none(), 11, "text_muted").child(label))
       .child(this.mono(div().flex_1().min_w(0).truncate().tooltip(tip || value), 12, colour || "text").child(value));
@@ -1317,9 +1390,8 @@ export default class Git extends View {
       kv(rw.state_label, r.review.decisions[doc.pr.review] || doc.pr.review, ""),
       kv(rw.receipt_label, recText, recText + (rec.ts ? " | " + rec.ts : ""), rec.found ? "text" : "text_muted"),
     ];
-    for (const ck of (rec.checks || []).slice(0, 3)) {
-      const line = fill(rw.receipt_check, { command: ck.command, exit: ck.exit });
-      rows.push(this.mono(div().h(r.row_px).flex().items_center().truncate().tooltip(line), 11, ck.exit === 0 ? "text_muted" : "state_needs_you").child(line));
+    for (const ck of receiptRows(r, rec.checks)) {
+      rows.push(this.mono(div().h(r.row_px).flex().items_center().truncate().tooltip(ck.text), 11, ck.ok ? "text_muted" : "state_needs_you").child(ck.text));
     }
     if (doc.diff_note) rows.push(this.mono(div().h(r.row_px).flex().items_center().truncate().tooltip(doc.diff_note), 11, "warn").child(doc.diff_note));
     const reports = doc.reports || {};
@@ -1347,11 +1419,11 @@ export default class Git extends View {
     const w = r.words;
     const repo = landStripRepo(doc, this.rv.repo);
     if (this.strip && this.strip.repoId === repo.id) return this.renderStrip(repo, cx);
-    const closed = doc.pr.state !== "OPEN";
+    const land = landState(r, doc, this.rv.err);
     const box = v_flex().id("review-land").h(r.row_px * 6).px(8).py(2).bg(this.tok("surface")).overflow_hidden()
       .on_mouse_down("left", (e, cx3) => cx3.stop_propagation());
     box.child(h_flex().h(r.row_px).gap(8).items_center()
-      .child(this.button("review-land-btn", r.recipe_labels.land, () => this.landPress(cx), !closed, false, closed ? w.review_closed : ""))
+      .child(this.button("review-land-btn", r.recipe_labels.land, () => this.landPress(cx), land.on, false, land.on ? "" : land.tip))
       .child(this.mono(div().flex_1().truncate().tooltip(w.review_land_hint), 11, "text_muted").child(w.review_land_hint)));
     if (this.landMsg) box.child(this.mono(div().h(r.row_px * 2).tooltip(this.landMsg), 12, "warn").child(this.landMsg));
     return box;

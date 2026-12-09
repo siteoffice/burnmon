@@ -1,7 +1,11 @@
 package main
 
 import (
+	"bytes"
+	"encoding/json"
+	"os"
 	"path"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -27,8 +31,13 @@ var actingTexts = []string{
 	"os.system", "urllib",
 }
 
-// actingExts are the extensions of a code file that can be acting. Every other file is "code" at most.
-var actingExts = map[string]bool{".go": true, ".js": true, ".mjs": true, ".cjs": true, ".ts": true, ".py": true}
+// actingExts are the extensions of a file whose added lines are read for the acting table. The script files
+// are read too: their layer stays "build" (first match wins), but their acting lines and the mark come with them.
+var actingExts = map[string]bool{".go": true, ".js": true, ".mjs": true, ".cjs": true, ".ts": true, ".py": true,
+	".ps1": true, ".sh": true, ".bat": true, ".cmd": true}
+
+// defaultDenylist is the denylist path of siteoffice-git when siteoffice.json sets none.
+const defaultDenylist = ".git-denylist"
 
 // addedLine is one added line of a diff with its line number in the new file.
 type addedLine struct {
@@ -74,10 +83,13 @@ func hasFolder(p, name string) bool {
 	return false
 }
 
-func isPolicyPath(p string) bool {
+func isPolicyPath(p, denylist string) bool {
 	base := path.Base(p)
 	switch base {
-	case "siteoffice.json", ".gitignore", ".git-denylist":
+	case "siteoffice.json", ".gitignore":
+		return true
+	}
+	if p == denylist {
 		return true
 	}
 	if hasFolder(p, ".claude") || hasFolder(p, ".github") {
@@ -105,12 +117,16 @@ func isBuildPath(p string) bool {
 	return false
 }
 
-// layerOfPath is the layer a path falls in before its content is read: policy, build, tests, docs, else code.
-// A code file whose added lines match the acting table moves to "acting" in classifyFile.
-func layerOfPath(p string) string {
+// layerOfPath is layerOfPathIn with the default denylist path.
+func layerOfPath(p string) string { return layerOfPathIn(p, defaultDenylist) }
+
+// layerOfPathIn is the layer a path falls in before its content is read: policy, build, tests, docs, else code.
+// A code file whose added lines match the acting table moves to "acting" in classifyFile. denylist is the
+// denylist path of the repo, relative to its root (repoDenylist).
+func layerOfPathIn(p, denylist string) string {
 	p = strings.ReplaceAll(p, "\\", "/")
 	switch {
-	case isPolicyPath(p):
+	case isPolicyPath(p, denylist):
 		return "policy"
 	case isBuildPath(p):
 		return "build"
@@ -144,8 +160,13 @@ func actingLines(p string, added []addedLine) []int {
 // classifyFile gives the layer of a file with its added lines. A secret name is policy and carries no acting
 // lines: its text is never read.
 func classifyFile(p string, added []addedLine) reviewFile {
+	return classifyFileIn(p, added, defaultDenylist)
+}
+
+// classifyFileIn is classifyFile for a repo whose denylist path is denylist.
+func classifyFileIn(p string, added []addedLine, denylist string) reviewFile {
 	p = strings.ReplaceAll(p, "\\", "/")
-	f := reviewFile{Path: p, Layer: layerOfPath(p), ActingLines: []int{}}
+	f := reviewFile{Path: p, Layer: layerOfPathIn(p, denylist), ActingLines: []int{}}
 	f.Secret = files.IsSecretName(path.Base(p))
 	if f.Secret {
 		return f
@@ -190,4 +211,38 @@ func parseAddedLines(diff string) []addedLine {
 		}
 	}
 	return out
+}
+
+// repoDenylist is the denylist path of a repo: settings.git.denylist of its siteoffice.json when that is a
+// relative path inside the repo (the rule of siteoffice-git), else the default. Any read or parse fault gives
+// the default, as the engine does.
+func repoDenylist(repo string) string {
+	b, err := os.ReadFile(filepath.Join(repo, "siteoffice.json"))
+	if err != nil {
+		return defaultDenylist
+	}
+	var raw struct {
+		Settings struct {
+			Git struct {
+				Denylist json.RawMessage `json:"denylist"`
+			} `json:"git"`
+		} `json:"settings"`
+	}
+	if json.Unmarshal(bytes.TrimPrefix(b, []byte("\xef\xbb\xbf")), &raw) != nil {
+		return defaultDenylist
+	}
+	var v string
+	if json.Unmarshal(raw.Settings.Git.Denylist, &v) != nil {
+		return defaultDenylist
+	}
+	v = strings.ReplaceAll(v, "\\", "/")
+	if strings.TrimSpace(v) == "" || strings.HasPrefix(v, "/") || (len(v) >= 2 && v[1] == ':') {
+		return defaultDenylist
+	}
+	for _, part := range strings.Split(v, "/") {
+		if part == ".." {
+			return defaultDenylist
+		}
+	}
+	return path.Clean(v)
 }

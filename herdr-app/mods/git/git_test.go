@@ -34,7 +34,9 @@ var pureFns = []string{"pad2", "fmtExact", "fmtAge", "fill", "firstLine", "stage
 	"keyOutcome", "landNote", "stripClickAway", "isShown", "tickMark", "hiddenPublished", "detailExtra",
 	// The Review view (run B11).
 	"lastFolder", "reviewKey", "parseReviewKey", "groupFiles", "headlineOf", "landHandOff", "landGate", "landStripRepo",
-	"diffStart", "diffAnswer", "diffRows", "isListedRead", "reportOpen", "viewerSteps", "backChild"}
+	"diffStart", "diffAnswer", "diffRows", "isListedRead", "reportOpen", "viewerSteps", "backChild",
+	// The repairs of the B11.3 blind check (run B11, turn B11.4).
+	"landState", "headMoved", "rowPress", "receiptRows"}
 
 func fnSource(t *testing.T, src, name string) string {
 	t.Helper()

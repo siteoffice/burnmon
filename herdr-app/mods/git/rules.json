@@ -167,6 +167,7 @@
     "checks": { "pass": "pass", "fail": "failing", "pending": "running", "": "none" },
     "receipt_found": "{step} pass, {age} ago",
     "receipt_check": "{command}: exit {exit}",
+    "more_checks": "and {n} more checks",
     "report_found": "{name}, {age} ago",
     "closed": "{state}",
     "diff_note": "{note}",
