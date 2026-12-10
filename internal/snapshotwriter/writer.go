@@ -13,6 +13,7 @@ import (
 	"burnmon/internal/gitrefs"
 	"burnmon/internal/graph"
 	"burnmon/internal/live"
+	"burnmon/internal/meter"
 	"burnmon/internal/pricing"
 	"burnmon/internal/schema"
 	"burnmon/internal/snapshot"
@@ -226,6 +227,9 @@ type Writer struct {
 	Now    func() time.Time // nil: time.Now
 	// Status is updated on every lock attempt and write (nil: not tracked).
 	Status *Status
+	// MeterDir is the folder of the session meter files ("znd meter write").
+	// Empty reads none, and the snapshot has no meter key.
+	MeterDir string
 	// Started is when the process started, for the first-write log line
 	// (zero: when Run began).
 	Started time.Time
@@ -360,5 +364,15 @@ func (w *Writer) Once() error {
 
 		SessionsList:  list,
 		SessionCounts: live.CountSessions(list, now, cfg.RunningWindowSeconds()),
+
+		Meter: readMeter(w.MeterDir, now),
 	}))
+}
+
+// readMeter reads the meter folder, or nothing when no folder is set.
+func readMeter(dir string, now time.Time) *meter.Block {
+	if dir == "" {
+		return nil
+	}
+	return meter.Read(dir, now)
 }

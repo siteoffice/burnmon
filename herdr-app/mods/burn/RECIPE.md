@@ -7,7 +7,10 @@ Source: the section "Recipe" of the spec C:\ZND\10_holding\05_docs\superpowers\s
 Two places. Each keeps its size when its content changes (rule 6).
 
 **The burn line** (the bottom zone of the layout, 36 px). It shows, in this order: the label BURN; the figure
-"5h and week: not measured" (BurnMon writes no such field); the cost of the last 5 minutes with its label
+the two plan bars "5h" and "week" from the `meter` block of the document (the percent and "resets HH:MM",
+"as of HH:MM" once a figure is older than 30 minutes; run B24, figures of `znd meter write`), or the words
+"5h and week: not measured" with a hover that says how to switch the meter on when there is no meter file;
+the cost of the last 5 minutes with its label
 "API price equivalent"; "<N> sessions, <M> needs you" from Herdr's agents (the second part in red while M is
 above 0); the source (file or collector) and the age of the data; a gap; the skin name, a button that opens
 the theme picker; and the button "World", which shows the Station floor over the whole body and, pressed again, goes back to the view before it.

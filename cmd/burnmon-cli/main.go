@@ -101,7 +101,16 @@ func main() {
 // It is the alias of "znd live": both call internal\livecmd, so they print the
 // same document. The extra top-level fields of the file (schema_version,
 // written_at, tick_seconds, burn, burn_units) are added by that shared body.
-func runLive(args []string) int { return runLiveTo(os.Stdout, args) }
+//
+// The real run also reads the meter folder, as "znd live" does; runLiveTo, which
+// the tests call, reads none.
+func runLive(args []string) int {
+	if liveEnv.MeterDir == "" {
+		_, dataDir := store.ExeAndDataDir()
+		liveEnv.MeterDir = filepath.Join(dataDir, "meter")
+	}
+	return runLiveTo(os.Stdout, args)
+}
 
 // liveEnv is the environment runLiveTo hands to livecmd; tests set a temp store
 // and a fake collect pass. The zero value means the real ones.

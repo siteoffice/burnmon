@@ -11,6 +11,10 @@ The layout is the cockpit of the design `Main.png` (run DA, 2026-12-07). Each zo
   "no agents") in the colour of its strongest state. The active space is a card. A click selects the space; "+" adds one.
   Two units with one name each get a second mark after it, in the muted colour: the last folder of the unit when that
   tells them apart, else its number in the list ("#2").
+  A unit whose sessions wrote a meter file also shows "context 42%" after its name (run B24): the highest fill of its
+  sessions, in the warn colour from 80 percent, with the hover "of the auto-compact window", one line per session and the
+  note that a `claude -p` run writes no meter file. The figure comes from the `meter` block that the Burn mod keeps in its
+  shared slot, so this mod runs no `znd` command for it and its `runs:` line below does not change.
 - **Agents list** (under the units rail, 224 px, fixed). The label "AGENTS", then one row per terminal of the selected
   unit: the agent name (the words of the Burn panel, "Claude Code"), its state word in that state's colour, and its age.
   A terminal with no agent reads "<name>, no agent"; a unit with none reads "no agents". At most five rows, then "+N more".

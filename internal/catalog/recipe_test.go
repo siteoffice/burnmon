@@ -62,7 +62,8 @@ func TestRunsActsPresent(t *testing.T) {
 }
 
 func TestActsNoWithActingCommand(t *testing.T) {
-	for _, cmd := range []string{"znd git", "znd answer", "znd update-mods", "znd audit", "znd settings set"} {
+	for _, cmd := range []string{"znd git", "znd answer", "znd update-mods", "znd audit", "znd settings set",
+		"znd meter write", "znd meter install", "znd meter uninstall"} {
 		base := recipeIn(t, "runs: "+cmd+" --json\nacts: no\n")
 		fs := CheckJSON(modCat("RECIPE.md"), base)
 		if !hasFailure(fs, "panel", "acts: no") {

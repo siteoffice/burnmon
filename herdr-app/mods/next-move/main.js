@@ -76,6 +76,36 @@ function unitLine(rules, statuses) {
   return { text: parts.length ? parts.join(", ") : w.idle, token: token };
 }
 
+// pad2 and hhmm: a local clock time, 24 hours, for the hover of a context figure (UI rule 17).
+function pad2(n) {
+  return (n < 10 ? "0" : "") + n;
+}
+
+function hhmm(ms) {
+  const d = new Date(ms);
+  return isNaN(d.getTime()) ? "" : pad2(d.getHours()) + ":" + pad2(d.getMinutes());
+}
+
+// unitContext: the context fill of the sessions of one unit, from the `meter` block the Burn mod keeps in
+// shared (run B24, "znd meter write" figures). A session belongs to the unit whose folder name equals its
+// project, ignoring case. The text is the highest fill of the unit (Herdr's agent gives no session id, so a
+// desk cannot be matched to one session: chosen by lane A, for the gate); the hover says what the figure
+// measures, lists each session with the time of its figure, and notes that a claude -p run has none.
+// No meter, no session of the unit or a null fill gives null: no figure and no guess.
+function unitContext(rules, meter, folder) {
+  const key = lastFolder(folder).toLowerCase();
+  const rows = key && meter && Array.isArray(meter.sessions)
+    ? meter.sessions.filter((s) => String(s.project || "").toLowerCase() === key && s.context_pct != null && isFinite(Number(s.context_pct)))
+    : [];
+  if (rows.length === 0) return null;
+  const pct = Math.round(Math.max(...rows.map((s) => Number(s.context_pct))));
+  const text = fill(rules.context_line, { p: pct });
+  const lines = rows.map((s) => fill(rules.context_session_line, {
+    id: String(s.session_id || "").slice(0, 8), p: Math.round(Number(s.context_pct)), t: hhmm(Date.parse(s.written_at)),
+  }));
+  return { text: text, warn: pct >= rules.context_warn_at, tip: [text + " " + rules.context_tip].concat(lines, [rules.context_unattended]).join(" | ") };
+}
+
 // snapRows: a height rounded up to whole grid rows. grid is the token file of the app home (znd.json),
 // which holds grid_row and grid_gap once (rule 16). n rows are n * grid_row + (n - 1) * grid_gap high.
 // The compact views of the later panel builds size their children with it.
@@ -815,8 +845,12 @@ export default class NextMove extends View {
     const rest = all.slice(r.units_max);
     // Two units with one name get a second mark after the name (U1); the demo cast has unique names.
     const marks = demo ? {} : unitMarks(all);
+    // The meter block the Burn mod keeps in its slot: the context fill per unit (run B24). The demo has none.
+    const burn = demo ? null : shared("znd.burn.state");
+    const meter = burn && burn.data ? burn.data.meter : null;
     const entries = shown.map((sp) => {
       const mark = marks[sp.id] || "";
+      const ctx = demo ? null : unitContext(r, meter, sp.folder);
       const line = unitLine(r, demo ? sp.statuses : list.filter((a) => a.space === sp.id).map((a) => a.status));
       const id = "unit-" + (demo ? "demo-" + sp.name : sp.id);
       const go = () => {
@@ -835,7 +869,8 @@ export default class NextMove extends View {
         })
         .child(h_flex().w_full().items_center().gap(6)
           .child(this.styled(div().flex_1().truncate().tooltip(sp.name + (mark ? ", " + mark : "")), Object.assign({}, this.rules.style.unit, { colour: "text" })).child(sp.name))
-          .when(!!mark, (el) => el.child(this.styled(div().flex_none().tooltip(sp.folder || mark), { size: 12, mono: true, colour: "text_muted" }).child(mark))))
+          .when(!!mark, (el) => el.child(this.styled(div().flex_none().tooltip(sp.folder || mark), { size: 12, mono: true, colour: "text_muted" }).child(mark)))
+          .when(!!ctx, (el) => el.child(this.styled(div().flex_none().tooltip(ctx.tip), { size: 11, mono: true, colour: ctx.warn ? "warn" : "text_muted" }).child(ctx.text))))
         .child(this.styled(div().truncate().tooltip(line.text), { size: 11, mono: true, colour: line.token }).child(line.text));
     });
     const more = rest.length

@@ -89,6 +89,38 @@ function fmtExact(ms) {
     pad2(d.getHours()) + ":" + pad2(d.getMinutes()) + ":" + pad2(d.getSeconds());
 }
 
+// hhmm is a local clock time, 24 hours, for "resets 11:33" and "as of 10:00" (UI rule 17).
+function hhmm(ms) {
+  const d = new Date(ms);
+  if (isNaN(d.getTime())) return "";
+  return pad2(d.getHours()) + ":" + pad2(d.getMinutes());
+}
+
+// meterView is what the burn line draws for the 5 hour and week limits, from the `meter` block of the
+// document ("znd meter write" figures, session meter spec scope 5). One bar per window the block holds,
+// with the percent held to 0..100 and "resets HH:MM"; a figure written more than meter_stale_min ago
+// carries "as of HH:MM". With no block, or a block with no window (a team account), `bars` is empty and the
+// line says `none`; `tip` is the hover that says how to switch the meter on, or why there is no figure (rule 20).
+function meterView(rules, meter, nowMs) {
+  const w = rules.words;
+  const out = { bars: [], none: w.five_hour_week, tip: meter ? w.meter_no_limits : w.meter_tip };
+  if (!meter) return out;
+  const staleMs = (Number(rules.meter_stale_min) || 30) * 60000;
+  for (const [key, name] of [["five_hour", w.five_hour_short], ["seven_day", w.week_short]]) {
+    const l = meter[key];
+    if (!l || !isFinite(Number(l.pct))) continue;
+    const wrote = Date.parse(l.written_at);
+    const resets = Number(l.resets_at) > 0 ? fill(w.meter_resets, { t: hhmm(Number(l.resets_at) * 1000) }) : "";
+    out.bars.push({
+      name: name,
+      pct: Math.max(0, Math.min(100, Math.round(Number(l.pct)))),
+      resets: resets,
+      as_of: isFinite(wrote) && nowMs - wrote > staleMs ? fill(w.meter_as_of, { t: hhmm(wrote) }) : "",
+    });
+  }
+  return out;
+}
+
 // stateWord is the word of a stage, from rules.json (UI rule 15); a stage the
 // file does not know shows as it is.
 function stateWord(rules, state) {
@@ -233,6 +265,8 @@ function normDoc(doc) {
     // burn_units_total: tokens, cost { eur, label } and no_price over all units, written by BurnMon (Q9).
     total: doc.burn_units_total || null,
     burn: doc.burn || null,
+    // meter: the 5 hour and week limits and the context fill per session ("znd meter write"); null without a file.
+    meter: doc.meter || null,
     // burn_chart: BurnMon's token total per 60 s slot of the last 30 minutes; the strip draws it as it is.
     chart: (doc.burn_chart && Array.isArray(doc.burn_chart.tokens)) ? doc.burn_chart.tokens : null,
     sessions: flatten(doc),
@@ -642,17 +676,25 @@ export default class Burn extends View {
     const mono = (el, size, colour) => el.text_size(size).font_family(r.style.font_mono).text_color(this.tok(colour));
     const bar = h_flex().size_full().items_center().gap(r.line.gap).px(r.line.pad).bg(this.tok("surface"))
       .child(this.label(w.line_label));
-    // The 5h and week figure: BurnMon has no such field, so the words say it is not measured. The cockpit
-    // demo draws the two bars of Main.png in the accent colour.
-    const pct = (name, value) => h_flex().flex_none().items_center().gap(8)
+    // The 5h and week figure: the bars of the `meter` block (meterView), or the words w.five_hour_week
+    // ("not measured") with the hover that says how to switch the meter on. The cockpit demo draws the two
+    // fixed bars of Main.png in the accent colour.
+    const pct = (name, value, note) => h_flex().flex_none().items_center().gap(8)
       .child(mono(div(), 12, "text_muted").child(name))
       .child(h_flex().w(r.bar.w).h(r.bar.h).flex_none().rounded(r.bar.h / 2).bg(this.tok("line"))
         .child(div().h(r.bar.h).w(Math.round((r.bar.w * value) / 100)).rounded(r.bar.h / 2).bg(this.tok("accent"))))
-      .child(mono(div(), 12, "text").child(value + "%"));
+      .child(mono(div(), 12, "text").child(value + "%"))
+      .when(!!note, (el) => el.child(mono(div().flex_none().tooltip(note), 12, "text_dim").child(note)));
     if (demo) {
       bar.child(pct(w.five_hour_short, dm.five_hour_pct)).child(pct(w.week_short, dm.week_pct));
     } else {
-      bar.child(mono(div().flex_none().tooltip(w.five_hour_week), 12, "text_muted").child(w.five_hour_week));
+      const mv = meterView(r, st.data ? st.data.meter : null, now);
+      if (mv.bars.length === 0) {
+        bar.child(mono(div().flex_none().tooltip(mv.tip), 12, "text_muted").child(mv.none));
+      }
+      for (const b of mv.bars) {
+        bar.child(pct(b.name, b.pct, [b.resets, b.as_of].filter((x) => x).join(", ")));
+      }
     }
     // The cost with its label, as before. With no data the line says so, in the warn colour. The cost text
     // gives way first, so nothing overlaps at 60 percent width (R12).

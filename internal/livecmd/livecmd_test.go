@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -245,5 +246,81 @@ func TestLiveFindsConfigInDataFolderAndNamesIt(t *testing.T) {
 	}
 	if !strings.Contains(errb.String(), "config: "+cfg) {
 		t.Fatalf("stderr %q does not name %s", errb.String(), cfg)
+	}
+}
+
+// writeMeterFile puts one meter file (the shape "znd meter write" writes) into dir.
+func writeMeterFile(t *testing.T, dir, id string, written time.Time, extra string) {
+	t.Helper()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	body := `{"session_id":"` + id + `","written_at":"` + written.UTC().Format(time.RFC3339) + `"` + extra + `}`
+	if err := os.WriteFile(filepath.Join(dir, id+".json"), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// meter_block: with files in the meter folder, "znd live --json" holds a
+// "meter" block with the newest limits, their reset and write times, and the
+// context fill per session with the last folder name only.
+func TestLiveMeterBlock(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "meter")
+	reset := now.Add(2 * time.Hour).Unix()
+	writeMeterFile(t, dir, "s1", now.Add(-5*time.Minute),
+		`,"project_dir":"C:/ZND/50_projects/burnmon","context_pct":42,"five_hour_pct":49,"five_hour_resets_at":`+
+			strconv.FormatInt(reset, 10)+`,"seven_day_pct":24,"seven_day_resets_at":`+strconv.FormatInt(now.Add(48*time.Hour).Unix(), 10))
+	var out, errb bytes.Buffer
+	env := testEnv(fixtureStore(t))
+	env.Warn, env.MeterDir = &errb, dir
+	if code := Run(&out, []string{"--json"}, env); code != 0 {
+		t.Fatalf("exit %d: %s", code, errb.String())
+	}
+	var doc struct {
+		Meter struct {
+			Files    int `json:"files"`
+			FiveHour struct {
+				Pct       float64 `json:"pct"`
+				ResetsAt  int64   `json:"resets_at"`
+				WrittenAt string  `json:"written_at"`
+			} `json:"five_hour"`
+			SevenDay struct{ Pct float64 } `json:"seven_day"`
+			Sessions []struct {
+				SessionID  string  `json:"session_id"`
+				Project    string  `json:"project"`
+				ContextPct float64 `json:"context_pct"`
+			} `json:"sessions"`
+		} `json:"meter"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &doc); err != nil {
+		t.Fatal(err)
+	}
+	m := doc.Meter
+	if m.Files != 1|| m.FiveHour.Pct != 49 || m.FiveHour.ResetsAt != reset || m.FiveHour.WrittenAt != "2026-12-01T09:55:00Z" || m.SevenDay.Pct != 24 {
+		t.Fatalf("meter = %+v", m)
+	}
+	if len(m.Sessions) != 1 || m.Sessions[0].Project != "burnmon" || m.Sessions[0].ContextPct != 42 {
+		t.Fatalf("sessions = %+v", m.Sessions)
+	}
+	if strings.Contains(out.String(), "50_projects") {
+		t.Fatal("the document holds a full working folder")
+	}
+}
+
+// meter_absent: no meter folder, an empty one, or only files older than 24 hours
+// leave the "meter" key out, so a user who never installed the meter sees no change.
+func TestLiveMeterAbsent(t *testing.T) {
+	old := filepath.Join(t.TempDir(), "meter")
+	writeMeterFile(t, old, "s1", now.Add(-25*time.Hour), `,"context_pct":10`)
+	for name, dir := range map[string]string{"none": filepath.Join(t.TempDir(), "x"), "old": old, "unset": ""} {
+		var out bytes.Buffer
+		env := testEnv(fixtureStore(t))
+		env.MeterDir = dir
+		if code := Run(&out, []string{"--json"}, env); code != 0 {
+			t.Fatalf("%s: exit %d", name, code)
+		}
+		if strings.Contains(out.String(), `"meter"`) {
+			t.Fatalf("%s: the document has a meter key", name)
+		}
 	}
 }

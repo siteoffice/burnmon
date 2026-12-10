@@ -371,3 +371,27 @@ func TestFlatSessionsCopiesUnattended(t *testing.T) {
 		t.Fatalf("FlatSessions = %+v", flat)
 	}
 }
+
+// meter_dir: a writer with a MeterDir puts the meter block of the files in the
+// snapshot file; with no MeterDir, or no file, the key is not there.
+func TestWriterReadsMeterDir(t *testing.T) {
+	dir := t.TempDir()
+	body := `{"session_id":"s1","project_dir":"C:/ZND/p","context_pct":42,"five_hour_pct":49,"five_hour_resets_at":` +
+		strconv.FormatInt(writertest.FixedNow.Add(time.Hour).Unix(), 10) + `,"written_at":"` + writertest.FixedNow.Add(-time.Minute).Format(time.RFC3339) + `"}`
+	if err := os.WriteFile(filepath.Join(dir, "s1.json"), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for name, meterDir := range map[string]string{"with": dir, "unset": "", "empty": t.TempDir()} {
+		path := filepath.Join(t.TempDir(), "snapshot.json")
+		w := &snapshotwriter.Writer{Store: writertest.Store(t), Path: path, Tick: snapshotwriter.Tick, Config: pricing.Defaults, MeterDir: meterDir}
+		writertest.Fake(w)
+		if err := w.Once(); err != nil {
+			t.Fatal(err)
+		}
+		b, _ := os.ReadFile(path)
+		has := bytes.Contains(b, []byte(`"meter"`)) && bytes.Contains(b, []byte(`"context_pct": 42`))
+		if has != (name == "with") {
+			t.Fatalf("%s: meter in file = %v\n%s", name, has, b)
+		}
+	}
+}

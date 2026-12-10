@@ -15,6 +15,7 @@ import (
 
 	"burnmon/internal/graph"
 	"burnmon/internal/live"
+	"burnmon/internal/meter"
 	"burnmon/internal/sysmon"
 	"burnmon/internal/waits"
 )
@@ -159,6 +160,11 @@ type Snapshot struct {
 	// draws bars without the raw chart (which the file does not carry).
 	BurnChart BurnChart `json:"burn_chart"`
 
+	// Run B24, added to version 1 as a new field only: the plan limit figures and
+	// the context fill per session that "znd meter write" keeps. Left out when
+	// the writer read no meter file of the last 24 hours.
+	Meter *meter.Block `json:"meter,omitempty"`
+
 	// R10, added to version 1 as new fields only: the entries of the last
 	// finished "claude agents --json" poll. BurnMon Dev uses them to decide
 	// which control buttons show; cwd and name are never written.
@@ -225,6 +231,9 @@ type Input struct {
 
 	// B8: the writer's agent view state; nil leaves agent_view out.
 	AgentView *AgentViewStatus
+
+	// B24: the meter files of the last 24 hours (meter.Read); nil leaves meter out.
+	Meter *meter.Block
 }
 
 func cost(usd, fx float64) Cost {
@@ -295,6 +304,7 @@ func Build(in Input) Snapshot {
 	s.BurnUnits = BurnUnits(s.Sessions, in.Now)
 	s.BurnUnitsTotal = BurnUnitsTotal(s.BurnUnits)
 	s.BurnChart = BuildBurnChart(in.Live)
+	s.Meter = in.Meter
 
 	var tokens int64
 	var usd float64

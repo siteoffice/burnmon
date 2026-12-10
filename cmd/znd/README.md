@@ -17,6 +17,9 @@ Every acting command takes exactly one of `--dry-run` (print, change nothing) or
     znd live [--json] [-config <file>]
     znd settings show --json
     znd settings set <key> <value> (--dry-run | --yes)
+    znd meter write
+    znd meter install [--claude-settings <file>] (--dry-run | --yes)
+    znd meter uninstall [--claude-settings <file>] (--dry-run | --yes)
     znd --version
 
 - `waits`: read command, text or `--json` (`-json` too): `wait_items`, `wait_counts`, `next_move`, `outcome_items` (Foreman).
@@ -34,6 +37,15 @@ Every acting command takes exactly one of `--dry-run` (print, change nothing) or
 - `audit`: control name `[a-z_]{1,32}`, target cut to 200 characters. It runs nothing: no dry run.
 - `settings`: `show` reads only (exit 5 on a `znd.json` that is not JSON). `set` changes one key
   of the `znd.json` znd reads, keeps the rest, and keeps the old file as `znd.json.prev`.
+- `meter write`: the status line command of Claude Code. It reads the status line JSON on standard input,
+  writes `<BurnMon data folder>\meter\<session_id>.json` (11 fields, through a temp file and a rename, no prompt
+  text and no transcript path), prints `ctx 42% | 5h 49% | week 24%` and always exits 0. A command in the key
+  `meter_chain` of `znd.json` runs after the write (bound 5 s, no shell) and its output is printed instead; on a
+  failure, a timeout or empty output the own line is printed. `znd live --json` and the snapshot file carry the
+  block `meter`.
+- `meter install` / `meter uninstall`: acting commands for the hand of the owner, never run by a panel. They edit
+  `statusLine` in `~\.claude\settings.json` (or the file of `--claude-settings`): install moves a command that was
+  there to `meter_chain`, uninstall puts it back. The old file is kept as `settings.json.prev`.
 
 ## Exit codes
 

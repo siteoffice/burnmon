@@ -54,6 +54,7 @@ of the graph edge they come from) and its `age_seconds`. `agent_sessions[]` item
 | `next_move` | the `id` of the next move, or null when nothing waits (added in run B2, still version 1). See "The wait contract" |
 | `burn_units[]` | `sessions[]` rolled up per project folder (added in run B4, still version 1). See "burn_units[]" |
 | `burn_units_total` | the sum of `burn_units[]`: `tokens`, `cost`, `no_price` (added in run RP, still version 1). See "burn_units[]" |
+| `meter` | plan limits and context fill from `znd meter write`; left out without a file (added in run B24, still version 1). See "Session meter" |
 | `git_repos[]` | removed in run B26. The repo list is `znd git list --json`. See "Git repos" |
 | `agent_sessions[]` | the last agent view poll (added in R10, still version 1). See "Agent sessions" |
 | `agent_view` | the writer's agent view state (added in B8, still version 1). See "Agent view state" |
@@ -327,6 +328,14 @@ One object added under the compatibility rule above: a new top-level field only,
 The Herdr burn line draws its 30 minute strip from it. `znd live --json` carries the same object.
 It is absent in files written before N3, and a reader must then say that history needs a newer
 BurnMon, not that it is collecting.
+
+## Session meter: meter (run B24, still version 1)
+
+The snapshot file and `znd live --json` carry the key `meter`, built from the files of `znd meter write`
+(one per session, in the `meter` folder of the BurnMon data folder; chosen by lane A, for the gate: the file
+carries it too, so the Burn mod reads one document, not two). It is absent when no file is younger than 24 hours. Fields: `files`, `five_hour` and `seven_day` (each `pct`, `resets_at` in
+epoch seconds, `written_at`; the newest file wins per window, and a window whose reset has passed is
+left out) and `sessions[]` (`session_id`, `project` as the last folder name, `context_pct`, `written_at`).
 
 ## Git repos: removed from the snapshot (run B26, still version 1)
 
