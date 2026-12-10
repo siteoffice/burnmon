@@ -26,6 +26,25 @@ type BurnUnit struct {
 	// NoPrice is true when one session of the unit has a model with no rate in
 	// the price book: the cost is then not complete and no screen may show 0.00.
 	NoPrice bool `json:"no_price,omitempty"`
+	// Sessions is the list behind the row, written in the same pass as the row (run B29): the foot strip of
+	// the Burn panel draws it and adds nothing up. Never nil. Additive: schema_version stays 1.
+	Sessions []BurnSession `json:"sessions"`
+}
+
+// BurnSession is one session of a burn unit. Tokens and Cost are the last BurnUnitWindow, from the same
+// chart buckets as the unit row, so the items add up to the row. The since-start fields hold the lifetime
+// figures of the live session or list row, and are absent for a session only the chart knows.
+type BurnSession struct {
+	ID               string `json:"id"`
+	Vendor           string `json:"vendor,omitempty"`
+	Agent            string `json:"agent,omitempty"`
+	Model            string `json:"model,omitempty"`
+	State            string `json:"state,omitempty"`
+	Tokens           int64  `json:"tokens"`
+	Cost             Cost   `json:"cost"`
+	TokensSinceStart int64  `json:"tokens_since_start,omitempty"`
+	CostSinceStart   *Cost  `json:"cost_since_start,omitempty"`
+	NoPrice          bool   `json:"no_price,omitempty"`
 }
 
 // attentionRank orders the Station stages for a unit's state: a waiting
@@ -127,7 +146,9 @@ func BurnUnitsWindow(sessions []Session, rows []live.ListRow, now time.Time, fx 
 // BurnUnitWindow, the same source as Burn.TokensLast30Min and Burn.Cost30, so the rows add up to the header
 // and the rate. A session that ran four hours counts only its last 30 minutes. A session names its unit
 // through the live sessions, the list rows, then chart_projects; one that none of them knows goes to
-// "unknown". State, last activity and no_price stay as BurnUnitsWindow set them.
+// "unknown". State, last activity and no_price stay as BurnUnitsWindow set them. Each unit also gets its
+// sessions[]: every live session (also one with no turn in the window, 0 tokens) and every session with a
+// chart turn in the window, so session_count is len(sessions) and the items add up to the row.
 func BurnUnitsFromChart(units []BurnUnit, sessions []Session, rows []live.ListRow, snap live.Snapshot, now time.Time, fx float64) []BurnUnit {
 	project := map[string]string{}
 	for sid, p := range snap.ChartProjects {
@@ -147,7 +168,45 @@ func BurnUnitsFromChart(units []BurnUnit, sessions []Session, rows []live.ListRo
 		byProject[u.Project] = &out[i]
 	}
 	usd := map[string]float64{}
-	seen := map[string]map[string]bool{}
+	// items[p][sid] is the strip row of one session; usdBySession keeps its window cost in USD.
+	items := map[string]map[string]*BurnSession{}
+	usdBySession := map[string]float64{}
+	unitOf := func(p string) *BurnUnit {
+		u, ok := byProject[p]
+		if !ok {
+			out = append(out, BurnUnit{Project: p, State: "dormant", Source: sourceStore, Cost: Cost{Label: CostLabel}})
+			// append may move the slice: point the map at the new elements.
+			for i := range out {
+				byProject[out[i].Project] = &out[i]
+			}
+			u = byProject[p]
+		}
+		return u
+	}
+	itemOf := func(p, sid string) *BurnSession {
+		if items[p] == nil {
+			items[p] = map[string]*BurnSession{}
+		}
+		it, ok := items[p][sid]
+		if !ok {
+			it = &BurnSession{ID: sid}
+			items[p][sid] = it
+		}
+		return it
+	}
+	// A live session counts in its unit also with no turn in the window: 0 tokens, 0 cost, so the row
+	// and its strip agree (run B29, scope step 2). Its lifetime figures go to the since-start fields.
+	for _, s := range sessions {
+		p := lastFolder(s.Project)
+		if p == "" {
+			p = unknownUnit
+		}
+		unitOf(p)
+		it := itemOf(p, s.ID)
+		it.Vendor, it.Agent, it.Model, it.State, it.NoPrice = s.Vendor, s.Agent, s.Model, s.State, s.NoPrice
+		c := s.Cost
+		it.TokensSinceStart, it.CostSinceStart = s.Tokens, &c
+	}
 	cutoff := now.Add(-BurnUnitWindow)
 	for _, b := range snap.Chart {
 		at, err := time.Parse(time.RFC3339, b.At)
@@ -159,27 +218,45 @@ func BurnUnitsFromChart(units []BurnUnit, sessions []Session, rows []live.ListRo
 			if p == "" {
 				p = unknownUnit
 			}
-			u, ok := byProject[p]
-			if !ok {
-				out = append(out, BurnUnit{Project: p, State: "dormant", Source: sourceStore, Cost: Cost{Label: CostLabel}})
-				// append may move the slice: point the map at the new elements.
-				for i := range out {
-					byProject[out[i].Project] = &out[i]
-				}
-				u = byProject[p]
-			}
-			u.Tokens += c.Fresh + c.CacheWrite + c.CacheRead + c.Output
+			u := unitOf(p)
+			n := c.Fresh + c.CacheWrite + c.CacheRead + c.Output
+			u.Tokens += n
 			usd[p] += b.CostBySession[sid]
-			if seen[p] == nil {
-				seen[p] = map[string]bool{}
-			}
-			seen[p][sid] = true
+			it := itemOf(p, sid)
+			it.Tokens += n
+			usdBySession[sid] += b.CostBySession[sid]
 		}
+	}
+	// The lifetime figures of a session that is only a list row (not live): its row is the source.
+	for _, r := range rows {
+		p := lastFolder(r.Project)
+		if p == "" {
+			p = unknownUnit
+		}
+		it, ok := items[p][r.SessionID]
+		if !ok || it.CostSinceStart != nil {
+			continue
+		}
+		c := cost(r.CostUSD, fx)
+		it.Vendor, it.Agent, it.Model, it.State, it.NoPrice = r.Vendor, r.Agent, r.Model, "dormant", r.NoPrice
+		it.TokensSinceStart, it.CostSinceStart = r.Tokens, &c
 	}
 	for i := range out {
 		p := out[i].Project
 		out[i].Cost = cost(usd[p], fx)
-		out[i].SessionCount = len(seen[p])
+		list := make([]BurnSession, 0, len(items[p]))
+		for sid, it := range items[p] {
+			it.Cost = cost(usdBySession[sid], fx)
+			list = append(list, *it)
+		}
+		sort.Slice(list, func(a, b int) bool {
+			if list[a].Tokens != list[b].Tokens {
+				return list[a].Tokens > list[b].Tokens
+			}
+			return list[a].ID < list[b].ID
+		})
+		out[i].Sessions = list
+		out[i].SessionCount = len(list)
 	}
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].Tokens != out[j].Tokens {

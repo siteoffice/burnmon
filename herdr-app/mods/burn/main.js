@@ -249,6 +249,28 @@ function flatten(doc) {
   return rows;
 }
 
+// detailRows: the rows of the foot strip for the picked unit. A BurnMon of run B29 or later writes
+// burn_units[].sessions[] with the 30 minute figures of each session, built beside the unit row, so the strip
+// adds up to the row; the lifetime total travels in the since-start fields. An older BurnMon has no such list:
+// the flat sessions of the document are shown with their lifetime figures, as before.
+function detailRows(data, detail) {
+  const u = (data.units || []).find((x) => x.project === detail);
+  if (u && Array.isArray(u.sessions)) {
+    return u.sessions.map((s) => ({
+      vendor: s.vendor || "",
+      agent: s.agent || "",
+      model: s.model || "",
+      state: s.state || "",
+      tokens: Number(s.tokens) || 0,
+      eur: (s.cost && s.cost.eur) || 0,
+      noPrice: !!s.no_price,
+      sinceTokens: s.tokens_since_start === undefined ? null : Number(s.tokens_since_start) || 0,
+      sinceEur: s.cost_since_start ? s.cost_since_start.eur || 0 : null,
+    }));
+  }
+  return data.sessions.filter((s) => s.folder === detail).map((s) => Object.assign({ sinceTokens: null, sinceEur: null }, s));
+}
+
 // burnReads: whether a view of this mod shows, so the data timer may read. The burn line shows all the
 // time and keeps its timer, so the needs-you colour needs no panel open. The compact panel shows while the
 // panel column holds Burn; the full view shows while the centre stack holds Burn (run B26, step 6).
@@ -939,17 +961,20 @@ export default class Burn extends View {
     if (!this.detail || !st.data) {
       return [div().h(r.grid.row).flex().items_center().text_size(12).text_color(this.tok("text_dim")).child(w.detail_empty)];
     }
-    const all = st.data.sessions.filter((s) => s.folder === this.detail);
+    const all = detailRows(st.data, this.detail);
     const shown = all.length > r.detail_rows ? all.slice(0, r.detail_rows - 1) : all;
     const rows = shown.map((s) => {
       const cost = fmtCost(r, s.eur, s.noPrice);
+      // The hover of a figure holds the lifetime total with the words "since start" when BurnMon wrote one.
+      const tokTip = s.sinceTokens === null ? String(s.tokens) : String(s.tokens) + " (" + fmtTokens(r, s.sinceTokens) + " " + w.since_start + ")";
+      const costTip = s.sinceEur === null ? cost : cost + " (" + fmtCost(r, s.sinceEur, s.noPrice) + " " + w.since_start + ")";
       return h_flex().h(r.row_px).gap(8).items_center()
         .child(div().w(90).truncate().text_size(12).text_color(this.tok("text_muted")).tooltip(s.vendor).child(s.vendor))
         .child(div().w(110).truncate().text_size(12).text_color(this.tok("text_muted")).tooltip(s.agent).child(s.agent))
         .child(div().flex_1().truncate().text_size(12).text_color(this.tok("text")).tooltip(s.model).child(s.model))
         .child(div().w(90).text_size(12).text_color(this.tok("text_muted")).child(stateWord(r, s.state)))
-        .child(div().w(80).text_size(12).text_color(this.tok("text")).tooltip(String(s.tokens)).child(fmtTokens(r, s.tokens)))
-        .child(div().w(90).truncate().text_size(12).text_color(this.tok("text")).tooltip(cost).child(cost));
+        .child(div().w(80).text_size(12).text_color(this.tok("text")).tooltip(tokTip).child(fmtTokens(r, s.tokens)))
+        .child(div().w(90).truncate().text_size(12).text_color(this.tok("text")).tooltip(costTip).child(cost));
     });
     if (all.length > shown.length) {
       rows.push(div().h(r.row_px).flex().items_center().text_size(12).text_color(this.tok("text_dim")).child("+" + (all.length - shown.length) + " more"));

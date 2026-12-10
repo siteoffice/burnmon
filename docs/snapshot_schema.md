@@ -86,6 +86,15 @@ descending, then by `project`. Subagents count as sessions. `znd live --json` pr
 `burn_units[]` may carry `no_price` (bool, omitted when false). It is true when a session of the
 unit has a model with no rate in the price book. A reader must not show such a cost as 0.00.
 
+`burn_units[].sessions[]` (added in run B29, still version 1) is the list behind the row, built in the
+same pass, never null. One item per session: every live session of the unit (a subagent is its own item),
+also one with no turn in the last 30 minutes (0 tokens), and every session with a chart turn in the window.
+`session_count` is the length of the list. Item fields: `id`, `vendor`, `agent`, `model`, `state`
+(`dormant` for a session that is only a list row), `tokens` and `cost` (the last 30 minutes, from the same
+chart buckets as the row, so the items add up to the row), `tokens_since_start` and `cost_since_start` (the
+lifetime figures of the live session or list row, absent for a session only the chart knows) and `no_price`
+(omitted when false). Items sort by `tokens` descending, then by `id`. `znd live --json` prints it too.
+
 `burn_units_total` (added in run RP, still version 1) is the sum of every item of `burn_units[]`,
 written by the same function (`BurnUnitsTotal`): `tokens`, `cost` (same shape as below, the label is
 there also with no units) and `no_price` (true when any unit has it, omitted when false). A reader

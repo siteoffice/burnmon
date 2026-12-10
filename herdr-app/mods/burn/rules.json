@@ -79,6 +79,7 @@
     "collecting_history": "Collecting history",
     "history_needs_newer": "History needs a newer BurnMon or znd",
     "strip_hover": "last 30 min",
+    "since_start": "since start",
     "points": "points",
     "units": "Units",
     "total": "All units, last 30 min",
