@@ -163,9 +163,9 @@ func TestDA04T5Rail(t *testing.T) {
 			t.Errorf("rail %q mod = %q, want %q (off with a hover when it is not installed)", e.ID, e.Mod, m)
 		}
 	}
-	runs := map[string]string{"run": "B9", "plan": "B12"}
-	if len(r.Soon) != 2 {
-		t.Errorf("soon table has %d entries, want 2 (git left it in run B5, rules in run B6, skills in run B7, machine in run B8, files in run B10, review in run B11, pass in run B13)", len(r.Soon))
+	runs := map[string]string{"run": "B9"}
+	if len(r.Soon) != 1 {
+		t.Errorf("soon table has %d entries, want 1 (plan left it in run B12, git left it in run B5, rules in run B6, skills in run B7, machine in run B8, files in run B10, review in run B11, pass in run B13)", len(r.Soon))
 	}
 	if _, ok := r.Soon["hooks"]; ok {
 		t.Error("soon table still names hooks")

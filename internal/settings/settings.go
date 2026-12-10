@@ -49,6 +49,7 @@ const (
 	idSkin       = "skin"
 	idAgentsList = "agents_list"
 	idSceneLight = "scene_light"
+	idPlanWeeks  = "plan_weeks"
 )
 
 // sceneName is the name of a scene folder: 1 to 40 of a-z, 0-9 and a hyphen.
@@ -79,6 +80,9 @@ var table = []Setting{
 	{Key: idGitRead, Title: "Git reading", Group: "Git",
 		Values:  []Value{{"off", "Off"}, {"local", "Local git only"}, {"github", "Git and GitHub"}},
 		Default: "local", Help: "Off reads no repo. Local runs git. GitHub also runs gh."},
+	{Key: idPlanWeeks, Title: "Planning horizon", Group: "Plan",
+		Values:  []Value{{"2", "2 weeks"}, {"4", "4 weeks"}},
+		Default: "2", Help: "The Plan view shows two or four weeks, each as its seven days."},
 }
 
 // Table returns a copy of the table, in screen order.

@@ -55,3 +55,8 @@ var LayerWords = map[string]string{"policy": "policy", "build": "build", "acting
 // is waiting or late (rule 15). "done" and the muted "Nothing waits" use the words that exist. The mod's
 // rules.json holds the same four words; a test keeps the two files equal.
 var HubWords = map[string]string{"new": "new", "changed": "changed", "waiting": "waiting", "late": "late"}
+
+// PlanWords are the two words of a date in the Plan view: a date is fixed (a talk, a deadline) or planned (rule 15).
+// Neither is the state of an agent, so no state word is reused. The mod's rules.json holds the same two words; a
+// test keeps the two files equal.
+var PlanWords = map[string]string{"fixed": "fixed", "planned": "planned"}

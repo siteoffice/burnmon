@@ -132,7 +132,8 @@ const usage = "usage: znd answer <gate-wait-id> approve|send-back (--dry-run | -
 	"       znd files peek --json --root <folder> --path <file> [--lines <n>]   (read command)\n" +
 	"       znd review show --json --cwd <repo> --pr <n|current>   (read command)\n" +
 	"       znd review diff --json --cwd <repo> --pr <n|current> --file <path> [--lines <n>]   (read command)\n" +
-	"       znd hub show --json --root <folder> [--root <folder> ...]   (read command)"
+	"       znd hub show --json --root <folder> [--root <folder> ...]   (read command)\n" +
+	"       znd plan show --json --root <folder> [--root <folder> ...] [--weeks 2|4]   (read command)"
 
 func run(args []string, stdout, stderr io.Writer, d deps) int {
 	if len(args) == 0 {
@@ -171,6 +172,8 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		return runReview(args[1:], stdout, stderr, d)
 	case "hub":
 		return runHub(args[1:], stdout, stderr, d)
+	case "plan":
+		return runPlan(args[1:], stdout, stderr, d)
 	case "--version":
 		fmt.Fprintln(stdout, versionLine())
 		return exitOK

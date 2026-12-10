@@ -160,6 +160,18 @@
     "view": "files"
   },
   {
+    "id": "plan",
+    "kind": "mod",
+    "title": "Plan",
+    "does": "Shows two or four weeks of plan dates and the next fixed date; znd plan show only reads.",
+    "needs": ["groundwork-layout", "znd"],
+    "recommends": [],
+    "source": { "repo": "burnmon", "folder": "herdr-app/mods/plan" },
+    "platforms": ["windows", "macos"],
+    "recipe": "herdr-app/mods/plan/RECIPE.md",
+    "view": "plan"
+  },
+  {
     "id": "hub-pass",
     "kind": "mod",
     "title": "Hub pass",

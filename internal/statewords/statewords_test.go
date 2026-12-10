@@ -122,3 +122,27 @@ func TestHubWordsAreNewChangedWaitingAndLate(t *testing.T) {
 		}
 	}
 }
+
+// Run B12: a plan date is fixed or planned (rule 15). The two words repeat no word of another map, so the
+// Control Centre can read the file later.
+func TestPlanWordsAreFixedAndPlanned(t *testing.T) {
+	want := []string{"fixed", "planned"}
+	if len(PlanWords) != len(want) {
+		t.Fatalf("%d plan words, want %d", len(PlanWords), len(want))
+	}
+	for _, w := range want {
+		if PlanWords[w] != w {
+			t.Errorf("plan word %q reads %q", w, PlanWords[w])
+		}
+	}
+	others := []map[string]string{Words, RuleWords, SkillWords, MachineWords, FileWords, LayerWords, HubWords}
+	for _, w := range PlanWords {
+		for _, m := range others {
+			for _, o := range m {
+				if o == w {
+					t.Errorf("plan word %q repeats a word of another map (rule 15, one word per meaning)", w)
+				}
+			}
+		}
+	}
+}
