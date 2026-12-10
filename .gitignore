@@ -35,4 +35,5 @@ znd.exe
 # Herdr writes these type files into every mod folder it checks (2026-12-02)
 herdr-app/mods/*/gpui-kit.d.ts
 herdr-app/mods/*/jsconfig.json
+herdr-app/mods/*/stamp.json
 tools/uicheck/uicheck
