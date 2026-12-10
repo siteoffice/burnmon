@@ -667,9 +667,9 @@ export default class Burn extends View {
       .child(card().children(unitsBody))
       .child(card()
         .child(mono(div().truncate().tooltip(w.five_hour_week), 12, "text_muted").child(w.five_hour_week))
-        .child(h_flex().items_center().gap(8)
-          .child(mono(div().flex_none(), 12, "text").child(st.data && st.data.burn ? fmtTokens(r, burnFigures(st.data.burn, w).perMin) + " " + w.tokens_per_minute + ", " + burnFigures(st.data.burn, w).word : ""))
-          .child(this.renderStrip(st.data ? st.data.chart : null))));
+        .child(mono(div().truncate().tooltip(st.data && st.data.burn ? fmtTokens(r, burnFigures(st.data.burn, w).perMin) + " " + w.tokens_per_minute + ", " + burnFigures(st.data.burn, w).word : ""), 12, "text").child(st.data && st.data.burn ? fmtTokens(r, burnFigures(st.data.burn, w).perMin) + " " + w.tokens_per_minute + ", " + burnFigures(st.data.burn, w).word : ""))
+        // The strip has its own row, so the longer 30 minute words never push it past the card (Wilco, 2026-12-10).
+        .child(this.renderStrip(st.data ? st.data.chart : null)));
   }
 
   // renderNoTokens: without the token file every tok() is the theme foreground,
