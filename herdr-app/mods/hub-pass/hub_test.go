@@ -63,6 +63,7 @@ func runJS(t *testing.T, scenario string) map[string]interface{} {
 	}
 	b.WriteString(`
 const VIEW = "hub-pass";
+const PANEL = "pass";
 const NOW = new Date(2026, 11, 10, 12, 0, 0).getTime();
 const item = (o) => Object.assign({ date: "2026-12-10", project: "kettle", file: "a.md", rel: "kettle/04_assets/a.md", headline: "Kettle ships the lid" }, o || {});
 const root = (o) => Object.assign({ name: "kettle-hub", has_hub: true, problem: "", generated_at: "2026-12-10T09:00:00+01:00", snapshot_age_seconds: 10800,
@@ -539,8 +540,8 @@ func TestWiring(t *testing.T) {
 	for _, e := range rail.Rail {
 		if e.ID == "pass" {
 			found = true
-			if e.Child != "" || e.Mod != "hub-pass" || e.Centre != "hub-pass" {
-				t.Errorf("rail entry pass = %+v, want mod and centre hub-pass and no compact child", e)
+			if e.Child != "panel-pass" || e.Mod != "hub-pass" || e.Centre != "hub-pass" {
+				t.Errorf("rail entry pass = %+v, want mod and centre hub-pass and the compact child panel-pass", e)
 			}
 		}
 	}
@@ -661,5 +662,32 @@ func TestStateLineSaysTheInboxTimeIsUnknownWhenZndGaveNone(t *testing.T) {
 	got := j(m, "line")
 	if strings.Contains(got, "as of 0 s ago") || !strings.Contains(got, "inbox file time unknown") {
 		t.Errorf("state line %s", got)
+	}
+}
+
+// Run B27: the compact panel reads only while the panel column holds Pass; the full view only while the centre
+// stack holds it. A hidden view reads nothing (the on-demand rule).
+func TestCompactPanelReadsOnlyWhilePanelShows(t *testing.T) {
+	m := runJS(t, `
+out.panelOn = viewOpened("terminals", false, "panel", "pass");
+out.panelOff = viewOpened("hub-pass", false, "panel", "git");
+out.fullOn = viewOpened("hub-pass", false, "hub-pass", "git");
+out.fullOff = viewOpened("terminals", false, "hub-pass", "pass");
+`)
+	on, _ := m["panelOn"].(map[string]interface{})
+	off, _ := m["panelOff"].(map[string]interface{})
+	full, _ := m["fullOn"].(map[string]interface{})
+	fullOff, _ := m["fullOff"].(map[string]interface{})
+	if on["shown"] != true || on["open"] != true {
+		t.Errorf("the compact panel shows and opens while znd.panel is pass: %v", on)
+	}
+	if off["shown"] != false {
+		t.Errorf("the compact panel must not show while znd.panel is another panel: %v", off)
+	}
+	if full["shown"] != true || fullOff["shown"] != false {
+		t.Errorf("the full view follows znd.view: on %v, off %v", full, fullOff)
+	}
+	if !strings.Contains(readFile(t, "main.js"), "renderCompact(cx, chips, sh)") {
+		t.Error("the compact panel is drawn by renderCompact")
 	}
 }

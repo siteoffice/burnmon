@@ -15,10 +15,11 @@
 // calls them. Words, limits and the argument list live in rules.json.
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { appHome, exec, readTextFile, checking, theme, run, shared, setShared, spaces, panes, focused, window } from "herdr";
+import { appHome, exec, readTextFile, checking, theme, run, props, shared, setShared, spaces, panes, focused, window } from "herdr";
 
 const PROGRAM = "znd";
 const VIEW = "hub-pass";
+const PANEL = "pass";
 const MAX_ROOTS = 12;
 // One focus handle per listed row, per chip and per button, so Tab reaches every row (a row past the pool would
 // share the root handle).
@@ -389,9 +390,16 @@ function viewerSteps(view) {
 }
 
 // viewOpened: whether this view shows now, and whether it just opened (it did not show at the last render).
-function viewOpened(view, wasShown) {
-  const shown = view === VIEW;
+// The compact panel (kind panel) shows while the panel column holds Pass (znd.panel), the full view (kind
+// hub-pass) while the centre stack holds it (znd.view); a hidden view reads nothing.
+function viewOpened(view, wasShown, kind, panel) {
+  const shown = kind === "panel" ? String(panel || "") === PANEL : view === VIEW;
   return { shown: shown, open: shown && !wasShown };
+}
+
+// gridH: the height of n whole grid rows with the gaps between them (rule 21).
+function gridH(rules, n) {
+  return n * rules.grid.row + Math.max(0, n - 1) * rules.grid.gap;
 }
 
 // keepSelection: the selection survives a redraw when its brief or project still exists, else it is cleared.
@@ -465,6 +473,8 @@ function fullLayout(ui, grid, parts) {
 
 export default class HubPass extends View {
   init(initProps, cx) {
+    const given = props() || initProps || {};
+    this.kind = given.view || "hub-pass";
     this.rules = null;
     this.tokens = {};
     this.tokensOk = false;
@@ -632,7 +642,7 @@ export default class HubPass extends View {
     this.rcx = cx;
     this.fhRelease();
     // A run starts when the view opens, not only when the mod loads (a run in flight makes this a no-op).
-    const vo = viewOpened(String(shared("znd.view") || "terminals"), this.wasShown);
+    const vo = viewOpened(String(shared("znd.view") || "terminals"), this.wasShown, this.kind, String(shared("znd.panel") || ""));
     this.wasShown = vo.shown;
     if (vo.open) cx.spawn(async (cx2) => { await this.maybeRun(true); cx2.notify(); });
     if (!this.tokensOk) return this.renderNoTokens();
@@ -640,7 +650,7 @@ export default class HubPass extends View {
     const chips = this.chips();
     const sh = this.shown(chips);
     if (sh.doc) this.sel = keepSelection(this.sel, sh.doc);
-    return this.renderFull(cx, chips, sh);
+    return this.kind === "panel" ? this.renderCompact(cx, chips, sh) : this.renderFull(cx, chips, sh);
   }
 
   renderNoTokens() {
@@ -710,8 +720,47 @@ export default class HubPass extends View {
       .child(chip.name);
   }
 
-  // renderFull: four parts of fixed size: the head (Back, the state line, Refresh), the space chips, the list
-  // (project rows, then briefs) and the detail. Each list scrolls inside itself, vertical only.
+  // renderCompact: the compact panel of the cockpit, as the picture shows it. Three children of whole grid rows:
+  // the label row, one card with the state line and at most max_rows projects with waiting briefs (one row
+  // each) and the button Open inbox file, the foot line. It runs no pass.
+  renderCompact(cx, chips, sh) {
+    const r = this.rules;
+    const w = r.words;
+    const s = r.style;
+    const now = Date.now();
+    const doc = sh.doc;
+    const note = emptyText(r, { spaces: chips.length, root: doc });
+    let line = Object.assign({ hover: "", extra: "" }, waitLine(r, { chips: chips, err: this.st ? this.st.err : "" }));
+    if (doc && doc.has_hub) line = stateLine(r, sh.chip.name, doc, now, this.st.atMs);
+    else if (doc && !doc.has_hub) line = { text: w.not_hub, token: "text_muted", hover: "", extra: "" };
+    const rows = doc && doc.has_hub ? projectRows(r, doc, now).slice(0, r.compact.max_rows) : [];
+    const head = h_flex().h(r.grid.row).items_center().gap(8)
+      .child(this.label(w.panel_label, "accent")).child(div().flex_1());
+    const card = v_flex().id("hub-card").h(gridH(r, r.compact.card_rows)).w_full().flex_none().px(s.card.pad_x).rounded(s.card.radius)
+      .bg(this.tok(s.card.bg)).border_1().border_color(this.tok(s.card.line_colour)).overflow_hidden();
+    card.child(this.mono(div().h(r.grid.row).flex().items_center().truncate().tooltip(line.text + (line.hover ? " | " + line.hover : "")), 12, line.token).child(line.text));
+    if (note) {
+      card.child(this.mono(div().h(r.grid.row * 2).tooltip(note), 12, "text_muted").child(note));
+    } else {
+      rows.forEach((p) => {
+        card.child(h_flex().id("hub-panel-" + p.key).h(r.grid.row).items_center().gap(8)
+          .child(this.mono(div().flex_1().truncate().tooltip(p.project), 12, "text").child(p.project))
+          .child(this.mono(div().flex_none().tooltip(p.ageTitle), 12, "text_muted").child(p.new + " " + w.new_word)));
+      });
+    }
+    const inbox = inboxState(r, doc);
+    const folder = sh.chip ? sh.chip.folder : "";
+    if (doc && doc.has_hub) {
+      card.child(h_flex().h(r.grid.row).items_center().gap(6)
+        .child(this.button("hub-panel-inbox", w.open_inbox, () => this.openInViewer(inboxFile(folder)), inbox.on && !!folder, true, inbox.reason)));
+    }
+    return v_flex().id("hub-panel").size_full().p(12).gap(r.grid.gap).overflow_y_scrollbar().child(head).child(card)
+      .child(this.mono(div().h(r.grid.row).flex().items_center().truncate().tooltip(w.foot_compact), 11, "text_muted").child(w.foot_compact));
+  }
+
+  // renderFull: the full view, the shared layout of run B27: the head row (Back, the state line, Refresh), the
+  // body (the space chips, the project rows and the briefs left, the detail right, each scrolling inside
+  // itself) and the foot strip across the full width (Open brief, Open inbox file).
   renderFull(cx, chips, sh) {
     const r = this.rules;
     const w = r.words;
@@ -723,10 +772,11 @@ export default class HubPass extends View {
     else if (doc && !doc.has_hub) line = { text: w.not_hub, token: "text_muted", hover: "", extra: "" };
     const tail = this.st && this.st.err ? pathNote(r, this.st.err) : "";
     const refreshTip = busy ? w.reading : "";
-    const head = h_flex().h(r.row_px).px(8).gap(8).items_center()
-      .child(this.button("hub-back", this.rules.words.back, () => this.back(), true))
-      .child(this.mono(div().flex_1().truncate().tooltip(line.text + (line.hover ? " | " + line.hover : "") + (tail ? " | " + tail : "")), 12, line.token).child(line.text))
-      .child(this.button("hub-refresh", w.refresh, (e, cx2) => this.refresh(cx2), !busy, true, refreshTip));
+    const head = [
+      this.button("hub-back", this.rules.words.back, () => this.back(), true),
+      this.mono(div().flex_1().truncate().tooltip(line.text + (line.hover ? " | " + line.hover : "") + (tail ? " | " + tail : "")), 12, line.token).child(line.text),
+      this.button("hub-refresh", w.refresh, (e, cx2) => this.refresh(cx2), !busy, true, refreshTip),
+    ];
     const extra = [line.extra, tail].filter((x) => x).join(" ");
     const extraRow = this.mono(div().h(r.row_px).px(8).flex().items_center().truncate().tooltip(extra), 12, "warn").child(extra);
     const chipRow = h_flex().id("hub-chips").h(r.chips_px).px(8).gap(6).items_center().flex_none().overflow_hidden().bg(this.tok("surface_raised"));
@@ -734,9 +784,22 @@ export default class HubPass extends View {
       const d = sh.docOf(c);
       chipRow.child(this.chipButton(c, !!sh.chip && c.folder === sh.chip.folder && c.name === sh.chip.name, chipState(r, c, d), cx));
     });
-    const left = v_flex().flex_1().h_full().child(this.renderProjects(doc, now)).child(this.renderBriefs(doc, chips, now));
-    const body = h_flex().flex_1().child(left).child(this.renderDetail(doc, sh, now));
-    return v_flex().id("hub-root").size_full().bg(this.tok("surface")).track_focus(this.focus)
+    const list = [];
+    if (extra) list.push(extraRow);
+    list.push(chipRow, this.renderProjects(doc, now), this.renderBriefs(doc, chips, now));
+    const open = openState(r, doc || { new: [], changed: [], counts: { new: 0, changed: 0 } }, this.sel);
+    const inbox = inboxState(r, doc);
+    const folder = sh.chip ? sh.chip.folder : "";
+    const picked = this.sel && this.sel.kind === "brief" ? briefRows(r, doc || { new: [], changed: [] }).find((b) => b.key === this.sel.key) : null;
+    const foot = doc && doc.has_hub ? [h_flex().h(r.row_px).flex_none().gap(8).items_center()
+      .child(this.button("hub-open-brief", w.open_brief, () => this.openInViewer(briefFile(folder, picked.rel)), open.on && !!picked, false, open.reason))
+      .child(this.button("hub-open-inbox", w.open_inbox, () => this.openInViewer(inboxFile(folder)), inbox.on && !!folder, true, inbox.reason))] : [];
+    const ui = { v_flex: v_flex, h_flex: h_flex, div: div, tok: (n) => this.tok(n) };
+    return fullLayout(ui, r.grid, {
+      id: "hub", head: head, list: list, detail: this.renderDetail(doc, sh, now), foot: foot, footRows: r.foot_rows,
+      footEmpty: this.mono(div().h(r.grid.row).flex().items_center().truncate().tooltip(w.foot_empty), 11, "text_muted").child(w.foot_empty),
+      detailPx: r.detail_px,
+    }).track_focus(this.focus)
       .on_mouse_down("back", () => this.back())
       .on_window_mouse_up("back", () => this.back())
       .on_key_down((e, cx2) => {
@@ -744,8 +807,7 @@ export default class HubPass extends View {
           this.sel = null;
           cx2.notify();
         }
-      })
-      .child(head).when(!!extra, (el) => el.child(extraRow)).child(chipRow).child(body);
+      });
   }
 
   column(cols) {
@@ -791,7 +853,7 @@ export default class HubPass extends View {
   renderBriefs(doc, chips, now) {
     const r = this.rules;
     const w = r.words;
-    const list = v_flex().flex_1().overflow_y_scrollbar();
+    const list = v_flex().w_full();
     const note = emptyText(r, { spaces: chips.length, root: doc });
     if (note) list.child(this.mono(div().p(10).tooltip(note), 13, "text_muted").child(note));
     let shownRows = 0;
@@ -816,32 +878,25 @@ export default class HubPass extends View {
       const foot = listFooter(r, doc, shownRows);
       if (foot) list.child(this.mono(div().h(r.row_px).px(8).flex().items_center(), 12, "text_muted").child(foot));
     }
-    return v_flex().flex_1().child(this.column([[w.col_date, 90], [w.col_state, 80], [w.col_project, 120], [w.col_headline]])).child(list);
+    return v_flex().w_full().child(this.column([[w.col_date, 90], [w.col_state, 80], [w.col_project, 120], [w.col_headline]])).child(list);
   }
 
-  // renderDetail: fixed width, always shown. For the selected brief or project its fields; nothing selected shows
-  // the counts and "Select a brief". The buttons Open brief and Open inbox file sit under the fields.
+  // renderDetail: the children of the detail section, always shown. For the selected brief or project its fields;
+  // nothing selected shows the counts and "Select a brief". The buttons Open brief and Open inbox file are in the
+  // foot strip.
   renderDetail(doc, sh, now) {
     const r = this.rules;
     const w = r.words;
-    const box = v_flex().id("hub-detail").w(r.detail_px).h_full().flex_none().px(8).py(4).gap(2).bg(this.tok("surface_raised")).overflow_hidden();
+    const box = [];
     if (!doc || !doc.has_hub) {
-      box.child(this.mono(div().tooltip(w.detail_hover), 12, "text_dim").child(w.select_brief));
+      box.push(this.mono(div().tooltip(w.detail_hover), 12, "text_dim").child(w.select_brief));
     } else {
       for (const l of detailRows(r, doc, this.sel, now)) {
-        box.child(h_flex().min_h(r.row_px).gap(8).items_start()
+        box.push(h_flex().min_h(r.row_px).gap(8).items_start()
           .child(this.mono(div().w(110).flex_none(), 11, "text_muted").child(l[0]))
           .child(this.mono(div().flex_1().tooltip(l[3] || l[1]), 12, l[2]).child(l[1])));
       }
     }
-    const open = openState(r, doc || { new: [], changed: [], counts: { new: 0, changed: 0 } }, this.sel);
-    const inbox = inboxState(r, doc);
-    const folder = sh.chip ? sh.chip.folder : "";
-    const picked = this.sel && this.sel.kind === "brief" ? briefRows(r, doc || { new: [], changed: [] }).find((b) => b.key === this.sel.key) : null;
-    box.child(div().flex_1());
-    box.child(h_flex().h(r.row_px + 8).gap(8).items_center()
-      .child(this.button("hub-open-brief", w.open_brief, () => this.openInViewer(briefFile(folder, picked.rel)), open.on && !!picked, false, open.reason))
-      .child(this.button("hub-open-inbox", w.open_inbox, () => this.openInViewer(inboxFile(folder)), inbox.on && !!folder, true, inbox.reason)));
     return box;
   }
 }

@@ -9,7 +9,7 @@
   "rerun_quick_ms": 60000,
   "rerun_full_ms": 600000,
   "row_px": 28,
-  "detail_px": 380,
+  "detail_px": 384,
   "foot_rows": 6,
   "bar": { "w": 120, "h": 8 },
   "grid": { "row": 22, "gap": 8 },

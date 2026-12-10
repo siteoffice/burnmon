@@ -9,7 +9,7 @@
   "tick_ms": 5000,
   "rerun_after_ms": 60000,
   "row_px": 28,
-  "detail_px": 380,
+  "detail_px": 384,
   "grid": { "row": 22, "gap": 8 },
   "compact": { "max_skills": 5, "card_rows": 11 },
   "button_off_opacity": 0.45,

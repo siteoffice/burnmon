@@ -213,6 +213,21 @@
                           "content": { "mod": "znd-files", "props": { "view": "panel" } }
                         },
                         {
+                          "id": "panel-review",
+                          "type": "block",
+                          "content": { "mod": "git", "props": { "view": "review-panel" } }
+                        },
+                        {
+                          "id": "panel-plan",
+                          "type": "block",
+                          "content": { "mod": "plan", "props": { "view": "panel" } }
+                        },
+                        {
+                          "id": "panel-pass",
+                          "type": "block",
+                          "content": { "mod": "hub-pass", "props": { "view": "panel" } }
+                        },
+                        {
                           "id": "panel-soon",
                           "type": "block",
                           "content": { "mod": "next-move", "props": { "view": "soon" } }

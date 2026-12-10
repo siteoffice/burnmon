@@ -832,10 +832,11 @@ export default class Burn extends View {
     const headText = tot
       ? w.total + ": " + fmtTokens(r, tokens) + " tokens  |  " + fmtCost(r, eur, anyNoPrice) + " (" + label + ")"
       : (isCollecting(r, st, Date.now()) ? w.collecting : w.no_burn_data) + " (" + label + ")";
-    const header = h_flex().h(r.row_px).px(8).gap(8).items_center()
-      .child(this.button("back", w.back, () => this.showTerminals()))
-      .child(div().flex_1().truncate().text_size(13).text_color(this.tok("text")).tooltip(headText).child(headText))
-      .child(div().text_size(12).text_color(this.tok("text_dim")).tooltip(hoverText(st, st.data ? fmtExact(st.data.atMs) : "")).child(headerWord(r, st, now)));
+    const head = [
+      this.button("back", w.back, () => this.showTerminals()),
+      div().flex_1().truncate().text_size(13).text_color(this.tok("text")).tooltip(headText).child(headText),
+      div().text_size(12).text_color(this.tok("text_dim")).tooltip(hoverText(st, st.data ? fmtExact(st.data.atMs) : "")).child(headerWord(r, st, now)),
+    ];
 
     let body;
     if (!st.data) {
@@ -847,9 +848,16 @@ export default class Burn extends View {
     } else if (units.length === 0) {
       body = [div().p(10).text_size(13).text_color(this.tok("text_muted")).child(w.no_sessions)];
     } else {
-      body = units.map((u) => this.renderUnit(u, counts[u.project] || 0, st, now));
+      body = [this.renderColumns()].concat(units.map((u) => this.renderUnit(u, counts[u.project] || 0, st, now)));
     }
-    return v_flex().id("burn-root").size_full().bg(this.tok("surface")).track_focus(this.focus)
+    // The shared layout of run B27: the head row, the unit rows left, the figures of the window right, and the
+    // foot strip across the full width (the sessions of the picked unit, or the one muted line).
+    const ui = { v_flex: v_flex, h_flex: h_flex, div: div, tok: (n) => this.tok(n) };
+    return fullLayout(ui, r.grid, {
+      id: "burn", head: head, list: body, detail: this.renderWindow(st, now), foot: this.renderDetail(st), footRows: r.foot_rows,
+      footEmpty: div().h(r.grid.row).flex().items_center().text_size(11).text_color(this.tok("text_muted")).tooltip(w.foot_empty).child(w.foot_empty),
+      detailPx: r.detail_px,
+    }).track_focus(this.focus)
       .on_mouse_down("back", () => this.showTerminals())
       // Rule 14: the mouse back button acts anywhere in the window while this view shows
       // (on_window_mouse_up, DOCUMENTED in gpui-kit.d.ts; the zone handler above stays).
@@ -860,11 +868,25 @@ export default class Burn extends View {
           this.detail = "";
           cx2.notify();
         }
-      })
-      .child(header)
-      .child(this.renderColumns())
-      .child(v_flex().flex_1().overflow_y_scrollbar().children(body))
-      .child(this.renderDetail(st));
+      });
+  }
+
+  // renderWindow: the children of the detail section, the figures of the 30 minute window: the rate, the cost and
+  // the number of units, each as a label and a value. A document of an older BurnMon names its 5 minute window.
+  renderWindow(st, now) {
+    const r = this.rules;
+    const w = r.words;
+    const line = (a, b, tip) => h_flex().min_h(r.row_px).gap(8).items_start()
+      .child(div().w(70).flex_none().text_size(11).text_color(this.tok("text_muted")).child(a))
+      .child(div().flex_1().text_size(12).text_color(this.tok("text")).tooltip(tip || b).child(b));
+    if (!st.data || !st.data.burn) return [div().text_size(12).text_color(this.tok("text_dim")).child(w.no_burn_data)];
+    const bf = burnFigures(st.data.burn, w);
+    const rows = [
+      line(bf.word, fmtTokens(r, bf.perMin) + " " + w.tokens_per_minute),
+      line(w.cost_short, fmtCost(r, bf.cost && bf.cost.eur, st.data.total && st.data.total.no_price), costLabel(r, bf.cost)),
+      line(w.units, String(st.data.units.length)),
+    ];
+    return rows;
   }
 
   renderColumns() {
@@ -909,13 +931,13 @@ export default class Burn extends View {
       .child(div().w(90).text_size(12).text_color(this.tok("text_dim")).tooltip(fmtExact(Date.parse(u.last_activity))).child(fmtAge(r, ageSec)));
   }
 
-  // The detail has a fixed size: detail_rows rows, so no zone moves when it fills.
+  // The children of the foot strip: the sessions of the picked unit, at most detail_rows rows. Empty, the one
+  // muted line of the strip says what to do.
   renderDetail(st) {
     const r = this.rules;
     const w = r.words;
-    const box = v_flex().h(r.row_px * r.detail_rows).px(8).bg(this.tok("surface_raised"));
     if (!this.detail || !st.data) {
-      return box.child(div().text_size(12).text_color(this.tok("text_dim")).child(w.detail_empty));
+      return [div().h(r.grid.row).flex().items_center().text_size(12).text_color(this.tok("text_dim")).child(w.detail_empty)];
     }
     const all = st.data.sessions.filter((s) => s.folder === this.detail);
     const shown = all.length > r.detail_rows ? all.slice(0, r.detail_rows - 1) : all;
@@ -932,6 +954,6 @@ export default class Burn extends View {
     if (all.length > shown.length) {
       rows.push(div().h(r.row_px).flex().items_center().text_size(12).text_color(this.tok("text_dim")).child("+" + (all.length - shown.length) + " more"));
     }
-    return box.children(rows);
+    return rows;
   }
 }

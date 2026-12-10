@@ -10,7 +10,10 @@
   "rerun_ms": 60000,
   "row_px": 28,
   "chips_px": 32,
-  "detail_px": 340,
+  "detail_px": 344,
+  "foot_rows": 6,
+  "grid": { "row": 22, "gap": 8 },
+  "compact": { "max_rows": 3, "card_rows": 4 },
   "week_label_px": 150,
   "head_px": 22,
   "cell_head_px": 18,
@@ -22,6 +25,7 @@
   "style": {
     "font_mono": "JetBrains Mono",
     "label": { "size": 11, "colour": "text_muted" },
+    "card": { "radius": 9, "pad_x": 14, "bg": "surface_raised", "line_colour": "line" },
     "button": { "radius": 4, "pad_x": 10, "h": 24, "size": 12 },
     "button_other": { "text": "text", "line_colour": "line" },
     "chip": { "radius": 4, "pad_x": 10, "h": 24, "size": 12 }
@@ -89,6 +93,9 @@
     "detail_hover": "Click a date, a day or a week to see its text",
     "open_plan": "Open plan file",
     "refresh": "Refresh",
+    "foot_empty": "No plan file to open for this space",
+    "panel_label": "PLAN",
+    "foot_compact": "Press again: the full grid. With no plan file: one sentence",
     "off_plan": "no plan file in this project",
     "week_prefix": "W",
     "no_value": "-"

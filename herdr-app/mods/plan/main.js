@@ -15,7 +15,7 @@
 // Words, limits and the argument list live in rules.json.
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { appHome, exec, readTextFile, checking, theme, run, shared, setShared, spaces, panes, focused, window, pickFolder } from "herdr";
+import { appHome, exec, readTextFile, checking, theme, run, props, shared, setShared, spaces, panes, focused, window, pickFolder } from "herdr";
 
 const PROGRAM = "znd";
 const VIEW = "plan";
@@ -350,9 +350,16 @@ function viewerSteps(view) {
 }
 
 // viewOpened: whether this view shows now, and whether it just opened (it did not show at the last render).
-function viewOpened(view, wasShown) {
-  const shown = view === VIEW;
+// The compact panel (kind panel) shows while the panel column holds Plan (znd.panel), the full view (kind plan)
+// while the centre stack holds Plan (znd.view); a hidden view reads nothing.
+function viewOpened(view, wasShown, kind, panel) {
+  const shown = kind === "panel" ? String(panel || "") === VIEW : view === VIEW;
   return { shown: shown, open: shown && !wasShown };
+}
+
+// gridH: the height of n whole grid rows with the gaps between them (rule 21).
+function gridH(rules, n) {
+  return n * rules.grid.row + Math.max(0, n - 1) * rules.grid.gap;
 }
 
 // keepSelection: the selection survives a redraw when its date, day or week still exists in the grid, else it is
@@ -427,6 +434,8 @@ function fullLayout(ui, grid, parts) {
 
 export default class Plan extends View {
   init(initProps, cx) {
+    const given = props() || initProps || {};
+    this.kind = given.view || "plan";
     this.rules = null;
     this.tokens = {};
     this.tokensOk = false;
@@ -597,7 +606,7 @@ export default class Plan extends View {
     this.rcx = cx;
     this.fhRelease();
     // A run starts when the view opens, not only when the mod loads (a run in flight makes this a no-op).
-    const vo = viewOpened(String(shared("znd.view") || "terminals"), this.wasShown);
+    const vo = viewOpened(String(shared("znd.view") || "terminals"), this.wasShown, this.kind, String(shared("znd.panel") || ""));
     this.wasShown = vo.shown;
     if (vo.open) cx.spawn(async (cx2) => { await this.maybeRun(true); cx2.notify(); });
     if (!this.tokensOk) return this.renderNoTokens();
@@ -605,7 +614,7 @@ export default class Plan extends View {
     const chips = this.chips();
     const sh = this.shown(chips);
     if (sh.doc) this.sel = keepSelection(this.sel, sh.doc);
-    return this.renderFull(cx, chips, sh);
+    return this.kind === "panel" ? this.renderCompact(cx, chips, sh) : this.renderFull(cx, chips, sh);
   }
 
   renderNoTokens() {
@@ -670,8 +679,48 @@ export default class Plan extends View {
       .child(chip.name);
   }
 
-  // renderFull: four parts of fixed size: the head (Back, the count line, Refresh), the space chips, the grid and
-  // the detail. The page never scrolls.
+  label(text, colour) {
+    const s = this.rules.style;
+    return div().flex_none().text_size(s.label.size).font_family(s.font_mono).text_color(this.tok(colour || s.label.colour)).child(String(text).toUpperCase());
+  }
+
+  // renderCompact: the compact panel of the cockpit, as the picture shows it. Three children of whole grid rows:
+  // the label row with the count line, one card with the fields the detail shows with nothing selected (the
+  // next fixed date, the counts) and at most max_rows of them, the foot line. No plan file: one sentence.
+  renderCompact(cx, chips, sh) {
+    const r = this.rules;
+    const w = r.words;
+    const s = r.style;
+    const now = Date.now();
+    const doc = sh.doc;
+    const note = emptyText(r, { spaces: chips.length, root: doc });
+    let line = Object.assign({ hover: "" }, waitLine(r, { chips: chips, err: this.st ? this.st.err : "" }));
+    const weeks = this.st && this.st.doc ? this.st.doc.weeks : 2;
+    if (doc && doc.has_plan) line = countLine(r, sh.chip.name, doc, weeks, this.st.atMs, now);
+    else if (doc && !doc.has_plan) line = { text: w.no_plan, token: "text_muted", hover: "" };
+    const rows = doc && doc.has_plan ? detailRows(r, doc, null, now).slice(0, r.compact.max_rows) : [];
+    const cardRows = r.compact.card_rows;
+    const head = h_flex().h(r.grid.row).items_center().gap(8)
+      .child(this.label(w.panel_label, "accent")).child(div().flex_1())
+      .child(this.mono(div().flex_none().truncate().tooltip(line.text + (line.hover ? " | " + line.hover : "")), 11, "text_muted").child(line.text));
+    const card = v_flex().id("plan-card").h(gridH(r, cardRows)).w_full().flex_none().px(s.card.pad_x).rounded(s.card.radius)
+      .bg(this.tok(s.card.bg)).border_1().border_color(this.tok(s.card.line_colour)).overflow_hidden();
+    if (note) {
+      card.child(this.mono(div().h(r.grid.row * 2).tooltip(note), 12, "text_muted").child(note));
+    } else {
+      rows.forEach((l) => {
+        card.child(h_flex().h(r.grid.row).gap(8).items_center()
+          .child(this.mono(div().w(80).flex_none(), 11, "text_muted").child(l[0]))
+          .child(this.mono(div().flex_1().truncate().tooltip(l[3] || l[1]), 12, l[2]).child(l[1])));
+      });
+    }
+    return v_flex().id("plan-panel").size_full().p(12).gap(r.grid.gap).overflow_y_scrollbar().child(head).child(card)
+      .child(this.mono(div().h(r.grid.row).flex().items_center().truncate().tooltip(w.foot_compact), 11, "text_muted").child(w.foot_compact));
+  }
+
+  // renderFull: the full view, the shared layout of run B27: the head row (Back, the count line, Refresh), the
+  // body (the space chips and the grid left, the detail right, each scrolling inside itself) and the foot strip
+  // across the full width (Open plan, or the one muted line). The page never scrolls.
   renderFull(cx, chips, sh) {
     const r = this.rules;
     const w = r.words;
@@ -685,10 +734,11 @@ export default class Plan extends View {
     const tail = this.st && this.st.err ? pathNote(r, this.st.err) : "";
     const weeksNote = this.st && this.st.doc && this.st.doc.weeks_note ? this.st.doc.weeks_note + ". " + w.weeks_note_tail : "";
     const refreshTip = busy ? w.reading : "";
-    const head = h_flex().h(r.row_px).px(8).gap(8).items_center()
-      .child(this.button("plan-back", w.back, () => this.back(), true))
-      .child(this.mono(div().flex_1().truncate().tooltip(line.text + (line.hover ? " | " + line.hover : "") + (tail ? " | " + tail : "")), 12, line.token).child(line.text))
-      .child(this.button("plan-refresh", w.refresh, (e, cx2) => this.refresh(cx2), !busy, true, refreshTip));
+    const head = [
+      this.button("plan-back", w.back, () => this.back(), true),
+      this.mono(div().flex_1().truncate().tooltip(line.text + (line.hover ? " | " + line.hover : "") + (tail ? " | " + tail : "")), 12, line.token).child(line.text),
+      this.button("plan-refresh", w.refresh, (e, cx2) => this.refresh(cx2), !busy, true, refreshTip),
+    ];
     const held = errorTail(r, this.st ? this.st.err : "", !!(this.st && this.st.doc));
     const extra = [weeksNote, held, tail].filter((x) => x).join(" ");
     const extraRow = this.mono(div().h(r.row_px).px(8).flex().items_center().truncate().tooltip(extra), 12, "warn").child(extra);
@@ -707,11 +757,21 @@ export default class Plan extends View {
       }, true, true, w.pick_hint));
     }
     const note = emptyText(r, { spaces: chips.length, root: doc });
-    const left = v_flex().flex_1().h_full().min_w(0);
-    if (note) left.child(this.mono(div().p(10).tooltip(note), 13, "text_muted").child(note));
-    else if (doc && doc.has_plan) left.child(this.renderGrid(doc));
-    const body = h_flex().flex_1().min_h(0).child(left).child(this.renderDetail(doc, sh, now));
-    return v_flex().id("plan-root").size_full().bg(this.tok("surface")).track_focus(this.focus)
+    const list = [];
+    if (extra) list.push(extraRow);
+    list.push(chipRow);
+    if (note) list.push(this.mono(div().p(10).tooltip(note), 13, "text_muted").child(note));
+    else if (doc && doc.has_plan) list.push(this.renderGrid(doc));
+    const open = openState(r, doc);
+    const folder = sh.chip ? sh.chip.folder : "";
+    const foot = doc && doc.has_plan ? [h_flex().h(r.row_px).flex_none().gap(8).items_center()
+      .child(this.button("plan-open", w.open_plan, () => this.openInViewer(planFile(r, folder)), open.on && !!folder, true, open.reason))] : [];
+    const ui = { v_flex: v_flex, h_flex: h_flex, div: div, tok: (n) => this.tok(n) };
+    return fullLayout(ui, r.grid, {
+      id: "plan", head: head, list: list, detail: this.renderDetail(doc, sh, now), foot: foot, footRows: r.foot_rows,
+      footEmpty: this.mono(div().h(r.grid.row).flex().items_center().truncate().tooltip(w.foot_empty), 11, "text_muted").child(w.foot_empty),
+      detailPx: r.detail_px,
+    }).track_focus(this.focus)
       .on_mouse_down("back", () => this.back())
       .on_window_mouse_up("back", () => this.back())
       .on_key_down((e, cx2) => {
@@ -719,8 +779,7 @@ export default class Plan extends View {
           this.sel = null;
           cx2.notify();
         }
-      })
-      .child(head).when(!!extra, (el) => el.child(extraRow)).child(chipRow).child(body);
+      });
   }
 
   selectIs(kind, key) {
@@ -808,26 +867,21 @@ export default class Plan extends View {
     return cell;
   }
 
-  // renderDetail: fixed width, always shown. For the selected date, day or week its fields; nothing selected
-  // shows the next fixed date, the counts and "Select a date". Open plan file sits under the fields.
+  // renderDetail: the children of the detail section, always shown. For the selected date, day or week its
+  // fields; nothing selected shows the next fixed date, the counts and "Select a date". Open plan is in the foot strip.
   renderDetail(doc, sh, now) {
     const r = this.rules;
     const w = r.words;
-    const box = v_flex().id("plan-detail").w(r.detail_px).h_full().flex_none().px(8).py(4).gap(2).bg(this.tok("surface_raised")).overflow_hidden();
+    const box = [];
     if (!doc || !doc.has_plan) {
-      box.child(this.mono(div().tooltip(w.detail_hover), 12, "text_dim").child(w.select_date));
+      box.push(this.mono(div().tooltip(w.detail_hover), 12, "text_dim").child(w.select_date));
     } else {
       for (const l of detailRows(r, doc, this.sel, now)) {
-        box.child(h_flex().min_h(r.row_px).gap(8).items_start()
+        box.push(h_flex().min_h(r.row_px).gap(8).items_start()
           .child(this.mono(div().w(80).flex_none(), 11, "text_muted").child(l[0]))
           .child(this.mono(div().flex_1().min_w(0).tooltip(l[3] || l[1]), 12, l[2]).child(l[1])));
       }
     }
-    const open = openState(r, doc);
-    const folder = sh.chip ? sh.chip.folder : "";
-    box.child(div().flex_1());
-    box.child(h_flex().h(r.row_px + 8).gap(8).items_center()
-      .child(this.button("plan-open", w.open_plan, () => this.openInViewer(planFile(r, folder)), open.on && !!folder, true, open.reason)));
     return box;
   }
 }

@@ -51,8 +51,8 @@ func rulesWord(t *testing.T, key string) string {
 func TestFullViewHasListLeftDetailRight(t *testing.T) {
 	src := readFile(t, "main.js")
 	full := src[strings.Index(src, "  renderFull("):strings.Index(src, "  renderColumns(")]
-	if !strings.Contains(full, "h_flex()") || !strings.Contains(full, "git-split") {
-		t.Error("the full view must put the list and the detail side by side (git-split)")
+	if !strings.Contains(full, "fullLayout(") || !strings.Contains(full, `id: "git"`) {
+		t.Error("the full view must put the list and the detail side by side through fullLayout (id git)")
 	}
 	detail := src[strings.Index(src, "  renderDetail("):strings.Index(src, "  renderStrip(")]
 	for _, want := range []string{"detailExtra(", "w.open_branches_label", "w.worktrees_label"} {

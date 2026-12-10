@@ -621,7 +621,7 @@ func TestFullViewSource(t *testing.T) {
 	if !strings.Contains(src, `v !== "files" && ["terminals", "settings", "burn", "git", "rules", "skills", "machine", "world"].indexOf(v)`) {
 		t.Error("Back must know the views it can return to, world included, and not files")
 	}
-	for _, need := range []string{`h(r.outputs_px)`, `w(r.detail_px)`, `.flex_none()`, `.overflow_hidden()`} {
+	for _, need := range []string{`h(r.outputs_px)`, `detailPx: r.detail_px`, `.flex_none()`, `.overflow_hidden()`} {
 		if !strings.Contains(src, need) {
 			t.Errorf("main.js lacks the fixed size piece %q", need)
 		}

@@ -139,9 +139,6 @@ func TestRailGivesEveryBuiltEntryTwoLevels(t *testing.T) {
 		t.Fatal(err)
 	}
 	exempt := map[string]bool{"run": true, "world": true, "theme": true, "settings": true, "divider": true}
-	// Turn B27.2 ended partial: these three entries still have no compact child (the Review, Plan and Pass mods
-	// read per space and draw only a full view). Each shows as SKIP with this reason, not as a pass.
-	pending := map[string]bool{"review": true, "plan": true, "pass": true}
 	built := 0
 	for _, e := range rules.Rail {
 		if exempt[e.ID] {
@@ -154,9 +151,6 @@ func TestRailGivesEveryBuiltEntryTwoLevels(t *testing.T) {
 				t.Errorf("rail entry %s needs a mod and a centre: %+v", e.ID, e)
 			}
 			if e.Child == "" {
-				if pending[e.ID] {
-					t.Skip("pending: " + e.ID + " has no compact child yet (B27.2 partial)")
-				}
 				t.Errorf("rail entry %s needs a compact child: %+v", e.ID, e)
 			}
 		})

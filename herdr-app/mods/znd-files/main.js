@@ -810,9 +810,9 @@ export default class ZndFiles extends View {
       .child(this.mono(div().h(plan[2].height).flex().items_center().truncate().tooltip(w.foot_compact), 11, "text_muted").child(w.foot_compact));
   }
 
-  // renderFull: the full view. Four parts of fixed size: the head (Back and the count line), the Outputs list,
-  // the path row and the Files list, and the overview of the selected row on the right. Each list scrolls
-  // inside itself, vertical only.
+  // renderFull: the full view, the shared layout of run B27: the head row (Back, the count line, Refresh), the
+  // body (the Outputs section, the path row and the Files list left, the overview of the selected row right,
+  // each scrolling inside itself) and the foot strip across the full width (Open, or the one muted line).
   renderFull(cx, roots) {
     const r = this.rules;
     const w = r.words;
@@ -821,16 +821,23 @@ export default class ZndFiles extends View {
     const count = countLine(r, st, now);
     const tail = st && st.err ? pathNote(r, st.err) : "";
     const busy = isBusy(r, st, now);
-    const head = h_flex().h(r.row_px).px(8).gap(8).items_center()
-      .child(this.button("files-back", w.back, () => this.back(), true))
-      .child(this.mono(div().flex_1().truncate().tooltip(count.text + (tail ? " | " + tail : "")), 12, count.tone).child(count.text))
-      .child(this.button("files-refresh", w.refresh, (e, cx2) => this.refresh(cx2), !busy, true, w.reading));
-    const left = v_flex().flex_1().h_full().child(this.renderOutputs(st, now)).child(this.renderPath(roots)).child(this.renderFiles(roots, now));
-    const body = h_flex().flex_1().child(left).child(this.renderOverview(now));
-    return v_flex().id("files-root").size_full().bg(this.tok("surface")).track_focus(this.focus)
+    const head = [
+      this.button("files-back", w.back, () => this.back(), true),
+      this.mono(div().flex_1().truncate().tooltip(count.text + (tail ? " | " + tail : "")), 12, count.tone).child(count.text),
+      this.button("files-refresh", w.refresh, (e, cx2) => this.refresh(cx2), !busy, true, w.reading),
+    ];
+    const sel = this.sel;
+    const open = sel ? openState(r, sel, this.peek) : null;
+    const foot = open ? [h_flex().h(r.row_px).flex_none().gap(8).items_center().child(this.button("files-open", w.open, () => this.openFile({ on: open.on, file: sel.path }), open.on, false, open.reason))] : [];
+    const ui = { v_flex: v_flex, h_flex: h_flex, div: div, tok: (n) => this.tok(n) };
+    return fullLayout(ui, r.grid, {
+      id: "files", head: head, list: [this.renderOutputs(st, now), this.renderPath(roots), this.renderFiles(roots, now)], detail: this.renderOverview(now),
+      foot: foot, footRows: r.foot_rows,
+      footEmpty: this.mono(div().h(r.grid.row).flex().items_center().truncate().tooltip(w.foot_empty), 11, "text_muted").child(w.foot_empty),
+      detailPx: r.detail_px,
+    }).track_focus(this.focus)
       .on_mouse_down("back", () => this.back())
-      .on_window_mouse_up("back", () => this.back())
-      .child(head).child(body);
+      .on_window_mouse_up("back", () => this.back());
   }
 
   column(cols) {
@@ -913,7 +920,7 @@ export default class ZndFiles extends View {
     const r = this.rules;
     const w = r.words;
     const c = r.files_columns;
-    const list = v_flex().flex_1().overflow_y_scrollbar();
+    const list = v_flex().w_full();
     if (roots.length === 0) {
       list.child(this.mono(div().p(10), 13, "text_muted").child(w.no_project));
       list.child(h_flex().px(10).gap(8).items_center()
@@ -963,29 +970,27 @@ export default class ZndFiles extends View {
         list.child(this.mono(div().h(r.row_px).px(8).flex().items_center(), 12, "text_muted").child(more));
       }
     }
-    return v_flex().flex_1().child(this.column([[c[0]], [c[1], 70], [c[2], 60]])).child(list);
+    return v_flex().w_full().child(this.column([[c[0]], [c[1], 70], [c[2], 60]])).child(list);
   }
 
-  // renderOverview: fixed width, always shown. For the selected row: its fields, the first lines of the file
-  // and the button Open. Nothing selected: "Select a file".
+  // renderOverview: the children of the detail section, always shown. For the selected row: its fields and the
+  // first lines of the file. Nothing selected: "Select a file". The button Open is in the foot strip.
   renderOverview(now) {
     const r = this.rules;
     const w = r.words;
-    const box = v_flex().id("files-overview").w(r.detail_px).h_full().flex_none().px(8).py(4).gap(2).bg(this.tok("surface_raised")).overflow_hidden();
+    const box = [];
     const sel = this.sel;
     if (!sel) {
-      for (const l of overviewEmpty(r, this.cur().outputs, now)) box.child(this.mono(div().tooltip(l[0] === w.select_file ? w.detail_hover : l[0]), 12, l[1]).child(l[0]));
+      for (const l of overviewEmpty(r, this.cur().outputs, now)) box.push(this.mono(div().tooltip(l[0] === w.select_file ? w.detail_hover : l[0]), 12, l[1]).child(l[0]));
       return box;
     }
     for (const l of overviewRows(r, sel, now)) {
-      box.child(h_flex().min_h(r.row_px).gap(8).items_start()
+      box.push(h_flex().min_h(r.row_px).gap(8).items_start()
         .child(this.mono(div().w(70).flex_none(), 11, "text_muted").child(l[0]))
         .child(this.mono(div().flex_1().tooltip(l[3] || l[1]), 12, l[2]).child(l[1])));
     }
     const text = previewText(r, this.peek);
-    box.child(v_flex().id("files-preview").flex_1().overflow_y_scrollbar().child(this.mono(div().tooltip(text), 12, this.peek && this.peek.reason ? "text_muted" : "text").child(text)));
-    const open = openState(r, sel, this.peek);
-    box.child(h_flex().h(r.row_px).items_center().child(this.button("files-open", w.open, () => this.openFile({ on: open.on, file: sel.path }), open.on, false, open.reason)));
+    box.push(this.mono(div().id("files-preview").tooltip(text), 12, this.peek && this.peek.reason ? "text_muted" : "text").child(text));
     return box;
   }
 }

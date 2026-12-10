@@ -134,7 +134,7 @@ func TestDA03T1LayoutTree(t *testing.T) {
 	if x := by["term"]; x.Content["tab"] != "active" {
 		t.Errorf("term content = %v, want the active tab", x.Content)
 	}
-	if p := by["panels"]; p.Type != "stack" || p.Active != "panel-waits" || p.Size["px"] != 0 || daKids(p) != "panel-waits,panel-burn,panel-git,panel-rules,panel-skills,panel-machine,panel-files,panel-soon" {
+	if p := by["panels"]; p.Type != "stack" || p.Active != "panel-waits" || p.Size["px"] != 0 || daKids(p) != "panel-waits,panel-burn,panel-git,panel-rules,panel-skills,panel-machine,panel-files,panel-review,panel-plan,panel-pass,panel-soon" {
 		t.Errorf("panels = %s active %s px %d children %s", p.Type, p.Active, p.Size["px"], daKids(p))
 	}
 	for _, id := range []string{"units-col", "rail", "panels"} {

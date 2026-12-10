@@ -297,8 +297,8 @@ func TestReviewWiring(t *testing.T) {
 		t.Errorf("the review block must stand after files in the centre stack")
 	}
 	rail := readFile(t, herdrRoot+"/mods/next-move/rules.json")
-	if !strings.Contains(rail, `{ "id": "review", "label": "Review", "mod": "git", "centre": "review" }`) {
-		t.Errorf("rail entry review lacks mod git and centre review")
+	if !strings.Contains(rail, `{ "id": "review", "label": "Review", "child": "panel-review", "mod": "git", "centre": "review" }`) {
+		t.Errorf("rail entry review lacks child panel-review, mod git and centre review")
 	}
 }
 

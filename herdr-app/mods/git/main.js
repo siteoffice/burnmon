@@ -293,6 +293,7 @@ function hiddenPublished(repos) {
 // holds Git; the full view (kind git) shows while the centre stack holds Git. A hidden view reads nothing.
 function isShown(kind, panel, view) {
   if (kind === "review") return String(view || "") === "review";
+  if (kind === "review-panel") return String(panel || "") === "review";
   return kind === "panel" ? String(panel || "") === "git" : String(view || "") === "git";
 }
 
@@ -1045,6 +1046,7 @@ export default class Git extends View {
     this.takeReviewPr(cx);
     this.wake(cx);
     if (this.kind === "review") return this.renderReview(cx);
+    if (this.kind === "review-panel") return this.renderReviewCompact(cx);
     return this.kind === "panel" ? this.renderCompact(cx) : this.renderFull(cx);
   }
 
@@ -1177,8 +1179,58 @@ export default class Git extends View {
     return body.child(this.mono(div().h(plan[plan.length - 1].height).flex().items_center().truncate().tooltip(w.foot_land), 11, "text_muted").child(foot));
   }
 
-  // renderFull: the full view. Four parts of fixed size: head (back, count line, freshness), repo rows,
-  // detail (right: the selected repo) and the confirm strip of six rows at the bottom.
+  // renderReviewCompact: the compact panel of Review, drawn as the cockpit picture shows it. Three children of
+  // whole grid rows (gridPlan): the label row, one card with the count line and at most max_cards repos with
+  // open pull requests (one row each) and the button Open review, the foot line. It reads the repo list the
+  // Git views read, `znd git list --json`, so it names a pull request only by its repo and its count.
+  renderReviewCompact(cx) {
+    const r = this.rules;
+    const w = r.words;
+    const s = r.style;
+    const st = snapState(r, this.cur().snap, Date.now());
+    const repos = this.repos();
+    const empty = this.emptyText(st, repos);
+    const open = repos.filter((x) => x.prs > 0 && x.github && !x.missing);
+    const shown = open.slice(0, r.compact.max_cards);
+    const plan = gridPlan(r, [1, 3 + shown.length, 1]);
+    const age = st.kind === "ok" && st.ageSec !== null ? (st.stale ? w.stale + ", " : w.file + ", ") + fmtAge(r, st.ageSec) : "";
+    const head = h_flex().h(plan[0].height).items_center().gap(8)
+      .child(this.label(w.review_panel_label, "accent")).child(div().flex_1())
+      .child(this.mono(div().flex_none().truncate().tooltip(age + (this.cur().atMs ? " | " + fmtExact(this.cur().atMs) : "")), 11, "text_muted").child(age));
+    const card = v_flex().id("review-panel-card").h(plan[1].height).w_full().flex_none().px(s.card.pad_x).rounded(s.card.radius)
+      .bg(this.tok(s.card.bg)).border_1().border_color(this.tok(s.card.line_colour)).overflow_hidden();
+    if (empty) {
+      card.child(this.mono(div().h(r.grid.row).flex().items_center().truncate().tooltip(empty.head), 13, "warn").child(empty.head));
+      card.child(this.mono(div().h(r.grid.row * 2).tooltip(empty.tail), 11, "text_muted").child(empty.tail));
+    } else {
+      const line = open.length === 0 ? w.review_none : fill(w.review_count, { n: open.reduce((a, x) => a + x.prs, 0), m: open.length });
+      card.child(this.mono(div().h(r.grid.row).flex().items_center().truncate().tooltip(line), 13, open.length === 0 ? "text_muted" : "text").child(line));
+      shown.forEach((repo) => {
+        card.child(h_flex().id("review-panel-" + repo.id).h(r.grid.row).items_center().gap(8)
+          .hover((x) => x.bg(this.tok("surface_hover")))
+          .on_click((e, cx2) => { this.landToReview(repo); cx2.notify(); })
+          .child(this.mono(div().flex_1().truncate().tooltip(repo.path), 12, "text").child(repo.name))
+          .child(this.mono(div().flex_none().tooltip(fill(w.land_prs, { n: repo.prs })), 12, "text_muted").child(fill(w.land_prs, { n: repo.prs }))));
+      });
+      card.child(h_flex().h(r.grid.row).items_center().gap(6)
+        .child(this.button("review-panel-open", w.review_open, (e, cx2) => { this.openReviewView(); cx2.notify(); }, true, false, "", r.grid.row)));
+    }
+    return v_flex().id("review-panel").size_full().p(12).gap(r.grid.gap).overflow_y_scrollbar().child(head).child(card)
+      .child(this.mono(div().h(plan[2].height).flex().items_center().truncate().tooltip(w.foot_review), 11, "text_muted").child(w.foot_review));
+  }
+
+  // openReviewView: the centre stack shows Review, keeping the view before it in znd.view.before so Back returns.
+  openReviewView() {
+    const now = String(shared("znd.view") || "terminals");
+    if (now !== "review") setShared("znd.view.before", now);
+    setShared("znd.view", "review");
+    run("layout.select", { stack: "body", child: "cockpit" });
+    run("layout.select", { stack: "centre", child: "review" });
+  }
+
+  // renderFull: the full view, the shared layout of run B27: the head row (Back, the count line, the source and
+  // age), the body (the repo rows left, the detail of the selected repo right, each scrolling inside itself) and
+  // the foot strip across the full width (the confirm strip: title, snippet or form, Confirm and Cancel).
   renderFull(cx) {
     const r = this.rules;
     const w = r.words;
@@ -1187,18 +1239,24 @@ export default class Git extends View {
     const empty = this.emptyText(st, repos);
     const age = st.kind === "ok" && st.ageSec !== null ? fmtAge(r, st.ageSec) : "";
     const count = st.kind === "ok" ? countLine(r, repos, st) : "";
-    const head = h_flex().h(r.row_px).px(8).gap(8).items_center()
-      .child(this.button("git-back", w.back, () => this.back(), true))
-      .child(this.mono(div().flex_1().truncate().tooltip(count), 13, "text").child(count))
-      .child(this.mono(div().flex_none().tooltip(w.file + (this.cur().atMs ? " | " + fmtExact(this.cur().atMs) : "")), 12, "text_dim").child(age ? w.file + ", " + age : ""));
+    const head = [
+      this.button("git-back", w.back, () => this.back(), true),
+      this.mono(div().flex_1().truncate().tooltip(count), 13, "text").child(count),
+      this.mono(div().flex_none().tooltip(w.file + (this.cur().atMs ? " | " + fmtExact(this.cur().atMs) : "")), 12, "text_dim").child(age ? w.file + ", " + age : ""),
+    ];
     let rows;
     if (empty) {
       rows = [this.mono(div().p(10).tooltip(empty.tail), 13, "warn").child(empty.head), this.mono(div().px(10).tooltip(empty.tail), 12, "text_muted").child(empty.tail)];
     } else {
-      rows = repos.map((repo) => this.renderRow(repo));
+      rows = [this.renderColumns()].concat(repos.map((repo) => this.renderRow(repo)));
     }
     const sel = this.repoById(this.selected);
-    return v_flex().id("git-root").size_full().bg(this.tok("surface")).track_focus(this.focus)
+    const ui = { v_flex: v_flex, h_flex: h_flex, div: div, tok: (n) => this.tok(n) };
+    return fullLayout(ui, r.grid, {
+      id: "git", head: head, list: rows, detail: this.renderDetail(sel, st), foot: this.renderStrip(sel, cx), footRows: r.foot_rows,
+      footEmpty: this.mono(div().h(r.grid.row).flex().items_center().truncate().tooltip(w.foot_empty), 11, "text_muted").child(w.foot_empty),
+      detailPx: r.detail_px,
+    }).track_focus(this.focus)
       .on_mouse_down("back", () => this.back())
       .on_window_mouse_up("back", () => this.back())
       .on_mouse_down("left", (e, cx2) => {
@@ -1216,12 +1274,7 @@ export default class Git extends View {
           this.strip = null;
           cx2.notify();
         }
-      })
-      .child(head)
-      .child(h_flex().id("git-split").flex_1().min_h(0)
-        .child(v_flex().flex_1().min_w(0).child(this.renderColumns()).child(v_flex().flex_1().overflow_y_scrollbar().children(rows)))
-        .child(this.renderDetail(sel, st)))
-      .child(this.renderStrip(sel, cx));
+      });
   }
 
   // renderReview: the Review view. Four parts of fixed size: the head line, the layers list on the left, the
@@ -1233,7 +1286,14 @@ export default class Git extends View {
     const rw = r.review_words;
     const rv = this.rv;
     const doc = rv ? rv.doc : null;
-    const frame = (kids) => v_flex().id("review-root").size_full().bg(this.tok("surface")).track_focus(this.focus)
+    const ui = { v_flex: v_flex, h_flex: h_flex, div: div, tok: (n) => this.tok(n) };
+    // The shared layout of run B27: the head row, the layers list left, the detail right (the accept card and
+    // the diff of the picked file), and the Land strip across the full width at the foot.
+    const frame = (head, list, detail, foot) => fullLayout(ui, r.grid, {
+      id: "review", head: head, list: list, detail: detail, foot: foot, footRows: r.foot_rows,
+      footEmpty: this.mono(div().h(r.grid.row).flex().items_center().truncate().tooltip(w.foot_empty_review), 11, "text_muted").child(w.foot_empty_review),
+      detailPx: r.review.detail_px,
+    }).track_focus(this.focus)
       .on_mouse_down("back", () => this.back())
       .on_window_mouse_up("back", () => this.back())
       .on_mouse_down("left", (e, cx2) => {
@@ -1251,8 +1311,7 @@ export default class Git extends View {
           this.strip = null;
           cx2.notify();
         }
-      })
-      .children(kids);
+      });
     let headText = "";
     let source = "";
     if (doc) {
@@ -1268,12 +1327,13 @@ export default class Git extends View {
     // A read error shows in the head line, also when an older read is still on screen.
     if (rv && rv.err) headText = rv.err;
     const busy = !!rv && rv.loading;
-    const head = h_flex().h(r.row_px).px(8).gap(8).items_center()
-      .child(this.button("review-back", w.back, () => this.back(), true))
-      .child(this.mono(div().flex_1().truncate().tooltip(headText), 13, rv && rv.err ? "warn" : "text").child(headText))
-      .child(this.mono(div().flex_none().tooltip(rv && rv.readAtMs ? fmtExact(rv.readAtMs) : ""), 12, "text_dim").child(source))
-      .child(this.button("review-refresh", w.review_refresh, () => this.refreshReview(cx), !!rv && !busy, true, busy ? rw.reading : ""));
-    if (!doc) return frame([head, this.renderReviewEmpty(cx)]);
+    const head = [
+      this.button("review-back", w.back, () => this.back(), true),
+      this.mono(div().flex_1().truncate().tooltip(headText), 13, rv && rv.err ? "warn" : "text").child(headText),
+      this.mono(div().flex_none().tooltip(rv && rv.readAtMs ? fmtExact(rv.readAtMs) : ""), 12, "text_dim").child(source),
+      this.button("review-refresh", w.review_refresh, () => this.refreshReview(cx), !!rv && !busy, true, busy ? rw.reading : ""),
+    ];
+    if (!doc) return frame(head, this.renderReviewEmpty(cx), [], []);
     const sel = this.selectedFile;
     const selFile = (doc.files || []).find((f) => f.path === sel);
     const groups = groupFiles(r, doc.files, this.folded);
@@ -1295,11 +1355,7 @@ export default class Git extends View {
       if (g.folded) continue;
       for (const f of g.rows) listRows.push(this.renderReviewFile(f, g.word, f.path === sel));
     }
-    const layers = v_flex().id("review-layers").w(r.review.layers_w).flex_none().h_full().overflow_y_scrollbar().children(listRows);
-    return frame([head, h_flex().id("review-body").flex_1().min_h(0)
-      .child(layers)
-      .child(this.renderReviewDiff(doc, sel, selFile))
-      .child(this.renderReviewCard(doc, cx))]);
+    return frame(head, listRows, this.renderReviewCard(doc, cx).concat(this.renderReviewDiff(doc, sel, selFile)), this.renderReviewLand(doc, cx));
   }
 
   // The empty state: no pull request chosen, with the open pull requests of the repos in the Git list.
@@ -1308,16 +1364,16 @@ export default class Git extends View {
     const w = r.words;
     const rw = r.review_words;
     const rv = this.rv;
-    const box = v_flex().id("review-empty").flex_1().min_h(0).p(10).gap(4).overflow_y_scrollbar();
-    if (rv && rv.loading) return box.child(this.mono(div(), 13, "text_muted").child(rw.reading));
+    const box = [];
+    if (rv && rv.loading) return [this.mono(div().p(10), 13, "text_muted").child(rw.reading)];
     if (rv && rv.err) {
-      return box.child(this.mono(div().tooltip(rv.err), 13, "warn").child(rv.err))
-        .child(this.mono(div(), 12, "text_muted").child(w.review_empty));
+      return [this.mono(div().p(10).tooltip(rv.err), 13, "warn").child(rv.err),
+        this.mono(div().px(10), 12, "text_muted").child(w.review_empty)];
     }
-    box.child(this.mono(div(), 13, "text").child(w.review_empty));
+    box.push(this.mono(div().p(10), 13, "text").child(w.review_empty));
     const open = this.repos().filter((x) => x.prs > 0 && x.github && !x.missing);
     for (const repo of open) {
-      box.child(h_flex().id("review-pick-" + repo.id).h(r.row_px).px(8).gap(8).items_center().bg(this.tok("surface_raised"))
+      box.push(h_flex().id("review-pick-" + repo.id).h(r.row_px).px(8).gap(8).items_center().bg(this.tok("surface_raised"))
         .hover((s) => s.bg(this.tok("surface_hover")))
         .on_click((e, cx2) => {
           setShared(REVIEW_PR, reviewKey(repo.path, ""));
@@ -1327,7 +1383,7 @@ export default class Git extends View {
         .child(this.mono(div().w(150).truncate().tooltip(repo.path), 13, "text").child(repo.name))
         .child(this.mono(div().flex_1().truncate(), 12, "text_muted").child(fill(w.land_prs, { n: repo.prs }))));
     }
-    if (open.length === 0) box.child(this.mono(div(), 12, "text_muted").child(this.cur().err || rw.empty_none));
+    if (open.length === 0) box.push(this.mono(div(), 12, "text_muted").child(this.cur().err || rw.empty_none));
     return box;
   }
 
@@ -1380,15 +1436,13 @@ export default class Git extends View {
       if (dd.truncated) foot = fill(rw.diff_more, { shown: dd.lines_shown, total: dd.lines_total });
     }
     const title = sel || "";
-    return v_flex().id("review-diff").flex_1().min_w(0).h_full().bg(this.tok("surface"))
-      .child(h_flex().h(r.row_px).px(8).gap(8).items_center().bg(this.tok("surface_raised"))
-        .child(this.mono(div().flex_1().min_w(0).truncate().tooltip(title), 12, "text").child(title))
-        .child(this.mono(div().flex_none().tooltip(foot), 11, "text_muted").child(foot)))
-      .child(v_flex().flex_1().min_h(0).px(8).overflow_y_scrollbar().children(kids));
+    return [h_flex().id("review-diff").h(r.row_px).px(8).gap(8).items_center().bg(this.tok("surface_raised"))
+      .child(this.mono(div().flex_1().min_w(0).truncate().tooltip(title), 12, "text").child(title))
+      .child(this.mono(div().flex_none().tooltip(foot), 11, "text_muted").child(foot))].concat(kids);
   }
 
-  // renderReviewCard: the accept card. One headline stands out; under it one row each for the checks, the review
-  // state, the pass receipt and the two reports. The Land strip sits at its foot.
+  // renderReviewCard: the accept card, the first children of the detail. One headline stands out; under it one row
+  // each for the checks, the review state, the pass receipt and the two reports. The Land strip is the foot strip.
   renderReviewCard(doc, cx) {
     const r = this.rules;
     const rw = r.review_words;
@@ -1421,11 +1475,7 @@ export default class Git extends View {
     };
     rows.push(reportRow(rw.report_label, reports.sprint_report, "review-open-report", rw.open_report));
     rows.push(reportRow(rw.blind_label, reports.blind_check, "review-open-blind", rw.open_blind));
-    return v_flex().id("review-card").w(r.review.card_w).flex_none().h_full().bg(this.tok("surface_raised"))
-      .child(v_flex().flex_1().min_h(0).px(8).overflow_hidden()
-        .child(this.mono(div().h(r.row_px * 2).flex().items_center().tooltip(head1), 15, loud ? "state_needs_you" : "text").child(head1))
-        .children(rows))
-      .child(this.renderReviewLand(doc, cx));
+    return [this.mono(div().h(r.row_px * 2).flex().items_center().tooltip(head1), 15, loud ? "state_needs_you" : "text").child(head1)].concat(rows);
   }
 
   // renderReviewLand: the foot of the card. Empty it shows the Land button and its hint; with a strip it is the
@@ -1436,13 +1486,12 @@ export default class Git extends View {
     const repo = landStripRepo(doc, this.rv.repo);
     if (this.strip && this.strip.repoId === repo.id) return this.renderStrip(repo, cx);
     const land = landState(r, doc, this.rv.err);
-    const box = v_flex().id("review-land").h(r.row_px * 6).px(8).py(2).bg(this.tok("surface")).overflow_hidden()
-      .on_mouse_down("left", (e, cx3) => cx3.stop_propagation());
+    const box = v_flex().id("review-land").w_full().flex_none().on_mouse_down("left", (e, cx3) => cx3.stop_propagation());
     box.child(h_flex().h(r.row_px).gap(8).items_center()
       .child(this.button("review-land-btn", r.recipe_labels.land, () => this.landPress(cx), land.on, false, land.on ? "" : land.tip))
       .child(this.mono(div().flex_1().truncate().tooltip(w.review_land_hint), 11, "text_muted").child(w.review_land_hint)));
     if (this.landMsg) box.child(this.mono(div().h(r.row_px * 2).tooltip(this.landMsg), 12, "warn").child(this.landMsg));
-    return box;
+    return [box];
   }
 
   renderColumns() {
@@ -1475,18 +1524,19 @@ export default class Git extends View {
       .child(this.mono(div().w(90).tooltip(fill(w.ahead_behind, { a: repo.ahead, b: repo.behind })), 12, "text_muted").child(ab));
   }
 
-  // renderDetail: fixed size, eight rows: the selected repo, its six stages with notes, and the five buttons.
+  // renderDetail: the children of the detail section: the selected repo, its six stages with notes, the five
+  // buttons, the open branches and the worktrees.
   renderDetail(repo, st) {
     const r = this.rules;
     const w = r.words;
-    const box = v_flex().id("git-detail").flex_1().min_w(0).px(8).bg(this.tok("surface_raised")).overflow_y_scrollbar();
-    if (!repo) return box.child(this.mono(div(), 12, "text_dim").child(w.no_repo_selected));
+    const box = [];
+    if (!repo) return [this.mono(div(), 12, "text_dim").child(w.no_repo_selected)];
     const line = (a, b, c) => h_flex().h(r.row_px).gap(8).items_center()
       .child(this.mono(div().w(70).flex_none(), 11, "text_muted").child(a))
       .child(this.mono(div().flex_1().truncate().tooltip(b), 12, c || "text").child(b));
-    box.child(line(w.path_label, repo.path, "text_muted").tooltip(w.folder_hover));
+    box.push(line(w.path_label, repo.path, "text_muted").tooltip(w.folder_hover));
     for (const s of (repo.lane || [])) {
-      box.child(h_flex().h(r.row_px).gap(8).items_center()
+      box.push(h_flex().h(r.row_px).gap(8).items_center()
         .child(this.mono(div().w(r.stage_col_px).flex_none().truncate().tooltip(s.stage + ": " + (r.state_words[s.state] || s.state)), 12, r.state_tokens[s.state] || "stage_off").child(this.stateMark(s.state) + " " + s.stage))
         .child(this.mono(div().w(60).flex_none(), 12, "text").child(r.state_words[s.state] || s.state))
         .child(this.mono(div().flex_1().truncate().tooltip(s.note), 12, "text_muted").child(s.note)));
@@ -1497,29 +1547,28 @@ export default class Git extends View {
       const f = fits[recipe];
       buttons.child(this.button("git-b-" + recipe, r.recipe_labels[recipe], (e, cx2) => this.pick(repo, recipe, cx2), f.on, !(this.strip && this.strip.recipe === recipe && this.strip.repoId === repo.id), f.reason));
     }
-    box.child(buttons);
+    box.push(buttons);
     // The open branches and the worktrees (run B26, step 7), each line with its note on hover.
     const extra = detailExtra(r, repo);
-    box.child(this.mono(div().h(r.row_px).flex().items_center(), 11, "text_muted").child(w.open_branches_label));
+    box.push(this.mono(div().h(r.row_px).flex().items_center(), 11, "text_muted").child(w.open_branches_label));
     const pair = (x) => h_flex().h(r.row_px).gap(8).items_center()
       .child(this.mono(div().flex_1().truncate().tooltip(x.text), 12, "text").child(x.text))
       .child(this.mono(div().flex_1().truncate().tooltip(x.note), 12, "text_muted").child(x.note));
-    for (const b of extra.branches) box.child(pair(b));
-    box.child(this.mono(div().h(r.row_px).flex().items_center(), 11, "text_muted").child(w.worktrees_label));
-    for (const x of extra.worktrees) box.child(pair(x));
+    for (const b of extra.branches) box.push(pair(b));
+    box.push(this.mono(div().h(r.row_px).flex().items_center(), 11, "text_muted").child(w.worktrees_label));
+    for (const x of extra.worktrees) box.push(pair(x));
     return box;
   }
 
-  // renderStrip: the confirm strip, six rows, fixed. Empty it says "Pick a button on a repo". It holds the
+  // renderStrip: the children of the foot strip, eight rows of the list at most. Empty it says "Pick a button on a repo". It holds the
   // title, the snippet, for Save and Tag the form, and Confirm and Cancel. It never redraws what was typed
   // away: the text fields are retained state.
   renderStrip(repo, cx) {
     const r = this.rules;
     const w = r.words;
     const s = this.strip;
-    const box = v_flex().id("git-strip").h(r.row_px * 6).px(8).py(2).bg(this.tok("surface_raised")).overflow_hidden()
-      .on_mouse_down("left", (e, cx3) => cx3.stop_propagation());
-    if (!s || !repo || repo.id !== s.repoId) return box.child(this.mono(div().h(r.row_px).flex().items_center(), 12, "text_dim").child(w.pick));
+    const box = v_flex().id("git-strip").w_full().flex_none().on_mouse_down("left", (e, cx3) => cx3.stop_propagation());
+    if (!s || !repo || repo.id !== s.repoId) return [box.child(this.mono(div().h(r.row_px).flex().items_center(), 12, "text_dim").child(w.pick))];
     const files = s.recipe === "save" ? savePaths(r, repo.files, s.checked) : [];
     let title = fill(r.titles[s.recipe], { n: files.length, repo: repo.name, branch: repo.branch || w.detached, tag: s.tag || "" });
     box.child(this.mono(div().h(r.row_px).flex().items_center().truncate().tooltip(title), 13, "text").child(title));
@@ -1549,7 +1598,7 @@ export default class Git extends View {
     }
     if (s.phase !== "done") buttons.child(this.button("git-cancel", w.cancel, (e, cx2) => this.cancel(cx2), true, true));
     else buttons.child(this.button("git-close", w.cancel, (e, cx2) => this.cancel(cx2), true, true));
-    return box.child(buttons);
+    return [box.child(buttons)];
   }
 
   // renderForm: the Save form (a message field and a checklist of the changed files) or the Tag form

@@ -572,7 +572,9 @@ func TestModDrawsOnlyWhileItsViewShowsAndHasBackAndTheFiveLooks(t *testing.T) {
 		t.Error("the timer must skip a tick while the view is hidden or the window is hidden (on-demand rule)")
 	}
 	// The grid never scrolls: no scrollbar of any kind, one clipped zone (rules 1 and 11).
-	for _, bad := range []string{"overflow_x_scrollbar", "overflow_y_scrollbar", "overflow_scroll("} { // run B27: the shared fullLayout copy holds overflow_scrollbar, and the grid itself still never scrolls
+	// Run B27: the shared fullLayout copy holds overflow_scrollbar, the compact panel scrolls vertically inside
+	// itself (rule 11 as changed on 2026-12-10), and the grid itself still never scrolls.
+	for _, bad := range []string{"overflow_x_scrollbar", "overflow_scroll("} {
 		if strings.Contains(src, bad) {
 			t.Errorf("main.js holds %q: the page never scrolls and has no horizontal bar", bad)
 		}
@@ -658,8 +660,8 @@ func TestWiring(t *testing.T) {
 	for _, e := range rail.Rail {
 		if e.ID == "plan" {
 			found = true
-			if e.Child != "" || e.Mod != "plan" || e.Centre != "plan" {
-				t.Errorf("rail entry plan = %+v, want mod and centre plan and no compact child", e)
+			if e.Child != "panel-plan" || e.Mod != "plan" || e.Centre != "plan" {
+				t.Errorf("rail entry plan = %+v, want mod and centre plan and the compact child panel-plan", e)
 			}
 		}
 	}
@@ -686,5 +688,33 @@ func TestWiring(t *testing.T) {
 	}
 	if !strings.Contains(readFile(t, herdrRoot+"/mods/znd-settings/rules.json"), `"hub-pass", "plan"`) {
 		t.Error("znd-settings version_mods must list plan")
+	}
+}
+
+// Run B27: the compact panel reads only while the panel column holds Plan; the full view only while the centre
+// stack holds it. A hidden view reads nothing (the on-demand rule).
+func TestCompactPanelReadsOnlyWhilePanelShows(t *testing.T) {
+	m := runJS(t, `
+out.panelOn = viewOpened("terminals", false, "panel", "plan");
+out.panelOff = viewOpened("plan", false, "panel", "git");
+out.fullOn = viewOpened("plan", false, "plan", "git");
+out.fullOff = viewOpened("terminals", false, "plan", "plan");
+`)
+	on, _ := m["panelOn"].(map[string]interface{})
+	off, _ := m["panelOff"].(map[string]interface{})
+	full, _ := m["fullOn"].(map[string]interface{})
+	fullOff, _ := m["fullOff"].(map[string]interface{})
+	if on["shown"] != true || on["open"] != true {
+		t.Errorf("the compact panel shows and opens while znd.panel is plan: %v", on)
+	}
+	if off["shown"] != false {
+		t.Errorf("the compact panel must not show while znd.panel is another panel: %v", off)
+	}
+	if full["shown"] != true || fullOff["shown"] != false {
+		t.Errorf("the full view follows znd.view: on %v, off %v", full, fullOff)
+	}
+	src := readFile(t, "main.js")
+	if !strings.Contains(src, "renderCompact(cx, chips, sh)") || !strings.Contains(src, "overflow_y_scrollbar") {
+		t.Error("the compact panel is drawn by renderCompact and scrolls vertically inside itself")
 	}
 }
