@@ -200,6 +200,25 @@ func TestPlanShowRefusedFileGivesTheProblemLineOfLoadPlan(t *testing.T) {
 	}
 }
 
+// B12.4, finding F4: a plan file that is seen but cannot be read (here the name is a folder, so the read fails
+// with an error that carries the full path) gives a problem line with no folder path in it, and the file name stays.
+func TestPlanShowUnreadablePlanFileGivesAProblemWithNoFolderPath(t *testing.T) {
+	root := planFolder(t, "kettle", "")
+	if err := os.Mkdir(filepath.Join(root, "siteoffice.plan.json"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	r := planShow(t, planClock(), "--json", "--root", root).Roots[0]
+	if !r.HasPlan || r.Problem == "" {
+		t.Fatalf("an unreadable plan file must be a problem of its root, got %+v", r)
+	}
+	if strings.Contains(r.Problem, filepath.Dir(root)) || strings.Contains(r.Problem, root) {
+		t.Errorf("the problem holds a folder path: %q", r.Problem)
+	}
+	if !strings.Contains(r.Problem, "siteoffice.plan.json") {
+		t.Errorf("the problem must name the file: %q", r.Problem)
+	}
+}
+
 func TestPlanShowFileOverOneMiBIsAProblemOfThatRoot(t *testing.T) {
 	big := `{"schemaVersion":1,"dates":[],"pad":"` + strings.Repeat("a", planMaxFile) + `"}`
 	root := planFolder(t, "kettle", big)

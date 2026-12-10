@@ -31,7 +31,7 @@ func readFile(t *testing.T, rel string) string {
 
 // pureFns are the top-level functions of main.js that the scenarios may call.
 var pureFns = []string{"pad2", "fmtExact", "fmtAge", "fill", "firstLine", "lastPart", "joinPath", "parseDoc", "rejectedText", "errorText",
-	"failText", "pathNote", "isBusy", "runDue", "nextSlot", "acceptAnswer", "rootsOf", "chipState", "waitLine", "midnightOf", "dayText", "dateTime",
+	"failText", "pathNote", "errorTail", "isBusy", "runDue", "nextSlot", "acceptAnswer", "rootsOf", "chipState", "waitLine", "midnightOf", "dayText", "dateTime",
 	"distanceText", "countLine", "chipsFit", "chipText", "chipView", "cellPlan", "dayView", "weekHead", "daysOf", "detailRows", "openState", "planFile",
 	"viewerProps", "viewerSteps", "viewOpened", "keepSelection", "emptyText"}
 
@@ -461,6 +461,40 @@ out.note2 = pathNote(rules, out.timeout);`)
 		t.Errorf("note1 = %s", j(m, "note1"))
 	}
 	same(t, m, "note2", `""`)
+}
+
+// B12.4, finding F1: a failed run after a good read keeps the document, and the screen still says why. The words
+// show while a document is held; with no document the wait line already holds them, so they are not drawn twice.
+func TestAFailedRunAfterAGoodReadStillShowsItsWords(t *testing.T) {
+	m := runJS(t, `
+const good = JSON.stringify({ now: "x", weeks: 2, roots: [root()] });
+const slot = nextSlot(rules, null, { code: 0, stdout: good, stderr: "" }, 5000);
+const timeout = nextSlot(rules, slot, { rejected: true, code: -1, stdout: "", stderr: "timed out after 20000 ms" }, 9000);
+const gone = nextSlot(rules, slot, { rejected: true, code: -1, stdout: "", stderr: "cannot run znd: program not found" }, 9000);
+out.ok = errorTail(rules, slot.err, !!slot.doc);
+out.timeout = errorTail(rules, timeout.err, !!timeout.doc);
+out.gone = errorTail(rules, gone.err, !!gone.doc);
+out.nodoc = errorTail(rules, "znd printed nothing", false);`)
+	same(t, m, "ok", `""`)
+	same(t, m, "timeout", `"znd did not answer in 20 s: timed out after 20000 ms"`)
+	same(t, m, "gone", `"znd not found; install it from the catalog: cannot run znd: program not found"`)
+	same(t, m, "nodoc", `""`)
+	if !strings.Contains(readFile(t, "main.js"), "errorTail(r, this.st") {
+		t.Error("renderFull must draw errorTail")
+	}
+}
+
+// B12.4, finding F3: a refused plan file names its problem in the count line, never "Nothing planned".
+func TestCountLineOfARefusedFileNamesTheProblem(t *testing.T) {
+	m := runJS(t, `
+out.refused = countLine(rules, "kettle", root({ problem: "plan date \"x\" is not a YYYY-MM-DD date", next_fixed: null, counts: { dates: 0, fixed: 0 } }), 2, NOW, NOW);`)
+	var got struct{ Text string }
+	if err := json.Unmarshal([]byte(j(m, "refused")), &got); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(got.Text, "Nothing planned") || !strings.HasSuffix(got.Text, `. plan date "x" is not a YYYY-MM-DD date`) {
+		t.Errorf("count line = %q", got.Text)
+	}
 }
 
 func TestRulesListOnlyThePlanShowCommand(t *testing.T) {

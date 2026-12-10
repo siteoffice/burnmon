@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"burnmon/internal/centre"
@@ -159,8 +160,12 @@ func planShowRoot(root string, weeks int, now time.Time) planRoot {
 	var plan *centre.Plan
 	file := filepath.Join(root, centre.PlanFile)
 	switch fi, err := os.Lstat(file); {
+	case err != nil && os.IsNotExist(err):
+		// No plan file: nothing to read.
 	case err != nil:
-		// No plan file, or one that cannot be seen: nothing to read.
+		// The file cannot be seen (a locked folder, for one): a problem of this root, not an empty project. The
+		// system error holds a full path, so it is not printed.
+		out.HasPlan, out.Problem = true, "cannot read plan file: "+centre.PlanFile+" cannot be seen"
 	case planIsLink(fi):
 		out.HasPlan, out.Problem = true, "plan file is a link"
 	case fi.Size() > planMaxFile:
@@ -169,7 +174,9 @@ func planShowRoot(root string, weeks int, now time.Time) planRoot {
 		out.HasPlan = true
 		var prob *centre.Problem
 		if plan, prob = centre.LoadPlan(root); prob != nil {
-			out.Problem = prob.Message
+			// A system read error names the full file path; keep the file name only (no folder path in output).
+			out.Problem = strings.ReplaceAll(prob.Message, file, centre.PlanFile)
+			out.Problem = strings.ReplaceAll(out.Problem, root, "")
 		}
 	}
 	out.Planning = centre.PlanningGrid(centre.MondayOf(now), weeks, now, plan)

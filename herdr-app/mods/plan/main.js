@@ -104,6 +104,12 @@ function failText(rules, res) {
   return "";
 }
 
+// errorTail: the words of a failed run while a good document is still held. With no document the wait line holds
+// them already, so they are not drawn twice.
+function errorTail(rules, err, hasDoc) {
+  return hasDoc && err ? String(err) : "";
+}
+
 // pathNote: the PATH sentence fits only a znd that was not found; an exit or a timeout has its own words.
 function pathNote(rules, err) {
   return String(err || "").indexOf(rules.words.no_znd) === 0 ? rules.words.needs : "";
@@ -229,7 +235,8 @@ function countLine(rules, name, root, weeks, readMs, nowMs) {
   const counts = root.counts || { dates: 0, fixed: 0 };
   const next = root.next_fixed || null;
   let tail = counts.dates === 0 ? w.line_nothing : w.line_none;
-  if (next) tail = fill(w.line_next, { date: dayText(rules, next.date), distance: distanceText(rules, next.date, next.time, nowMs) });
+  if (root.problem) tail = root.problem;
+  else if (next) tail = fill(w.line_next, { date: dayText(rules, next.date), distance: distanceText(rules, next.date, next.time, nowMs) });
   const head = [name, fill(w.line_weeks, { n: weeks }), fill(w.line_source, { age: age })].join(w.line_sep);
   const hover = [next ? fill(w.hover_next, { time: dateTime(next) }) : "", readMs ? fill(w.hover_read, { time: fmtExact(readMs) }) : ""].filter((x) => x).join(" | ");
   return { text: head + ". " + tail, token: "text", hover: hover };
@@ -666,7 +673,8 @@ export default class Plan extends View {
       .child(this.button("plan-back", w.back, () => this.back(), true))
       .child(this.mono(div().flex_1().truncate().tooltip(line.text + (line.hover ? " | " + line.hover : "") + (tail ? " | " + tail : "")), 12, line.token).child(line.text))
       .child(this.button("plan-refresh", w.refresh, (e, cx2) => this.refresh(cx2), !busy, true, refreshTip));
-    const extra = [weeksNote, tail].filter((x) => x).join(" ");
+    const held = errorTail(r, this.st ? this.st.err : "", !!(this.st && this.st.doc));
+    const extra = [weeksNote, held, tail].filter((x) => x).join(" ");
     const extraRow = this.mono(div().h(r.row_px).px(8).flex().items_center().truncate().tooltip(extra), 12, "warn").child(extra);
     const chipRow = h_flex().id("plan-chips").h(r.chips_px).px(8).gap(6).items_center().flex_none().overflow_hidden().bg(this.tok("surface_raised"));
     chips.slice(0, MAX_ROOTS).forEach((c) => {
