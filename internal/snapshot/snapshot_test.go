@@ -35,9 +35,9 @@ func liveFixture() live.Snapshot {
 			},
 		},
 		Chart: []live.Bucket{
-			{At: t0.Add(-10 * time.Minute).Format(time.RFC3339), BySession: map[string]live.ClassCounts{"x": {Fresh: 9999}}},
+			{At: t0.Add(-10 * time.Minute).Format(time.RFC3339), Cost: 0.5, CostBySession: map[string]float64{"s-sub": 0.5}, BySession: map[string]live.ClassCounts{"s-sub": {Fresh: 300}}},
 			{At: t0.Add(-2 * time.Minute).Format(time.RFC3339), Cost: 1,
-				BySession: map[string]live.ClassCounts{"s-parent": {Fresh: 100, Output: 50, CacheRead: 400, CacheWrite: 50}}},
+				BySession: map[string]live.ClassCounts{"s-parent": {Fresh: 100, Output: 50, CacheRead: 400, CacheWrite: 50}}, CostBySession: map[string]float64{"s-parent": 1}},
 		},
 	}
 }

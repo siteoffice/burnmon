@@ -102,12 +102,25 @@ async function readJson(path) {
   }
 }
 
-// widestGroup: the width of the widest button group over every row: the most value buttons of one row (a row
-// with no values holds one button, the picker) times the column width, plus the 4 px gaps between them.
-function widestGroup(r, settings) {
-  let n = 1;
-  for (const e of settings) n = Math.max(n, e.values.length);
-  return n * r.value_col_px + (n - 1) * 8;
+// columnWidths: one width per value column and the width of the whole button group (run B28). A column is as
+// wide as the widest label any row puts in it (characters times label_char_px, plus the button padding on both
+// sides, rounded up to the grid), never under value_col_px. A row with no values holds one button, the picker,
+// in column 0. The hint starts one column_gap_px after the group.
+function columnWidths(r, settings) {
+  const need = (label) => Math.ceil((Math.ceil(String(label).length * r.label_char_px) + 2 * r.pad_px) / r.grid_px) * r.grid_px;
+  const cols = [r.value_col_px];
+  let picker = false;
+  for (const e of settings) {
+    const values = e.values || [];
+    if (values.length === 0) picker = true;
+    values.forEach((v, i) => {
+      cols[i] = Math.max(cols[i] || r.value_col_px, need(v.label));
+    });
+  }
+  if (picker) cols[0] = Math.max(cols[0], need(r.pick_in_theme));
+  let groupW = (cols.length - 1) * r.column_gap_px;
+  for (const c of cols) groupW += c;
+  return { cols: cols, group_w: groupW };
 }
 
 export default class ZndSettings extends View {
@@ -348,9 +361,10 @@ export default class ZndSettings extends View {
   // button has the five looks of UI rule 19: default, hover, pressed (active), a 2 px
   // focus ring, and off. An off button still takes the keyboard focus. Enter or Space
   // on a focused button presses it.
-  button(id, label, onClick, enabled) {
+  button(id, label, onClick, enabled, width) {
     const on = enabled !== false;
     return div().id(id).h(24).px(10).flex().items_center().rounded(4).track_focus(this.fh(id))
+      .when(!!width, (el) => el.w(width).flex_none())
       .bg(on ? this.tok("button") : this.tok("surface_raised"))
       .text_color(on ? this.tok("button_text") : this.tok("text_dim")).text_size(12)
       .focus((s) => s.border_2().border_color(this.tok("text")))
@@ -369,11 +383,11 @@ export default class ZndSettings extends View {
 
   // One value button of a setting row, with the same five looks. The current value is
   // marked (accent) and does nothing; off shows while an error is on screen.
-  valueButton(setting, v, current, enabled) {
+  valueButton(setting, v, current, enabled, width) {
     const isCurrent = setting.valid !== false && v.value === current;
     const on = enabled && !isCurrent;
     const id = "val-" + setting.key + "-" + v.value;
-    return div().id(id).w(this.rules.value_col_px).flex_none().h(24).px(10).flex().items_center().truncate().rounded(4).track_focus(this.fh(id))
+    return div().id(id).w(width).flex_none().h(24).px(10).flex().items_center().truncate().rounded(4).track_focus(this.fh(id))
       .bg(isCurrent ? this.tok("accent") : on ? this.tok("button") : this.tok("surface_raised"))
       .text_color(isCurrent ? this.tok("accent_text") : on ? this.tok("button_text") : this.tok("text_dim")).text_size(12)
       .tooltip(v.label)
@@ -410,20 +424,20 @@ export default class ZndSettings extends View {
     }
     if (rep && Array.isArray(rep.settings)) {
       const enabled = !this.err;
-      const groupW = widestGroup(r, rep.settings);
+      const cw = columnWidths(r, rep.settings);
       let group = "";
       for (const e of rep.settings) {
         if (e.group !== group) {
           group = e.group;
           rows.push(div().id("group-" + group).h(r.row_px).px(10).flex().items_center().text_size(12).text_color(this.tok("text_muted")).child(group));
         }
-        rows.push(this.renderRow(e, enabled, groupW));
+        rows.push(this.renderRow(e, enabled, cw));
       }
     } else if (!this.err) {
       rows.push(div().px(10).py(4).text_size(13).text_color(this.tok("text_muted")).child(this.loaded ? "No settings" : "Loading"));
     }
     const vp = versionParts(r, this.ver ? this.ver.zndText : "", this.ver ? this.ver.stamps : {}, String(shared("layout") || ""));
-    rows.unshift(div().id("version-line").h(r.row_px).px(10).flex().items_center().truncate().text_size(11).text_color(this.tok(vp.mods.some((x) => x.mark) ? "warn" : "text_muted")).tooltip(vp.text).child(vp.text));
+    rows.unshift(div().id("version-line").h(r.row_px).px(10).flex().items_center().overflow_x_scrollbar().text_size(11).text_color(this.tok(vp.mods.some((x) => x.mark) ? "warn" : "text_muted")).tooltip(vp.text).child(div().flex_none().whitespace_nowrap().child(vp.text)));
     return v_flex().id("settings-root").size_full().bg(this.tok("surface")).track_focus(this.focus)
       .on_mouse_down("back", () => this.showCentre("terminals"))
       // Rule 14: the mouse back button acts anywhere in the window while this page shows
@@ -470,7 +484,7 @@ export default class ZndSettings extends View {
   }
 
   // One dense row: title, the value buttons, the help line over the rest of the width.
-  renderRow(e, enabled, groupW) {
+  renderRow(e, enabled, cw) {
     const r = this.rules;
     let help = e.help;
     let warn = false;
@@ -480,17 +494,17 @@ export default class ZndSettings extends View {
     } else if (e.active === false) {
       help = this.rules.inactive_line + "  |  " + e.help;
     }
-    // Fixed-width columns (run B27, step 5): every row gives its group the width of the widest group, and every
-    // value button the column width, so the first buttons line up, then the second, and so on.
-    const buttons = h_flex().w(groupW).flex_none().gap(8);
-    for (const v of e.values) buttons.child(this.valueButton(e, v, e.current, enabled));
+    // Columns (run B27 step 5, run B28): every row gives its group the width of the whole group, and every value
+    // button the width of its column, so the first buttons line up, then the second, and so on, and no label is cut.
+    const buttons = h_flex().w(cw.group_w).flex_none().gap(8);
+    e.values.forEach((v, i) => buttons.child(this.valueButton(e, v, e.current, enabled, cw.cols[i])));
     // A key with no fixed values (the scene) is picked in the picker: one button opens it, and
     // Back there returns to this page.
     if (e.values.length === 0) {
       buttons.child(this.button("pick-" + e.key, r.pick_in_theme, () => {
         setShared("znd.view.before", "settings");
         this.showCentre("themes");
-      }));
+      }, true, cw.cols[0]));
     }
     // Rule 8: the row with a pending change leads, the Theme rows recede.
     const pending = e.key === this.pendingKey();

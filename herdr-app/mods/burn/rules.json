@@ -81,7 +81,7 @@
     "strip_hover": "last 30 min",
     "points": "points",
     "units": "Units",
-    "total": "All units",
+    "total": "All units, last 30 min",
     "sessions": "sessions",
     "terminals": "terminals",
     "no_burn_data": "No burn data",
@@ -105,6 +105,6 @@
     "planning": "planning", "coding": "coding", "running": "running", "thinking": "thinking",
     "delegating": "delegating", "compacting": "compacting", "dormant": "dormant"
   },
-  "columns": ["state", "unit", "terminals", "sessions", "tokens", "cost", "last activity"],
+  "columns": ["state", "unit", "terminals", "sessions", "tokens, 30 min", "cost, 30 min", "last activity"],
   "detail_columns": ["vendor", "agent", "model", "state", "tokens", "cost"]
 }

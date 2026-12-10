@@ -21,9 +21,9 @@ func TestB27ValueButtonsSitInFixedColumns(t *testing.T) {
 	}
 	src := readFile(t, "main.js")
 	for _, need := range []string{
-		"widestGroup(",   // the widest button group over all rows
-		"r.value_col_px", // every value button has the column width
-		".w(groupW)",     // every row gives its button group the same width
+		"columnWidths(",   // one width per column, from the widest label (run B28 replaced widestGroup)
+		"r.value_col_px",  // a column is never narrower than this
+		".w(cw.group_w)",  // every row gives its button group the same width
 		`div().w(220)`,   // the title column keeps its width
 	} {
 		if !strings.Contains(src, need) {
@@ -39,10 +39,10 @@ func TestB27ValueButtonsSitInFixedColumns(t *testing.T) {
 // and the width of a group counts that same gap.
 func TestB27ValueButtonGapIsTheGridGap(t *testing.T) {
 	src := readFile(t, "main.js")
-	if strings.Contains(src, "const buttons = h_flex().w(groupW).flex_none().gap(4);") || strings.Contains(src, "(n - 1) * 4;") {
+	if strings.Contains(src, "const buttons = h_flex().w(cw.group_w).flex_none().gap(4);") {
 		t.Error("the value buttons still sit 4 px apart")
 	}
-	for _, need := range []string{"const buttons = h_flex().w(groupW).flex_none().gap(8);", "(n - 1) * 8;"} {
+	for _, need := range []string{"const buttons = h_flex().w(cw.group_w).flex_none().gap(8);", "(cols.length - 1) * r.column_gap_px"} {
 		if !strings.Contains(src, need) {
 			t.Errorf("main.js lacks %q", need)
 		}

@@ -311,7 +311,7 @@ func Build(in Input) Snapshot {
 		walk(ls, "")
 	}
 
-	s.BurnUnits = BurnUnitsWindow(s.Sessions, in.SessionsList, in.Now, in.FXUSDEUR)
+	s.BurnUnits = BurnUnitsFromChart(BurnUnitsWindow(s.Sessions, in.SessionsList, in.Now, in.FXUSDEUR), s.Sessions, in.SessionsList, in.Live, in.Now, in.FXUSDEUR)
 	s.BurnUnitsTotal = BurnUnitsTotal(s.BurnUnits)
 	s.BurnChart = BuildBurnChart(in.Live)
 	s.Meter = in.Meter

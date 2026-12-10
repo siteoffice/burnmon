@@ -11,6 +11,7 @@ The page fills the centre stack. It has four parts, each of fixed size (rule 6):
 - **Gates group**: one dense row (rule 7). Columns: title, the value buttons, the help line.
   The current value is marked. The help line uses the rest of the row (rule 10).
 - **Theme group**: three dense rows, one per app, in the same columns.
+- **Columns** (run B28): each value column is as wide as the widest label any row puts in it, plus the button padding, rounded up to 8 px; the hint starts one 8 px gap after the last column; the version line scrolls sideways in its own row.
 - **Confirm strip** (bottom, four rows), the same strip as in Waits on you. It holds the snippet of
   the pending change, a Confirm button and a Cancel button. Empty, it says
   "Pick a value to change a setting".

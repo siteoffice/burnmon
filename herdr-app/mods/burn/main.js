@@ -901,8 +901,8 @@ export default class Burn extends View {
       .child(cell(c[1]))
       .child(cell(c[2], 110))
       .child(cell(c[3], 70))
-      .child(cell(c[4], 80))
-      .child(cell(c[5], 90))
+      .child(cell(c[4], 112))
+      .child(cell(c[5], 96))
       .child(cell(c[6], 90));
   }
 
@@ -926,8 +926,8 @@ export default class Burn extends View {
       .child(div().flex_1().truncate().text_size(13).text_color(this.tok("text")).tooltip(u.project).child(u.project))
       .child(div().w(110).truncate().text_size(12).text_color(this.tok("text_muted")).tooltip(terms).child(terms))
       .child(div().w(70).text_size(12).text_color(this.tok("text_muted")).child(String(u.session_count)))
-      .child(div().w(80).text_size(12).text_color(this.tok("text")).tooltip(String(u.tokens)).child(fmtTokens(r, u.tokens)))
-      .child(div().w(90).truncate().text_size(12).text_color(this.tok("text")).tooltip(costText + " (" + ((u.cost && u.cost.label) || "") + ")").child(costText))
+      .child(div().w(112).text_size(12).text_color(this.tok("text")).tooltip(String(u.tokens)).child(fmtTokens(r, u.tokens)))
+      .child(div().w(96).truncate().text_size(12).text_color(this.tok("text")).tooltip(costText + " (" + ((u.cost && u.cost.label) || "") + ")").child(costText))
       .child(div().w(90).text_size(12).text_color(this.tok("text_dim")).tooltip(fmtExact(Date.parse(u.last_activity))).child(fmtAge(r, ageSec)));
   }
 

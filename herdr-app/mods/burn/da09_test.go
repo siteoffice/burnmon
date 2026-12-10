@@ -8,10 +8,10 @@ import (
 	"testing"
 )
 
-// S1: the snapshot does not name a time window for burn_units[].cost, so the mod names none. The RECIPE
-// says so, and the unit row hover keeps the label BurnMon wrote.
-func TestDA09CostWindowNotKnownInRecipe(t *testing.T) {
-	if !strings.Contains(readFile(t, "RECIPE.md"), "window not known") {
-		t.Error("RECIPE.md does not say that the window of the unit cost is not known")
+// S1, as changed by run B28: the unit figures count the last 30 minutes, and the RECIPE names that window
+// (the earlier text said "window not known"). The unit row hover keeps the label BurnMon wrote.
+func TestDA09CostWindowNamedInRecipe(t *testing.T) {
+	if !strings.Contains(readFile(t, "RECIPE.md"), "last 30 minutes only") {
+		t.Error("RECIPE.md does not name the 30 minute window of the unit cost")
 	}
 }
