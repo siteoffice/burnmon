@@ -87,13 +87,13 @@
     { "min": 60, "div": 60, "unit": "min" },
     { "min": 0, "div": 1, "unit": "s" }
   ],
-  "row_px": 28,
+  "row_px": 30,
   "grid": { "row": 22, "gap": 8 },
   "foot_rows": 6,
   "detail_px": 384,
   "refresh_label": "Refresh",
   "refresh_tip": "reading",
-  "pick_wait": "Pick a wait to see it here",
+  "pick_wait": "No wait selected",
   "strip_rows": 4,
   "kind_words": {
     "gate": "Gate",

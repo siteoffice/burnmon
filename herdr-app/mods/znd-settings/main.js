@@ -107,7 +107,7 @@ async function readJson(path) {
 function widestGroup(r, settings) {
   let n = 1;
   for (const e of settings) n = Math.max(n, e.values.length);
-  return n * r.value_col_px + (n - 1) * 4;
+  return n * r.value_col_px + (n - 1) * 8;
 }
 
 export default class ZndSettings extends View {
@@ -482,7 +482,7 @@ export default class ZndSettings extends View {
     }
     // Fixed-width columns (run B27, step 5): every row gives its group the width of the widest group, and every
     // value button the column width, so the first buttons line up, then the second, and so on.
-    const buttons = h_flex().w(groupW).flex_none().gap(4);
+    const buttons = h_flex().w(groupW).flex_none().gap(8);
     for (const v of e.values) buttons.child(this.valueButton(e, v, e.current, enabled));
     // A key with no fixed values (the scene) is picked in the picker: one button opens it, and
     // Back there returns to this page.

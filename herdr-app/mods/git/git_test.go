@@ -31,7 +31,7 @@ func readFile(t *testing.T, rel string) string {
 var pureFns = []string{"pad2", "fmtExact", "fmtAge", "fill", "firstLine", "stageOf", "fitsTable", "isUnsafePath", "savePaths",
 	"saveChecks", "tagChecks", "buildArgv", "exitText", "stripPick", "stripCopy", "stripEdit", "stripOnDry", "stripConfirm",
 	"stripKey", "stripCancel", "stripSelect", "stripDone", "snapState", "applyTick", "countLine", "gridH", "gridPlan", "compactRows",
-	"keyOutcome", "landNote", "stripClickAway", "isShown", "tickMark", "hiddenPublished", "detailExtra",
+	"reviewCompactRows", "keyOutcome", "landNote", "stripClickAway", "isShown", "tickMark", "hiddenPublished", "detailExtra",
 	// The Review view (run B11).
 	"lastFolder", "reviewKey", "parseReviewKey", "groupFiles", "headlineOf", "landHandOff", "landGate", "landStripRepo",
 	"diffStart", "diffAnswer", "diffRows", "isListedRead", "reportOpen", "viewerSteps", "backChild",

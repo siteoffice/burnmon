@@ -373,7 +373,7 @@ func TestRefreshButton(t *testing.T) {
 }
 
 // Blind check F3 and F4 of run B10: the age row of the overview hovers the exact time (rule 17), and with
-// nothing selected the overview shows the counts and "Select a file".
+// nothing selected the overview shows the counts and "No file selected".
 func TestOverviewAgeHoverAndEmptyCounts(t *testing.T) {
 	m := runJS(t, `const sel = { kind: "output", name: "a.md", path: "C:\\proj\\a.md", exists: true, size: 120, at: "2026-12-09T11:59:00Z", agent: "claude-code", calls: 2, secret: false, private: false };
 const age = overviewRows(rules, sel, NOW).find((r) => r[0] === rules.words.label_age);

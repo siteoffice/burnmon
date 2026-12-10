@@ -5,7 +5,7 @@
   "timeout_ms": 60000,
   "tick_ms": 5000,
   "rerun_after_ms": 60000,
-  "row_px": 28,
+  "row_px": 30,
   "detail_px": 384,
   "foot_rows": 6,
   "grid": { "row": 22, "gap": 8 },

@@ -82,6 +82,9 @@ console.log(JSON.stringify({
   listScroll: call(list, "overflow_scrollbar").length, detailScroll: call(detail, "overflow_scrollbar").length,
   footH: call(foot, "h")[0], footKids: foot.kids.length, detailW: call(detail, "w")[0],
   bodyOrder: names(body), pageScroll: call(full, "overflow_scrollbar").length + call(full, "overflow_y_scrollbar").length,
+  headH: call(find(full, "x-head"), "h")[0], headPx: call(find(full, "x-head"), "px")[0], headGap: call(find(full, "x-head"), "gap")[0],
+  bodyPx: call(body, "px")[0], bodyGap: call(body, "gap")[0], listGap: call(list, "gap"), detailGap: call(detail, "gap")[0],
+  footPx: call(foot, "px")[0], footPy: call(foot, "py"), footGap: call(foot, "gap"),
 }));`
 	res, err := testexec.Command(node, "-e", js).CombinedOutput()
 	if err != nil {
@@ -157,5 +160,89 @@ func TestRailGivesEveryBuiltEntryTwoLevels(t *testing.T) {
 	}
 	if built != 10 {
 		t.Errorf("want 10 built entries (waits, review, git, burn, files, skills, rules, machine, plan, pass), got %d", built)
+	}
+}
+
+// Run B27, turn B27.4, blind check F3 (rule 21): the layout's own numbers sit on the 22 and 8 grid. The head row is
+// one grid pitch (a row and a gap, 30), every padding and gap is the grid gap (8) or none, and the foot strip is
+// whole rows of 22 with no vertical padding of its own. Measured on the real function text.
+func TestFullLayoutIsOnTheGrid(t *testing.T) {
+	m := fullLayoutJS(t)
+	// A call is recorded as a list of argument lists; first digs out the first number, or reports none.
+	var first func(v interface{}) (float64, bool)
+	first = func(v interface{}) (float64, bool) {
+		switch x := v.(type) {
+		case float64:
+			return x, true
+		case []interface{}:
+			if len(x) > 0 {
+				return first(x[0])
+			}
+		}
+		return 0, false
+	}
+	if got, ok := first(m["headH"]); !ok || got != 30 {
+		t.Errorf("head row height %v, want 30 (one grid row and one gap)", m["headH"])
+	}
+	for _, k := range []string{"headPx", "headGap", "bodyPx", "bodyGap", "footPx"} {
+		if got, ok := first(m[k]); !ok || got != 8 {
+			t.Errorf("%s = %v, want the grid gap 8", k, m[k])
+		}
+	}
+	for _, k := range []string{"detailGap", "footPy", "footGap", "listGap"} {
+		if got, ok := first(m[k]); ok && got != 0 {
+			t.Errorf("%s = %v, want none or 0 (rows sit on the grid, no 2 or 4 px gaps)", k, m[k])
+		}
+	}
+}
+
+// Every full-view mod sets row_px to whole grid rows (row plus gap, 30), so its list rows share the grid.
+func TestEveryFullViewModRowIsAWholeGridRow(t *testing.T) {
+	for _, m := range fullViewMods {
+		var rj struct {
+			RowPx int `json:"row_px"`
+			Grid  struct{ Row, Gap int }
+		}
+		if err := json.Unmarshal([]byte(readFile(t, "../"+m+"/rules.json")), &rj); err != nil {
+			t.Fatalf("%s rules.json: %v", m, err)
+		}
+		if rj.RowPx%30 != 0 || rj.RowPx == 0 {
+			t.Errorf("%s: row_px %d is not a whole grid row (a multiple of 22 + 8 = 30)", m, rj.RowPx)
+		}
+	}
+}
+
+// Spec scope step 2: no view puts an action hint at the top of its detail or under its list. The words of an
+// empty detail name the state ("No brief selected"); the action hint lives in the foot strip (foot_empty).
+func TestNoActionHintInAnEmptyDetail(t *testing.T) {
+	cases := []struct{ mod, key string }{
+		{"next-move", "pick_wait"}, {"git", "no_repo_selected"}, {"znd-files", "select_file"}, {"machine", "no_pick"},
+		{"hub-pass", "select_brief"}, {"plan", "select_date"},
+	}
+	for _, c := range cases {
+		var rj map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(readFile(t, "../"+c.mod+"/rules.json")), &rj); err != nil {
+			t.Fatalf("%s rules.json: %v", c.mod, err)
+		}
+		var text string
+		if w := rj["words"]; w != nil {
+			var words map[string]string
+			json.Unmarshal(w, &words)
+			text = words[c.key]
+		}
+		if text == "" {
+			if raw := rj[c.key]; raw != nil {
+				json.Unmarshal(raw, &text)
+			}
+		}
+		if text == "" {
+			t.Errorf("%s: no words for %s", c.mod, c.key)
+			continue
+		}
+		for _, verb := range []string{"Pick", "Select", "Click", "Press"} {
+			if strings.HasPrefix(text, verb) {
+				t.Errorf("%s.%s reads %q: an empty detail names the state, the action hint goes in the foot strip", c.mod, c.key, text)
+			}
+		}
 	}
 }

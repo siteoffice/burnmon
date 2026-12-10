@@ -34,3 +34,17 @@ func TestB27ValueButtonsSitInFixedColumns(t *testing.T) {
 		t.Error("the button group still sizes itself by its content")
 	}
 }
+
+// Run B27, turn B27.4, blind check F3 (rule 21): the value buttons of a group sit one grid gap (8 px) apart, not 4,
+// and the width of a group counts that same gap.
+func TestB27ValueButtonGapIsTheGridGap(t *testing.T) {
+	src := readFile(t, "main.js")
+	if strings.Contains(src, "const buttons = h_flex().w(groupW).flex_none().gap(4);") || strings.Contains(src, "(n - 1) * 4;") {
+		t.Error("the value buttons still sit 4 px apart")
+	}
+	for _, need := range []string{"const buttons = h_flex().w(groupW).flex_none().gap(8);", "(n - 1) * 8;"} {
+		if !strings.Contains(src, need) {
+			t.Errorf("main.js lacks %q", need)
+		}
+	}
+}

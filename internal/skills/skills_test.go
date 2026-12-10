@@ -369,3 +369,39 @@ func TestEmptyFolderGivesAnEmptyListNotNull(t *testing.T) {
 		t.Errorf("%s", b)
 	}
 }
+
+// Run B27, turn B27.4, blind check F1: a skill that is switched off stays in the report with off set, so
+// the panel can show its state and turn Enable on. A plugin skill is off when its plugin is false in
+// enabledPlugins; a user skill is off when skillOverrides says "off". An off skill costs no listing.
+func TestSwitchedOffSkillsStayInTheReportWithOffSet(t *testing.T) {
+	claude := t.TempDir()
+	userSkill(t, claude, "graphify", "A graph.")
+	userSkill(t, claude, "quiet", "Switched off by override.")
+	put(t, filepath.Join(claude, "settings.json"),
+		`{"skillOverrides":{"quiet":"off"},"enabledPlugins":{"groundwork@mkt":false,"tools@mkt":true}}`, daysAgo(1))
+	put(t, filepath.Join(claude, "plugins", "cache", "mkt", "groundwork", "0.5.2", "skills", "siteoffice-git", "SKILL.md"),
+		skillBody("siteoffice-git", "Git steps."), daysAgo(200))
+	put(t, filepath.Join(claude, "plugins", "cache", "mkt", "tools", "1.0.0", "skills", "hammer", "SKILL.md"),
+		skillBody("hammer", "Hits."), daysAgo(200))
+
+	r := Evaluate(env(claude, nil))
+	if len(r.Skills) != 4 {
+		t.Fatalf("want 4 skills (two on, two off), got %d: %+v", len(r.Skills), r.Skills)
+	}
+	for id, want := range map[string]bool{"graphify": false, "hammer": false, "quiet": true, "siteoffice-git": true} {
+		if got := byID(t, r, id).Off; got != want {
+			t.Errorf("%s off = %v, want %v", id, got, want)
+		}
+	}
+	if s := byID(t, r, "siteoffice-git"); s.Source != "plugin:groundwork@mkt" {
+		t.Errorf("a disabled plugin skill keeps its source: %q", s.Source)
+	}
+	on := byID(t, r, "graphify").EstTokens + byID(t, r, "hammer").EstTokens
+	if r.TotalTokens != on {
+		t.Errorf("total tokens %d must hold only the skills that are on (%d)", r.TotalTokens, on)
+	}
+	b, _ := json.Marshal(byID(t, r, "graphify"))
+	if strings.Contains(string(b), `"off"`) {
+		t.Errorf("an on skill writes no off field: %s", b)
+	}
+}

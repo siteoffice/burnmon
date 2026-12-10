@@ -296,7 +296,7 @@ function daysOf(root) {
 }
 
 // detailRows: the fields of the selection, each [label, text, colour token, hover]. Nothing selected shows the
-// next fixed date, the counts and "Select a date".
+// next fixed date, the counts and "No date selected".
 function detailRows(rules, root, sel, nowMs) {
   const w = rules.words;
   const days = daysOf(root);
@@ -424,11 +424,11 @@ async function znd(rules, argv) {
 function fullLayout(ui, grid, parts) {
   const foot = parts.foot && parts.foot.length > 0 ? parts.foot : [parts.footEmpty];
   return ui.v_flex().id(parts.id + "-root").size_full().bg(ui.tok("surface"))
-    .child(ui.h_flex().id(parts.id + "-head").h(grid.row + 6).flex_none().px(8).gap(grid.gap).items_center().children(parts.head))
-    .child(ui.h_flex().id(parts.id + "-body").flex_1().min_h(0).gap(grid.gap).px(8)
+    .child(ui.h_flex().id(parts.id + "-head").h(grid.row + grid.gap).flex_none().px(grid.gap).gap(grid.gap).items_center().children(parts.head))
+    .child(ui.h_flex().id(parts.id + "-body").flex_1().min_h(0).gap(grid.gap).px(grid.gap)
       .child(ui.v_flex().id(parts.id + "-list").flex_1().min_w(0).h_full().overflow_scrollbar().children(parts.list))
-      .child(ui.v_flex().id(parts.id + "-detail").w(parts.detailPx).flex_none().h_full().overflow_scrollbar().gap(2).children(parts.detail)))
-    .child(ui.v_flex().id(parts.id + "-foot").w_full().h((parts.footRows || 6) * grid.row).flex_none().px(12).py(4).gap(2)
+      .child(ui.v_flex().id(parts.id + "-detail").w(parts.detailPx).flex_none().h_full().overflow_scrollbar().children(parts.detail)))
+    .child(ui.v_flex().id(parts.id + "-foot").w_full().h((parts.footRows || 6) * grid.row).flex_none().px(grid.gap)
       .bg(ui.tok("surface_raised")).overflow_hidden().children(foot));
 }
 
@@ -868,7 +868,7 @@ export default class Plan extends View {
   }
 
   // renderDetail: the children of the detail section, always shown. For the selected date, day or week its
-  // fields; nothing selected shows the next fixed date, the counts and "Select a date". Open plan is in the foot strip.
+  // fields; nothing selected shows the next fixed date, the counts and "No date selected". Open plan is in the foot strip.
   renderDetail(doc, sh, now) {
     const r = this.rules;
     const w = r.words;

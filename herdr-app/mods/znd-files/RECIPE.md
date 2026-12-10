@@ -15,7 +15,7 @@ four parts. Each keeps its size when its content changes (rule 6). The page neve
 - **Count line** (top, after Back, with the button Refresh at its right): outputs in the last 24 hours and the source in plain words (rule 20). Without a store it says "no outputs list: run BurnMon Dev once so it has read your sessions". Without `znd` it says "znd not found; install it from the catalog".
 - **Outputs** (left, above): one dense row per file an agent wrote or edited, newest first (rule 8). Columns: kind as word and mark, file, folder, agent, age. The list scrolls inside itself, vertical only.
 - **Path row and Files** (left, below): the folder shown as clickable parts, then its entries, folders first. A click on a part goes to that folder. With several projects open the first part is "Projects".
-- **Overview** (right, fixed width): for the selected row the name, the full path, the size, the age (exact time on hover), the agent and the number of calls for an output, and the first 12 lines of the file as text, and the button Open. With nothing selected it shows the counts ("1 written | 2 edited | 1 gone") and "Select a file".
+- **Overview** (right, fixed width): for the selected row the name, the full path, the size, the age (exact time on hover), the agent and the number of calls for an output, and the first 12 lines of the file as text, and the button Open. With nothing selected it shows the counts ("1 written | 2 edited | 1 gone") and "No file selected".
 
 Rules relied on:
 - 1: 16:9, no page scroll.

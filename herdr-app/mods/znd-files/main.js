@@ -322,7 +322,7 @@ function acceptAnswer(heldStart, startMs, curKey, answerKey) {
 }
 
 // overviewEmpty: the overview with nothing selected: the counts of the outputs read (when there are some) and
-// "Select a file". Each line is [text, colour token]. No read, or no store, shows no counts.
+// "No file selected". Each line is [text, colour token]. No read, or no store, shows no counts.
 function overviewEmpty(rules, st, nowMs) {
   const out = [];
   const d = st && st.doc;
@@ -445,11 +445,11 @@ async function znd(rules, argv) {
 function fullLayout(ui, grid, parts) {
   const foot = parts.foot && parts.foot.length > 0 ? parts.foot : [parts.footEmpty];
   return ui.v_flex().id(parts.id + "-root").size_full().bg(ui.tok("surface"))
-    .child(ui.h_flex().id(parts.id + "-head").h(grid.row + 6).flex_none().px(8).gap(grid.gap).items_center().children(parts.head))
-    .child(ui.h_flex().id(parts.id + "-body").flex_1().min_h(0).gap(grid.gap).px(8)
+    .child(ui.h_flex().id(parts.id + "-head").h(grid.row + grid.gap).flex_none().px(grid.gap).gap(grid.gap).items_center().children(parts.head))
+    .child(ui.h_flex().id(parts.id + "-body").flex_1().min_h(0).gap(grid.gap).px(grid.gap)
       .child(ui.v_flex().id(parts.id + "-list").flex_1().min_w(0).h_full().overflow_scrollbar().children(parts.list))
-      .child(ui.v_flex().id(parts.id + "-detail").w(parts.detailPx).flex_none().h_full().overflow_scrollbar().gap(2).children(parts.detail)))
-    .child(ui.v_flex().id(parts.id + "-foot").w_full().h((parts.footRows || 6) * grid.row).flex_none().px(12).py(4).gap(2)
+      .child(ui.v_flex().id(parts.id + "-detail").w(parts.detailPx).flex_none().h_full().overflow_scrollbar().children(parts.detail)))
+    .child(ui.v_flex().id(parts.id + "-foot").w_full().h((parts.footRows || 6) * grid.row).flex_none().px(grid.gap)
       .bg(ui.tok("surface_raised")).overflow_hidden().children(foot));
 }
 
@@ -974,7 +974,7 @@ export default class ZndFiles extends View {
   }
 
   // renderOverview: the children of the detail section, always shown. For the selected row: its fields and the
-  // first lines of the file. Nothing selected: "Select a file". The button Open is in the foot strip.
+  // first lines of the file. Nothing selected: "No file selected". The button Open is in the foot strip.
   renderOverview(now) {
     const r = this.rules;
     const w = r.words;

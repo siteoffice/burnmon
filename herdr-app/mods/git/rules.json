@@ -5,7 +5,7 @@
   "poll_ms": 5000,
   "stale_after_s": 60,
   "message_max": 72,
-  "row_px": 28,
+  "row_px": 30,
   "detail_px": 440,
   "foot_rows": 8,
   "stage_col_px": 96,

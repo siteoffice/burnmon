@@ -74,6 +74,10 @@ type Skill struct {
 	// store count of that name (the first one in the fixed order of discover).
 	SharedName bool `json:"shared_name,omitempty"`
 	CountsHere bool `json:"counts_here,omitempty"`
+	// Off is true when the skill is switched off: its plugin is false in enabledPlugins, or skillOverrides
+	// says "off" for a user skill. An off skill stays in the list so Enable can reach it, and its listing
+	// is not in TotalTokens.
+	Off bool `json:"off,omitempty"`
 }
 
 // Report is the document of znd skills --json.
@@ -95,6 +99,7 @@ type found struct {
 	name, source, kind, path string
 	plugin                   string // plugin name, for the second key form
 	modTime                  time.Time
+	off                      bool
 }
 
 // Evaluate builds the report. It never fails: a problem is a field of the report.
@@ -150,7 +155,7 @@ func Evaluate(env Env) Report {
 	}
 	rows := make([]row, 0, len(list))
 	for _, f := range list {
-		s := Skill{ID: f.name, Source: f.source, Path: f.path}
+		s := Skill{ID: f.name, Source: f.source, Path: f.path, Off: f.off}
 		s.DescBytes, s.Desc, s.Capped = listing(f.path)
 		s.EstTokens = (s.DescBytes + 3) / 4
 		keys := []string{"skill:" + f.name}
@@ -191,7 +196,9 @@ func Evaluate(env Env) Report {
 			s.SharedName, s.CountsHere = false, false
 		}
 		rows = append(rows, row{Skill: s, name: f.name})
-		r.TotalTokens += s.EstTokens
+		if !s.Off {
+			r.TotalTokens += s.EstTokens
+		}
 		r.ByVerdict[s.Verdict]++
 	}
 	r.Count = len(rows)
@@ -221,33 +228,50 @@ func Evaluate(env Env) Report {
 func discover(claudeDir string) []found {
 	var out []found
 	root := filepath.Join(claudeDir, "skills")
-	add := func(dir, source, kind, plugin string) {
+	overrides := skillOverrides(claudeDir)
+	add := func(dir, source, kind, plugin string, off bool) {
 		file := filepath.Join(dir, "SKILL.md")
 		fi, err := os.Stat(file)
 		if err != nil || fi.IsDir() {
 			return
 		}
 		out = append(out, found{name: filepath.Base(dir), source: source, kind: kind, path: file,
-			plugin: plugin, modTime: fi.ModTime()})
+			plugin: plugin, modTime: fi.ModTime(), off: off})
 	}
 	for _, d := range subdirs(root) {
 		switch filepath.Base(d) {
 		case ".trash", "synced":
 			continue
 		}
-		add(d, "user", "user", "")
+		add(d, "user", "user", "", overrides[filepath.Base(d)] == "off")
 	}
 	for _, id := range subdirs(filepath.Join(root, "synced")) {
 		for _, d := range subdirs(id) {
-			add(d, "synced", "synced", "")
+			add(d, "synced", "synced", "", overrides[filepath.Base(d)] == "off")
 		}
 	}
 	for _, p := range rules.EnabledPlugins(claudeDir) {
 		for _, d := range subdirs(filepath.Join(p.Dir, "skills")) {
-			add(d, "plugin:"+p.ID, "plugin", p.Name)
+			add(d, "plugin:"+p.ID, "plugin", p.Name, false)
+		}
+	}
+	for _, p := range rules.DisabledPlugins(claudeDir) {
+		for _, d := range subdirs(filepath.Join(p.Dir, "skills")) {
+			add(d, "plugin:"+p.ID, "plugin", p.Name, true)
 		}
 	}
 	return out
+}
+
+// skillOverrides reads the skillOverrides object of the user settings file: skill name to a state word.
+// Claude Code applies it to user skills only, never to plugin skills.
+func skillOverrides(claudeDir string) map[string]string {
+	var us struct {
+		Overrides map[string]string `json:"skillOverrides"`
+	}
+	b, _ := os.ReadFile(filepath.Join(claudeDir, "settings.json"))
+	json.Unmarshal(b, &us)
+	return us.Overrides
 }
 
 // subdirs lists the folders in dir, sorted by name; a missing dir gives none.

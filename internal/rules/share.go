@@ -36,6 +36,27 @@ func EnabledPlugins(claudeDir string) []Plugin {
 	return out
 }
 
+// DisabledPlugins lists the plugins that settings.json names with false and whose folder exists, sorted by
+// id. The Skills panel lists their skills as off, so Enable can still reach them.
+func DisabledPlugins(claudeDir string) []Plugin {
+	c := newCache(claudeDir)
+	c.load()
+	var out []Plugin
+	for id, on := range c.enabled {
+		if on {
+			continue
+		}
+		dir := c.pluginDir(id)
+		if dir == "" {
+			continue
+		}
+		name, _, _ := strings.Cut(id, "@")
+		out = append(out, Plugin{ID: id, Name: name, Dir: dir})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out
+}
+
 // Wall is one wall: its name and its terms. The terms stay with the caller that matches them; no
 // output may print one (the Rules spec, step 5).
 type Wall struct {

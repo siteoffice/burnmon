@@ -33,7 +33,7 @@ func readFile(t *testing.T, rel string) string {
 var pureFns = []string{"pad2", "fmtExact", "fmtAge", "fill", "firstLine", "lastPart", "joinPath", "parseDoc", "rejectedText", "errorText",
 	"failText", "pathNote", "errorTail", "isBusy", "runDue", "nextSlot", "acceptAnswer", "rootsOf", "chipState", "waitLine", "midnightOf", "dayText", "dateTime",
 	"distanceText", "countLine", "chipsFit", "chipText", "chipView", "cellPlan", "dayView", "weekHead", "daysOf", "detailRows", "openState", "planFile",
-	"viewerProps", "viewerSteps", "viewOpened", "keepSelection", "emptyText"}
+	"viewerProps", "viewerSteps", "viewOpened", "keepSelection", "emptyText", "gridH"}
 
 func fnSource(t *testing.T, src, name string) string {
 	t.Helper()
@@ -306,7 +306,7 @@ out.gone = detailRows(rules, root(), { kind: "chip", date: "2026-11-20", title: 
 	same(t, m, "day", `[["DATE","Wed 25 Nov","text"],["","Demo","text"],["","09:00 Alpha walk","text"]]`)
 	same(t, m, "week", `[["WEEK NOTE","Kettle review week.\nSecond line.","text"]]`)
 	same(t, m, "noweek", `[["WEEK NOTE","No note for this week","text"]]`)
-	same(t, m, "none", `[["NEXT FIXED","Fri 20 Nov, in 46 h","text","2026-11-20 10:00"],["IN VIEW","3 dates, 1 fixed","text"],["","Select a date","text_dim"]]`)
+	same(t, m, "none", `[["NEXT FIXED","Fri 20 Nov, in 46 h","text","2026-11-20 10:00"],["IN VIEW","3 dates, 1 fixed","text"],["","No date selected","text_dim"]]`)
 	same(t, m, "gone", j(m, "none"))
 }
 
@@ -716,5 +716,27 @@ out.fullOff = viewOpened("terminals", false, "plan", "plan");
 	src := readFile(t, "main.js")
 	if !strings.Contains(src, "renderCompact(cx, chips, sh)") || !strings.Contains(src, "overflow_y_scrollbar") {
 		t.Error("the compact panel is drawn by renderCompact and scrolls vertically inside itself")
+	}
+}
+
+// Run B27, turn B27.4, blind check F4: the compact Plan card is whole grid rows and holds its rows (rule 21).
+func TestCompactCardIsWholeGridRows(t *testing.T) {
+	m := runJS(t, `out.h = gridH(rules, rules.compact.card_rows); out.card = rules.compact.card_rows; out.max = rules.compact.max_rows;
+out.row = rules.grid.row; out.gap = rules.grid.gap;`)
+	row, gap := int(m["row"].(float64)), int(m["gap"].(float64))
+	if h := int(m["h"].(float64)); (h+gap)%(row+gap) != 0 {
+		t.Errorf("the card height %d is not whole grid rows (rows of %d, gap %d)", h, row, gap)
+	}
+	// The card holds at most max_rows plan rows.
+	if int(m["card"].(float64)) < int(m["max"].(float64)) {
+		t.Errorf("card_rows %v cannot hold max_rows %v", m["card"], m["max"])
+	}
+	src := readFile(t, "main.js")
+	body := src[strings.Index(src, "  renderCompact(cx, chips, sh) {"):]
+	body = body[:strings.Index(body, "\n  }\n")]
+	for _, need := range []string{"h(r.grid.row)", "gridH(r, cardRows)", "r.grid.gap"} {
+		if !strings.Contains(body, need) {
+			t.Errorf("renderCompact lacks %q", need)
+		}
 	}
 }

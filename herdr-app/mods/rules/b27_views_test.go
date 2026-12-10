@@ -21,6 +21,7 @@ var fullViews = []struct{ mod, method string }{
 	{"hub-pass", "renderFull"},
 	{"skills", "renderFull"},
 	{"machine", "renderFull"},
+	{"next-move", "renderWaits"},
 }
 
 func TestEveryFullViewDrawsThroughFullLayout(t *testing.T) {
@@ -56,6 +57,8 @@ func TestEveryFullViewModHasLayoutNumbers(t *testing.T) {
 			FootRows int               `json:"foot_rows"`
 			DetailPx int               `json:"detail_px"`
 			Words    map[string]string `json:"words"`
+			// next-move keeps its words at the top of rules.json: its empty strip line is empty_strip.
+			EmptyStrip string `json:"empty_strip"`
 		}
 		if err := json.Unmarshal([]byte(readFile(t, "../"+v.mod+"/rules.json")), &rj); err != nil {
 			t.Fatalf("%s rules.json: %v", v.mod, err)
@@ -66,7 +69,7 @@ func TestEveryFullViewModHasLayoutNumbers(t *testing.T) {
 		if rj.Grid.Gap == 0 || rj.DetailPx < 1 || rj.DetailPx%rj.Grid.Gap != 0 {
 			t.Errorf("%s: detail_px %d must be set and a multiple of the grid gap %d", v.mod, rj.DetailPx, rj.Grid.Gap)
 		}
-		if rj.Words["foot_empty"] == "" {
+		if rj.Words["foot_empty"] == "" && rj.EmptyStrip == "" {
 			t.Errorf("%s: words.foot_empty is missing (the one muted line of an empty foot strip)", v.mod)
 		}
 		if rj.Grid.Row != 22 || rj.Grid.Gap != 8 {

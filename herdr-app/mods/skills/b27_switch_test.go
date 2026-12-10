@@ -5,6 +5,7 @@ package skillspanel
 // shows the change as a snippet, Confirm runs it with --yes, Cancel changes nothing. Analyse fills the detail.
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -77,5 +78,99 @@ func TestB27FullViewUsesTheSharedLayoutAndTheFootStrip(t *testing.T) {
 	// Rules keeps no switch: this file is the Skills mod only, and the Rules mod has no --yes (rule A5 holds there).
 	if strings.Contains(readFile(t, "../rules/main.js"), `"--yes"`) {
 		t.Error("the Rules mod must keep no switch")
+	}
+}
+
+// Run B27, turn B27.4, blind check F1: the buttons follow the state of the selected skill. A skill that is on
+// can be disabled, one that is off can be enabled, and the other button says why it is off. While a switch runs
+// both are off. Analyse stays on for any skill with a name.
+func TestB27ButtonsFollowTheSkillState(t *testing.T) {
+	m := runJS(t, `
+out.on = JSON.stringify(switchButtons(rules, skill(), false));
+out.off = JSON.stringify(switchButtons(rules, skill({ off: true }), false));
+out.busy = JSON.stringify(switchButtons(rules, skill({ off: true }), true));
+out.none = JSON.stringify(switchButtons(rules, null, false));
+out.priv = JSON.stringify(switchButtons(rules, skill({ id: "", private: true }), false));`)
+	type b struct {
+		Disable, Enable, Analyse struct {
+			On     bool   `json:"on"`
+			Reason string `json:"reason"`
+		}
+	}
+	read := func(k string) b {
+		var x b
+		if err := json.Unmarshal([]byte(str(t, m, k)), &x); err != nil {
+			t.Fatalf("%s: %v", k, err)
+		}
+		return x
+	}
+	on, off, busy := read("on"), read("off"), read("busy")
+	if !on.Disable.On || on.Enable.On || on.Enable.Reason == "" || !on.Analyse.On {
+		t.Errorf("a skill that is on: %+v", on)
+	}
+	if off.Disable.On || !off.Enable.On || off.Disable.Reason == "" || !off.Analyse.On {
+		t.Errorf("a skill that is off: %+v", off)
+	}
+	if busy.Disable.On || busy.Enable.On || busy.Enable.Reason == "" {
+		t.Errorf("while a switch runs both are off, with a reason: %+v", busy)
+	}
+	for _, k := range []string{"none", "priv"} {
+		if x := read(k); x.Disable.On || x.Enable.On || x.Analyse.On || x.Disable.Reason == "" {
+			t.Errorf("%s: nothing acts: %+v", k, x)
+		}
+	}
+}
+
+// F1: an off skill shows its state in the row name and in the detail, so the panel shows what Enable would change.
+func TestB27OffSkillShowsItsState(t *testing.T) {
+	m := runJS(t, `
+out.rowOn = rowName(rules, skill());
+out.rowOff = rowName(rules, skill({ off: true }));
+out.detOn = JSON.stringify(detailLines(rules, skill(), { window_days: 30 }));
+out.detOff = JSON.stringify(detailLines(rules, skill({ off: true }), { window_days: 30 }));`)
+	if got := str(t, m, "rowOn"); got != "graphify" {
+		t.Errorf("an on skill has its plain name, got %q", got)
+	}
+	if got := str(t, m, "rowOff"); got != "graphify (off)" {
+		t.Errorf("an off skill shows (off), got %q", got)
+	}
+	if strings.Contains(str(t, m, "detOn"), "STATE") {
+		t.Error("an on skill has no state line")
+	}
+	if !strings.Contains(str(t, m, "detOff"), "STATE") || !strings.Contains(str(t, m, "detOff"), "Switched off") {
+		t.Errorf("an off skill has a state line: %s", str(t, m, "detOff"))
+	}
+}
+
+// F2: the strip shows the change line and the other skills the switch takes with it, not the "runs in" and
+// "file" lines that znd prints first. The whole text stays in the hover.
+func TestB27StripShowsTheChangeAndTheOtherSkills(t *testing.T) {
+	m := runJS(t, `
+const plugin = "# runs in: znd\n# file: C:/u/.claude/settings.json\n# change: enabledPlugins.groundwork@mkt -> false\n# siteoffice-git is a plugin skill: the switch is the plugin groundwork@mkt\n# it also takes these skills with it: handover, one-loop, retro\n";
+const user = "# runs in: znd\n# file: C:/u/.claude/settings.json\n# change: skillOverrides.graphify -> off\n";
+out.plugin = JSON.stringify(stripLines(plugin));
+out.user = JSON.stringify(stripLines(user));
+out.empty = JSON.stringify(stripLines(""));`)
+	var plugin, user, empty []string
+	for k, dst := range map[string]*[]string{"plugin": &plugin, "user": &user, "empty": &empty} {
+		if err := json.Unmarshal([]byte(str(t, m, k)), dst); err != nil {
+			t.Fatalf("%s: %v", k, err)
+		}
+	}
+	if len(plugin) != 2 || !strings.Contains(plugin[0], "enabledPlugins.groundwork@mkt -> false") || !strings.Contains(plugin[1], "handover, one-loop, retro") {
+		t.Errorf("a plugin switch shows the change and the other skills: %q", plugin)
+	}
+	if len(user) != 1 || !strings.Contains(user[0], "skillOverrides.graphify -> off") {
+		t.Errorf("a user skill shows its change only: %q", user)
+	}
+	if len(empty) != 0 {
+		t.Errorf("no text, no lines: %q", empty)
+	}
+	src := readFile(t, "main.js")
+	if strings.Contains(src, "lines.slice(0, 2)") || !strings.Contains(src, "stripLines(text)") {
+		t.Error("renderFoot must draw the lines of stripLines, not the first two lines of the dry run")
+	}
+	if !strings.Contains(src, "this.button(\"skills-disable\", w.disable, (e, cx2) => this.pressSwitch(\"disable\", sel, cx2), btn.disable.on, true, btn.disable.reason)") {
+		t.Error("the Disable button takes its state from switchButtons")
 	}
 }

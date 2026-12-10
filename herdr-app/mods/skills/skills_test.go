@@ -32,7 +32,7 @@ func readFile(t *testing.T, rel string) string {
 var pureFns = []string{"pad2", "fmtExact", "fmtAge", "fill", "firstLine", "verdictWord", "verdictMark", "verdictToken", "sortSkills",
 	"rowKey", "countLine", "sourceLine", "tokensText", "openSkill", "detailLines", "parseReport", "rejectedText", "errorText", "runDue",
 	"nextSlot", "noticeOf", "needsFileCheck", "viewerSteps", "viewOpened", "gridH", "gridPlan", "compactRows", "pickSkill", "displayName", "compactSub",
-	"switchArgv", "switchOff", "switchResult", "analyseLines"}
+	"switchArgv", "switchOff", "switchResult", "analyseLines", "switchButtons", "stripLines", "rowName"}
 
 func fnSource(t *testing.T, src, name string) string {
 	t.Helper()

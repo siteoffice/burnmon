@@ -33,7 +33,7 @@ func readFile(t *testing.T, rel string) string {
 var pureFns = []string{"pad2", "fmtExact", "fmtAge", "fill", "firstLine", "lastPart", "parentOf", "joinPath", "isDriveRoot", "parseDoc",
 	"rejectedText", "errorText", "failText", "pathNote", "isBusy", "runDue", "nextSlot", "acceptAnswer", "rootsOf", "stateView", "lastPassText",
 	"snapshotAgeSec", "stateLine", "projectRows", "briefRows", "listFooter", "detailRows", "openState", "inboxState", "briefFile", "inboxFile",
-	"viewerProps", "viewerSteps", "viewOpened", "keepSelection", "chipState", "emptyText", "ageOfDate", "midnightOf", "exactIso", "countsText", "briefKey", "waitLine", "oldestWaiting"}
+	"viewerProps", "viewerSteps", "viewOpened", "keepSelection", "chipState", "emptyText", "ageOfDate", "midnightOf", "exactIso", "countsText", "briefKey", "waitLine", "oldestWaiting", "gridH"}
 
 func fnSource(t *testing.T, src, name string) string {
 	t.Helper()
@@ -250,7 +250,7 @@ out.none = detailRows(rules, root(), null, NOW);`)
 		}
 	}
 	none := j(m, "none")
-	for _, need := range []string{"3 new", "1 changed", "Select a brief", "2026-12-10"} {
+	for _, need := range []string{"3 new", "1 changed", "No brief selected", "2026-12-10"} {
 		if !strings.Contains(none, need) {
 			t.Errorf("empty detail %s lacks %q", none, need)
 		}
@@ -689,5 +689,27 @@ out.fullOff = viewOpened("terminals", false, "hub-pass", "pass");
 	}
 	if !strings.Contains(readFile(t, "main.js"), "renderCompact(cx, chips, sh)") {
 		t.Error("the compact panel is drawn by renderCompact")
+	}
+}
+
+// Run B27, turn B27.4, blind check F4: the compact Pass card is whole grid rows and holds the state line, its
+// project rows and the button Open inbox file (rule 21).
+func TestCompactCardIsWholeGridRows(t *testing.T) {
+	m := runJS(t, `out.h = gridH(rules, rules.compact.card_rows); out.card = rules.compact.card_rows; out.max = rules.compact.max_rows;
+out.row = rules.grid.row; out.gap = rules.grid.gap;`)
+	row, gap := int(m["row"].(float64)), int(m["gap"].(float64))
+	if h := int(m["h"].(float64)); (h+gap)%(row+gap) != 0 {
+		t.Errorf("the card height %d is not whole grid rows (rows of %d, gap %d)", h, row, gap)
+	}
+	if need := int(m["max"].(float64)) + 2; int(m["card"].(float64)) < need {
+		t.Errorf("card_rows %v cannot hold the state line, %v project rows and the button (%d rows)", m["card"], m["max"], need)
+	}
+	src := readFile(t, "main.js")
+	body := src[strings.Index(src, "  renderCompact(cx, chips, sh) {"):]
+	body = body[:strings.Index(body, "\n  }\n")]
+	for _, need := range []string{"h(r.grid.row)", "gridH(r, r.compact.card_rows)", "r.grid.gap"} {
+		if !strings.Contains(body, need) {
+			t.Errorf("renderCompact lacks %q", need)
+		}
 	}
 }

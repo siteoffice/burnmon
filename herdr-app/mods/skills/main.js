@@ -141,6 +141,35 @@ function switchOff(rules, skill) {
   return { on: true, reason: "" };
 }
 
+// switchButtons: the state of Disable, Enable and Analyse for the selected skill (run B27, finding F1). A skill
+// that is on can be disabled; one that is off can be enabled; the other button says why it is off. While a
+// switch runs both are off. Analyse needs only a skill with a name.
+function switchButtons(rules, skill, busy) {
+  const w = rules.words;
+  const base = switchOff(rules, skill);
+  if (!base.on) return { disable: base, enable: base, analyse: base };
+  const off = { on: false, reason: w.switch_working };
+  const isOff = !!skill.off;
+  return {
+    disable: busy ? off : isOff ? { on: false, reason: w.already_off } : { on: true, reason: "" },
+    enable: busy ? off : isOff ? { on: true, reason: "" } : { on: false, reason: w.already_on },
+    analyse: base,
+  };
+}
+
+// stripLines: the lines of a dry run the foot strip shows: the change, and the other skills the switch takes
+// with it. The "runs in" and "file" lines that znd prints first, and the line that names the plugin, stay in the
+// hover (the change line names the plugin already).
+function stripLines(text) {
+  return String(text || "").split("\n").map((l) => l.trim()).filter((l) => l.length > 0
+    && !l.startsWith("# runs in:") && !l.startsWith("# file:") && !l.includes(" is a plugin skill:"));
+}
+
+// rowName: the name of a row in the list; a skill that is switched off says so.
+function rowName(rules, skill) {
+  return displayName(rules, skill) + (skill.off ? " " + rules.words.off_tag : "");
+}
+
 // switchResult: the strip text after a znd run. A good run shows its stdout (the snippet of a dry run, the
 // saved line of a real one); a failed run shows the plain words of rules.json and the first error line.
 function switchResult(rules, res) {
@@ -181,6 +210,7 @@ function detailLines(rules, skill, doc) {
   out.push([w.label_name, displayName(rules, skill), "text"]);
   out.push([w.label_verdict, verdictMark(rules, skill.verdict) + " " + verdictWord(rules, skill.verdict), verdictToken(rules, skill.verdict)]);
   out.push([w.label_source, skill.source || "", "text_muted"]);
+  if (skill.off) out.push([w.label_state, w.state_off, "warn"]);
   if (skill.private && skill.wall) out.push(["", fill(w.wall, { wall: skill.wall }), "text_muted"]);
   if (!skill.private && skill.path) out.push([w.label_path, skill.path, "text"]);
   if (skill.desc) out.push([w.label_desc, skill.desc, "text_muted"]);
@@ -358,11 +388,11 @@ async function znd(rules) {
 function fullLayout(ui, grid, parts) {
   const foot = parts.foot && parts.foot.length > 0 ? parts.foot : [parts.footEmpty];
   return ui.v_flex().id(parts.id + "-root").size_full().bg(ui.tok("surface"))
-    .child(ui.h_flex().id(parts.id + "-head").h(grid.row + 6).flex_none().px(8).gap(grid.gap).items_center().children(parts.head))
-    .child(ui.h_flex().id(parts.id + "-body").flex_1().min_h(0).gap(grid.gap).px(8)
+    .child(ui.h_flex().id(parts.id + "-head").h(grid.row + grid.gap).flex_none().px(grid.gap).gap(grid.gap).items_center().children(parts.head))
+    .child(ui.h_flex().id(parts.id + "-body").flex_1().min_h(0).gap(grid.gap).px(grid.gap)
       .child(ui.v_flex().id(parts.id + "-list").flex_1().min_w(0).h_full().overflow_scrollbar().children(parts.list))
-      .child(ui.v_flex().id(parts.id + "-detail").w(parts.detailPx).flex_none().h_full().overflow_scrollbar().gap(2).children(parts.detail)))
-    .child(ui.v_flex().id(parts.id + "-foot").w_full().h((parts.footRows || 6) * grid.row).flex_none().px(12).py(4).gap(2)
+      .child(ui.v_flex().id(parts.id + "-detail").w(parts.detailPx).flex_none().h_full().overflow_scrollbar().children(parts.detail)))
+    .child(ui.v_flex().id(parts.id + "-foot").w_full().h((parts.footRows || 6) * grid.row).flex_none().px(grid.gap)
       .bg(ui.tok("surface_raised")).overflow_hidden().children(foot));
 }
 
@@ -715,22 +745,21 @@ export default class Skills extends View {
   renderFoot(sel, cx) {
     const r = this.rules;
     const w = r.words;
-    const off = switchOff(r, sel);
     const s = openSkill(r, sel, sel ? !!this.fileMissing[sel.path] : false);
     const busy = this.strip.phase === "dry-running" || this.strip.phase === "running";
-    const on = off.on && !busy;
+    const btn = switchButtons(r, sel, busy);
     const kids = [h_flex().h(r.row_px).flex_none().gap(8).items_center()
-      .child(this.button("skills-disable", w.disable, (e, cx2) => this.pressSwitch("disable", sel, cx2), on, true, off.reason))
-      .child(this.button("skills-enable", w.enable, (e, cx2) => this.pressSwitch("enable", sel, cx2), on, true, off.reason))
-      .child(this.button("skills-analyse", w.analyse, (e, cx2) => { this.analysed = rowKey(sel, this.list().indexOf(sel)); cx2.notify(); }, off.on, true, off.reason))
+      .child(this.button("skills-disable", w.disable, (e, cx2) => this.pressSwitch("disable", sel, cx2), btn.disable.on, true, btn.disable.reason))
+      .child(this.button("skills-enable", w.enable, (e, cx2) => this.pressSwitch("enable", sel, cx2), btn.enable.on, true, btn.enable.reason))
+      .child(this.button("skills-analyse", w.analyse, (e, cx2) => { this.analysed = rowKey(sel, this.list().indexOf(sel)); cx2.notify(); }, btn.analyse.on, true, btn.analyse.reason))
       .child(this.button("skills-open-skill", w.open_skill, () => this.openSkill(sel), s.on, true, s.reason))];
     const st = this.strip;
     if (st.phase === "empty") return kids;
     kids.push(this.mono(div().h(18).flex_none().truncate().tooltip(st.title), 13, "text").child(st.title));
     if (busy) return kids.concat([this.mono(div().h(18).flex_none(), 12, "text_muted").child(w.switch_working)]);
     const text = st.text || "";
-    const lines = st.phase === "dry" ? text.split("\n").map((l) => l.trim()).filter((l) => l.length > 0) : [text];
-    for (const l of lines.slice(0, 2)) kids.push(this.mono(div().h(18).flex_none().truncate().tooltip(text), 12, st.ok ? "text_muted" : "warn").child(l));
+    const lines = st.phase === "dry" ? stripLines(text) : [text];
+    for (const l of lines) kids.push(this.mono(div().h(18).flex_none().truncate().tooltip(text), 12, st.ok ? "text_muted" : "warn").child(l));
     if (st.phase === "dry") {
       kids.push(h_flex().h(r.row_px).flex_none().gap(8).items_center()
         .child(this.button("skills-confirm", w.confirm, (e, cx2) => this.confirmSwitch(cx2), true))
@@ -766,7 +795,7 @@ export default class Skills extends View {
         if (e.keystroke === "enter") this.selectSkill(key, cx2);
       })
       .child(this.mono(div().w(110).flex_none().tooltip(skill.verdict), 12, verdictToken(r, skill.verdict)).child(verdict))
-      .child(this.mono(div().flex_1().truncate().tooltip(skill.desc ? name + ": " + skill.desc : name), 13, "text").child(name))
+      .child(this.mono(div().flex_1().truncate().tooltip(skill.desc ? name + ": " + skill.desc : name), 13, skill.off ? "text_muted" : "text").child(rowName(r, skill)))
       .child(this.mono(div().w(150).flex_none().truncate().tooltip(skill.source), 12, "text_muted").child(skill.source))
       .child(this.mono(div().w(70).flex_none().tooltip(tokensText(r, skill)), 12, "text_muted").child(tokens))
       .child(this.mono(div().w(60).flex_none().tooltip(fill(r.words.calls_total, { n: skill.calls_total || 0 })), 12, "text_muted").child(String(skill.calls_window || 0)))
