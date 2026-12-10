@@ -74,10 +74,11 @@ inferred from tool calls and silence, never observed (see `internal\stage\stage.
 
 ### burn_units[]
 
-Added in run B4, still version 1. One item per project folder, rolled up from `sessions[]` by one
-function (`internal\snapshot\burn_units.go`), so no screen adds sessions up itself. The unit is the
+Added in run B4, still version 1. One item per project folder, built by one function
+(`internal\snapshot\burn_units.go`), so no screen adds sessions up itself. The unit is the
 last folder name of the session's `project`, and a session with no project goes to the unit
-`unknown`. Fields: `project`, `session_count`, `tokens` (sum), `cost` (sum, same shape and label as
+`unknown`. Fields: `project`, `session_count` (the length of `sessions[]`), `tokens` and `cost`
+(the last 30 minutes from the chart buckets, not lifetime totals; cost has the same shape and label as
 below), `last_activity` (the newest), `state`, `source`, `age_seconds` (seconds since
 `last_activity`). `state` is the one with the highest attention among the unit's sessions:
 `waiting` first, then the stages in the order listed above, `dormant` last. Items sort by `tokens`
@@ -90,10 +91,10 @@ unit has a model with no rate in the price book. A reader must not show such a c
 same pass, never null. One item per session: every live session of the unit (a subagent is its own item),
 also one with no turn in the last 30 minutes (0 tokens), and every session with a chart turn in the window.
 `session_count` is the length of the list. Item fields: `id`, `vendor`, `agent`, `model`, `state`
-(`dormant` for a session that is only a list row), `tokens` and `cost` (the last 30 minutes, from the same
+(`dormant` for a session that is only a list row or only in the chart), `tokens` and `cost` (the last 30 minutes, from the same
 chart buckets as the row, so the items add up to the row), `tokens_since_start` and `cost_since_start` (the
 lifetime figures of the live session or list row, absent for a session only the chart knows) and `no_price`
-(omitted when false). Items sort by `tokens` descending, then by `id`. `znd live --json` prints it too.
+(omitted when false). `vendor`, `agent` and `model` are empty for a session only the chart knows. Items sort by `tokens` descending, then by `id`. `znd live --json` prints it too.
 
 `burn_units_total` (added in run RP, still version 1) is the sum of every item of `burn_units[]`,
 written by the same function (`BurnUnitsTotal`): `tokens`, `cost` (same shape as below, the label is

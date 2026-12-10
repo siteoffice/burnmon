@@ -247,6 +247,10 @@ func BurnUnitsFromChart(units []BurnUnit, sessions []Session, rows []live.ListRo
 		list := make([]BurnSession, 0, len(items[p]))
 		for sid, it := range items[p] {
 			it.Cost = cost(usdBySession[sid], fx)
+			// Neither live nor a list row: only the chart knows it, so it is not running.
+			if it.State == "" {
+				it.State = "dormant"
+			}
 			list = append(list, *it)
 		}
 		sort.Slice(list, func(a, b int) bool {

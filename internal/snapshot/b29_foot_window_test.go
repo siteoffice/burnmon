@@ -79,6 +79,19 @@ func TestChartOnlySessionHasNoSinceStart(t *testing.T) {
 	}
 }
 
+// A session known only to the chart (likely a subagent of an ended session) reads state "dormant", never an
+// empty state word (blind check F1 of run B29). A live session keeps its own state.
+func TestChartOnlySessionIsDormant(t *testing.T) {
+	snap := live.Snapshot{BucketSeconds: 60, ChartProjects: map[string]string{"c": "lib"},
+		Chart: []live.Bucket{{At: t0.Add(-5 * time.Minute).UTC().Format(time.RFC3339),
+			BySession: map[string]live.ClassCounts{"c": {Fresh: 10}}, CostBySession: map[string]float64{"c": 0.1}}}}
+	units := BurnUnitsFromChart(nil, nil, nil, snap, t0, 1.0)
+	it := b29Item(t, unitByProject(t, units, "lib"), "c")
+	if it.State != "dormant" {
+		t.Errorf("chart-only item state %q, want dormant", it.State)
+	}
+}
+
 // For every unit the list has session_count items, and the items add up to the unit row.
 func TestStripItemsAddUpToTheUnitRow(t *testing.T) {
 	idle := unitSession("app", "coding", 70, 0.7, 1.4, t0.Add(-50*time.Minute))
