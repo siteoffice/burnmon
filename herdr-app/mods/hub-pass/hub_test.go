@@ -33,7 +33,7 @@ func readFile(t *testing.T, rel string) string {
 var pureFns = []string{"pad2", "fmtExact", "fmtAge", "fill", "firstLine", "lastPart", "parentOf", "joinPath", "isDriveRoot", "parseDoc",
 	"rejectedText", "errorText", "failText", "pathNote", "isBusy", "runDue", "nextSlot", "acceptAnswer", "rootsOf", "stateView", "lastPassText",
 	"snapshotAgeSec", "stateLine", "projectRows", "briefRows", "listFooter", "detailRows", "openState", "inboxState", "briefFile", "inboxFile",
-	"viewerProps", "viewerSteps", "viewOpened", "keepSelection", "chipState", "emptyText", "ageOfDate", "midnightOf", "exactIso", "countsText", "briefKey"}
+	"viewerProps", "viewerSteps", "viewOpened", "keepSelection", "chipState", "emptyText", "ageOfDate", "midnightOf", "exactIso", "countsText", "briefKey", "waitLine", "oldestWaiting"}
 
 func fnSource(t *testing.T, src, name string) string {
 	t.Helper()
@@ -472,8 +472,11 @@ func TestModDrawsOnlyWhileItsViewShowsAndHasBackAndTheFiveLooks(t *testing.T) {
 	if !strings.Contains(tick, "if (!this.wasShown) return") || !strings.Contains(tick, "w.visible === false") {
 		t.Error("the timer must skip a tick while the view is hidden or the window is hidden (on-demand rule)")
 	}
-	for _, need := range []string{"scroll", "overflow_hidden"} {
-		_ = need
+	// Each list scrolls inside its own fixed zone (vertical only) and a zone clips what does not fit.
+	for _, need := range []string{"overflow_y_scrollbar", "overflow_hidden"} {
+		if !strings.Contains(src, need) {
+			t.Errorf("main.js lacks %q: a list scrolls vertically inside a clipped zone", need)
+		}
 	}
 	if strings.Contains(src, "overflow_x_scrollbar") || strings.Contains(src, "overflow_scroll") {
 		t.Error("rule 11: no horizontal scrollbar")
@@ -564,5 +567,98 @@ func TestWiring(t *testing.T) {
 	}
 	if !strings.Contains(readFile(t, herdrRoot+"/mods/znd-settings/rules.json"), `"znd-files", "hub-pass"`) {
 		t.Error("znd-settings version_mods must list hub-pass")
+	}
+}
+
+// F2 of the B13.3 check: with only folder-less spaces the state line must say so, not "reading" for good.
+func TestStateLineWhenNoSpaceHasAFolderSaysSo(t *testing.T) {
+	m := runJS(t, `
+out.none = waitLine(rules, { chips: [], err: "" });
+out.noFolder = waitLine(rules, { chips: [{ name: "scratch", folder: "" }, { name: "other", folder: "" }], err: "" });
+out.reading = waitLine(rules, { chips: [{ name: "hub", folder: "C:\ZND\hub" }], err: "" });
+out.failed = waitLine(rules, { chips: [{ name: "hub", folder: "C:\ZND\hub" }], err: "znd did not answer in 20 s" });`)
+	same(t, m, "none", `{"text":"No project is open. Open a terminal in the hub folder.","token":"text_muted"}`)
+	if got := j(m, "noFolder"); !strings.Contains(got, "No space has a folder") || strings.Contains(got, "reading") {
+		t.Errorf("folder-less spaces: %s", got)
+	}
+	same(t, m, "reading", `{"text":"reading","token":"text_muted"}`)
+	same(t, m, "failed", `{"text":"znd did not answer in 20 s","token":"warn"}`)
+}
+
+// F3: two briefs of two projects with one file name are two rows with two keys.
+func TestTwoBriefsWithOneFileNameSelectApart(t *testing.T) {
+	m := runJS(t, `
+const r = root({ new: [item({ file: "same.md", project: "kettle", headline: "Kettle one" }), item({ file: "same.md", project: "teapot", rel: "teapot/04_assets/same.md", headline: "Teapot one" })], changed: [],
+  counts: { new: 2, changed: 0, processed: 0, on_disk: 2 } });
+const rows = briefRows(rules, r);
+out.keys = rows.map((x) => x.key);
+out.second = detailRows(rules, r, { kind: "brief", key: rows[1].key }, NOW);
+out.kept = keepSelection({ kind: "brief", key: rows[1].key }, r);
+out.gone = keepSelection({ kind: "brief", key: rows[1].key }, root({ new: [rows[0] && item({ file: "same.md", project: "kettle" })], changed: [] }));`)
+	var keys []string
+	if err := json.Unmarshal([]byte(j(m, "keys")), &keys); err != nil || len(keys) != 2 || keys[0] == keys[1] {
+		t.Fatalf("keys %v: two briefs of two projects with one file name need two keys", keys)
+	}
+	if got := j(m, "second"); !strings.Contains(got, "Teapot one") || strings.Contains(got, "Kettle one") {
+		t.Errorf("the second row shows the first brief: %s", got)
+	}
+	if j(m, "kept") == "null" || j(m, "gone") != "null" {
+		t.Errorf("selection kept %s gone %s", j(m, "kept"), j(m, "gone"))
+	}
+}
+
+// F4: rule 17 for the last pass and the oldest waiting age: hours under two days, the exact time on hover.
+func TestLastPassAndOldestWaitingUseHoursUnderTwoDaysWithExactHover(t *testing.T) {
+	m := runJS(t, `
+const r = root({ last_pass_at: "2026-12-10T08:15:30+01:00", last_pass: "2026-12-10", oldest_new: "2026-12-09" });
+out.recent = lastPassText(rules, r, NOW);
+out.older = lastPassText(rules, root({ last_pass_at: "2026-12-07T08:00:00+01:00", last_pass: "2026-12-07" }), NOW);
+out.dateOnly = lastPassText(rules, root({ last_pass: "2026-12-07" }), NOW);
+out.line = stateLine(rules, "kettle-hub", r, NOW, NOW);
+out.oldest = oldestWaiting(rules, r, NOW);
+out.oldestOld = oldestWaiting(rules, root({ oldest_new: "2026-12-01" }), NOW);
+out.oldestNone = oldestWaiting(rules, root({ oldest_new: null, oldest_new_days: null }), NOW);
+out.oldestFallback = oldestWaiting(rules, root({ oldest_new: undefined, oldest_new_days: 3 }), NOW);
+out.none = detailRows(rules, r, null, NOW);`)
+	if got := j(m, "recent"); !strings.Contains(got, "last pass") || !strings.Contains(got, " h ago") {
+		t.Errorf("a pass under two days old reads in hours: %s", got)
+	}
+	if got := j(m, "older"); !strings.Contains(got, "last pass 3 d ago") {
+		t.Errorf("a pass three days old reads in days: %s", got)
+	}
+	if got := j(m, "dateOnly"); !strings.Contains(got, "last pass 3 d ago") {
+		t.Errorf("a date-only pass (an older znd) still reads: %s", got)
+	}
+	var line struct{ Text, Hover string }
+	if err := json.Unmarshal([]byte(j(m, "line")), &line); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(line.Hover, "2026-12-10 08:15:30") || !strings.Contains(line.Hover, "2026-12-10 09:00:00") {
+		t.Errorf("the hover holds the exact pass time and the exact snapshot time (rule 17): %q", line.Hover)
+	}
+	var o []string
+	if err := json.Unmarshal([]byte(j(m, "oldest")), &o); err != nil || len(o) < 2 || o[0] != "36 h" || !strings.HasPrefix(o[1], "2026-12-09") {
+		t.Errorf("oldest waiting %v, want 36 h with its date on hover (rule 17), not 1 d", o)
+	}
+	if got := j(m, "oldestOld"); !strings.Contains(got, "9 d") {
+		t.Errorf("oldest waiting past two days reads in days: %s", got)
+	}
+	if got := j(m, "oldestNone"); !strings.Contains(got, `"-"`) {
+		t.Errorf("no waiting brief reads a dash: %s", got)
+	}
+	if got := j(m, "oldestFallback"); !strings.Contains(got, "3 d") {
+		t.Errorf("an older znd with only oldest_new_days still reads: %s", got)
+	}
+	if got := j(m, "none"); !strings.Contains(got, "36 h") || !strings.Contains(got, "2026-12-10 08:15:30") {
+		t.Errorf("the empty detail shows the oldest waiting age and the exact pass time on hover: %s", got)
+	}
+}
+
+// F5: a snapshot with no time must not read "as of 0 s ago".
+func TestStateLineSaysTheInboxTimeIsUnknownWhenZndGaveNone(t *testing.T) {
+	m := runJS(t, `out.line = stateLine(rules, "kettle-hub", root({ generated_at: "", snapshot_age_seconds: 0, pass_state: "unknown", problem: "inbox file has no generated time" }), NOW, NOW);`)
+	got := j(m, "line")
+	if strings.Contains(got, "as of 0 s ago") || !strings.Contains(got, "inbox file time unknown") {
+		t.Errorf("state line %s", got)
 	}
 }

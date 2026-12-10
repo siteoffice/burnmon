@@ -16,13 +16,12 @@ import (
 const hubUsage = "usage: znd hub show --json --root <folder> [--root <folder> ...]   (read command, at most 12 roots)"
 
 const (
-	hubMaxRoots      = 12
-	hubMaxList       = 200
-	hubMaxHeadline   = 160
-	hubMaxSnapshot   = 1 << 20
-	hubLedgerTail    = 8192
-	hubDevRootPrefix = `C:\ZND\`
-	hubHidden        = "(hidden)"
+	hubMaxRoots    = 12
+	hubMaxList     = 200
+	hubMaxHeadline = 160
+	hubMaxSnapshot = 1 << 20
+	hubLedgerTail  = 8192
+	hubHidden      = "(hidden)"
 )
 
 // hubEnv is what znd hub show needs from the machine: the clock and the wall terms of znd.json. The terms are
@@ -67,7 +66,9 @@ type hubRoot struct {
 	New        []hubItem    `json:"new"`
 	Changed    []hubItem    `json:"changed"`
 	OldestDays *int         `json:"oldest_new_days"`
+	OldestNew  *string      `json:"oldest_new"`
 	LastPass   *string      `json:"last_pass"`
+	LastPassAt *string      `json:"last_pass_at"`
 	PassState  string       `json:"pass_state"`
 }
 
@@ -149,6 +150,9 @@ func runHub(args []string, stdout, stderr io.Writer, d deps) int {
 	return exitOK
 }
 
+// hubIsLink: no link is followed (scope step 5), so a file or a root that is a link is refused, never read.
+func hubIsLink(fi os.FileInfo) bool { return fi.Mode()&os.ModeSymlink != 0 }
+
 var hubDriveRe = regexp.MustCompile(`^[A-Za-z]:[\\/]?$`)
 
 func hubIsDriveRoot(p string) bool { return hubDriveRe.MatchString(p) || p == "/" || p == "" }
@@ -157,6 +161,10 @@ func hubIsDriveRoot(p string) bool { return hubDriveRe.MatchString(p) || p == "/
 // reads no content). The snapshot is the one source of the counts; the ledger gives the last pass.
 func hubShowRoot(root string, now time.Time, walls []string) hubRoot {
 	out := hubRoot{Name: filepath.Base(filepath.Clean(root)), Projects: []hubProject{}, New: []hubItem{}, Changed: []hubItem{}}
+	if rfi, err := os.Lstat(root); err == nil && hubIsLink(rfi) {
+		out.Problem = "root is a link"
+		return out
+	}
 	inbox := filepath.Join(root, "03_logs", "hub_inbox.md")
 	ifi, err := os.Lstat(inbox)
 	if err != nil {
@@ -170,7 +178,7 @@ func hubShowRoot(root string, now time.Time, walls []string) hubRoot {
 	unknown := false
 	fail := func(p string) { problems = append(problems, p); unknown = true }
 
-	bl, ok := hubReadSnapshot(inbox, ifi, now, walls, &out, &problems)
+	bl, ok := hubReadSnapshot(inbox, ifi, hubDevRoot(root), now, walls, &out, &problems)
 	if !ok {
 		unknown = true
 	}
@@ -180,6 +188,8 @@ func hubShowRoot(root string, now time.Time, walls []string) hubRoot {
 	} else if last != nil {
 		s := last.Format("2006-01-02")
 		out.LastPass = &s
+		at := last.Format(time.RFC3339)
+		out.LastPassAt = &at
 	}
 	if bl != nil {
 		hubFold(&out, bl, now)
@@ -201,8 +211,8 @@ type hubBullets struct{ news, changed []hubItem }
 
 // hubReadSnapshot parses hub_inbox.md into out and returns its bullets (nil when nothing was parsed) and whether
 // the snapshot is sound. A link, a file over 1 MiB or a file with no count line gives a problem.
-func hubReadSnapshot(path string, fi os.FileInfo, now time.Time, walls []string, out *hubRoot, problems *[]string) (*hubBullets, bool) {
-	if fi.Mode()&os.ModeSymlink != 0 {
+func hubReadSnapshot(path string, fi os.FileInfo, devRoot string, now time.Time, walls []string, out *hubRoot, problems *[]string) (*hubBullets, bool) {
+	if hubIsLink(fi) {
 		*problems = append(*problems, "inbox file is a link")
 		return nil, false
 	}
@@ -256,12 +266,17 @@ func hubReadSnapshot(path string, fi os.FileInfo, now time.Time, walls []string,
 			skipped++
 			continue
 		}
-		item := hubItem{Date: m[1], Project: m[2], File: hubBase(m[3]), Rel: hubRel(m[3]), Headline: hubHeadline(m[4], walls)}
+		item := hubItem{Date: m[1], Project: m[2], File: hubBase(m[3]), Rel: hubRel(m[3], devRoot), Headline: hubHeadline(m[4], walls)}
 		if section == "new" {
 			bl.news = append(bl.news, item)
 		} else {
 			bl.changed = append(bl.changed, item)
 		}
+	}
+	// A snapshot with no readable Generated line has no age. Its age would read 0, as if it were fresh.
+	soundTime := out.Generated != ""
+	if !soundTime {
+		*problems = append(*problems, "inbox file has no generated time")
 	}
 	if !haveCount {
 		*problems = append(*problems, "inbox file has no count line")
@@ -274,7 +289,7 @@ func hubReadSnapshot(path string, fi os.FileInfo, now time.Time, walls []string,
 	if skipped > 0 {
 		*problems = append(*problems, strconv.Itoa(skipped)+" lines not read")
 	}
-	return bl, true
+	return bl, soundTime
 }
 
 // hubFold builds the project list, the capped lists and the oldest age from the parsed bullets.
@@ -322,6 +337,7 @@ func hubFold(out *hubRoot, bl *hubBullets, now time.Time) {
 				days = 0
 			}
 			out.OldestDays = &days
+			out.OldestNew = &oldest
 		}
 	}
 	out.New = hubCap(bl.news)
@@ -345,12 +361,19 @@ func hubBase(p string) string {
 	return p
 }
 
+// hubDevRoot is the dev root of a hub: the parent of the hub folder, with backslashes and a closing one. The mod
+// joins the parent of the space folder with rel, so rel must be cut against the same folder.
+func hubDevRoot(root string) string {
+	return strings.ReplaceAll(filepath.Dir(filepath.Clean(root)), "/", `\`) + `\`
+}
+
 // hubRel is the path below the dev root with forward slashes, or "" for a path that is not below it.
-func hubRel(p string) string {
-	if len(p) <= len(hubDevRootPrefix) || !strings.EqualFold(p[:len(hubDevRootPrefix)], hubDevRootPrefix) {
+func hubRel(p, devRoot string) string {
+	p = strings.ReplaceAll(p, "/", `\`)
+	if len(p) <= len(devRoot) || !strings.EqualFold(p[:len(devRoot)], devRoot) {
 		return ""
 	}
-	return strings.ReplaceAll(p[len(hubDevRootPrefix):], `\`, "/")
+	return strings.ReplaceAll(p[len(devRoot):], `\`, "/")
 }
 
 // hubHeadline hides a headline with a wall term, replaces anything that is not printable ASCII and cuts it to
@@ -405,6 +428,13 @@ func readLedgerTail(r io.ReadSeeker, size int64) ([]byte, error) {
 // time order, so it is also the last). It returns a problem line when the ledger is missing or has no row it can
 // read. It never returns the path or the note column.
 func hubReadLedger(path string) (*time.Time, string) {
+	lfi, err := os.Lstat(path)
+	if err != nil {
+		return nil, "no ledger file"
+	}
+	if hubIsLink(lfi) {
+		return nil, "ledger is a link"
+	}
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, "no ledger file"

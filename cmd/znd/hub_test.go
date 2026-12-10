@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -76,6 +77,9 @@ func makeHub(t *testing.T, snap, ledger string) string {
 			t.Fatal(err)
 		}
 	}
+	// A bullet path is the dev root plus rel, and the dev root is the parent of the hub folder, so the fixture
+	// puts the fixed C:\ZND\ of bullet() under the parent of this temp hub.
+	snap = strings.ReplaceAll(snap, `C:\ZND\`, filepath.Dir(root)+`\`)
 	must(filepath.Join(root, "03_logs", "hub_inbox.md"), snap)
 	must(filepath.Join(root, "SESSION_LOG.md"), "log\n")
 	if ledger != "" {
@@ -276,8 +280,16 @@ func TestHubLedgerTailReadsOnlyTheLast8KiB(t *testing.T) {
 	if !strings.Contains(string(tail), "2026-12-10T07:00:00") {
 		t.Error("the tail lacks the last row")
 	}
-	if strings.HasPrefix(string(tail), "2020") && !strings.HasPrefix(string(tail), "2020-01-01T00") {
-		t.Error("the first partial line was not dropped")
+	// Every kept line is a whole row: it starts with a date. A partial first line would start inside a row.
+	whole := regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\t`)
+	for i, line := range strings.Split(strings.TrimRight(string(tail), "\n"), "\n") {
+		if !whole.MatchString(line) {
+			t.Errorf("tail line %d is a partial row: %q", i, line)
+			break
+		}
+	}
+	if (int64(len(data))-8192)%int64(len(ledgerRow("2020-01-01T00:00:00", "filler filler filler filler"))) == 0 {
+		t.Error("the fixture cuts exactly at a row start, so it cannot show a dropped partial line; change the filler")
 	}
 	// Through the command: a ledger of over 1 MiB gives the last pass.
 	root := makeHub(t, threeNewOneChanged(), data)
@@ -459,5 +471,129 @@ func TestHubShowWithNothingToReadFails(t *testing.T) {
 	var out, errb bytes.Buffer
 	if code := run([]string{"hub", "show", "--json", "--root", t.TempDir()}, &out, &errb, deps{}); code != exitFailed {
 		t.Errorf("exit %d, want 1 when no environment is wired", code)
+	}
+}
+
+// F1 of the B13.3 check: rel is the path below the parent of the hub folder, the folder the mod joins it to.
+func TestHubShowRelRoundTripsForAHubOutsideCZND(t *testing.T) {
+	root := makeHub(t, threeNewOneChanged(), ledgerHead+ledgerRow("2026-12-10T08:00:00", ""))
+	r := showOne(t, hubDeps(), root)
+	if len(r.New) != 3 || r.New[0].Rel != "kettle/04_assets/hub_agent_update_2026-12-10_a.md" {
+		t.Fatalf("rel %+v, want the path below the parent of the hub folder", r.New)
+	}
+	// The mod joins the parent of the space folder with rel (briefFile), which must give the bullet path back.
+	got := filepath.Join(filepath.Dir(root), filepath.FromSlash(r.New[0].Rel))
+	want := filepath.Join(filepath.Dir(root), "kettle", "04_assets", "hub_agent_update_2026-12-10_a.md")
+	if got != want {
+		t.Errorf("parent plus rel = %q, want %q", got, want)
+	}
+}
+
+func TestHubShowBriefBelowADifferentTreeThanTheHubParentHasNoRel(t *testing.T) {
+	snap := hubSnap("2026-12-10T09:00:00", "1 new, 0 changed, 2 already processed (3 briefs on disk).", nil, nil)
+	snap = strings.Replace(snap, "_none_\n", "- **2026-12-10** [kettle] `"+`C:\ZND\kettle\a.md`+"` - Elsewhere\n", 1)
+	root := makeHub(t, snap, ledgerHead+ledgerRow("2026-12-10T08:00:00", ""))
+	// makeHub moved every C:\ZND\ under the temp parent; put one back that is not below it.
+	p := filepath.Join(root, "03_logs", "hub_inbox.md")
+	b, _ := os.ReadFile(p)
+	os.WriteFile(p, []byte(strings.ReplaceAll(string(b), filepath.Dir(root)+`\kettle\a.md`, `C:\Other\kettle\a.md`)), 0o644)
+	r := showOne(t, hubDeps(), root)
+	if len(r.New) != 1 || r.New[0].Rel != "" {
+		t.Errorf("items %+v, want an empty rel for a path outside the parent of the hub folder", r.New)
+	}
+}
+
+// F4: rule 17 needs the exact time of the last pass and the oldest new date, not only a date.
+func TestHubShowGivesTheExactLastPassTimeAndTheOldestNewDate(t *testing.T) {
+	r := showOne(t, hubDeps(), makeHub(t, threeNewOneChanged(), ledgerHead+ledgerRow("2026-12-10T08:15:30", "")))
+	if r.LastPassAt == nil || !strings.HasPrefix(*r.LastPassAt, "2026-12-10T08:15:30") {
+		t.Errorf("last_pass_at %v, want the ledger time in local RFC 3339", r.LastPassAt)
+	}
+	if r.OldestNew == nil || *r.OldestNew != "2026-12-09" {
+		t.Errorf("oldest_new %v, want 2026-12-09 (the oldest NEW brief, not the changed one)", r.OldestNew)
+	}
+	none := showOne(t, hubDeps(), makeHub(t, threeNewOneChanged(), ""))
+	if none.LastPassAt != nil {
+		t.Errorf("no ledger: last_pass_at %v, want null", none.LastPassAt)
+	}
+}
+
+// F5: a snapshot with no readable Generated line must not look fresh.
+func TestHubShowSnapshotWithoutAGeneratedTimeIsUnknownWithAProblem(t *testing.T) {
+	snap := strings.Replace(threeNewOneChanged(), "> Generated 2026-12-10T09:00:00 by `hub_inbox.py`. Do not hand-edit; rerun the tool.\n", "", 1)
+	r := showOne(t, hubDeps(), makeHub(t, snap, ledgerHead+ledgerRow("2026-12-10T08:00:00", "")))
+	if !strings.Contains(r.Problem, "inbox file has no generated time") || r.PassState != "unknown" || r.Generated != "" {
+		t.Errorf("problem %q state %q generated %q", r.Problem, r.PassState, r.Generated)
+	}
+	if r.Counts.New != 3 {
+		t.Errorf("counts %+v: the count line still gives the counts", r.Counts)
+	}
+	bad := strings.Replace(threeNewOneChanged(), "2026-12-10T09:00:00 by", "yesterday by", 1)
+	r = showOne(t, hubDeps(), makeHub(t, bad, ledgerHead+ledgerRow("2026-12-10T08:00:00", "")))
+	if !strings.Contains(r.Problem, "inbox file has no generated time") || r.PassState != "unknown" {
+		t.Errorf("an unparseable time: problem %q state %q", r.Problem, r.PassState)
+	}
+}
+
+// F6: no link is followed, the ledger and the root included (scope step 5).
+func TestHubShowLedgerAndRootThatAreLinksGiveAProblem(t *testing.T) {
+	hub := makeHub(t, threeNewOneChanged(), ledgerHead+ledgerRow("2026-12-10T08:00:00", ""))
+	ledger := filepath.Join(hub, "03_logs", "hub_update_ledger.tsv")
+	real := filepath.Join(t.TempDir(), "real.tsv")
+	os.WriteFile(real, []byte(ledgerHead+ledgerRow("2026-12-10T08:00:00", "")), 0o644)
+	os.Remove(ledger)
+	if err := os.Symlink(real, ledger); err != nil {
+		t.Skip("symlinks are not allowed here: " + err.Error())
+	}
+	r := showOne(t, hubDeps(), hub)
+	if !strings.Contains(r.Problem, "ledger is a link") || r.LastPass != nil || r.PassState != "unknown" {
+		t.Errorf("linked ledger: problem %q last_pass %v state %q", r.Problem, r.LastPass, r.PassState)
+	}
+	good := makeHub(t, threeNewOneChanged(), ledgerHead+ledgerRow("2026-12-10T08:00:00", ""))
+	via := filepath.Join(t.TempDir(), "via-link")
+	if err := os.Symlink(good, via); err != nil {
+		t.Skip("symlinks are not allowed here: " + err.Error())
+	}
+	r = showOne(t, hubDeps(), via)
+	if r.HasHub || !strings.Contains(r.Problem, "root is a link") || len(r.New) != 0 {
+		t.Errorf("linked root: has_hub %v problem %q new %d", r.HasHub, r.Problem, len(r.New))
+	}
+}
+
+// The "done when" line: a refused call writes nothing, shown by a folder listing before and after.
+func TestHubShowRefusedCallCreatesNoFile(t *testing.T) {
+	dir := t.TempDir()
+	list := func() string {
+		var b strings.Builder
+		filepath.Walk(dir, func(p string, fi os.FileInfo, err error) error {
+			if err == nil {
+				b.WriteString(p + "|" + itoa(int(fi.Size())) + "\n")
+			}
+			return nil
+		})
+		return b.String()
+	}
+	before := list()
+	code, out, _ := hubRun(t, hubDeps(), "--json", "--root", filepath.Join(dir, "missing"))
+	if code != exitUsage || out != "" {
+		t.Errorf("exit %d stdout %q, want 2 and nothing", code, out)
+	}
+	if after := list(); after != before {
+		t.Errorf("a refused call changed the folder:\n%s\n---\n%s", before, after)
+	}
+}
+
+// fakeLink is a file info that says "link", so the link rule is proved where symlinks need a privilege.
+type fakeLink struct{ os.FileInfo }
+
+func (fakeLink) Mode() os.FileMode { return os.ModeSymlink }
+
+func TestHubIsLinkSeesALinkAndNotAFile(t *testing.T) {
+	fi, err := os.Stat(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hubIsLink(fi) || !hubIsLink(fakeLink{fi}) {
+		t.Error("hubIsLink must be true for a link and false for a folder")
 	}
 }

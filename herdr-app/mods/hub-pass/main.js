@@ -187,6 +187,17 @@ function chipState(rules, chip, rootDoc) {
   return { muted: false, hover: "" };
 }
 
+// waitLine: the state line while no document shows: a failed run keeps its words, no space and spaces with no
+// folder each have their own sentence, else the first read is going. Never "reading" for good.
+function waitLine(rules, ctx) {
+  const w = rules.words;
+  if (ctx.err) return { text: ctx.err, token: "warn" };
+  const chips = ctx.chips || [];
+  if (!chips.length) return { text: w.no_space, token: "text_muted" };
+  if (!chips.some((c) => c.folder)) return { text: w.no_folders, token: "text_muted" };
+  return { text: w.reading, token: "text_muted" };
+}
+
 // stateView: the word, the shape and the colour token of a pass state. A state is never colour alone.
 function stateView(rules, s) {
   const shape = rules.state_shapes[s] || "question";
@@ -218,11 +229,15 @@ function countsText(rules, n, c) {
   return parts.join(w.line_sep);
 }
 
-// lastPassText: the last pass in plain words: today, yesterday, N d ago, or none recorded.
+// lastPassText: the last pass in plain words: its age in hours or days (rule 17); an older znd that gives only the
+// date reads today, yesterday or N d ago; or none recorded.
 function lastPassText(rules, root, nowMs) {
   const w = rules.words;
   const t = midnightOf(root.last_pass);
   if (!root.last_pass || isNaN(t)) return w.pass_none;
+  // The exact time of the pass, when znd gives it: rule 17 reads hours under two days, else days.
+  const at = root.last_pass_at ? Date.parse(root.last_pass_at) : NaN;
+  if (!isNaN(at) && nowMs >= at) return fill(w.pass_ago, { age: fmtAge(rules, (nowMs - at) / 1000) });
   const today = new Date(nowMs);
   const days = Math.round((new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime() - t) / 86400000);
   if (days <= 0) return w.pass_today;
@@ -247,13 +262,15 @@ function stateLine(rules, name, root, nowMs, readMs) {
   const facts = [];
   if (root.pass_state !== "empty") facts.push(countsText(rules, root.counts.new, root.counts.changed));
   facts.push(lastPassText(rules, root, nowMs));
-  facts.push(fill(w.line_source, { age: fmtAge(rules, age) }));
+  // A snapshot with no time has no age: say so, never "as of 0 s ago".
+  facts.push(root.generated_at ? fill(w.line_source, { age: fmtAge(rules, age) }) : w.line_nosource);
   facts.push(w.line_from);
   const extra = [old ? w.old_file : "", root.problem || ""].filter((x) => x).join(" ");
   return {
     text: sv.word + " " + String.fromCodePoint(sv.mark) + " | " + name + ": " + facts.join(w.line_sep),
     token: sv.token,
-    hover: w.line_source.replace("{age} ago", "") + exactIso(root.generated_at),
+    hover: (root.generated_at ? w.line_source.replace("{age} ago", "") + exactIso(root.generated_at) : "") +
+      (root.last_pass_at ? (root.generated_at ? " | " : "") + fill(w.hover_pass, { time: exactIso(root.last_pass_at) }) : ""),
     old: old,
     extra: extra,
   };
@@ -268,8 +285,9 @@ function projectRows(rules, root, nowMs) {
   }));
 }
 
-function briefKey(file, kind) {
-  return file + "|" + kind;
+// briefKey: the project is part of the key, because two projects can each list a brief with one file name.
+function briefKey(project, file, kind) {
+  return project + "|" + file + "|" + kind;
 }
 
 // briefRows: the briefs in one list, newest first; on one day the new ones come first, each in the file order.
@@ -279,7 +297,7 @@ function briefRows(rules, root) {
   for (const kind of ["new", "changed"]) {
     for (const it of root[kind] || []) {
       rows.push({
-        key: briefKey(it.file, kind), kind: kind, date: it.date, project: it.project, file: it.file, rel: it.rel, headline: it.headline,
+        key: briefKey(it.project, it.file, kind), kind: kind, date: it.date, project: it.project, file: it.file, rel: it.rel, headline: it.headline,
         word: rules.brief_words[kind], token: rules.brief_tokens[kind],
       });
     }
@@ -313,9 +331,21 @@ function detailRows(rules, root, sel, nowMs) {
         [w.label_oldest, p.oldest, "text", ageOfDate(rules, p.oldest, nowMs)]];
     }
   }
-  const oldest = root.oldest_new_days === null || root.oldest_new_days === undefined ? "-" : root.oldest_new_days + " d";
+  const oldest = oldestWaiting(rules, root, nowMs);
   return [[w.label_counts, countsText(rules, root.counts.new, root.counts.changed), "text"],
-    [w.label_last_pass, root.last_pass || w.pass_none, "text"], [w.label_waiting, oldest, "text"], ["", w.select_brief, "text_dim"]];
+    [w.label_last_pass, root.last_pass || w.pass_none, "text", root.last_pass_at ? exactIso(root.last_pass_at) : ""],
+    [w.label_waiting, oldest[0], "text", oldest[1]], ["", w.select_brief, "text_dim"]];
+}
+
+// oldestWaiting: the age of the oldest new brief as [text, hover] (rule 17: hours under two days, the date on hover).
+// An older znd with only whole days still reads; no new brief reads a dash.
+function oldestWaiting(rules, root, nowMs) {
+  if (root.oldest_new) {
+    const a = ageOfDate(rules, root.oldest_new, nowMs);
+    if (a) return [a, root.oldest_new];
+  }
+  if (root.oldest_new_days !== null && root.oldest_new_days !== undefined) return [root.oldest_new_days + " d", ""];
+  return ["-", ""];
 }
 
 // openState: whether Open brief is on, and the hover when it is off (rule 19). A project row is not a brief.
@@ -368,7 +398,7 @@ function viewOpened(view, wasShown) {
 function keepSelection(sel, root) {
   if (!sel || !root) return null;
   if (sel.kind === "brief") {
-    const has = ["new", "changed"].some((k) => (root[k] || []).some((it) => briefKey(it.file, k) === sel.key));
+    const has = ["new", "changed"].some((k) => (root[k] || []).some((it) => briefKey(it.project, it.file, k) === sel.key));
     return has ? sel : null;
   }
   return (root.projects || []).some((p) => p.project === sel.key) ? sel : null;
@@ -672,10 +702,9 @@ export default class HubPass extends View {
     const now = Date.now();
     const busy = isBusy(r, this.st, now);
     const doc = sh.doc;
-    let line = { text: this.st && this.st.err ? this.st.err : w.reading, token: this.st && this.st.err ? "warn" : "text_muted", hover: "", extra: "" };
+    let line = Object.assign({ hover: "", extra: "" }, waitLine(r, { chips: chips, err: this.st ? this.st.err : "" }));
     if (doc && doc.has_hub) line = stateLine(r, sh.chip.name, doc, now, this.st.atMs);
     else if (doc && !doc.has_hub) line = { text: w.not_hub, token: "text_muted", hover: "", extra: "" };
-    else if (!chips.length) line = { text: w.no_space, token: "text_muted", hover: "", extra: "" };
     const tail = this.st && this.st.err ? pathNote(r, this.st.err) : "";
     const refreshTip = busy ? w.reading : "";
     const head = h_flex().h(r.row_px).px(8).gap(8).items_center()
