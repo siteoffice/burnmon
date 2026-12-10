@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 )
 
 // Command is the status line command the install writes. It names a program on
@@ -57,6 +58,19 @@ func encode(obj map[string]json.RawMessage) ([]byte, error) {
 	return append(b, '\n'), nil
 }
 
+// isMeterCommand is true when the command line holds the words "meter write" one
+// after the other, in any case and with any spelling of the program before them:
+// as the chain it would start a znd that starts a znd.
+func isMeterCommand(cmd string) bool {
+	w := strings.Fields(strings.ToLower(strings.NewReplacer(`"`, " ", `'`, " ").Replace(cmd)))
+	for i := 0; i+1 < len(w); i++ {
+		if w[i] == "meter" && w[i+1] == "write" {
+			return true
+		}
+	}
+	return false
+}
+
 // Install returns the new bytes of the Claude Code settings file: statusLine
 // becomes Command. A command that was there is returned as chain, for the
 // caller to keep in znd.json. Every other key stays. When the command is
@@ -72,6 +86,9 @@ func Install(claude []byte) (next []byte, chain string, changed bool, err error)
 	}
 	if old == Command {
 		return nil, "", false, nil
+	}
+	if isMeterCommand(old) {
+		return nil, "", false, fmt.Errorf("the status line command already runs znd meter write (%s): it cannot become the chain", old)
 	}
 	if sl == nil {
 		sl = map[string]json.RawMessage{"type": json.RawMessage(`"command"`)}

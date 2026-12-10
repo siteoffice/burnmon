@@ -7,7 +7,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -154,7 +153,7 @@ func TestMeterChainOutputPrinted(t *testing.T) {
 		t.Fatalf("code %d, out %q", code, out)
 	}
 	c := r.calls[0]
-	if !reflect.DeepEqual(c.argv, []string{"pwsh", "-NoProfile", "-File", "C:/a.ps1"}) || c.stdin != meterMock {
+	if len(c.argv) < 2 || c.argv[len(c.argv)-1] != "pwsh -NoProfile -File C:/a.ps1" || c.stdin != meterMock {
 		t.Fatalf("chain call = %+v", c)
 	}
 	if c.limit <= 0 || c.limit > 5*time.Second {

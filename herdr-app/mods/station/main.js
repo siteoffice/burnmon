@@ -105,12 +105,16 @@ function lastFolder(p) {
 // project, ignoring case. The text is the highest fill of the unit (Herdr's agent gives no session id, so a
 // desk cannot be matched to one session: chosen by lane A, for the gate); the hover says what the figure
 // measures, lists each session with the time of its figure, and notes that a claude -p run has none.
-// No meter, no session of the unit or a null fill gives null: no figure and no guess.
-function unitContext(rules, meter, folder) {
+// No meter, no session of the unit or a null fill gives null: no figure and no guess. A session whose figure is
+// older than rules.context_max_age_min minutes (an ended session) is left out, so it cannot set the figure of a
+// unit (chosen by lane A, for the gate: 30 minutes, the rule of the burn line). nowMs is the time of the draw.
+function unitContext(rules, meter, folder, nowMs) {
   const w = rules.words;
   const key = lastFolder(folder).toLowerCase();
+  const maxAge = rules.context_max_age_min * 60000;
   const rows = key && meter && Array.isArray(meter.sessions)
-    ? meter.sessions.filter((s) => String(s.project || "").toLowerCase() === key && s.context_pct != null && isFinite(Number(s.context_pct)))
+    ? meter.sessions.filter((s) => String(s.project || "").toLowerCase() === key && s.context_pct != null && isFinite(Number(s.context_pct))
+      && nowMs - Date.parse(s.written_at) <= maxAge)
     : [];
   if (rows.length === 0) return null;
   const pct = Math.round(Math.max(...rows.map((s) => Number(s.context_pct))));
@@ -3394,7 +3398,7 @@ export default class Station extends View {
     // The context fill of the unit of this agent, from the meter block of the Burn mod's slot (run B24).
     const sp = (spaces() || []).find((x) => x.id === a.space);
     const burn = shared("znd.burn.state");
-    const ctx = unitContext(r, burn && burn.data ? burn.data.meter : null, sp && sp.folder ? sp.folder : a.space_name);
+    const ctx = unitContext(r, burn && burn.data ? burn.data.meter : null, sp && sp.folder ? sp.folder : a.space_name, Date.now());
     const text = (value, size, token) => div().h(row).flex_none().flex().items_center().truncate().text_size(size)
       .text_color(this.tok(token)).tooltip(value).child(value);
     return box

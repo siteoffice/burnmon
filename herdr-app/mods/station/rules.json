@@ -18,6 +18,7 @@
   "note": "reduced_motion stays false: Herdr exposes no such value (night A2, turn N2.1, fact 6). Every .loop in main.js sits behind it.",
   "reduced_motion": false,
   "context_warn_at": 80,
+  "context_max_age_min": 30,
   "grid": [
     { "max_rooms": 4, "columns": 2 },
     { "max_rooms": 9, "columns": 3 },

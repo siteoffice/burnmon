@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -57,11 +58,16 @@ func realMeterEnv(exeDir, dataDir string) meterEnv {
 		ClaudeSettings: filepath.Join(home, ".claude", "settings.json"), RunChain: execChain}
 }
 
-// execChain starts the chained command without a shell and without a console
-// window, gives it the input and returns its standard output.
+func fileExists(p string) bool {
+	_, err := os.Stat(p)
+	return err == nil
+}
+
+// execChain starts argv (a shell and the chained command line, see chainArgv)
+// without a console window, gives it the input and returns its standard output.
 func execChain(ctx context.Context, argv []string, in []byte) ([]byte, error) {
 	if len(argv) == 0 {
-		return nil, fmt.Errorf("empty chain")
+		return nil, fmt.Errorf("no shell found to run the chained command")
 	}
 	path, err := exec.LookPath(argv[0])
 	if err != nil {
@@ -109,7 +115,7 @@ func runMeterWrite(stdout io.Writer, env meterEnv, d deps) int {
 	out := line
 	if chain := meterChain(env); chain != "" && env.RunChain != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), chainBound)
-		o, err := env.RunChain(ctx, meter.SplitCommand(chain), in)
+		o, err := env.RunChain(ctx, chainArgv(runtime.GOOS, os.Getenv, fileExists, exec.LookPath, chain), in)
 		cancel()
 		if s := strings.TrimRight(string(o), "\r\n"); err == nil && strings.TrimSpace(s) != "" {
 			out = s

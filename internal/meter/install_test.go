@@ -70,6 +70,26 @@ func TestInstallRefuses(t *testing.T) {
 	}
 }
 
+// Finding F3 of the B24.3 blind check: a command that is itself the meter, in any spelling (the exe name, a
+// full path, quotes, extra spaces), is refused, or every write would start another write.
+func TestInstallRefusesAMeterCommand(t *testing.T) {
+	for _, cmd := range []string{`znd.exe meter write`, `C:/Users/u/AppData/Local/Programs/znd/znd.exe meter write`,
+		`"C:/Program Files/znd/znd.exe" meter  write`, `/usr/local/bin/znd meter write | cat`, `ZND METER WRITE`} {
+		in := `{"statusLine":{"type":"command","command":` + strconvQuote(cmd) + `}}`
+		if _, _, _, err := Install([]byte(in)); err == nil {
+			t.Errorf("%q: no error", cmd)
+		}
+	}
+	if _, _, _, err := Install([]byte(`{"statusLine":{"type":"command","command":"pwsh -File C:/meter write.ps1"}}`)); err != nil {
+		t.Errorf("a command that only holds the words apart was refused: %v", err)
+	}
+}
+
+func strconvQuote(s string) string {
+	b, _ := json.Marshal(s)
+	return string(b)
+}
+
 // Uninstall puts the chain back as the command and keeps the other keys.
 func TestUninstallRestoresChain(t *testing.T) {
 	in := `{"theme":"dark","statusLine":{"type":"command","command":"znd meter write","refreshInterval":30}}`

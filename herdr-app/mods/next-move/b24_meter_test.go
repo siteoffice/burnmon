@@ -47,7 +47,7 @@ func runUnitContext(t *testing.T, meter, folder string) *unitCtx {
 	js := `process.env.TZ = "UTC";
 const rules = JSON.parse(require("fs").readFileSync("rules.json", "utf8"));
 ` + fns.String() + `
-console.log(JSON.stringify(unitContext(rules, ` + meter + `, ` + folder + `)));`
+console.log(JSON.stringify(unitContext(rules, ` + meter + `, ` + folder + `, Date.parse("2026-12-10T10:05:00Z"))));`
 	out, err := testexec.Command(node, "-e", js).CombinedOutput()
 	if err != nil {
 		t.Fatalf("node: %v\n%s", err, out)
@@ -95,6 +95,31 @@ func TestUnitContextHighestAndWarn(t *testing.T) {
 	m79 := `{sessions: [{session_id: "a", project: "x", context_pct: 79.4, written_at: "2026-12-10T10:00:00Z"}]}`
 	if c := runUnitContext(t, m79, `"/home/u/x"`); c == nil || c.Text != "context 79%" || c.Warn {
 		t.Fatalf("79.4: %+v", c)
+	}
+}
+
+// Finding F2 of the B24.3 blind check: a session that ended long ago must not set the figure of a
+// unit. Two sessions of one unit, one old at 95 and one fresh at 10, give 10 and no warn; the old one is not
+// listed in the hover; only an old session gives nothing (chosen by lane A, for the gate: 30 minutes, the same
+// rule as the burn line).
+func TestUnitContextIgnoresOldSession(t *testing.T) {
+	m := `{sessions: [
+	  {session_id: "oldold12", project: "x", context_pct: 95, written_at: "2026-12-10T09:00:00Z"},
+	  {session_id: "newnew12", project: "x", context_pct: 10, written_at: "2026-12-10T10:00:00Z"}]}`
+	c := runUnitContext(t, m, `"/home/u/x"`)
+	if c == nil || c.Text != "context 10%" || c.Warn {
+		t.Fatalf("context = %+v, want 10 percent and no warn", c)
+	}
+	if strings.Contains(c.Tip, "oldold12") {
+		t.Errorf("hover lists the old session: %q", c.Tip)
+	}
+	only := `{sessions: [{session_id: "oldold12", project: "x", context_pct: 95, written_at: "2026-12-10T09:00:00Z"}]}`
+	if c := runUnitContext(t, only, `"/home/u/x"`); c != nil {
+		t.Errorf("an old session alone gave %+v, want nothing", c)
+	}
+	edge := `{sessions: [{session_id: "edge1234", project: "x", context_pct: 50, written_at: "2026-12-10T09:35:00Z"}]}`
+	if c := runUnitContext(t, edge, `"/home/u/x"`); c == nil || c.Text != "context 50%" {
+		t.Errorf("a figure exactly 30 minutes old must still show: %+v", c)
 	}
 }
 

@@ -91,11 +91,15 @@ function hhmm(ms) {
 // project, ignoring case. The text is the highest fill of the unit (Herdr's agent gives no session id, so a
 // desk cannot be matched to one session: chosen by lane A, for the gate); the hover says what the figure
 // measures, lists each session with the time of its figure, and notes that a claude -p run has none.
-// No meter, no session of the unit or a null fill gives null: no figure and no guess.
-function unitContext(rules, meter, folder) {
+// No meter, no session of the unit or a null fill gives null: no figure and no guess. A session whose figure is
+// older than rules.context_max_age_min minutes (an ended session) is left out, so it cannot set the figure of a
+// unit (chosen by lane A, for the gate: 30 minutes, the rule of the burn line). nowMs is the time of the draw.
+function unitContext(rules, meter, folder, nowMs) {
   const key = lastFolder(folder).toLowerCase();
+  const maxAge = rules.context_max_age_min * 60000;
   const rows = key && meter && Array.isArray(meter.sessions)
-    ? meter.sessions.filter((s) => String(s.project || "").toLowerCase() === key && s.context_pct != null && isFinite(Number(s.context_pct)))
+    ? meter.sessions.filter((s) => String(s.project || "").toLowerCase() === key && s.context_pct != null && isFinite(Number(s.context_pct))
+      && nowMs - Date.parse(s.written_at) <= maxAge)
     : [];
   if (rows.length === 0) return null;
   const pct = Math.round(Math.max(...rows.map((s) => Number(s.context_pct))));
@@ -850,7 +854,7 @@ export default class NextMove extends View {
     const meter = burn && burn.data ? burn.data.meter : null;
     const entries = shown.map((sp) => {
       const mark = marks[sp.id] || "";
-      const ctx = demo ? null : unitContext(r, meter, sp.folder);
+      const ctx = demo ? null : unitContext(r, meter, sp.folder, Date.now());
       const line = unitLine(r, demo ? sp.statuses : list.filter((a) => a.space === sp.id).map((a) => a.status));
       const id = "unit-" + (demo ? "demo-" + sp.name : sp.id);
       const go = () => {

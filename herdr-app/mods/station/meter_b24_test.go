@@ -46,7 +46,7 @@ func runUnitContext(t *testing.T, meter, folder string) *unitCtx {
 	js := `process.env.TZ = "UTC";
 const rules = JSON.parse(require("fs").readFileSync("rules.json", "utf8"));
 ` + fns.String() + `
-console.log(JSON.stringify(unitContext(rules, ` + meter + `, ` + folder + `)));`
+console.log(JSON.stringify(unitContext(rules, ` + meter + `, ` + folder + `, Date.parse("2026-12-10T10:05:00Z"))));`
 	out, err := testexec.Command(node, "-e", js).CombinedOutput()
 	if err != nil {
 		t.Fatalf("node: %v\n%s", err, out)
@@ -85,6 +85,22 @@ func TestInspectorContextWarnAtEighty(t *testing.T) {
 	m := `{sessions: [{session_id: "b", project: "X", context_pct: 80, written_at: "2026-12-10T10:00:00Z"}]}`
 	if c := runUnitContext(t, m, `"/home/u/x"`); c == nil || c.Text != "context 80%" || !c.Warn {
 		t.Fatalf("context = %+v", c)
+	}
+}
+
+// Finding F2 of the B24.3 blind check: an old session does not set the figure (30 minutes, chosen by lane A,
+// for the gate, the rule of the burn line).
+func TestInspectorContextIgnoresOldSession(t *testing.T) {
+	m := `{sessions: [
+	  {session_id: "oldold12", project: "x", context_pct: 95, written_at: "2026-12-10T09:00:00Z"},
+	  {session_id: "newnew12", project: "x", context_pct: 10, written_at: "2026-12-10T10:00:00Z"}]}`
+	c := runUnitContext(t, m, `"/home/u/x"`)
+	if c == nil || c.Text != "context 10%" || c.Warn || strings.Contains(c.Tip, "oldold12") {
+		t.Fatalf("context = %+v, want 10 percent, no warn, old session not listed", c)
+	}
+	only := `{sessions: [{session_id: "oldold12", project: "x", context_pct: 95, written_at: "2026-12-10T09:00:00Z"}]}`
+	if c := runUnitContext(t, only, `"/home/u/x"`); c != nil {
+		t.Errorf("an old session alone gave %+v, want nothing", c)
 	}
 }
 
