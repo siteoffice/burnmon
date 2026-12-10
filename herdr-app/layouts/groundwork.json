@@ -133,6 +133,11 @@
                           "content": { "mod": "git", "props": { "view": "review" } }
                         },
                         {
+                          "id": "hub-pass",
+                          "type": "block",
+                          "content": { "mod": "hub-pass", "props": { "view": "hub-pass" } }
+                        },
+                        {
                           "id": "themes",
                           "type": "block",
                           "content": { "mod": "station", "props": { "view": "themes" } }

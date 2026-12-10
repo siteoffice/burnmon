@@ -50,3 +50,8 @@ var FileWords = map[string]string{"written": "written", "edited": "edited", "gon
 // state of an agent, so no state word is reused. The znd command review and the Git mod's rules.json hold the
 // same six words; a test keeps them equal.
 var LayerWords = map[string]string{"policy": "policy", "build": "build", "acting": "acting", "code": "code", "tests": "tests", "docs": "docs"}
+
+// HubWords are the words of the Hub pass view that no other map holds: a brief is new or changed, and a pass
+// is waiting or late (rule 15). "done" and the muted "Nothing waits" use the words that exist. The mod's
+// rules.json holds the same four words; a test keeps the two files equal.
+var HubWords = map[string]string{"new": "new", "changed": "changed", "waiting": "waiting", "late": "late"}

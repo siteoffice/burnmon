@@ -59,6 +59,8 @@ type deps struct {
 	files func() files.Env
 	// review is where the read command review looks; nil means there is nothing to read.
 	review func() reviewEnv
+	// hub is where the read command hub looks; nil means there is nothing to read.
+	hub func() hubEnv
 }
 
 func realDeps() deps {
@@ -98,6 +100,7 @@ func realDeps() deps {
 		machine:   func() machineEnv { return realMachineEnv(exeDir, dataDir) },
 		files:     func() files.Env { return realFilesEnv(exeDir, dataDir) },
 		review:    func() reviewEnv { return realReviewEnv(exeDir, dataDir) },
+		hub:       func() hubEnv { return realHubEnv(exeDir, dataDir) },
 		zndConfig: func() (controlsenv.ZndConfig, error) { return controlsenv.LoadZndConfig(exeDir, dataDir) },
 		env: func(z controlsenv.ZndConfig) controls.Env {
 			snapPath, _ := snapshot.DefaultPath()
@@ -128,7 +131,8 @@ const usage = "usage: znd answer <gate-wait-id> approve|send-back (--dry-run | -
 	"       znd files list --json --root <folder> [--dir <folder>]   (read command)\n" +
 	"       znd files peek --json --root <folder> --path <file> [--lines <n>]   (read command)\n" +
 	"       znd review show --json --cwd <repo> --pr <n|current>   (read command)\n" +
-	"       znd review diff --json --cwd <repo> --pr <n|current> --file <path> [--lines <n>]   (read command)"
+	"       znd review diff --json --cwd <repo> --pr <n|current> --file <path> [--lines <n>]   (read command)\n" +
+	"       znd hub show --json --root <folder> [--root <folder> ...]   (read command)"
 
 func run(args []string, stdout, stderr io.Writer, d deps) int {
 	if len(args) == 0 {
@@ -165,6 +169,8 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		return runFiles(args[1:], stdout, stderr, d)
 	case "review":
 		return runReview(args[1:], stdout, stderr, d)
+	case "hub":
+		return runHub(args[1:], stdout, stderr, d)
 	case "--version":
 		fmt.Fprintln(stdout, versionLine())
 		return exitOK

@@ -1,0 +1,802 @@
+// hub-pass: the Herdr mod of the Hub pass view, the child hub-pass of the centre stack of the cockpit.
+//
+// It runs one read command, `znd hub show --json`, and draws the document: for the open project that is a hub,
+// how many briefs are new or changed, how many per project, how old the oldest one is, and when the last pass
+// ran. It says in one look whether today's pass is done, waiting or late. Two buttons show a brief or the inbox
+// file in a pane at the right through the viewer mod of Herdr; a third, Refresh, reads again at once. The view
+// only reads: no button changes a file, runs the sweep or marks a brief, so there is no confirm and no audit
+// line. The mod runs only `znd` and writes no file.
+//
+// A headline can name a person or a client. It stays in this instance: the mod never puts the document into a
+// shared value, a log line or another mod. The view reads only while it shows (the on-demand rule).
+//
+// The pure rules sit at the top as plain functions (the state, the state line, the rows, the detail, the Open
+// state, the redraw rule, the answer order); the Go tests run them in node. The class below only draws and
+// calls them. Words, limits and the argument list live in rules.json.
+import { View, div } from "gpui-kit";
+import { v_flex, h_flex } from "gpui-base";
+import { appHome, exec, readTextFile, checking, theme, run, shared, setShared, spaces, panes, focused, window } from "herdr";
+
+const PROGRAM = "znd";
+const VIEW = "hub-pass";
+const MAX_ROOTS = 12;
+// One focus handle per listed row, per chip and per button, so Tab reaches every row (a row past the pool would
+// share the root handle).
+const FOCUS_HANDLES = 200 * 2 + 12 * 2 + 24;
+
+function pad2(n) {
+  return (n < 10 ? "0" : "") + n;
+}
+
+// fmtExact is the exact local time for a hover (UI rule 17): 24 hours, as the other ZND apps print it.
+function fmtExact(ms) {
+  const d = new Date(ms);
+  if (isNaN(d.getTime())) return "";
+  return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()) + " " +
+    pad2(d.getHours()) + ":" + pad2(d.getMinutes()) + ":" + pad2(d.getSeconds());
+}
+
+// fmtAge: "45 s", "12 min", "47 h", "2 d": hours under two days, else days (rule 17), from the units of rules.json.
+function fmtAge(rules, sec) {
+  const s = Math.max(0, Math.floor(Number(sec) || 0));
+  for (const u of rules.age_units) {
+    if (s >= u.min) return Math.floor(s / u.div) + " " + u.unit;
+  }
+  return s + " s";
+}
+
+function fill(text, values) {
+  let out = String(text);
+  for (const k of Object.keys(values)) out = out.split("{" + k + "}").join(String(values[k]));
+  return out;
+}
+
+function firstLine(text) {
+  return String(text || "").split("\n").map((l) => l.trim()).filter((l) => l.length > 0)[0] || "";
+}
+
+function lastPart(p) {
+  const s = String(p || "").replace(/[\\/]+$/, "");
+  const i = Math.max(s.lastIndexOf("\\"), s.lastIndexOf("/"));
+  return i < 0 ? s : s.slice(i + 1);
+}
+
+// parentOf: the folder that holds a path, with either kind of separator; "" when it has none.
+function parentOf(path) {
+  const s = String(path || "").replace(/[\\/]+$/, "");
+  const i = Math.max(s.lastIndexOf("\\"), s.lastIndexOf("/"));
+  if (i < 0) return "";
+  if (i === 0) return "/";
+  return s.slice(0, i);
+}
+
+function isDriveRoot(p) {
+  return /^[A-Za-z]:[\\/]?$/.test(p) || p === "/" || p === "";
+}
+
+function joinPath(dir, name) {
+  const sep = dir.indexOf("\\") >= 0 ? "\\" : "/";
+  return /[\\/]$/.test(dir) ? dir + name : dir + sep + name;
+}
+
+// parseDoc: the document of znd hub show, or the reason it cannot be read.
+function parseDoc(rules, text) {
+  if (!String(text || "").trim()) return { doc: null, err: rules.words.no_output };
+  let doc = null;
+  try {
+    doc = JSON.parse(text);
+  } catch (e) {
+    return { doc: null, err: rules.words.bad_output };
+  }
+  if (!doc || !Array.isArray(doc.roots)) return { doc: null, err: rules.words.bad_output };
+  return { doc: doc, err: "" };
+}
+
+// rejectedText: a refused start in plain words plus the first error line (a timeout is not "not found").
+function rejectedText(rules, stderr) {
+  const w = rules.words;
+  const s = String(stderr || "");
+  const words = /time(d)? ?out/i.test(s) ? w.timeout : /not found|no such file|cannot find|not installed/i.test(s) ? w.no_znd : w.znd_failed;
+  const line = firstLine(s);
+  return words + (line ? ": " + line : "");
+}
+
+// errorText: the one line for a non-zero exit of znd hub show.
+function errorText(rules, res) {
+  const t = rules.exit_text;
+  const line = firstLine(res.stderr);
+  if (res.code === 1) return t["1"] + (line ? ": " + line : "");
+  if (res.code === 2) return t["2"] + (line ? ": " + line : "");
+  return fill(t.other, { code: res.code }) + (line ? ": " + line : "");
+}
+
+// failText: the words for a run that did not work, or "" for a run that did.
+function failText(rules, res) {
+  if (res.rejected) return rejectedText(rules, res.stderr);
+  if (res.code !== 0) return errorText(rules, res);
+  return "";
+}
+
+// pathNote: the PATH sentence fits only a znd that was not found; an exit or a timeout has its own words.
+function pathNote(rules, err) {
+  return String(err || "").indexOf(rules.words.no_znd) === 0 ? rules.words.needs : "";
+}
+
+// isBusy: a run is in flight. A flag older than twice the timeout is stale and counts as no run, so a forced
+// read is not blocked for good.
+function isBusy(rules, st, nowMs) {
+  if (!st || !st.running) return false;
+  return nowMs - (st.startMs || 0) <= 2 * rules.timeout_ms;
+}
+
+// runDue: a run starts when the view opens, then once the last run ended 60 s ago, and never two at once.
+function runDue(rules, st, nowMs) {
+  if (!st) return true;
+  if (isBusy(rules, st, nowMs)) return false;
+  if (!st.endMs) return true;
+  return nowMs - st.endMs >= rules.rerun_ms;
+}
+
+// nextSlot: the slot after a run. A good run replaces the document and the age. A failed run keeps the last good
+// document and its age, so old data never looks fresh, and sets the error; endMs still moves so the spacing holds.
+function nextSlot(rules, st, res, endMs) {
+  const old = st || { doc: null, atMs: 0 };
+  let err = "";
+  let doc = old.doc;
+  let atMs = old.atMs;
+  if (res.rejected || res.code !== 0) {
+    err = failText(rules, res);
+  } else {
+    const p = parseDoc(rules, res.stdout);
+    err = p.err;
+    if (p.doc) {
+      doc = p.doc;
+      atMs = endMs;
+    }
+  }
+  return { doc: doc, err: err, atMs: atMs, endMs: endMs, running: false };
+}
+
+// acceptAnswer: an answer replaces the held one only when its run started after the held one started. An older
+// answer never overwrites a newer one.
+function acceptAnswer(heldStart, startMs) {
+  return startMs > heldStart;
+}
+
+// rootsOf: the chips, one per space of this computer, once each by folder. A space with no folder stays as a
+// muted chip and is never passed to znd (row H3 is not measured; the empty folder of herdr.d.ts means home).
+function rootsOf(list) {
+  const out = [];
+  const seen = {};
+  for (const s of list || []) {
+    if (s.machine !== null && s.machine !== undefined) continue;
+    const folder = s.folder ? String(s.folder) : "";
+    if (folder) {
+      if (seen[folder.toLowerCase()]) continue;
+      seen[folder.toLowerCase()] = true;
+    }
+    out.push({ name: s.name || lastPart(folder), folder: folder });
+  }
+  return out;
+}
+
+// chipState: a chip of a space with no folder or of a folder that is not a hub is muted, with its hover.
+function chipState(rules, chip, rootDoc) {
+  if (!chip.folder) return { muted: true, hover: rules.words.no_folder };
+  if (rootDoc && rootDoc.has_hub === false) return { muted: true, hover: rules.words.chip_not_hub };
+  return { muted: false, hover: "" };
+}
+
+// stateView: the word, the shape and the colour token of a pass state. A state is never colour alone.
+function stateView(rules, s) {
+  const shape = rules.state_shapes[s] || "question";
+  return { word: rules.state_words[s] || rules.state_words.unknown, shape: shape, mark: rules.marks[shape], token: rules.state_tokens[s] || "text_muted" };
+}
+
+function midnightOf(dateStr) {
+  const p = String(dateStr || "").split("-");
+  const t = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2])).getTime();
+  return isNaN(t) ? NaN : t;
+}
+
+// ageOfDate: the age of a date as text, from the start of that local day, or "" for a date that does not parse.
+function ageOfDate(rules, dateStr, nowMs) {
+  const t = midnightOf(dateStr);
+  return isNaN(t) ? "" : fmtAge(rules, (nowMs - t) / 1000);
+}
+
+// exactIso: the exact time of an ISO string znd printed in local time, as "2026-12-10 09:00:00" (rule 17).
+function exactIso(iso) {
+  return String(iso || "").slice(0, 19).replace("T", " ");
+}
+
+// countsText: "3 new, 1 changed"; a zero count of changed is left out.
+function countsText(rules, n, c) {
+  const w = rules.words;
+  const parts = [fill(w.count_new, { n: n || 0 })];
+  if (c > 0) parts.push(fill(w.count_changed, { n: c }));
+  return parts.join(w.line_sep);
+}
+
+// lastPassText: the last pass in plain words: today, yesterday, N d ago, or none recorded.
+function lastPassText(rules, root, nowMs) {
+  const w = rules.words;
+  const t = midnightOf(root.last_pass);
+  if (!root.last_pass || isNaN(t)) return w.pass_none;
+  const today = new Date(nowMs);
+  const days = Math.round((new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime() - t) / 86400000);
+  if (days <= 0) return w.pass_today;
+  if (days === 1) return w.pass_yesterday;
+  return fill(w.pass_days, { n: days });
+}
+
+// snapshotAgeSec: the age znd reported plus the time since the read. readMs 0 means no time has passed.
+function snapshotAgeSec(root, nowMs, readMs) {
+  const since = readMs ? Math.max(0, (nowMs - readMs) / 1000) : 0;
+  return Math.max(0, Number(root.snapshot_age_seconds) || 0) + since;
+}
+
+// stateLine: the one row of the state: the word with its shape, the project, the facts in plain words and the
+// source (rule 20). Past 24 hours the extra line says the inbox file is old. The hover holds the exact time of
+// the snapshot (rule 17).
+function stateLine(rules, name, root, nowMs, readMs) {
+  const w = rules.words;
+  const sv = stateView(rules, root.pass_state);
+  const age = snapshotAgeSec(root, nowMs, readMs);
+  const old = age > rules.old_snapshot_hours * 3600;
+  const facts = [];
+  if (root.pass_state !== "empty") facts.push(countsText(rules, root.counts.new, root.counts.changed));
+  facts.push(lastPassText(rules, root, nowMs));
+  facts.push(fill(w.line_source, { age: fmtAge(rules, age) }));
+  facts.push(w.line_from);
+  const extra = [old ? w.old_file : "", root.problem || ""].filter((x) => x).join(" ");
+  return {
+    text: sv.word + " " + String.fromCodePoint(sv.mark) + " | " + name + ": " + facts.join(w.line_sep),
+    token: sv.token,
+    hover: w.line_source.replace("{age} ago", "") + exactIso(root.generated_at),
+    old: old,
+    extra: extra,
+  };
+}
+
+// projectRows: one row per project that has new or changed briefs, in the order znd returns them, with the age
+// of its oldest brief.
+function projectRows(rules, root, nowMs) {
+  return (root.projects || []).map((p) => ({
+    key: p.project, project: p.project, new: p.new, changed: p.changed,
+    age: ageOfDate(rules, p.oldest, nowMs), ageTitle: p.oldest || "",
+  }));
+}
+
+function briefKey(file, kind) {
+  return file + "|" + kind;
+}
+
+// briefRows: the briefs in one list, newest first; on one day the new ones come first, each in the file order.
+// At most max_rows rows.
+function briefRows(rules, root) {
+  const rows = [];
+  for (const kind of ["new", "changed"]) {
+    for (const it of root[kind] || []) {
+      rows.push({
+        key: briefKey(it.file, kind), kind: kind, date: it.date, project: it.project, file: it.file, rel: it.rel, headline: it.headline,
+        word: rules.brief_words[kind], token: rules.brief_tokens[kind],
+      });
+    }
+  }
+  rows.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+  return rows.slice(0, rules.max_rows);
+}
+
+// listFooter: "showing 200 of N" when the list holds fewer rows than the counts say, else "".
+function listFooter(rules, root, shown) {
+  const total = (root.counts.new || 0) + (root.counts.changed || 0);
+  return total > shown ? fill(rules.words.footer, { shown: shown, total: total }) : "";
+}
+
+// detailRows: the fields of the selection, each [label, text, colour token, hover]. Nothing selected shows the
+// counts, the last pass date, the oldest waiting age and "Select a brief".
+function detailRows(rules, root, sel, nowMs) {
+  const w = rules.words;
+  const rows = briefRows(rules, root);
+  if (sel && sel.kind === "brief") {
+    const b = rows.find((r) => r.key === sel.key);
+    if (b) {
+      return [[w.label_date, b.date, "text"], [w.label_project, b.project, "text"], [w.label_headline, b.headline, "text"],
+        [w.label_file, b.file, "text_muted"], [w.label_state, b.word, b.token]];
+    }
+  }
+  if (sel && sel.kind === "project") {
+    const p = (root.projects || []).find((x) => x.project === sel.key);
+    if (p) {
+      return [[w.label_project, p.project, "text"], [w.label_counts, countsText(rules, p.new, p.changed), "text"],
+        [w.label_oldest, p.oldest, "text", ageOfDate(rules, p.oldest, nowMs)]];
+    }
+  }
+  const oldest = root.oldest_new_days === null || root.oldest_new_days === undefined ? "-" : root.oldest_new_days + " d";
+  return [[w.label_counts, countsText(rules, root.counts.new, root.counts.changed), "text"],
+    [w.label_last_pass, root.last_pass || w.pass_none, "text"], [w.label_waiting, oldest, "text"], ["", w.select_brief, "text_dim"]];
+}
+
+// openState: whether Open brief is on, and the hover when it is off (rule 19). A project row is not a brief.
+function openState(rules, root, sel) {
+  const w = rules.words;
+  const off = (reason) => ({ on: false, reason: reason });
+  if (!sel || sel.kind !== "brief") return off(w.off_select);
+  const b = briefRows(rules, root).find((r) => r.key === sel.key);
+  if (!b) return off(w.off_select);
+  if (!b.rel) return off(w.off_outside);
+  return { on: true, reason: "" };
+}
+
+// inboxState: Open inbox file is off with its hover when the root is not a hub.
+function inboxState(rules, root) {
+  if (!root || root.has_hub !== true) return { on: false, reason: rules.words.off_inbox };
+  return { on: true, reason: "" };
+}
+
+// briefFile: the dev root (the parent of the hub folder) joined with the rel of a brief, in the separators of
+// the folder.
+function briefFile(folder, rel) {
+  const sep = String(folder).indexOf("\\") >= 0 ? "\\" : "/";
+  return joinPath(parentOf(folder), String(rel).split("/").join(sep));
+}
+
+function inboxFile(folder) {
+  return joinPath(joinPath(folder, "03_logs"), "hub_inbox.md");
+}
+
+function viewerProps(path) {
+  return { file: path };
+}
+
+// viewerSteps: what runs before pane.split opens the viewer. The viewer opens beside a terminal, so while a
+// centre view covers the terminals the mod shows Terminals first and keeps this view in znd.view.before, so Back
+// returns to it. Each mod holds its copy of this function: a mod cannot call another.
+function viewerSteps(view) {
+  const v = String(view || "terminals");
+  return v === "terminals" ? { terminals: false, before: "" } : { terminals: true, before: v };
+}
+
+// viewOpened: whether this view shows now, and whether it just opened (it did not show at the last render).
+function viewOpened(view, wasShown) {
+  const shown = view === VIEW;
+  return { shown: shown, open: shown && !wasShown };
+}
+
+// keepSelection: the selection survives a redraw when its brief or project still exists, else it is cleared.
+function keepSelection(sel, root) {
+  if (!sel || !root) return null;
+  if (sel.kind === "brief") {
+    const has = ["new", "changed"].some((k) => (root[k] || []).some((it) => briefKey(it.file, k) === sel.key));
+    return has ? sel : null;
+  }
+  return (root.projects || []).some((p) => p.project === sel.key) ? sel : null;
+}
+
+// emptyText: the sentence of an empty list: no project, not a hub, a refused or unreadable file, or nothing
+// waiting. "" means the list has rows or the first read is still going.
+function emptyText(rules, ctx) {
+  const w = rules.words;
+  if (!ctx.spaces) return w.no_space;
+  const root = ctx.root;
+  if (!root) return "";
+  if (root.has_hub === false) return w.not_hub;
+  const none = (root.new || []).length + (root.changed || []).length === 0;
+  if (root.problem && none) return root.problem + ". " + w.problem_tail;
+  if (none && root.pass_state === "empty") return w.nothing;
+  return "";
+}
+
+async function readText(path) {
+  try {
+    const text = await readTextFile(path);
+    return { text: text, err: text == null ? "file not found" : "" };
+  } catch (e) {
+    return { text: null, err: String(e) };
+  }
+}
+
+function parseJson(text) {
+  try {
+    return JSON.parse(text);
+  } catch (e) {
+    return null;
+  }
+}
+
+// znd is the only place a program starts: the program znd with an argument list built from rules.json. While
+// herdr-app check loads the mod nothing starts. The program runs by its bare name, so Herdr must have started
+// with znd on its PATH; otherwise the run is "program not found" and the view says so.
+async function znd(rules, argv) {
+  if (checking()) return { code: -1, stdout: "", stderr: "not run while herdr-app check loads the mod", rejected: true };
+  try {
+    return await exec(PROGRAM, argv, { timeout: rules.timeout_ms });
+  } catch (e) {
+    return { code: -1, stdout: "", stderr: String(e), rejected: true };
+  }
+}
+
+export default class HubPass extends View {
+  init(initProps, cx) {
+    this.rules = null;
+    this.tokens = {};
+    this.tokensOk = false;
+    this.tokensRead = false;
+    this.missingTokens = {};
+    this.st = null;
+    this.heldStart = 0;
+    this.runFolders = [];
+    this.chipFolder = "";
+    this.sel = null;
+    this.wasShown = false;
+    this.fhs = {};
+    this.fhSeen = {};
+    this.fhPool = [];
+    this.focus = cx.focus_handle();
+    for (let i = 0; i < FOCUS_HANDLES; i++) this.fhPool.push(cx.focus_handle());
+    cx.spawn(async (cx2) => {
+      await this.loadStatic();
+      cx2.notify();
+      if (checking()) return;
+      this.startTimer(cx2);
+    });
+  }
+
+  async loadStatic() {
+    const r = await readText(appHome() + "/mods/hub-pass/rules.json");
+    this.rules = r.text ? parseJson(r.text) : null;
+    const t = await readText(appHome() + "/tokens/znd.json");
+    const tf = t.text ? parseJson(t.text) : null;
+    this.tokens = (tf && tf.tokens) || {};
+    this.tokensOk = !!(tf && tf.tokens);
+    this.tokensRead = true;
+  }
+
+  chips() {
+    return rootsOf(spaces());
+  }
+
+  // maybeRun: one run at a time, kept in this instance. force runs it when the view opens or on Refresh, even
+  // when the last run is younger than its spacing. Only spaces with a folder go to znd, at most twelve.
+  async maybeRun(force) {
+    if (!this.rules) return;
+    const now = Date.now();
+    if (isBusy(this.rules, this.st, now)) return;
+    if (!force && !runDue(this.rules, this.st, now)) return;
+    const folders = this.chips().filter((c) => c.folder).slice(0, MAX_ROOTS).map((c) => c.folder);
+    if (folders.length === 0) return;
+    const prev = this.st;
+    this.st = Object.assign({}, prev || { doc: null, err: "", atMs: 0, endMs: 0 }, { running: true, startMs: now });
+    let argv = this.rules.argv.slice();
+    folders.forEach((f) => { argv = argv.concat(["--root", f]); });
+    const res = await znd(this.rules, argv);
+    if (!acceptAnswer(this.heldStart, now)) return;
+    this.heldStart = now;
+    this.runFolders = folders;
+    this.st = nextSlot(this.rules, prev, res, Date.now());
+  }
+
+  // Redraw: on opening, then 60 s after the last run ended, while the view shows. A 5 s timer only decides
+  // whether a run is due (timers are for data only). A hidden window skips the tick, and so does a tick while
+  // the view does not show (the on-demand rule: a panel reads only while it shows).
+  startTimer(cx) {
+    cx.timer.every(this.rules.tick_ms, (cx2) => {
+      const w = window();
+      if (w && w.visible === false) return;
+      if (!this.wasShown) return;
+      cx2.spawn(async (cx3) => {
+        if (!this.tokensOk) await this.loadStatic();
+        await this.maybeRun(false);
+        cx3.notify();
+      });
+    });
+  }
+
+  tok(name) {
+    const t = theme();
+    const themeName = this.tokens[name];
+    if (!themeName || !t[themeName]) {
+      if (!this.missingTokens[name]) {
+        this.missingTokens[name] = true;
+        console.log("znd token missing: " + name);
+      }
+      return t.foreground;
+    }
+    return t[themeName];
+  }
+
+  fh(id) {
+    this.fhSeen[id] = true;
+    if (!this.fhs[id]) this.fhs[id] = this.fhPool.pop() || this.focus;
+    return this.fhs[id];
+  }
+
+  fhRelease() {
+    const seen = this.fhSeen;
+    this.fhSeen = {};
+    for (const id of Object.keys(this.fhs)) {
+      if (seen[id]) continue;
+      if (this.fhs[id] !== this.focus) this.fhPool.push(this.fhs[id]);
+      delete this.fhs[id];
+    }
+  }
+
+  // shown: the chip shown and its document. The shown chip is the one the person picked, else the first hub,
+  // else the first chip. A chip with no folder has no document.
+  shown(chips) {
+    const docs = (this.st && this.st.doc && this.st.doc.roots) || [];
+    const docOf = (c) => {
+      const i = this.runFolders.indexOf(c.folder);
+      return c.folder && i >= 0 ? docs[i] || null : null;
+    };
+    let pick = chips.find((c) => c.folder && c.folder === this.chipFolder);
+    if (!pick) pick = chips.find((c) => docOf(c) && docOf(c).has_hub) || chips[0] || null;
+    return { chip: pick, doc: pick ? docOf(pick) : null, docOf: docOf };
+  }
+
+  // openInViewer: show Terminals first when a centre view covers them, then open the viewer beside a terminal.
+  openInViewer(file) {
+    const p = viewerSteps(shared("znd.view"));
+    setShared("znd.view.before", p.before);
+    if (p.terminals) {
+      setShared("znd.view", "terminals");
+      run("layout.select", { stack: "body", child: "cockpit" });
+      run("layout.select", { stack: "centre", child: "terminals" });
+    }
+    run("pane.split", { direction: "right", mod: "znd-viewer", props: viewerProps(file) });
+  }
+
+  focusTerminal() {
+    const f = focused();
+    let address = f && f.terminal ? f.terminal : null;
+    if (!address) {
+      const sp = (spaces() || []).find((s) => s.active);
+      const tab = sp ? (sp.tabs || []).find((tb) => tb.active) : null;
+      const pane = tab ? (panes() || []).find((p) => p.tab === tab.id && p.terminal) : null;
+      address = pane ? pane.terminal : null;
+    }
+    if (address) run("pane.focus", { terminal: address });
+  }
+
+  // back: the view before this one, else Terminals. The value "world" is the body child; every other value is a
+  // centre child of the cockpit.
+  back() {
+    const v = String(shared("znd.view.before") || "terminals");
+    const child = v !== VIEW && ["terminals", "settings", "burn", "git", "rules", "skills", "machine", "files", "review", "world"].indexOf(v) >= 0 ? v : "terminals";
+    setShared("znd.view", child);
+    if (child === "world") {
+      run("layout.select", { stack: "body", child: "world" });
+      return;
+    }
+    run("layout.select", { stack: "body", child: "cockpit" });
+    run("layout.select", { stack: "centre", child: child });
+    if (child === "terminals") this.focusTerminal();
+  }
+
+  refresh(cx) {
+    cx.spawn(async (cx2) => {
+      await this.maybeRun(true);
+      cx2.notify();
+    });
+    cx.notify();
+  }
+
+  render(cx) {
+    this.rcx = cx;
+    this.fhRelease();
+    // A run starts when the view opens, not only when the mod loads (a run in flight makes this a no-op).
+    const vo = viewOpened(String(shared("znd.view") || "terminals"), this.wasShown);
+    this.wasShown = vo.shown;
+    if (vo.open) cx.spawn(async (cx2) => { await this.maybeRun(true); cx2.notify(); });
+    if (!this.tokensOk) return this.renderNoTokens();
+    if (!this.rules) return v_flex().size_full().bg(this.tok("surface")).p(8).child(div().text_size(13).text_color(this.tok("text_dim")).child("Loading"));
+    const chips = this.chips();
+    const sh = this.shown(chips);
+    if (sh.doc) this.sel = keepSelection(this.sel, sh.doc);
+    return this.renderFull(cx, chips, sh);
+  }
+
+  renderNoTokens() {
+    const t = theme();
+    if (!this.tokensRead) return h_flex().size_full().bg(t.surface);
+    const path = appHome() + "/tokens/znd.json";
+    return h_flex().size_full().items_center().px(8).bg(t.surface)
+      .child(div().flex_1().truncate().text_size(12).text_color(t.blocked).tooltip(path).child("The ZND token file is missing: " + path));
+  }
+
+  mono(el, size, colour) {
+    return el.text_size(size).font_family(this.rules.style.font_mono).text_color(this.tok(colour));
+  }
+
+  label(text, colour) {
+    const s = this.rules.style;
+    return div().flex_none().text_size(s.label.size).font_family(s.font_mono).text_color(this.tok(colour || s.label.colour)).child(String(text).toUpperCase());
+  }
+
+  // button: the five looks of UI rule 19 (default, hover, pressed, focus ring, off). An off button shows its
+  // reason on hover and still takes the keyboard focus.
+  button(id, label, onClick, enabled, other, offTip) {
+    const on = enabled !== false;
+    const b = this.rules.style.button;
+    const o = this.rules.style.button_other;
+    return div().id(id).h(b.h).px(b.pad_x).flex().items_center().flex_none().rounded(b.radius).track_focus(this.fh(id))
+      .when(!other, (el) => el.bg(this.tok("button")))
+      .when(!!other, (el) => el.border_1().border_color(this.tok(o.line_colour)))
+      .when(!on, (el) => el.opacity(this.rules.button_off_opacity))
+      .text_color(this.tok(other ? o.text : "button_text")).text_size(b.size)
+      .focus((s) => s.border_2().border_color(this.tok("text")))
+      .when(!on && !!offTip, (el) => el.tooltip(offTip))
+      .when(on, (el) => el
+        .hover((s) => s.bg(this.tok(other ? "surface_hover" : "accent")))
+        .active((s) => s.bg(this.tok("surface_selected")))
+        .on_click((e, cx) => onClick(e, cx))
+        .on_key_down((e, cx) => {
+          if (e.keystroke === "enter" || e.keystroke === "space") {
+            cx.stop_propagation();
+            onClick(e, cx);
+          }
+        }))
+      .child(label);
+  }
+
+  // chipButton: one space chip. The shown chip has the selected look; a muted chip shows its hover. A single
+  // click shows that project (the chip feeds the list below, rule 13).
+  chipButton(chip, selected, st, cx) {
+    const c = this.rules.style.chip;
+    const pick = () => {
+      this.chipFolder = chip.folder;
+      this.sel = null;
+      cx.notify();
+    };
+    return div().id("hub-chip-" + chip.name + "-" + chip.folder).h(c.h).px(c.pad_x).flex().items_center().flex_none().rounded(c.radius)
+      .track_focus(this.fh("chip-" + chip.name + "-" + chip.folder))
+      .bg(selected ? this.tok("surface_selected") : this.tok("surface_raised"))
+      .when(st.muted, (el) => el.opacity(this.rules.button_off_opacity).tooltip(st.hover))
+      .hover((s) => s.bg(this.tok("surface_hover")))
+      .active((s) => s.bg(this.tok("surface_selected")))
+      .focus((s) => s.border_1().border_color(this.tok("text")))
+      .text_size(c.size).text_color(this.tok(selected ? "text" : "text_dim"))
+      .on_click(() => pick())
+      .on_key_down((e) => {
+        if (e.keystroke === "enter") pick();
+      })
+      .child(chip.name);
+  }
+
+  // renderFull: four parts of fixed size: the head (Back, the state line, Refresh), the space chips, the list
+  // (project rows, then briefs) and the detail. Each list scrolls inside itself, vertical only.
+  renderFull(cx, chips, sh) {
+    const r = this.rules;
+    const w = r.words;
+    const now = Date.now();
+    const busy = isBusy(r, this.st, now);
+    const doc = sh.doc;
+    let line = { text: this.st && this.st.err ? this.st.err : w.reading, token: this.st && this.st.err ? "warn" : "text_muted", hover: "", extra: "" };
+    if (doc && doc.has_hub) line = stateLine(r, sh.chip.name, doc, now, this.st.atMs);
+    else if (doc && !doc.has_hub) line = { text: w.not_hub, token: "text_muted", hover: "", extra: "" };
+    else if (!chips.length) line = { text: w.no_space, token: "text_muted", hover: "", extra: "" };
+    const tail = this.st && this.st.err ? pathNote(r, this.st.err) : "";
+    const refreshTip = busy ? w.reading : "";
+    const head = h_flex().h(r.row_px).px(8).gap(8).items_center()
+      .child(this.button("hub-back", this.rules.words.back, () => this.back(), true))
+      .child(this.mono(div().flex_1().truncate().tooltip(line.text + (line.hover ? " | " + line.hover : "") + (tail ? " | " + tail : "")), 12, line.token).child(line.text))
+      .child(this.button("hub-refresh", w.refresh, (e, cx2) => this.refresh(cx2), !busy, true, refreshTip));
+    const extra = [line.extra, tail].filter((x) => x).join(" ");
+    const extraRow = this.mono(div().h(r.row_px).px(8).flex().items_center().truncate().tooltip(extra), 12, "warn").child(extra);
+    const chipRow = h_flex().id("hub-chips").h(r.chips_px).px(8).gap(6).items_center().flex_none().overflow_hidden().bg(this.tok("surface_raised"));
+    chips.slice(0, MAX_ROOTS).forEach((c) => {
+      const d = sh.docOf(c);
+      chipRow.child(this.chipButton(c, !!sh.chip && c.folder === sh.chip.folder && c.name === sh.chip.name, chipState(r, c, d), cx));
+    });
+    const left = v_flex().flex_1().h_full().child(this.renderProjects(doc, now)).child(this.renderBriefs(doc, chips, now));
+    const body = h_flex().flex_1().child(left).child(this.renderDetail(doc, sh, now));
+    return v_flex().id("hub-root").size_full().bg(this.tok("surface")).track_focus(this.focus)
+      .on_mouse_down("back", () => this.back())
+      .on_window_mouse_up("back", () => this.back())
+      .on_key_down((e, cx2) => {
+        if (e.keystroke === "escape") {
+          this.sel = null;
+          cx2.notify();
+        }
+      })
+      .child(head).when(!!extra, (el) => el.child(extraRow)).child(chipRow).child(body);
+  }
+
+  column(cols) {
+    const r = this.rules;
+    const row = h_flex().h(r.row_px).px(8).gap(8).items_center().bg(this.tok("surface_raised"));
+    cols.forEach((c) => {
+      const d = this.mono(div(), 12, "text_dim").child(String(c[0]).toUpperCase());
+      row.child(c[1] ? d.w(c[1]) : d.flex_1());
+    });
+    return row;
+  }
+
+  // renderProjects: one dense row per project with waiting briefs, in the order znd returns them. A single click
+  // selects the row, because the row feeds the detail (rule 13).
+  renderProjects(doc, now) {
+    const r = this.rules;
+    const w = r.words;
+    const list = v_flex().flex_1().overflow_y_scrollbar();
+    if (doc && doc.has_hub) {
+      projectRows(r, doc, now).forEach((p) => {
+        const selected = this.sel && this.sel.kind === "project" && this.sel.key === p.key;
+        const pick = (cx2) => { this.sel = { kind: "project", key: p.key }; cx2.notify(); };
+        list.child(h_flex().id("hub-proj-" + p.key).h(r.row_px).px(8).gap(8).items_center().track_focus(this.fh("proj-" + p.key))
+          .bg(selected ? this.tok("surface_selected") : this.tok("surface"))
+          .hover((s) => s.bg(this.tok("surface_hover")))
+          .on_click((e, cx2) => pick(cx2))
+          .on_key_down((e, cx2) => {
+            if (e.keystroke === "enter") pick(cx2);
+          })
+          .child(this.mono(div().flex_1().truncate().tooltip(p.project), 13, "text").child(p.project))
+          .child(this.mono(div().w(70).flex_none(), 12, "accent").child(String(p.new)))
+          .child(this.mono(div().w(80).flex_none(), 12, "state_idle").child(String(p.changed)))
+          .child(this.mono(div().w(70).flex_none().tooltip(p.ageTitle), 12, "text_muted").child(p.age)));
+      });
+    }
+    return v_flex().id("hub-projects").h(r.project_rows_px).w_full().flex_none().overflow_hidden()
+      .child(h_flex().h(r.row_px).px(8).items_center().child(this.label(w.projects_label, "accent")))
+      .child(this.column([[w.col_project], [w.col_new, 70], [w.col_changed, 80], [w.col_oldest, 70]]))
+      .child(list);
+  }
+
+  // renderBriefs: the briefs in one list, newest first, at most 200 rows and then the line "showing 200 of N".
+  renderBriefs(doc, chips, now) {
+    const r = this.rules;
+    const w = r.words;
+    const list = v_flex().flex_1().overflow_y_scrollbar();
+    const note = emptyText(r, { spaces: chips.length, root: doc });
+    if (note) list.child(this.mono(div().p(10).tooltip(note), 13, "text_muted").child(note));
+    let shownRows = 0;
+    if (doc && doc.has_hub) {
+      const rows = briefRows(r, doc);
+      shownRows = rows.length;
+      rows.forEach((b) => {
+        const selected = this.sel && this.sel.kind === "brief" && this.sel.key === b.key;
+        const pick = (cx2) => { this.sel = { kind: "brief", key: b.key }; cx2.notify(); };
+        list.child(h_flex().id("hub-brief-" + b.key).h(r.row_px).px(8).gap(8).items_center().track_focus(this.fh("brief-" + b.key))
+          .bg(selected ? this.tok("surface_selected") : this.tok("surface"))
+          .hover((s) => s.bg(this.tok("surface_hover")))
+          .on_click((e, cx2) => pick(cx2))
+          .on_key_down((e, cx2) => {
+            if (e.keystroke === "enter") pick(cx2);
+          })
+          .child(this.mono(div().w(90).flex_none(), 12, "text_muted").child(b.date))
+          .child(this.mono(div().w(80).flex_none().tooltip(b.word), 12, b.token).child(b.word))
+          .child(this.mono(div().w(120).flex_none().truncate().tooltip(b.project), 12, "text_muted").child(b.project))
+          .child(this.mono(div().flex_1().truncate().tooltip(b.headline), 13, "text").child(b.headline)));
+      });
+      const foot = listFooter(r, doc, shownRows);
+      if (foot) list.child(this.mono(div().h(r.row_px).px(8).flex().items_center(), 12, "text_muted").child(foot));
+    }
+    return v_flex().flex_1().child(this.column([[w.col_date, 90], [w.col_state, 80], [w.col_project, 120], [w.col_headline]])).child(list);
+  }
+
+  // renderDetail: fixed width, always shown. For the selected brief or project its fields; nothing selected shows
+  // the counts and "Select a brief". The buttons Open brief and Open inbox file sit under the fields.
+  renderDetail(doc, sh, now) {
+    const r = this.rules;
+    const w = r.words;
+    const box = v_flex().id("hub-detail").w(r.detail_px).h_full().flex_none().px(8).py(4).gap(2).bg(this.tok("surface_raised")).overflow_hidden();
+    if (!doc || !doc.has_hub) {
+      box.child(this.mono(div().tooltip(w.detail_hover), 12, "text_dim").child(w.select_brief));
+    } else {
+      for (const l of detailRows(r, doc, this.sel, now)) {
+        box.child(h_flex().min_h(r.row_px).gap(8).items_start()
+          .child(this.mono(div().w(110).flex_none(), 11, "text_muted").child(l[0]))
+          .child(this.mono(div().flex_1().tooltip(l[3] || l[1]), 12, l[2]).child(l[1])));
+      }
+    }
+    const open = openState(r, doc || { new: [], changed: [], counts: { new: 0, changed: 0 } }, this.sel);
+    const inbox = inboxState(r, doc);
+    const folder = sh.chip ? sh.chip.folder : "";
+    const picked = this.sel && this.sel.kind === "brief" ? briefRows(r, doc || { new: [], changed: [] }).find((b) => b.key === this.sel.key) : null;
+    box.child(div().flex_1());
+    box.child(h_flex().h(r.row_px + 8).gap(8).items_center()
+      .child(this.button("hub-open-brief", w.open_brief, () => this.openInViewer(briefFile(folder, picked.rel)), open.on && !!picked, false, open.reason))
+      .child(this.button("hub-open-inbox", w.open_inbox, () => this.openInViewer(inboxFile(folder)), inbox.on && !!folder, true, inbox.reason)));
+    return box;
+  }
+}

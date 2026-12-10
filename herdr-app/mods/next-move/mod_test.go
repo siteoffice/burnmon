@@ -261,8 +261,8 @@ func TestViewsInstalledOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	all := installedViews(real, func(string) bool { return true })
-	if len(all) != 8 || all[0].ID != "next-move" || all[0].View != "waits" || all[1].ID != "burn" || all[1].View != "burn" || all[2].ID != "git" || all[2].View != "git" || all[3].ID != "rules" || all[3].View != "rules" || all[4].ID != "skills" || all[4].View != "skills" || all[5].ID != "machine" || all[5].View != "machine" || all[6].ID != "znd-files" || all[6].View != "files" || all[7].ID != "station" || all[7].View != "station" {
-		t.Fatalf("real catalog views = %+v, want next-move (waits), burn (burn), git (git), rules (rules), skills (skills), machine (machine), znd-files (files), then station (station)", all)
+	if len(all) != 9 || all[0].ID != "next-move" || all[0].View != "waits" || all[1].ID != "burn" || all[1].View != "burn" || all[2].ID != "git" || all[2].View != "git" || all[3].ID != "rules" || all[3].View != "rules" || all[4].ID != "skills" || all[4].View != "skills" || all[5].ID != "machine" || all[5].View != "machine" || all[6].ID != "znd-files" || all[6].View != "files" || all[7].ID != "hub-pass" || all[7].View != "hub-pass" || all[8].ID != "station" || all[8].View != "station" {
+		t.Fatalf("real catalog views = %+v, want next-move (waits), burn (burn), git (git), rules (rules), skills (skills), machine (machine), znd-files (files), hub-pass (hub-pass), then station (station)", all)
 	}
 	src := readFile(t, "main.js")
 	for _, need := range []string{"/mods/", "/mod.json", "readTextFile", "c.view"} {

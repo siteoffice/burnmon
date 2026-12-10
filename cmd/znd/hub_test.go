@@ -1,0 +1,463 @@
+package main
+
+// Run B13, turn B13.2: the tests of the read command `znd hub show` (spec 2026-12-06-herdr-panel-hub-pass.md,
+// scope steps 1 to 6). Every fixture is a temp folder with made-up project names and headlines. No test runs
+// hub_inbox.py, reads a real hub file or uses a real wall term.
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// hubNow is the clock of the tests: noon on 2026-12-10, local time.
+func hubNow() time.Time { return time.Date(2026, 12, 10, 12, 0, 0, 0, time.Local) }
+
+func hubDeps(walls ...string) deps {
+	return deps{hub: func() hubEnv { return hubEnv{Now: hubNow, WallTerms: walls} }}
+}
+
+func hubRun(t *testing.T, d deps, args ...string) (int, string, string) {
+	t.Helper()
+	var out, errb bytes.Buffer
+	code := run(append([]string{"hub", "show"}, args...), &out, &errb, d)
+	return code, out.String(), errb.String()
+}
+
+const hubSnapshotHead = "# Hub inbox - unprocessed project update briefs\n\n"
+
+// bullet makes a NEW or CHANGED bullet in the shape hub_inbox.py writes (row H1).
+func bullet(date, project, rel, headline string) string {
+	return "- **" + date + "** [" + project + "] `C:\\ZND\\" + strings.ReplaceAll(rel, "/", "\\") + "`" + func() string {
+		if headline == "" {
+			return ""
+		}
+		return " - " + headline
+	}() + "\n"
+}
+
+// snapshot builds the text of hub_inbox.md.
+func hubSnap(generated string, counts string, newBullets, changedBullets []string) string {
+	s := hubSnapshotHead + "> Generated " + generated + " by `hub_inbox.py`. Do not hand-edit; rerun the tool.\n> " + counts + "\n\n"
+	s += "## NEW (never ingested) (" + itoa(len(newBullets)) + ")\n\n"
+	if len(newBullets) == 0 {
+		s += "_none_\n\n"
+	}
+	for _, b := range newBullets {
+		s += b
+	}
+	s += "\n## CHANGED since ingest (re-review) (" + itoa(len(changedBullets)) + ")\n\n"
+	if len(changedBullets) == 0 {
+		s += "_none_\n\n"
+	}
+	for _, b := range changedBullets {
+		s += b
+	}
+	s += "\n## Already processed (2)\n\n<details><summary>show</summary>\n\n- 2026-11-01 [kettle] `C:\\ZND\\kettle\\04_assets\\hub_agent_update_old.md`\n\n</details>\n"
+	return s
+}
+
+func itoa(n int) string { b, _ := json.Marshal(n); return string(b) }
+
+// makeHub writes a hub folder: the two hub files, plus the ledger when given.
+func makeHub(t *testing.T, snap, ledger string) string {
+	t.Helper()
+	root := filepath.Join(t.TempDir(), "kettle-hub")
+	if err := os.MkdirAll(filepath.Join(root, "03_logs"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	must := func(p, s string) {
+		if err := os.WriteFile(p, []byte(s), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	must(filepath.Join(root, "03_logs", "hub_inbox.md"), snap)
+	must(filepath.Join(root, "SESSION_LOG.md"), "log\n")
+	if ledger != "" {
+		must(filepath.Join(root, "03_logs", "hub_update_ledger.tsv"), ledger)
+	}
+	return root
+}
+
+func ledgerRow(at, note string) string {
+	return at + "\tkettle\tSECRET/PATH/brief.md\tabc123\t2026-11-01T10:00:00\t100\t" + note + "\n"
+}
+
+const ledgerHead = "# hub_update_ledger - briefs ingested. Append-only.\n# columns: processed_at\tproject\tpath\tsha1\tmtime\tsize\tnote\n"
+
+// threeNewOneChanged is the fixture of the "done when" line: three new briefs of two projects and one changed.
+func threeNewOneChanged() string {
+	return hubSnap("2026-12-10T09:00:00", "3 new, 1 changed, 2 already processed (6 briefs on disk).",
+		[]string{
+			bullet("2026-12-10", "kettle", "kettle/04_assets/hub_agent_update_2026-12-10_a.md", "Kettle ships the lid - and the handle"),
+			bullet("2026-12-09", "teapot", "teapot/04_assets/hub_agent_update_2026-12-09_b.md", "Teapot gate answered"),
+			bullet("2026-12-09", "kettle", "kettle/04_assets/hub_agent_update_2026-12-09_c.md", "Kettle plan"),
+		},
+		[]string{bullet("2026-12-08", "teapot", "teapot/04_assets/hub_agent_update_2026-12-08_d.md", "Teapot changed")})
+}
+
+func showOne(t *testing.T, d deps, root string) hubRoot {
+	t.Helper()
+	code, out, errs := hubRun(t, d, "--json", "--root", root)
+	if code != exitOK {
+		t.Fatalf("exit %d, stderr %q", code, errs)
+	}
+	var doc hubDoc
+	if err := json.Unmarshal([]byte(out), &doc); err != nil {
+		t.Fatalf("not JSON: %v\n%s", err, out)
+	}
+	if len(doc.Roots) != 1 {
+		t.Fatalf("%d roots, want 1", len(doc.Roots))
+	}
+	return doc.Roots[0]
+}
+
+func TestHubShowReadsCountsProjectsAndLists(t *testing.T) {
+	root := makeHub(t, threeNewOneChanged(), ledgerHead+ledgerRow("2026-12-10T08:00:00", "n"))
+	r := showOne(t, hubDeps(), root)
+	if r.Name != "kettle-hub" || !r.HasHub || r.Problem != "" {
+		t.Fatalf("name %q has_hub %v problem %q", r.Name, r.HasHub, r.Problem)
+	}
+	if r.Counts != (hubCounts{3, 1, 2, 6}) {
+		t.Errorf("counts %+v", r.Counts)
+	}
+	if len(r.New) != 3 || len(r.Changed) != 1 {
+		t.Fatalf("lists new %d changed %d", len(r.New), len(r.Changed))
+	}
+	first := r.New[0]
+	if first.Date != "2026-12-10" || first.Project != "kettle" || first.File != "hub_agent_update_2026-12-10_a.md" ||
+		first.Rel != "kettle/04_assets/hub_agent_update_2026-12-10_a.md" || first.Headline != "Kettle ships the lid - and the handle" {
+		t.Errorf("first new item %+v (the headline may hold a dash, the list keeps the file order)", first)
+	}
+	// Projects sorted by new descending, then name: kettle (2 new) before teapot (1 new, 1 changed).
+	if len(r.Projects) != 2 || r.Projects[0].Project != "kettle" || r.Projects[0].New != 2 || r.Projects[1].Project != "teapot" ||
+		r.Projects[1].New != 1 || r.Projects[1].Changed != 1 {
+		t.Errorf("projects %+v", r.Projects)
+	}
+	// The oldest date per project (chosen by lane A) covers new and changed.
+	if r.Projects[1].Oldest != "2026-12-08" || r.Projects[0].Oldest != "2026-12-09" {
+		t.Errorf("oldest per project %+v", r.Projects)
+	}
+	if r.OldestDays == nil || *r.OldestDays != 1 {
+		t.Errorf("oldest_new_days %v, want 1 (2026-12-09 to noon of 2026-12-10)", r.OldestDays)
+	}
+	if r.LastPass == nil || *r.LastPass != "2026-12-10" || r.PassState != "waiting" {
+		t.Errorf("last_pass %v state %q, want 2026-12-10 and waiting (a new brief exists)", r.LastPass, r.PassState)
+	}
+	if r.Generated != "2026-12-10T09:00:00"+hubNow().Format("Z07:00") || r.AgeSeconds != 3*3600 {
+		t.Errorf("generated %q age %d", r.Generated, r.AgeSeconds)
+	}
+}
+
+func TestHubShowTopLevelHasNowAndOneObjectPerRootInOrder(t *testing.T) {
+	a := makeHub(t, threeNewOneChanged(), ledgerHead+ledgerRow("2026-12-10T08:00:00", ""))
+	b := t.TempDir()
+	code, out, errs := hubRun(t, hubDeps(), "--json", "--root", b, "--root", a)
+	if code != exitOK {
+		t.Fatalf("exit %d %s", code, errs)
+	}
+	var doc hubDoc
+	if err := json.Unmarshal([]byte(out), &doc); err != nil {
+		t.Fatal(err)
+	}
+	if doc.Now != hubNow().Format(time.RFC3339) || len(doc.Roots) != 2 || doc.Roots[0].HasHub || !doc.Roots[1].HasHub {
+		t.Errorf("now %q roots %+v", doc.Now, doc.Roots)
+	}
+	if !strings.Contains(out, `"new":[]`) || strings.Contains(out, `"new":null`) {
+		t.Errorf("an empty list must print as [], not null: %s", out)
+	}
+}
+
+func TestHubShowCountLineWinsOverBullets(t *testing.T) {
+	snap := hubSnap("2026-12-10T09:00:00", "5 new, 0 changed, 2 already processed (7 briefs on disk).",
+		[]string{bullet("2026-12-10", "kettle", "kettle/04_assets/a.md", "One")}, nil)
+	r := showOne(t, hubDeps(), makeHub(t, snap, ledgerHead+ledgerRow("2026-12-10T08:00:00", "")))
+	if r.Counts.New != 5 || !strings.Contains(r.Problem, "counts and list differ") {
+		t.Errorf("counts %+v problem %q", r.Counts, r.Problem)
+	}
+}
+
+func TestHubShowAFolderWithoutBothHubFilesIsNoHub(t *testing.T) {
+	onlyLogs := t.TempDir()
+	os.MkdirAll(filepath.Join(onlyLogs, "03_logs"), 0o755)
+	os.WriteFile(filepath.Join(onlyLogs, "03_logs", "hub_inbox.md"), []byte(threeNewOneChanged()), 0o644)
+	noInbox := t.TempDir()
+	os.WriteFile(filepath.Join(noInbox, "SESSION_LOG.md"), []byte("x"), 0o644)
+	for name, root := range map[string]string{"no SESSION_LOG.md": onlyLogs, "no inbox file": noInbox} {
+		r := showOne(t, hubDeps(), root)
+		if r.HasHub || r.Problem != "" || len(r.New) != 0 {
+			t.Errorf("%s: %+v, want has_hub false and no problem", name, r)
+		}
+	}
+}
+
+func TestHubShowPassStates(t *testing.T) {
+	one := []string{bullet("2026-12-10", "kettle", "kettle/04_assets/a.md", "One")}
+	old := []string{bullet("2026-12-08", "kettle", "kettle/04_assets/a.md", "Old one")}
+	cases := []struct {
+		name, snap, ledger, want string
+	}{
+		{"empty", hubSnap("2026-12-10T09:00:00", "0 new, 0 changed, 2 already processed (2 briefs on disk).", nil, nil),
+			ledgerHead + ledgerRow("2026-12-09T08:00:00", ""), "empty"},
+		{"done", hubSnap("2026-12-10T09:00:00", "0 new, 1 changed, 2 already processed (3 briefs on disk).", nil, one),
+			ledgerHead + ledgerRow("2026-12-10T08:00:00", ""), "done"},
+		{"waiting, last pass yesterday", hubSnap("2026-12-10T09:00:00", "1 new, 0 changed, 2 already processed (3 briefs on disk).", one, nil),
+			ledgerHead + ledgerRow("2026-12-09T08:00:00", ""), "waiting"},
+		{"late, last pass three days ago", hubSnap("2026-12-10T09:00:00", "1 new, 0 changed, 2 already processed (3 briefs on disk).", one, nil),
+			ledgerHead + ledgerRow("2026-12-07T08:00:00", ""), "late"},
+		{"late, oldest brief two days old with a recent pass", hubSnap("2026-12-10T09:00:00", "1 new, 0 changed, 2 already processed (3 briefs on disk).", old, nil),
+			ledgerHead + ledgerRow("2026-12-10T08:00:00", ""), "late"},
+		{"unknown, ledger cannot be parsed", hubSnap("2026-12-10T09:00:00", "1 new, 0 changed, 2 already processed (3 briefs on disk).", one, nil),
+			ledgerHead + "not a date\tx\ty\n", "unknown"},
+		{"unknown, no ledger file", hubSnap("2026-12-10T09:00:00", "1 new, 0 changed, 2 already processed (3 briefs on disk).", one, nil),
+			"", "unknown"},
+	}
+	for _, c := range cases {
+		r := showOne(t, hubDeps(), makeHub(t, c.snap, c.ledger))
+		if r.PassState != c.want {
+			t.Errorf("%s: state %q, want %q (problem %q)", c.name, r.PassState, c.want, r.Problem)
+		}
+		if c.want == "unknown" && r.Problem == "" {
+			t.Errorf("%s: unknown needs a problem line", c.name)
+		}
+	}
+}
+
+func TestHubShowDoneBecomesWaitingWhenABriefIsNewAfterThePass(t *testing.T) {
+	snap := hubSnap("2026-12-10T11:00:00", "1 new, 0 changed, 2 already processed (3 briefs on disk).",
+		[]string{bullet("2026-12-10", "kettle", "kettle/04_assets/a.md", "After the pass")}, nil)
+	r := showOne(t, hubDeps(), makeHub(t, snap, ledgerHead+ledgerRow("2026-12-10T08:00:00", "")))
+	if r.PassState != "waiting" {
+		t.Errorf("state %q, want waiting", r.PassState)
+	}
+}
+
+func TestHubShowSnapshotAgeIsWholeSecondsAndZeroForTheFuture(t *testing.T) {
+	future := hubSnap("2026-12-10T15:00:00", "0 new, 0 changed, 2 already processed (2 briefs on disk).", nil, nil)
+	r := showOne(t, hubDeps(), makeHub(t, future, ledgerHead+ledgerRow("2026-12-10T08:00:00", "")))
+	if r.AgeSeconds != 0 || !strings.Contains(r.Problem, "check the clock") {
+		t.Errorf("age %d problem %q, want 0 and check the clock", r.AgeSeconds, r.Problem)
+	}
+}
+
+// countingSeeker counts the bytes a reader hands out.
+type countingSeeker struct {
+	io.ReadSeeker
+	n int64
+}
+
+func (c *countingSeeker) Read(p []byte) (int, error) {
+	n, err := c.ReadSeeker.Read(p)
+	c.n += int64(n)
+	return n, err
+}
+
+func TestHubLedgerTailReadsOnlyTheLast8KiB(t *testing.T) {
+	var b strings.Builder
+	b.WriteString(ledgerHead)
+	for b.Len() < 1<<20 {
+		b.WriteString(ledgerRow("2020-01-01T00:00:00", "filler filler filler filler"))
+	}
+	b.WriteString(ledgerRow("2026-12-10T07:00:00", "last"))
+	data := b.String()
+	cs := &countingSeeker{ReadSeeker: strings.NewReader(data)}
+	tail, err := readLedgerTail(cs, int64(len(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cs.n > 8192 || len(tail) > 8192 {
+		t.Errorf("read %d bytes, kept %d, want at most 8192", cs.n, len(tail))
+	}
+	if !strings.Contains(string(tail), "2026-12-10T07:00:00") {
+		t.Error("the tail lacks the last row")
+	}
+	if strings.HasPrefix(string(tail), "2020") && !strings.HasPrefix(string(tail), "2020-01-01T00") {
+		t.Error("the first partial line was not dropped")
+	}
+	// Through the command: a ledger of over 1 MiB gives the last pass.
+	root := makeHub(t, threeNewOneChanged(), data)
+	r := showOne(t, hubDeps(), root)
+	if r.LastPass == nil || *r.LastPass != "2026-12-10" {
+		t.Errorf("last_pass %v from a 1 MiB ledger", r.LastPass)
+	}
+}
+
+func TestHubShowSnapshotOverOneMiBAndLinkEachHaveTheirProblem(t *testing.T) {
+	big := makeHub(t, threeNewOneChanged()+strings.Repeat("x", 1<<20), ledgerHead+ledgerRow("2026-12-10T08:00:00", ""))
+	r := showOne(t, hubDeps(), big)
+	if !strings.Contains(r.Problem, "inbox file over 1 MiB") || len(r.New) != 0 || r.PassState != "unknown" {
+		t.Errorf("big snapshot: problem %q new %d state %q", r.Problem, len(r.New), r.PassState)
+	}
+	linked := makeHub(t, threeNewOneChanged(), ledgerHead+ledgerRow("2026-12-10T08:00:00", ""))
+	real := filepath.Join(t.TempDir(), "real.md")
+	os.WriteFile(real, []byte(threeNewOneChanged()), 0o644)
+	inbox := filepath.Join(linked, "03_logs", "hub_inbox.md")
+	os.Remove(inbox)
+	if err := os.Symlink(real, inbox); err != nil {
+		t.Skip("symlinks are not allowed here: " + err.Error())
+	}
+	r = showOne(t, hubDeps(), linked)
+	if !strings.Contains(r.Problem, "inbox file is a link") || len(r.New) != 0 {
+		t.Errorf("linked snapshot: problem %q new %d", r.Problem, len(r.New))
+	}
+}
+
+func TestHubShowRefusesBadCalls(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "a.txt")
+	os.WriteFile(file, []byte("x"), 0o644)
+	var thirteen []string
+	for i := 0; i < 13; i++ {
+		thirteen = append(thirteen, "--root", dir)
+	}
+	cases := map[string][]string{
+		"no --json":      {"--root", dir},
+		"no root":        {"--json"},
+		"missing folder": {"--json", "--root", filepath.Join(dir, "missing")},
+		"a file":         {"--json", "--root", file},
+		"drive letter":   {"--json", "--root", "C:"},
+		"drive root":     {"--json", "--root", `C:\`},
+		"thirteen roots": append([]string{"--json"}, thirteen...),
+		"dry-run":        {"--json", "--root", dir, "--dry-run"},
+		"yes":            {"--json", "--root", dir, "--yes"},
+		"unknown flag":   {"--json", "--root", dir, "--write"},
+	}
+	for name, args := range cases {
+		code, out, _ := hubRun(t, hubDeps(), args...)
+		if code != exitUsage || out != "" {
+			t.Errorf("%s: exit %d, stdout %q, want exit 2 and nothing written", name, code, out)
+		}
+	}
+	// Twelve roots are fine.
+	var twelve []string
+	for i := 0; i < 12; i++ {
+		twelve = append(twelve, "--root", dir)
+	}
+	if code, _, errs := hubRun(t, hubDeps(), append([]string{"--json"}, twelve...)...); code != exitOK {
+		t.Errorf("twelve roots: exit %d %s", code, errs)
+	}
+	var out, errb bytes.Buffer
+	if code := run([]string{"hub"}, &out, &errb, hubDeps()); code != exitUsage {
+		t.Errorf("znd hub alone: exit %d, want 2", code)
+	}
+}
+
+func TestHubShowPrintsNoFullPathNoLedgerPathAndNoNote(t *testing.T) {
+	root := makeHub(t, threeNewOneChanged(), ledgerHead+ledgerRow("2026-12-10T08:00:00", "SECRET-NOTE-XYZ"))
+	_, out, _ := hubRun(t, hubDeps(), "--json", "--root", root)
+	for _, bad := range []string{root, filepath.ToSlash(root), filepath.Dir(root), "SECRET-NOTE-XYZ", "SECRET/PATH", "abc123"} {
+		if strings.Contains(out, bad) {
+			t.Errorf("the output holds %q", bad)
+		}
+	}
+	if !strings.Contains(out, `"name":"kettle-hub"`) {
+		t.Error("name is the last folder name")
+	}
+}
+
+func TestHubShowHeadlineIsCutCleanedAndHiddenByAWallTerm(t *testing.T) {
+	long := strings.Repeat("a", 200)
+	snap := hubSnap("2026-12-10T09:00:00", "3 new, 0 changed, 2 already processed (5 briefs on disk).",
+		[]string{
+			bullet("2026-12-10", "kettle", "kettle/04_assets/a.md", long),
+			bullet("2026-12-10", "kettle", "kettle/04_assets/b.md", "caf\u00e9 \u2013 na\u00efve"),
+			bullet("2026-12-10", "kettle", "kettle/04_assets/c.md", "About the ZorbCorp account"),
+		}, nil)
+	root := makeHub(t, snap, ledgerHead+ledgerRow("2026-12-10T08:00:00", ""))
+	r := showOne(t, hubDeps("zorbcorp"), root)
+	if len(r.New[0].Headline) != 160 {
+		t.Errorf("headline length %d, want 160", len(r.New[0].Headline))
+	}
+	for _, c := range r.New[1].Headline {
+		if c < 0x20 || c > 0x7e {
+			t.Errorf("non-ASCII rune %q left in %q", c, r.New[1].Headline)
+		}
+	}
+	if r.New[2].Headline != "(hidden)" {
+		t.Errorf("headline %q, want (hidden) for a wall term in any case", r.New[2].Headline)
+	}
+	_, out, _ := hubRun(t, hubDeps("zorbcorp"), "--json", "--root", root)
+	if strings.Contains(strings.ToLower(out), "zorbcorp") {
+		t.Error("the wall term is printed")
+	}
+	// An absent key hides nothing.
+	if r := showOne(t, hubDeps(), root); r.New[2].Headline != "About the ZorbCorp account" {
+		t.Errorf("no wall terms: headline %q", r.New[2].Headline)
+	}
+}
+
+func TestHubShowSkipsAndCountsLinesThatDoNotMatch(t *testing.T) {
+	snap := hubSnap("2026-12-10T09:00:00", "1 new, 0 changed, 2 already processed (3 briefs on disk).",
+		[]string{bullet("2026-12-10", "kettle", "kettle/04_assets/a.md", "Fine"), "- a hand edited line without the shape\n", "- **x** broken\n"}, nil)
+	r := showOne(t, hubDeps(), makeHub(t, snap, ledgerHead+ledgerRow("2026-12-10T08:00:00", "")))
+	if len(r.New) != 1 || !strings.Contains(r.Problem, "2 lines not read") {
+		t.Errorf("new %d problem %q", len(r.New), r.Problem)
+	}
+}
+
+func TestHubShowListsAreCappedAt200ButCountsAreNot(t *testing.T) {
+	var many []string
+	for i := 0; i < 230; i++ {
+		many = append(many, bullet("2026-12-10", "kettle", "kettle/04_assets/b"+itoa(i)+".md", "h"))
+	}
+	snap := hubSnap("2026-12-10T09:00:00", "230 new, 0 changed, 2 already processed (232 briefs on disk).", many, nil)
+	r := showOne(t, hubDeps(), makeHub(t, snap, ledgerHead+ledgerRow("2026-12-10T08:00:00", "")))
+	if len(r.New) != 200 || r.Counts.New != 230 || r.Problem != "" || r.Projects[0].New != 230 {
+		t.Errorf("list %d counts %+v problem %q project %+v", len(r.New), r.Counts, r.Problem, r.Projects)
+	}
+}
+
+func TestHubShowBriefOutsideTheDevRootHasNoRel(t *testing.T) {
+	snap := hubSnap("2026-12-10T09:00:00", "1 new, 0 changed, 2 already processed (3 briefs on disk).", nil, nil)
+	snap = strings.Replace(snap, "_none_\n", "- **2026-12-10** [kettle] `D:\\other\\a.md` - Elsewhere\n", 1)
+	r := showOne(t, hubDeps(), makeHub(t, snap, ledgerHead+ledgerRow("2026-12-10T08:00:00", "")))
+	if len(r.New) != 1 || r.New[0].Rel != "" || r.New[0].File != "a.md" {
+		t.Errorf("items %+v", r.New)
+	}
+}
+
+func TestHubShowCreatesChangesAndDeletesNoFile(t *testing.T) {
+	root := makeHub(t, threeNewOneChanged(), ledgerHead+ledgerRow("2026-12-10T08:00:00", ""))
+	list := func() string {
+		var b strings.Builder
+		filepath.Walk(filepath.Dir(root), func(p string, fi os.FileInfo, err error) error {
+			if err == nil {
+				b.WriteString(p + "|" + itoa(int(fi.Size())) + "|" + fi.ModTime().String() + "\n")
+			}
+			return nil
+		})
+		return b.String()
+	}
+	before := list()
+	hubRun(t, hubDeps(), "--json", "--root", root)
+	if after := list(); after != before {
+		t.Errorf("the command changed the folder:\n%s\n---\n%s", before, after)
+	}
+}
+
+func TestReadWallTermsFromZndJSON(t *testing.T) {
+	dir := t.TempDir()
+	if got := readWallTerms(dir); got != nil {
+		t.Errorf("no file: %v", got)
+	}
+	os.WriteFile(filepath.Join(dir, "znd.json"), []byte(`{"wall_terms":["Aa","bb"],"other":1}`), 0o644)
+	if got := readWallTerms(dir); len(got) != 2 || got[0] != "aa" || got[1] != "bb" {
+		t.Errorf("terms %v, want lower case", got)
+	}
+	os.WriteFile(filepath.Join(dir, "znd.json"), []byte(`{broken`), 0o644)
+	if got := readWallTerms(dir); got != nil {
+		t.Errorf("broken file: %v", got)
+	}
+}
+
+func TestHubShowWithNothingToReadFails(t *testing.T) {
+	var out, errb bytes.Buffer
+	if code := run([]string{"hub", "show", "--json", "--root", t.TempDir()}, &out, &errb, deps{}); code != exitFailed {
+		t.Errorf("exit %d, want 1 when no environment is wired", code)
+	}
+}

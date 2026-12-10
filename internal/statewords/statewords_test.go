@@ -94,3 +94,31 @@ func TestLayerWordsAreTheSixLayers(t *testing.T) {
 		}
 	}
 }
+
+// Run B13: the Hub pass view has four words of its own. "done" is the agent word and is reused, not added; the
+// pass states "empty" and "unknown" read as the words the panel shows, and none of the four repeats a word of
+// another map (rule 15).
+func TestHubWordsAreNewChangedWaitingAndLate(t *testing.T) {
+	want := []string{"new", "changed", "waiting", "late"}
+	if len(HubWords) != len(want) {
+		t.Fatalf("%d hub words, want %d", len(HubWords), len(want))
+	}
+	for _, w := range want {
+		if HubWords[w] != w {
+			t.Errorf("hub word %q reads %q", w, HubWords[w])
+		}
+	}
+	if _, ok := HubWords["done"]; ok {
+		t.Error(`"done" is the agent word and is reused, not added to HubWords`)
+	}
+	others := []map[string]string{Words, RuleWords, SkillWords, MachineWords, FileWords, LayerWords}
+	for _, w := range HubWords {
+		for _, m := range others {
+			for _, o := range m {
+				if o == w {
+					t.Errorf("hub word %q repeats a word of another map (rule 15, one word per meaning)", w)
+				}
+			}
+		}
+	}
+}

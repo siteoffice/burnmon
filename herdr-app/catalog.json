@@ -160,6 +160,18 @@
     "view": "files"
   },
   {
+    "id": "hub-pass",
+    "kind": "mod",
+    "title": "Hub pass",
+    "does": "Shows how many briefs wait for the hub and whether today's pass is done; znd hub show only reads.",
+    "needs": ["groundwork-layout", "znd"],
+    "recommends": [],
+    "source": { "repo": "burnmon", "folder": "herdr-app/mods/hub-pass" },
+    "platforms": ["windows", "macos"],
+    "recipe": "herdr-app/mods/hub-pass/RECIPE.md",
+    "view": "hub-pass"
+  },
+  {
     "id": "station",
     "kind": "mod",
     "title": "Station",

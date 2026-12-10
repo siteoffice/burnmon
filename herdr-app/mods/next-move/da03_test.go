@@ -125,7 +125,7 @@ func TestDA03T1LayoutTree(t *testing.T) {
 	if w := by["work"]; w.Type != "column" || daKids(w) != "tabs,centre" {
 		t.Errorf("work = %s children %s, want a column of tabs,centre", w.Type, daKids(w))
 	}
-	if c := by["centre"]; c.Type != "stack" || c.Active != "terminals" || daKids(c) != "terminals,settings,burn,git,rules,skills,machine,files,review,themes" {
+	if c := by["centre"]; c.Type != "stack" || c.Active != "terminals" || daKids(c) != "terminals,settings,burn,git,rules,skills,machine,files,review,hub-pass,themes" {
 		t.Errorf("centre = %s active %s children %s", c.Type, c.Active, daKids(c))
 	}
 	if x := by["terminals"]; x.Type != "column" || daKids(x) != "head,term" || parent["terminals"] != "centre" {

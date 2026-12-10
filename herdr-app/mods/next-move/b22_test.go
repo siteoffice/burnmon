@@ -139,15 +139,20 @@ func TestB22CentreField(t *testing.T) {
 			continue
 		}
 		set++
-		if (e.ID != "burn" && e.ID != "git" && e.ID != "rules" && e.ID != "skills" && e.ID != "machine" && e.ID != "files" && e.ID != "review") || e.Centre != e.ID {
-			t.Errorf("rail %q sets centre %q: only burn (run B22), git (run B5), rules (run B6), skills (run B7), machine (run B8), files (run B10) and review (run B11) set it", e.ID, e.Centre)
+		// The rail entry pass opens the centre child hub-pass (the mod folder and the view carry that name).
+		want := e.ID
+		if e.ID == "pass" {
+			want = "hub-pass"
+		}
+		if (e.ID != "burn" && e.ID != "git" && e.ID != "rules" && e.ID != "skills" && e.ID != "machine" && e.ID != "files" && e.ID != "review" && e.ID != "pass") || e.Centre != want {
+			t.Errorf("rail %q sets centre %q: only burn (run B22), git (run B5), rules (run B6), skills (run B7), machine (run B8), files (run B10), review (run B11) and pass (run B13) set it", e.ID, e.Centre)
 		}
 		if !kids[e.Centre] {
 			t.Errorf("rail %q centre %q is not a child of the stack centre", e.ID, e.Centre)
 		}
 	}
-	if set != 7 {
-		t.Errorf("%d rail entries set centre, want 7 (burn, git, rules, skills, machine, files and review)", set)
+	if set != 8 {
+		t.Errorf("%d rail entries set centre, want 8 (burn, git, rules, skills, machine, files, review and pass)", set)
 	}
 }
 
