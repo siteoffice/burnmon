@@ -57,6 +57,7 @@
   "font_px": 12,
   "label_char_px": 7.2,
   "pad_px": 10,
+  "focus_ring_px": 2,
   "grid_px": 8,
   "column_gap_px": 8,
   "marks": { "square": "\u25a0" },

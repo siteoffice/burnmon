@@ -23,7 +23,8 @@ type b28Rules struct {
 	ValueColPx  int     `json:"value_col_px"`
 	LabelCharPx float64 `json:"label_char_px"`
 	PadPx       int     `json:"pad_px"`
-	GridPx      int     `json:"grid_px"`
+	FocusRingPx int     `json:"focus_ring_px"`
+	GridPx     int     `json:"grid_px"`
 	ColumnGapPx int     `json:"column_gap_px"`
 	PickInTheme string  `json:"pick_in_theme"`
 	FontPx      int     `json:"font_px"`
@@ -76,9 +77,10 @@ console.log(JSON.stringify(columnWidths(rules, ` + string(table) + `)));`
 }
 
 // need is the width a label asks for: its characters at the measure, plus the padding on both sides,
-// rounded up to the grid.
+// rounded up to the grid. A focused button draws a ring (border_2) inside its fixed width on both sides,
+// so the ring counts too (blind check F1 of run B28).
 func b28Need(r b28Rules, label string) int {
-	w := math.Ceil(float64(utf8.RuneCountInString(label))*r.LabelCharPx) + float64(2*r.PadPx)
+	w := math.Ceil(float64(utf8.RuneCountInString(label))*r.LabelCharPx) + float64(2*r.PadPx) + float64(2*r.FocusRingPx)
 	return int(math.Ceil(w/float64(r.GridPx))) * r.GridPx
 }
 
@@ -87,7 +89,7 @@ func TestB28MeasureMatchesTheFontSize(t *testing.T) {
 	if err := json.Unmarshal([]byte(readFile(t, "rules.json")), &r); err != nil {
 		t.Fatal(err)
 	}
-	if r.FontPx != 12 || r.LabelCharPx < 0.6*float64(r.FontPx) || r.PadPx != 10 || r.GridPx != 8 || r.ColumnGapPx != 8 {
+	if r.FontPx != 12 || r.LabelCharPx < 0.6*float64(r.FontPx) || r.PadPx != 10 || r.FocusRingPx != 2 || r.GridPx != 8 || r.ColumnGapPx != 8 {
 		t.Errorf("rules.json measure: %+v, want font_px 12, label_char_px >= 7.2, pad_px 10, grid_px 8, column_gap_px 8", r)
 	}
 }

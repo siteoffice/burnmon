@@ -103,11 +103,11 @@ async function readJson(path) {
 }
 
 // columnWidths: one width per value column and the width of the whole button group (run B28). A column is as
-// wide as the widest label any row puts in it (characters times label_char_px, plus the button padding on both
-// sides, rounded up to the grid), never under value_col_px. A row with no values holds one button, the picker,
+// wide as the widest label any row puts in it (characters times label_char_px, plus the button padding and the
+// focus ring on both sides, rounded up to the grid), never under value_col_px. A row with no values holds one button, the picker,
 // in column 0. The hint starts one column_gap_px after the group.
 function columnWidths(r, settings) {
-  const need = (label) => Math.ceil((Math.ceil(String(label).length * r.label_char_px) + 2 * r.pad_px) / r.grid_px) * r.grid_px;
+  const need = (label) => Math.ceil((Math.ceil(String(label).length * r.label_char_px) + 2 * r.pad_px + 2 * r.focus_ring_px) / r.grid_px) * r.grid_px;
   const cols = [r.value_col_px];
   let picker = false;
   for (const e of settings) {
