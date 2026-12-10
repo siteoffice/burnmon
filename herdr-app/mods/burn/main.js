@@ -249,6 +249,28 @@ function flatten(doc) {
   return rows;
 }
 
+// detailRows: the rows of the foot strip for the picked unit. A BurnMon of run B29 or later writes
+// burn_units[].sessions[] with the 30 minute figures of each session, built beside the unit row, so the strip
+// adds up to the row; the lifetime total travels in the since-start fields. An older BurnMon has no such list:
+// the flat sessions of the document are shown with their lifetime figures, as before.
+function detailRows(data, detail) {
+  const u = (data.units || []).find((x) => x.project === detail);
+  if (u && Array.isArray(u.sessions)) {
+    return u.sessions.map((s) => ({
+      vendor: s.vendor || "",
+      agent: s.agent || "",
+      model: s.model || "",
+      state: s.state || "",
+      tokens: Number(s.tokens) || 0,
+      eur: (s.cost && s.cost.eur) || 0,
+      noPrice: !!s.no_price,
+      sinceTokens: s.tokens_since_start === undefined ? null : Number(s.tokens_since_start) || 0,
+      sinceEur: s.cost_since_start ? s.cost_since_start.eur || 0 : null,
+    }));
+  }
+  return data.sessions.filter((s) => s.folder === detail).map((s) => Object.assign({ sinceTokens: null, sinceEur: null }, s));
+}
+
 // burnReads: whether a view of this mod shows, so the data timer may read. The burn line shows all the
 // time and keeps its timer, so the needs-you colour needs no panel open. The compact panel shows while the
 // panel column holds Burn; the full view shows while the centre stack holds Burn (run B26, step 6).
@@ -645,9 +667,9 @@ export default class Burn extends View {
       .child(card().children(unitsBody))
       .child(card()
         .child(mono(div().truncate().tooltip(w.five_hour_week), 12, "text_muted").child(w.five_hour_week))
-        .child(h_flex().items_center().gap(8)
-          .child(mono(div().flex_none(), 12, "text").child(st.data && st.data.burn ? fmtTokens(r, burnFigures(st.data.burn, w).perMin) + " " + w.tokens_per_minute + ", " + burnFigures(st.data.burn, w).word : ""))
-          .child(this.renderStrip(st.data ? st.data.chart : null))));
+        .child(mono(div().truncate().tooltip(st.data && st.data.burn ? fmtTokens(r, burnFigures(st.data.burn, w).perMin) + " " + w.tokens_per_minute + ", " + burnFigures(st.data.burn, w).word : ""), 12, "text").child(st.data && st.data.burn ? fmtTokens(r, burnFigures(st.data.burn, w).perMin) + " " + w.tokens_per_minute + ", " + burnFigures(st.data.burn, w).word : ""))
+        // The strip has its own row, so the longer 30 minute words never push it past the card (Wilco, 2026-12-10).
+        .child(this.renderStrip(st.data ? st.data.chart : null)));
   }
 
   // renderNoTokens: without the token file every tok() is the theme foreground,
@@ -778,7 +800,8 @@ export default class Burn extends View {
       setShared("znd.view", "burn");
       run("layout.select", { stack: "centre", child: "burn" });
     };
-    const box = h_flex().w(s.bars * (s.bar_px + s.gap_px)).h(s.max_px).items_end().gap(s.gap_px);
+    // The strip fills its card, up to its full size, so its background never runs past the card edge.
+    const box = h_flex().w_full().max_w(s.bars * (s.bar_px + s.gap_px)).h(s.max_px).items_end().gap(s.gap_px);
     let inner;
     if (chart === null) {
       // No burn_chart in the document: an older BurnMon or znd wrote it (UI rule 20).
@@ -788,14 +811,14 @@ export default class Burn extends View {
     } else {
       const max = Math.max.apply(null, list.map((v) => Number(v) || 0));
       const bars = [];
-      for (let i = list.length; i < s.bars; i++) bars.push(div().w(s.bar_px).h(0));
+      for (let i = list.length; i < s.bars; i++) bars.push(div().flex_1().max_w(s.bar_px).h(0));
       for (const v of list) {
         const n = Number(v) || 0;
-        bars.push(div().w(s.bar_px).h(n > 0 ? Math.max(1, Math.round((n / max) * s.max_px)) : 0).bg(this.tok("accent")));
+        bars.push(div().flex_1().max_w(s.bar_px).h(n > 0 ? Math.max(1, Math.round((n / max) * s.max_px)) : 0).bg(this.tok("accent")));
       }
       inner = box.children(bars);
     }
-    return div().id("burn-strip").w(s.bars * (s.bar_px + s.gap_px) + 12).h(s.button_px).flex_none().flex().items_center().justify_center()
+    return div().id("burn-strip").w_full().max_w(s.bars * (s.bar_px + s.gap_px) + 12).px(4).h(s.button_px).flex_none().flex().items_center().justify_center()
       .rounded(4).track_focus(this.fh("burn-strip")).tab_index(0).border_2()
       .border_color(this.tok(on ? "surface_raised" : "surface"))
       .bg(this.tok(on ? "surface_raised" : "surface")).opacity(on ? 1 : 0.6)
@@ -939,17 +962,20 @@ export default class Burn extends View {
     if (!this.detail || !st.data) {
       return [div().h(r.grid.row).flex().items_center().text_size(12).text_color(this.tok("text_dim")).child(w.detail_empty)];
     }
-    const all = st.data.sessions.filter((s) => s.folder === this.detail);
+    const all = detailRows(st.data, this.detail);
     const shown = all.length > r.detail_rows ? all.slice(0, r.detail_rows - 1) : all;
     const rows = shown.map((s) => {
       const cost = fmtCost(r, s.eur, s.noPrice);
+      // The hover of a figure holds the lifetime total with the words "since start" when BurnMon wrote one.
+      const tokTip = s.sinceTokens === null ? String(s.tokens) : String(s.tokens) + " (" + fmtTokens(r, s.sinceTokens) + " " + w.since_start + ")";
+      const costTip = s.sinceEur === null ? cost : cost + " (" + fmtCost(r, s.sinceEur, s.noPrice) + " " + w.since_start + ")";
       return h_flex().h(r.row_px).gap(8).items_center()
         .child(div().w(90).truncate().text_size(12).text_color(this.tok("text_muted")).tooltip(s.vendor).child(s.vendor))
         .child(div().w(110).truncate().text_size(12).text_color(this.tok("text_muted")).tooltip(s.agent).child(s.agent))
         .child(div().flex_1().truncate().text_size(12).text_color(this.tok("text")).tooltip(s.model).child(s.model))
         .child(div().w(90).text_size(12).text_color(this.tok("text_muted")).child(stateWord(r, s.state)))
-        .child(div().w(80).text_size(12).text_color(this.tok("text")).tooltip(String(s.tokens)).child(fmtTokens(r, s.tokens)))
-        .child(div().w(90).truncate().text_size(12).text_color(this.tok("text")).tooltip(cost).child(cost));
+        .child(div().w(80).text_size(12).text_color(this.tok("text")).tooltip(tokTip).child(fmtTokens(r, s.tokens)))
+        .child(div().w(90).truncate().text_size(12).text_color(this.tok("text")).tooltip(costTip).child(cost));
     });
     if (all.length > shown.length) {
       rows.push(div().h(r.row_px).flex().items_center().text_size(12).text_color(this.tok("text_dim")).child("+" + (all.length - shown.length) + " more"));

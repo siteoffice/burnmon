@@ -307,7 +307,47 @@
    "last_activity": "2026-12-01T09:59:40Z",
    "state": "waiting",
    "source": "store",
-   "age_seconds": 20
+   "age_seconds": 20,
+   "sessions": [
+    {
+     "id": "s1",
+     "vendor": "anthropic",
+     "agent": "claude-code",
+     "model": "claude-opus-5-5",
+     "state": "waiting",
+     "tokens": 550,
+     "cost": {
+      "usd": 0.0054255,
+      "eur": 0.00499146,
+      "label": "API price equivalent"
+     },
+     "tokens_since_start": 550,
+     "cost_since_start": {
+      "usd": 0.0054255,
+      "eur": 0.00499146,
+      "label": "API price equivalent"
+     }
+    },
+    {
+     "id": "s2",
+     "vendor": "anthropic",
+     "agent": "claude-code",
+     "model": "claude-opus-5-5",
+     "state": "waiting",
+     "tokens": 330,
+     "cost": {
+      "usd": 0.0032553,
+      "eur": 0.002994876,
+      "label": "API price equivalent"
+     },
+     "tokens_since_start": 330,
+     "cost_since_start": {
+      "usd": 0.0032553,
+      "eur": 0.002994876,
+      "label": "API price equivalent"
+     }
+    }
+   ]
   },
   {
    "project": "lib",
@@ -321,7 +361,28 @@
    "last_activity": "2026-12-01T09:59:50Z",
    "state": "arriving",
    "source": "store",
-   "age_seconds": 10
+   "age_seconds": 10,
+   "sessions": [
+    {
+     "id": "s3",
+     "vendor": "openai",
+     "agent": "codex",
+     "model": "gpt-5.6-terra",
+     "state": "arriving",
+     "tokens": 880,
+     "cost": {
+      "usd": 0.00256,
+      "eur": 0.0023552000000000004,
+      "label": "API price equivalent"
+     },
+     "tokens_since_start": 880,
+     "cost_since_start": {
+      "usd": 0.00256,
+      "eur": 0.0023552000000000004,
+      "label": "API price equivalent"
+     }
+    }
+   ]
   }
  ],
  "burn_units_total": {

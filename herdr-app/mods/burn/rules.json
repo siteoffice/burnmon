@@ -38,7 +38,7 @@
     { "min": 1000000, "div": 1000000, "suffix": "M", "digits": 1 },
     { "min": 1000, "div": 1000, "suffix": "K", "digits": 0 }
   ],
-  "strip": { "bars": 30, "bar_px": 3, "gap_px": 1, "max_px": 20, "button_px": 24, "min_points": 5 },
+  "strip": { "bars": 30, "bar_px": 8, "gap_px": 2, "max_px": 20, "button_px": 24, "min_points": 5 },
   "row_px": 30,
   "grid": { "row": 22, "gap": 8 },
   "detail_px": 384,
@@ -79,6 +79,7 @@
     "collecting_history": "Collecting history",
     "history_needs_newer": "History needs a newer BurnMon or znd",
     "strip_hover": "last 30 min",
+    "since_start": "since start",
     "points": "points",
     "units": "Units",
     "total": "All units, last 30 min",

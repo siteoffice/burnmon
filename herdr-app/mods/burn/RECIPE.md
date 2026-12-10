@@ -24,7 +24,11 @@ The cockpit demo (a split pane of the next-move mod with the prop `cockpit_demo`
 - **Unit rows**: one dense row per `burn_units[]` item (rule 7). Columns: state mark, unit, terminals,
   sessions, tokens, cost, last activity. Rows keep the order of the snapshot.
 - **Detail** (fixed, eight rows): the sessions of the selected unit. Columns: vendor, agent, model,
-  state, tokens, cost. Empty, it says "Click a unit to see its sessions".
+  state, tokens, cost. Empty, it says "Click a unit to see its sessions". The rows come from
+  `burn_units[].sessions[]`, written beside the unit row, so they add up to it: tokens and cost of the
+  last 30 minutes, the hover holds the lifetime total with "since start". A live session with no turn
+  in 30 minutes shows with 0 tokens. An older BurnMon writes no such list: the strip then shows the flat
+  `sessions[]` with lifetime figures.
 
 The column "terminals" counts Herdr panes whose folder name equals the unit. A unit with no pane
 shows 0. A unit with two or more panes shows the count and the mark "shared" (see Watch out).
