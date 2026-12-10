@@ -48,17 +48,22 @@ func (s *GitScanner) Items(root string, prsOn bool) []GitRepoItem {
 		return out
 	}
 	for _, rs := range s.repos {
-		r := rs.repo
-		it := GitRepoItem{ID: r.ID, Name: r.Name, Path: rs.abs, Branch: r.Branch, Detached: r.Detached,
-			Dirty: r.Dirty, Ahead: r.Ahead, Behind: r.Behind, Conflicts: r.Conflicts, GitHub: r.GitHub, PRs: r.PRs,
-			Lane: append([]LaneStage{}, r.Lane...), StopsAt: r.StopsAt, Next: r.Next, Published: r.Published,
-			Files: append([]string{}, rs.files...), FilesTotal: rs.filesTotal}
-		if _, err := statDir(rs.abs); err != nil && os.IsNotExist(err) {
-			it.Missing = true
-		}
-		out = append(out, it)
+		out = append(out, rs.item())
 	}
 	return out
+}
+
+// item is the list item of one scanned repo.
+func (rs repoScan) item() GitRepoItem {
+	r := rs.repo
+	it := GitRepoItem{ID: r.ID, Name: r.Name, Path: rs.abs, Branch: r.Branch, Detached: r.Detached,
+		Dirty: r.Dirty, Ahead: r.Ahead, Behind: r.Behind, Conflicts: r.Conflicts, GitHub: r.GitHub, PRs: r.PRs,
+		Lane: append([]LaneStage{}, r.Lane...), StopsAt: r.StopsAt, Next: r.Next, Published: r.Published,
+		Files: append([]string{}, rs.files...), FilesTotal: rs.filesTotal}
+	if _, err := statDir(rs.abs); err != nil && os.IsNotExist(err) {
+		it.Missing = true
+	}
+	return it
 }
 
 // ChangedFiles lists the paths of a porcelain v2 status, at most max, and

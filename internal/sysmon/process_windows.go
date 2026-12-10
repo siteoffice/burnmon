@@ -107,6 +107,18 @@ type procSnapshot struct {
 	WriteTransferCount   uint64
 }
 
+// ntQueryProcesses is the system call; a variable so a test can feed a sequence of asked sizes
+// instead of the real process count. It returns the NTSTATUS and fills retLen.
+var ntQueryProcesses = func(buf []byte, retLen *uint32) uint32 {
+	r1, _, _ := procNtQuerySystemInformation.Call(
+		uintptr(systemProcessInformationClass),
+		uintptr(unsafe.Pointer(&buf[0])),
+		uintptr(len(buf)),
+		uintptr(unsafe.Pointer(retLen)),
+	)
+	return uint32(r1)
+}
+
 // querySystemProcesses takes one system-wide process snapshot via
 // NtQuerySystemInformation into buf's own backing array (WS2 alpha.3 item 4:
 // reused across ticks by the caller, not a fresh allocation every walk - this
@@ -124,15 +136,11 @@ func querySystemProcesses(buf []byte) ([]procSnapshot, []byte, error) {
 	}
 	for attempt := 0; attempt < 8; attempt++ {
 		var retLen uint32
-		r1, _, _ := procNtQuerySystemInformation.Call(
-			uintptr(systemProcessInformationClass),
-			uintptr(unsafe.Pointer(&buf[0])),
-			uintptr(len(buf)),
-			uintptr(unsafe.Pointer(&retLen)),
-		)
-		status := uint32(r1)
+		status := ntQueryProcesses(buf, &retLen)
 		if status == statusInfoLengthMismatch {
-			newSize := retLen
+			// Headroom of a quarter: the process count grows between two calls, and a buffer of
+			// exactly the asked size is too small again at the next tick.
+			newSize := retLen + retLen/4
 			if newSize <= uint32(len(buf)) {
 				newSize = uint32(len(buf)) * 2
 			}
@@ -320,7 +328,8 @@ func (ps *ProcessSampler) Tick(copilotVSCodeConfigured bool) ([]ProcessGroupSamp
 	ps.rows = make([]ProcRow, 0, len(infoByPID))
 	for pid, p := range infoByPID {
 		ps.rows = append(ps.rows, ProcRow{PID: pid, PPID: p.PPID, Name: p.Name, Cmdline: p.Cmdline,
-			CreateTime: ps.reg[pid].createTime, Harness: harnessByPID[pid]})
+			CreateTime: ps.reg[pid].createTime, Harness: harnessByPID[pid],
+			CPUPct: cpuPctByPID[pid], MemMB: ramByPID[pid]})
 	}
 
 	sums := map[Harness]*ProcessGroupSample{}

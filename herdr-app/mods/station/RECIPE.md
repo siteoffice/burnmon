@@ -14,7 +14,7 @@ The Station view fills the centre stack of the `groundwork` layout. It is a floo
   - done: a small check mark, the word "done";
   - idle: the agent sits dim and still, the word "idle".
 - **The grid.** Two columns up to four rooms, three columns up to nine, four columns beyond. Every room is one cell of the same percent size and the grid starts at the top left of the centre zone. The floor is one even floor; the plant stands in a room corner with a column kept free for it. Nothing scrolls (rule 11).
-- **The inspector** (dock, right column, a fixed block above the Views list): for the selected desk the room and desk number, the name, the state, the terminal title and the question. With nothing selected it shows the counts (agents, working, need you) and "Select a desk".
+- **The inspector** (dock, right column, a fixed block above the Views list): for the selected desk the room and desk number, the name, the state, the terminal title and the question. With nothing selected it shows the counts (agents, working, need you) and "Select a desk". For a selected agent the state row also shows "context 42%" (run B24): the highest context fill of the sessions of its unit, in the warn colour from 80 percent, with the hover "of the auto-compact window", one line per session and the note that a `claude -p` run writes no meter file. The figure comes from the `meter` block that the Burn mod keeps in its shared slot, so this mod runs no `znd` command for it and its `runs:` line does not change.
 
 Rules relied on:
 - 1: 16:9, no page scroll.

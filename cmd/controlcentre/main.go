@@ -89,8 +89,13 @@ func main() {
 	if !winbind.InstallCloseGuard(w, guard) {
 		guard = nil
 	}
+	rb := newRootBox(root, *rootFlag != "")
 	bindAll(bindEnv{
-		w: w, root: root, roots: newRootBox(root, *rootFlag != ""), dataDir: dataDir, settingsPath: settingsPath,
+		w: w, root: root, roots: rb, dataDir: dataDir, exeDir: exeDir, settingsPath: settingsPath,
+		gitRead: newGitReadBox(func(refresh bool) gitListEnv {
+			r, _ := rb.get()
+			return gitListEnv{ExeDir: exeDir, DataDir: dataDir, Root: r, Refresh: refresh}
+		}),
 		snapPath: snapPath, auditPath: auditPath, now: time.Now,
 		svc: svc, svcWhy: svcWhy,
 		settings: newSettingsBox(settings),

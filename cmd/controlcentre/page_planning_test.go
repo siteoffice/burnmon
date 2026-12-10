@@ -106,18 +106,18 @@ func TestPageSettingsFour(t *testing.T) {
 	for _, c := range calls {
 		got[c[1]] = true
 	}
-	for _, k := range []string{"width", "menu", "weeks", "theme", "skin_follow", "git_prs", "panel"} {
+	for _, k := range []string{"width", "menu", "weeks", "theme", "skin_follow", "git_read", "panel"} {
 		if !got[k] {
 			t.Errorf("pageSettings has no row('%s'", k)
 		}
 	}
 	if len(got) != 7 || len(calls) != 7 {
-		t.Errorf("pageSettings has rows with keys %v; want only width, menu, weeks, theme, skin_follow, git_prs, panel as literals", got)
+		t.Errorf("pageSettings has rows with keys %v; want only width, menu, weeks, theme, skin_follow, git_read, panel as literals", got)
 	}
 	for _, label := range []string{"'Screen use'", "'Menu'", "'Planning horizon'", "'Theme'",
 		"'60%'", "'80%'", "'100%'", "'Icons and text'", "'Icons only'", "'2 weeks'", "'4 weeks'",
 		"'System'", "'Light'", "'Dark'", "'Settings. Every setting of the app lives on this page.'",
-		"'GitHub pull requests'", "'Show GitHub pull requests (runs gh, needs network).'", "rootRow();"} {
+		"'Git reading'", "rootRow();"} {
 		if !strings.Contains(ps, label) {
 			t.Errorf("pageSettings lacks %s", label)
 		}

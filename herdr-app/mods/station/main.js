@@ -26,16 +26,22 @@ const ROW_H = 16;
 // The height kept above No.Far for its line, so the line never reaches a desk name.
 const NOFAR_LINE_H = 20;
 // One card of the theme picker: a 16:9 preview, the title row and the credit row, in a fixed box.
-const PICK_W = 272;
-const PICK_IMG_H = 144;
+const PICK_W = 240;
+const PICK_IMG_H = 128;
 // The button row of a place scene (the demo preview) is in every card, so all cards keep one size.
 const PICK_H = PICK_IMG_H + 3 * ROW_H + 2 + 4 * 2 + 12 + 4 + 28 + 4;
 // One card of the Skins section: a swatch (name line and five colour chips) and the label row.
-const SKIN_W = 176;
-const SKIN_CHIP_W = 24;
+const SKIN_W = 160;
+const SKIN_CHIP_W = 20;
 const SKIN_CHIP_H = 12;
 const SKIN_SWATCH_H = 6 * 2 + ROW_H + 4 + SKIN_CHIP_H;
 const SKIN_H = SKIN_SWATCH_H + ROW_H + 2 + 4 + 6 * 2 + 4;
+
+// floorReads: whether the floor shows, so its data tick may read. The floor is the world view; while another
+// view covers the body the tick reads nothing (run B26, step 6).
+function floorReads(view) {
+  return String(view || "") === "world";
+}
 
 function fill(text, values) {
   let out = String(text);
@@ -76,6 +82,47 @@ function fmtAge(rules, sinceMs, nowMs) {
     if (s >= u.min) return Math.floor(s / u.div) + " " + u.unit;
   }
   return s + " s";
+}
+
+// pad2, hhmm and lastFolder: a local clock time (24 hours, UI rule 17) and the last folder of a path with
+// either slash, for the context figure of the inspector.
+function pad2(n) {
+  return (n < 10 ? "0" : "") + n;
+}
+
+function hhmm(ms) {
+  const d = new Date(ms);
+  return isNaN(d.getTime()) ? "" : pad2(d.getHours()) + ":" + pad2(d.getMinutes());
+}
+
+function lastFolder(p) {
+  const s = String(p || "").split("\\").join("/").replace(/\/+$/, "");
+  return s.slice(s.lastIndexOf("/") + 1);
+}
+
+// unitContext: the context fill of the sessions of one unit, from the `meter` block the Burn mod keeps in
+// shared (run B24, "znd meter write" figures). A session belongs to the unit whose folder name equals its
+// project, ignoring case. The text is the highest fill of the unit (Herdr's agent gives no session id, so a
+// desk cannot be matched to one session: chosen by lane A, for the gate); the hover says what the figure
+// measures, lists each session with the time of its figure, and notes that a claude -p run has none.
+// No meter, no session of the unit or a null fill gives null: no figure and no guess. A session whose figure is
+// older than rules.context_max_age_min minutes (an ended session) is left out, so it cannot set the figure of a
+// unit (chosen by lane A, for the gate: 30 minutes, the rule of the burn line). nowMs is the time of the draw.
+function unitContext(rules, meter, folder, nowMs) {
+  const w = rules.words;
+  const key = lastFolder(folder).toLowerCase();
+  const maxAge = rules.context_max_age_min * 60000;
+  const rows = key && meter && Array.isArray(meter.sessions)
+    ? meter.sessions.filter((s) => String(s.project || "").toLowerCase() === key && s.context_pct != null && isFinite(Number(s.context_pct))
+      && nowMs - Date.parse(s.written_at) <= maxAge)
+    : [];
+  if (rows.length === 0) return null;
+  const pct = Math.round(Math.max(...rows.map((s) => Number(s.context_pct))));
+  const text = fill(w.context_line, { p: pct });
+  const lines = rows.map((s) => fill(w.context_session_line, {
+    id: String(s.session_id || "").slice(0, 8), p: Math.round(Number(s.context_pct)), t: hhmm(Date.parse(s.written_at)),
+  }));
+  return { text: text, warn: pct >= rules.context_warn_at, tip: [text + " " + w.context_tip].concat(lines, [w.context_unattended]).join(" | ") };
 }
 
 // planFloor: one room per space, one desk per terminal of that space (an agent or not),
@@ -1813,6 +1860,7 @@ export default class Station extends View {
       // The data tick of the floor: a new snapshot or burn state moves No.Far one step.
       if (this.kind === "floor") {
         cx2.timer.every(this.rules ? this.rules.poll_ms : 3000, (cx3) => {
+          if (!floorReads(shared(VIEW_SLOT))) return;
           cx3.spawn(async (cx4) => {
             if (await this.tickData()) cx4.notify();
           });
@@ -2224,7 +2272,7 @@ export default class Station extends View {
   // Terminals.
   keptView(own) {
     const v = String(shared("znd.view.before") || "terminals");
-    return v !== own && ["terminals", "settings", "burn", "git", "rules", "world"].indexOf(v) >= 0 ? v : "terminals";
+    return v !== own && ["terminals", "settings", "burn", "git", "rules", "skills", "machine", "files", "world"].indexOf(v) >= 0 ? v : "terminals";
   }
 
   // backView: show the view kept before an entry's view, else Terminals.
@@ -3347,6 +3395,10 @@ export default class Station extends View {
     const name = where.desk ? deskName(where.desk, r.words.no_name) : r.words.no_name;
     const age = fmtAge(r, a.since, Date.now());
     const kicker = fill(r.words.kicker, { space: a.space_name, n: where.n });
+    // The context fill of the unit of this agent, from the meter block of the Burn mod's slot (run B24).
+    const sp = (spaces() || []).find((x) => x.id === a.space);
+    const burn = shared("znd.burn.state");
+    const ctx = unitContext(r, burn && burn.data ? burn.data.meter : null, sp && sp.folder ? sp.folder : a.space_name, Date.now());
     const text = (value, size, token) => div().h(row).flex_none().flex().items_center().truncate().text_size(size)
       .text_color(this.tok(token)).tooltip(value).child(value);
     return box
@@ -3354,7 +3406,8 @@ export default class Station extends View {
       .child(text(name, 13, "text"))
       .child(h_flex().h(row).flex_none().items_center().gap(8)
         .child(div().text_size(12).text_color(this.tok(st.colour)).child(st.word))
-        .when(!!age, (el) => el.child(div().text_size(12).text_color(this.tok("text_dim")).child(age))))
+        .when(!!age, (el) => el.child(div().text_size(12).text_color(this.tok("text_dim")).child(age)))
+        .when(!!ctx, (el) => el.child(div().flex_1().min_w(0).truncate().text_size(12).text_color(this.tok(ctx.warn ? "warn" : "text_muted")).tooltip(ctx.tip).child(ctx.text))))
       .child(text(a.title || "", 12, "text_muted"))
       .child(this.strip.phase !== "empty" ? this.renderStrip(row) : this.renderQuestion(a, row))
       .child(div().flex_1())

@@ -98,6 +98,11 @@
                           "content": { "mod": "znd-settings" }
                         },
                         {
+                          "id": "waits",
+                          "type": "block",
+                          "content": { "mod": "next-move", "props": { "view": "waits" } }
+                        },
+                        {
                           "id": "burn",
                           "type": "block",
                           "content": { "mod": "burn", "props": { "view": "burn" } }
@@ -111,6 +116,36 @@
                           "id": "rules",
                           "type": "block",
                           "content": { "mod": "rules", "props": { "view": "rules" } }
+                        },
+                        {
+                          "id": "skills",
+                          "type": "block",
+                          "content": { "mod": "skills", "props": { "view": "skills" } }
+                        },
+                        {
+                          "id": "machine",
+                          "type": "block",
+                          "content": { "mod": "machine", "props": { "view": "machine" } }
+                        },
+                        {
+                          "id": "files",
+                          "type": "block",
+                          "content": { "mod": "znd-files", "props": { "view": "files" } }
+                        },
+                        {
+                          "id": "review",
+                          "type": "block",
+                          "content": { "mod": "git", "props": { "view": "review" } }
+                        },
+                        {
+                          "id": "plan",
+                          "type": "block",
+                          "content": { "mod": "plan", "props": { "view": "plan" } }
+                        },
+                        {
+                          "id": "hub-pass",
+                          "type": "block",
+                          "content": { "mod": "hub-pass", "props": { "view": "hub-pass" } }
                         },
                         {
                           "id": "themes",
@@ -161,6 +196,36 @@
                           "id": "panel-rules",
                           "type": "block",
                           "content": { "mod": "rules", "props": { "view": "panel" } }
+                        },
+                        {
+                          "id": "panel-skills",
+                          "type": "block",
+                          "content": { "mod": "skills", "props": { "view": "panel" } }
+                        },
+                        {
+                          "id": "panel-machine",
+                          "type": "block",
+                          "content": { "mod": "machine", "props": { "view": "panel" } }
+                        },
+                        {
+                          "id": "panel-files",
+                          "type": "block",
+                          "content": { "mod": "znd-files", "props": { "view": "panel" } }
+                        },
+                        {
+                          "id": "panel-review",
+                          "type": "block",
+                          "content": { "mod": "git", "props": { "view": "review-panel" } }
+                        },
+                        {
+                          "id": "panel-plan",
+                          "type": "block",
+                          "content": { "mod": "plan", "props": { "view": "panel" } }
+                        },
+                        {
+                          "id": "panel-pass",
+                          "type": "block",
+                          "content": { "mod": "hub-pass", "props": { "view": "panel" } }
                         },
                         {
                           "id": "panel-soon",

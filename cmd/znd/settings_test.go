@@ -362,7 +362,7 @@ func TestSettingsShowJSONShape(t *testing.T) {
 		}
 	}
 	var rows []map[string]any
-	if err := json.Unmarshal(top["settings"], &rows); err != nil || len(rows) != 8 {
+	if err := json.Unmarshal(top["settings"], &rows); err != nil || len(rows) != 10 {
 		t.Fatalf("settings = %v err %v", rows, err)
 	}
 	for _, row := range rows {
@@ -482,5 +482,39 @@ func TestSettingsSetInvalidShowsRawOld(t *testing.T) {
 	}
 	if !strings.Contains(out, "# change: gate_without_snapshot: foreman_reed -> refuse") {
 		t.Errorf("snippet = %q", out)
+	}
+}
+
+// Run B12: plan_weeks goes through the one key table. A value that is not 2 or 4 is refused as every other key
+// refuses a bad value (exit 4, nothing written); 4 is allowed; the show report holds the row with its two values,
+// so the settings mod draws it with no layout change.
+func TestSettingsSetPlanWeeks(t *testing.T) {
+	r := newSettingsRig(t)
+	p := r.put(r.data, `{"gate_without_snapshot": "refuse"}`)
+	if code, _, errs := r.run("settings", "set", "plan_weeks", "3", "--dry-run"); code != 4 || !strings.Contains(errs, "2 or 4") {
+		t.Errorf("plan_weeks 3: code %d err %q", code, errs)
+	}
+	if code, out, errs := r.run("settings", "set", "plan_weeks", "4", "--dry-run"); code != 0 {
+		t.Errorf("plan_weeks 4 dry run: code %d out %q err %q", code, out, errs)
+	}
+	if slurp(t, p) != `{"gate_without_snapshot": "refuse"}` {
+		t.Error("a dry run or a refused value changed the file")
+	}
+}
+
+func TestSettingsShowHoldsThePlanWeeksRow(t *testing.T) {
+	r := newSettingsRig(t)
+	code, out, errs := r.run("settings", "show", "--json")
+	if code != 0 {
+		t.Fatalf("code %d err %q", code, errs)
+	}
+	var rep settings.Report
+	if err := json.Unmarshal([]byte(out), &rep); err != nil {
+		t.Fatal(err)
+	}
+	e := rep.Entry("plan_weeks")
+	if e.Key == "" || e.Group != "Plan" || e.Current != "2" || !e.Valid || !e.Active || len(e.Values) != 2 ||
+		e.Values[0].Value != "2" || e.Values[1].Value != "4" {
+		t.Errorf("plan_weeks row = %+v", e)
 	}
 }

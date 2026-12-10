@@ -313,7 +313,7 @@ func TestSC6SettingsRowOpensPicker(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	row := fnBody(t, string(b), "  renderRow(e, enabled) {")
+	row := fnBody(t, string(b), "  renderRow(e, enabled, cw) {")
 	for _, need := range []string{"e.values.length === 0", "pick_in_theme", `"themes"`, "znd.view.before"} {
 		if !strings.Contains(row, need) {
 			t.Errorf("renderRow lacks %q", need)

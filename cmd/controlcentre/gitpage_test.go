@@ -178,9 +178,9 @@ func TestGitViewFollowsSwitchAndRoot(t *testing.T) {
 	if v.Root != root || len(v.Repos) != 1 || v.Repos[0].PRs != -1 || ghRuns != 0 {
 		t.Fatalf("switch off: root %q, repos %+v, gh runs %d", v.Root, v.Repos, ghRuns)
 	}
-	s := e.settings.get()
-	s.GitPRs = true
-	e.settings.set(s)
+	// The switch is git_read of znd.json now, not git_prs of controlcentre.json.
+	e.dataDir = t.TempDir()
+	writeTo(t, e.dataDir, "znd.json", `{"git_read":"github"}`)
 	v = read()
 	if v.Repos[0].PRs != 1 || ghRuns != 1 {
 		t.Errorf("switch on: PRs %d, gh runs %d", v.Repos[0].PRs, ghRuns)
@@ -308,7 +308,7 @@ func TestPageGitAsksAgainWhileLoading(t *testing.T) {
 // remotes; each section keeps its size and puts the rest behind "+N more".
 func TestPageGitRepoSections(t *testing.T) {
 	mustContain(t, "drawRepo", "laneEl(w.lane", "laneEl(br.lane", "'Worktrees, sessions matched by folder name'", "'Local branches'", "'Pull requests'",
-		"'Tags, newest first'", "'Remotes'", "w.sessions", "br.merged", "d.pr_line", "'Switch on GitHub pull requests in Settings to see them.'")
+		"'Tags, newest first'", "'Remotes'", "w.sessions", "br.merged", "d.pr_line", "'Set Git reading to Git and GitHub in Settings to see them.'")
 	mustContain(t, "gitSection", "'+' + (list.length - fit) + ' more'", "more.title", "data-title")
 }
 

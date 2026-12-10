@@ -14,6 +14,37 @@ import { appHome, home, exec, readTextFile, checking, theme, run, shared, setSha
 // The dock button of next-move puts a stamp here, so a reopened page reads again.
 const OPEN_SLOT = "znd.settings.open";
 
+// viewerSteps: what runs before pane.split opens the viewer. The viewer opens beside a terminal, so while
+// a centre view covers the terminals the mod shows Terminals first and keeps that view in znd.view.before,
+// so Back returns to it (run B26, step 8). Each mod holds its copy of this function: a mod cannot call another.
+function viewerSteps(view) {
+  const v = String(view || "terminals");
+  return v === "terminals" ? { terminals: false, before: "" } : { terminals: true, before: v };
+}
+
+// versionParts: the version line of the page. zndText is the answer of `znd --version` ("znd 0.1.0 (7485df6,
+// 2026-12-09)" or "... (no stamp)"), stamps maps a mod name to its stamp.json ({commit, date}) or null. A mod
+// whose commit differs from znd's is "older" or "newer" by date (else "differs"); a mod with no stamp is
+// "nostamp". The square mark goes on every state that is not "same" (rule A6 of the cockpit spec).
+function versionParts(rules, zndText, stamps, layout) {
+  const m = String(zndText || "").trim().match(/^znd\s+(\S+)(?:\s+\(([0-9a-f]+),\s*([0-9-]+)\))?/);
+  const zv = m ? m[1] : "";
+  const zc = m && m[2] ? m[2] : "";
+  const zd = m && m[3] ? m[3] : "";
+  const mods = [];
+  for (const name of Object.keys(stamps || {})) {
+    const s = stamps[name];
+    let state = "same";
+    if (!s || !s.commit) state = "nostamp";
+    else if (zc && s.commit !== zc) state = s.date && zd && s.date < zd ? "older" : s.date && zd && s.date > zd ? "newer" : "differs";
+    const word = state === "same" ? (s ? s.commit : "") : state === "nostamp" ? rules.version_words.nostamp : rules.version_words[state] + (s && s.commit ? " " + s.commit : "");
+    mods.push({ name: name, state: state, mark: state !== "same", text: name + " " + word });
+  }
+  const head = zv ? (zc ? "znd " + zv + " (" + zc + ", " + zd + ")" : "znd " + zv + " (" + rules.version_words.nostamp + ")") : rules.version_words.unknown;
+  const text = [head].concat(mods.map((x) => (x.mark ? rules.marks.square + " " : "") + x.text)).concat(layout ? [rules.version_words.layout + " " + layout] : []).join("  |  ");
+  return { text: text, mods: mods };
+}
+
 function fill(text, values) {
   let out = String(text);
   for (const k of Object.keys(values)) out = out.split("{" + k + "}").join(String(values[k]));
@@ -69,6 +100,27 @@ async function readJson(path) {
   } catch (e) {
     return null;
   }
+}
+
+// columnWidths: one width per value column and the width of the whole button group (run B28). A column is as
+// wide as the widest label any row puts in it (characters times label_char_px, plus the button padding and the
+// focus ring on both sides, rounded up to the grid), never under value_col_px. A row with no values holds one button, the picker,
+// in column 0. The hint starts one column_gap_px after the group.
+function columnWidths(r, settings) {
+  const need = (label) => Math.ceil((Math.ceil(String(label).length * r.label_char_px) + 2 * r.pad_px + 2 * r.focus_ring_px) / r.grid_px) * r.grid_px;
+  const cols = [r.value_col_px];
+  let picker = false;
+  for (const e of settings) {
+    const values = e.values || [];
+    if (values.length === 0) picker = true;
+    values.forEach((v, i) => {
+      cols[i] = Math.max(cols[i] || r.value_col_px, need(v.label));
+    });
+  }
+  if (picker) cols[0] = Math.max(cols[0], need(r.pick_in_theme));
+  let groupW = (cols.length - 1) * r.column_gap_px;
+  for (const c of cols) groupW += c;
+  return { cols: cols, group_w: groupW };
 }
 
 export default class ZndSettings extends View {
@@ -131,6 +183,7 @@ export default class ZndSettings extends View {
     this.busy = true;
     this.again = false;
     try {
+      await this.readVersions();
       await this.refreshOnce();
       while (this.again) {
         this.again = false;
@@ -139,6 +192,14 @@ export default class ZndSettings extends View {
     } finally {
       this.busy = false;
     }
+  }
+
+  // readVersions: `znd --version` and the stamp.json of each installed mod, read on each open. Nothing is written.
+  async readVersions() {
+    const stamps = {};
+    for (const name of this.rules.version_mods || []) stamps[name] = await readJson(appHome() + "/mods/" + name + "/stamp.json");
+    const res = await zndRun(this.rules, ["--version"]);
+    this.ver = { zndText: res && !res.rejected && res.code === 0 ? res.stdout : "", stamps: stamps };
   }
 
   async refreshOnce() {
@@ -175,7 +236,19 @@ export default class ZndSettings extends View {
   // A click on the file path opens znd.json in the build's own viewer mod (rule 13).
   openFile() {
     if (!this.report || !this.report.exists) return;
-    run("pane.split", { direction: "right", mod: this.rules.viewer_mod, props: { file: this.report.file } });
+    this.openInViewer(this.rules.viewer_mod, this.report.file);
+  }
+
+  // openInViewer: show Terminals first when a centre view covers them, then open the viewer beside a terminal.
+  openInViewer(mod, file) {
+    const p = viewerSteps(shared("znd.view"));
+    setShared("znd.view.before", p.before);
+    if (p.terminals) {
+      setShared("znd.view", "terminals");
+      run("layout.select", { stack: "body", child: "cockpit" });
+      run("layout.select", { stack: "centre", child: "terminals" });
+    }
+    run("pane.split", { direction: "right", mod: mod, props: { file: file } });
   }
 
   // A press on a value runs the dry run. Its stdout is the confirm text.
@@ -288,9 +361,10 @@ export default class ZndSettings extends View {
   // button has the five looks of UI rule 19: default, hover, pressed (active), a 2 px
   // focus ring, and off. An off button still takes the keyboard focus. Enter or Space
   // on a focused button presses it.
-  button(id, label, onClick, enabled) {
+  button(id, label, onClick, enabled, width) {
     const on = enabled !== false;
     return div().id(id).h(24).px(10).flex().items_center().rounded(4).track_focus(this.fh(id))
+      .when(!!width, (el) => el.w(width).flex_none())
       .bg(on ? this.tok("button") : this.tok("surface_raised"))
       .text_color(on ? this.tok("button_text") : this.tok("text_dim")).text_size(12)
       .focus((s) => s.border_2().border_color(this.tok("text")))
@@ -309,11 +383,11 @@ export default class ZndSettings extends View {
 
   // One value button of a setting row, with the same five looks. The current value is
   // marked (accent) and does nothing; off shows while an error is on screen.
-  valueButton(setting, v, current, enabled) {
+  valueButton(setting, v, current, enabled, width) {
     const isCurrent = setting.valid !== false && v.value === current;
     const on = enabled && !isCurrent;
     const id = "val-" + setting.key + "-" + v.value;
-    return div().id(id).h(24).px(10).flex().items_center().rounded(4).track_focus(this.fh(id))
+    return div().id(id).w(width).flex_none().h(24).px(10).flex().items_center().truncate().rounded(4).track_focus(this.fh(id))
       .bg(isCurrent ? this.tok("accent") : on ? this.tok("button") : this.tok("surface_raised"))
       .text_color(isCurrent ? this.tok("accent_text") : on ? this.tok("button_text") : this.tok("text_dim")).text_size(12)
       .tooltip(v.label)
@@ -350,17 +424,20 @@ export default class ZndSettings extends View {
     }
     if (rep && Array.isArray(rep.settings)) {
       const enabled = !this.err;
+      const cw = columnWidths(r, rep.settings);
       let group = "";
       for (const e of rep.settings) {
         if (e.group !== group) {
           group = e.group;
           rows.push(div().id("group-" + group).h(r.row_px).px(10).flex().items_center().text_size(12).text_color(this.tok("text_muted")).child(group));
         }
-        rows.push(this.renderRow(e, enabled));
+        rows.push(this.renderRow(e, enabled, cw));
       }
     } else if (!this.err) {
       rows.push(div().px(10).py(4).text_size(13).text_color(this.tok("text_muted")).child(this.loaded ? "No settings" : "Loading"));
     }
+    const vp = versionParts(r, this.ver ? this.ver.zndText : "", this.ver ? this.ver.stamps : {}, String(shared("layout") || ""));
+    rows.unshift(div().id("version-line").h(r.row_px).px(10).flex().items_center().overflow_x_scrollbar().text_size(11).text_color(this.tok(vp.mods.some((x) => x.mark) ? "warn" : "text_muted")).tooltip(vp.text).child(div().flex_none().whitespace_nowrap().child(vp.text)));
     return v_flex().id("settings-root").size_full().bg(this.tok("surface")).track_focus(this.focus)
       .on_mouse_down("back", () => this.showCentre("terminals"))
       // Rule 14: the mouse back button acts anywhere in the window while this page shows
@@ -407,7 +484,7 @@ export default class ZndSettings extends View {
   }
 
   // One dense row: title, the value buttons, the help line over the rest of the width.
-  renderRow(e, enabled) {
+  renderRow(e, enabled, cw) {
     const r = this.rules;
     let help = e.help;
     let warn = false;
@@ -417,15 +494,17 @@ export default class ZndSettings extends View {
     } else if (e.active === false) {
       help = this.rules.inactive_line + "  |  " + e.help;
     }
-    const buttons = h_flex().gap(4);
-    for (const v of e.values) buttons.child(this.valueButton(e, v, e.current, enabled));
+    // Columns (run B27 step 5, run B28): every row gives its group the width of the whole group, and every value
+    // button the width of its column, so the first buttons line up, then the second, and so on, and no label is cut.
+    const buttons = h_flex().w(cw.group_w).flex_none().gap(8);
+    e.values.forEach((v, i) => buttons.child(this.valueButton(e, v, e.current, enabled, cw.cols[i])));
     // A key with no fixed values (the scene) is picked in the picker: one button opens it, and
     // Back there returns to this page.
     if (e.values.length === 0) {
       buttons.child(this.button("pick-" + e.key, r.pick_in_theme, () => {
         setShared("znd.view.before", "settings");
         this.showCentre("themes");
-      }));
+      }, true, cw.cols[0]));
     }
     // Rule 8: the row with a pending change leads, the Theme rows recede.
     const pending = e.key === this.pendingKey();

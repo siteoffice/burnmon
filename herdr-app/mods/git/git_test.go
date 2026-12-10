@@ -31,7 +31,12 @@ func readFile(t *testing.T, rel string) string {
 var pureFns = []string{"pad2", "fmtExact", "fmtAge", "fill", "firstLine", "stageOf", "fitsTable", "isUnsafePath", "savePaths",
 	"saveChecks", "tagChecks", "buildArgv", "exitText", "stripPick", "stripCopy", "stripEdit", "stripOnDry", "stripConfirm",
 	"stripKey", "stripCancel", "stripSelect", "stripDone", "snapState", "applyTick", "countLine", "gridH", "gridPlan", "compactRows",
-	"keyOutcome", "landNote", "stripClickAway"}
+	"reviewCompactRows", "keyOutcome", "landNote", "stripClickAway", "isShown", "tickMark", "hiddenPublished", "detailExtra",
+	// The Review view (run B11).
+	"lastFolder", "reviewKey", "parseReviewKey", "groupFiles", "headlineOf", "landHandOff", "landGate", "landStripRepo",
+	"diffStart", "diffAnswer", "diffRows", "isListedRead", "reportOpen", "viewerSteps", "backChild",
+	// The repairs of the B11.3 blind check (run B11, turn B11.4).
+	"landState", "headMoved", "rowPress", "receiptRows"}
 
 func fnSource(t *testing.T, src, name string) string {
 	t.Helper()
@@ -126,7 +131,7 @@ out.detached = on(withLane(repo({ detached: true, branch: "" }), "Changes", "bad
 			t.Errorf("%s: buttons on = %q, want %q", k, got, w)
 		}
 	}
-	reasons := map[string]string{"conflicts": "conflicts", "noPr": "No pull request", "prsNotRead": "git_prs", "noGithub": "No GitHub remote"}
+	reasons := map[string]string{"conflicts": "conflicts", "noPr": "No pull request", "prsNotRead": "Git reading to github", "noGithub": "No GitHub remote"}
 	for k, w := range reasons {
 		f := m[k].(map[string]interface{})
 		if f["on"] != false || !strings.Contains(f["reason"].(string), w) {
@@ -351,17 +356,20 @@ func TestAgeFormat(t *testing.T) {
 	}
 }
 
-// old_snapshot_text: a snapshot without git_repos gives the "too old" line and no button.
-func TestOldSnapshotText(t *testing.T) {
+// list_state_text: the data is `znd git list --json` (run B26). off says Git reading is off, a missing
+// answer says znd gave nothing, a list with no read time says its own line. No "too old" state is left.
+func TestListStateText(t *testing.T) {
 	m := runJS(t, `
-out.old = snapState(rules, { written_at: "2026-12-09T10:00:00Z" }, Date.parse("2026-12-09T10:00:05Z")).kind;
+out.off = snapState(rules, { setting: "off", repos: [] }, 0).kind;
 out.missing = snapState(rules, null, 0).kind;
-out.repos = applyTick({}, { written_at: "x" }, 0).repos.length;
-out.fresh = snapState(rules, { written_at: "2026-12-09T10:00:00Z", git_repos: [] }, Date.parse("2026-12-09T10:00:30Z"));
-out.stale = snapState(rules, { written_at: "2026-12-09T10:00:00Z", git_repos: [] }, Date.parse("2026-12-09T10:01:30Z")).stale;
+out.bad = snapState(rules, { setting: "local", read_at: "2026-12-09T10:00:00Z" }, 0).kind;
+out.line = snapState(rules, { setting: "local", read_at: "", line: "No folder to scan.", repos: [] }, 0).kind;
+out.repos = applyTick({}, { read_at: "x", repos: [repo()] }, 0).repos.length;
+out.fresh = snapState(rules, { setting: "local", read_at: "2026-12-09T10:00:00Z", repos: [] }, Date.parse("2026-12-09T10:00:30Z"));
+out.stale = snapState(rules, { setting: "local", read_at: "2026-12-09T10:00:00Z", repos: [] }, Date.parse("2026-12-09T10:01:30Z")).stale;
 out.count = countLine(rules, [repo(), repo({ published: false })], { kind: "ok", stale: true, ageSec: 90 });
 `)
-	if asString(t, m, "old") != "old" || asString(t, m, "missing") != "missing" || m["repos"].(float64) != 0 {
+	if asString(t, m, "off") != "off" || asString(t, m, "missing") != "missing" || asString(t, m, "bad") != "bad" || asString(t, m, "line") != "line" || m["repos"].(float64) != 1 {
 		t.Errorf("snapState: %v", m)
 	}
 	if f := m["fresh"].(map[string]interface{}); f["kind"] != "ok" || f["stale"] != false || !asBool(t, m, "stale") {
@@ -376,14 +384,84 @@ out.count = countLine(rules, [repo(), repo({ published: false })], { kind: "ok",
 	if err := json.Unmarshal([]byte(readFile(t, "rules.json")), &rules); err != nil {
 		t.Fatal(err)
 	}
-	if rules.Words["too_old"] != "This BurnMon is too old to list repos" || rules.Words["no_snapshot"] == "" || rules.Words["no_repos"] != "No repos found under your roots" {
+	if _, has := rules.Words["too_old"]; has {
+		t.Error("rules.json still has the word too_old")
+	}
+	if rules.Words["git_off"] != "Git reading is off. Turn it on in Settings, Git reading." || rules.Words["no_snapshot"] == "" || rules.Words["no_repos"] != "No repos found under your roots" {
 		t.Errorf("words: %v", rules.Words)
 	}
 	src := readFile(t, "main.js")
-	for _, need := range []string{`st.kind === "old"`, `st.kind === "missing"`, "if (empty)"} {
+	for _, need := range []string{`st.kind === "off"`, `st.kind === "missing"`, `st.kind === "line"`, "if (empty)"} {
 		if !strings.Contains(src, need) {
 			t.Errorf("main.js lacks %q", need)
 		}
+	}
+	if strings.Contains(src, "snap.git_repos") || strings.Contains(src, "/.burnmon/snapshot.json") {
+		t.Error("main.js still reads the snapshot field git_repos")
+	}
+}
+
+// reads_on_demand: the mod reads only while one of its views shows. The compact view shows while the
+// panel is git, the full view while the centre view is git. The read is `znd git list --json`.
+func TestReadsOnDemand(t *testing.T) {
+	m := runJS(t, `
+out.panelOn = isShown("panel", "git", "terminals");
+out.panelOff = isShown("panel", "waits", "git");
+out.fullOn = isShown("git", "waits", "git");
+out.fullOff = isShown("git", "git", "terminals");
+`)
+	if !asBool(t, m, "panelOn") || asBool(t, m, "panelOff") || !asBool(t, m, "fullOn") || asBool(t, m, "fullOff") {
+		t.Errorf("isShown: %v", m)
+	}
+	src := readFile(t, "main.js")
+	if !strings.Contains(src, `["git", "list", "--json"`) {
+		t.Error("refresh must run znd git list --json")
+	}
+	tick := src[strings.Index(src, "cx.timer.every("):]
+	tick = tick[:strings.Index(tick, "\n    });")]
+	if !strings.Contains(tick, "this.shows()") {
+		t.Error("the timer must read only while a view shows (this.shows())")
+	}
+	if strings.Contains(src, "watchFolder(") {
+		t.Error("the mod must not wake on every write of the .burnmon folder")
+	}
+	confirm := src[strings.Index(src, "  confirm(cx, viaKey)"):]
+	confirm = confirm[:strings.Index(confirm, "  cancel(cx)")]
+	if !strings.Contains(confirm, "this.refresh(true)") {
+		t.Error("a Confirm must read once more with --refresh")
+	}
+}
+
+// look_faults (run B26, step 10): the stage name column holds a mark plus "Released" at 12 px on one line,
+// a cut name shows in full on hover, and a Save row draws a tick box (the Checkbox has no styling, so the
+// mod draws the indicator itself).
+func TestLookFaults(t *testing.T) {
+	m := runJS(t, `
+out.on = tickMark(rules, true); out.off = tickMark(rules, false);
+out.hidden = hiddenPublished([repo({ published: true }), repo({ published: false }), repo({ published: true })]);
+out.col = rules.stage_col_px;
+out.need = ("* " + "Released").length * 7.2;
+`)
+	if asString(t, m, "on") == asString(t, m, "off") || asString(t, m, "on") == "" || asString(t, m, "off") == "" {
+		t.Errorf("tick marks: on %q off %q", m["on"], m["off"])
+	}
+	if m["hidden"].(float64) != 2 {
+		t.Errorf("hiddenPublished = %v, want 2", m["hidden"])
+	}
+	if m["col"] == nil || m["col"].(float64) < m["need"].(float64) {
+		t.Errorf("stage_col_px = %v, need at least %v for a mark plus Released at 12 px", m["col"], m["need"])
+	}
+	src := readFile(t, "main.js")
+	detail := src[strings.Index(src, "  renderDetail("):strings.Index(src, "  renderStrip(")]
+	if !strings.Contains(detail, "r.stage_col_px") || !strings.Contains(detail, ".tooltip(s.stage") {
+		t.Error("the stage column must use stage_col_px and show a cut name on hover")
+	}
+	form := src[strings.Index(src, "  renderForm("):]
+	if !strings.Contains(form, "tickMark(") {
+		t.Error("a Save row must draw its tick box with tickMark")
+	}
+	if !strings.Contains(src, "hiddenPublished(") {
+		t.Error("the compact foot must count the published repos it hides")
 	}
 }
 
@@ -394,7 +472,7 @@ let s = stripPick(rules, repo({ files: ["a"] }), "save");
 s = stripEdit(s, { message: "half typed", checked: { a: true } });
 const before = JSON.stringify(s);
 const model = { strip: s, repos: [] };
-const next = applyTick(model, { written_at: "2026-12-09T10:00:00Z", git_repos: [repo()] }, 1);
+const next = applyTick(model, { read_at: "2026-12-09T10:00:00Z", repos: [repo()] }, 1);
 out.same = next.strip === s; out.unchanged = JSON.stringify(next.strip) === before;
 out.repos = next.repos.length;
 `)
@@ -440,7 +518,7 @@ func TestNoWrite(t *testing.T) {
 			t.Errorf("main.js names the write call %s", bad)
 		}
 	}
-	if !strings.Contains(imp[1], "readTextFile") || !strings.Contains(imp[1], "watchFolder") {
+	if !strings.Contains(imp[1], "readTextFile") || strings.Contains(imp[1], "watchFolder") {
 		t.Errorf("import line: %s", imp[1])
 	}
 }
@@ -468,7 +546,7 @@ func TestRecipeParts(t *testing.T) {
 		}
 		last = i
 	}
-	for _, line := range []string{"runs: znd git save, znd git share, znd git land, znd git tag, znd git sync\n", "acts: yes\n"} {
+	for _, line := range []string{"runs: znd git save, znd git share, znd git land, znd git tag, znd git sync, znd review show --json, znd review diff --json\n", "acts: yes\n"} {
 		if !strings.Contains(r, "\n"+line) {
 			t.Errorf("RECIPE.md lacks the line %q", strings.TrimSpace(line))
 		}
@@ -579,14 +657,14 @@ func TestWiring(t *testing.T) {
 		}
 	}
 	cat := readFile(t, herdrRoot+"/catalog.json")
-	for _, need := range []string{`"id": "git"`, `"does": "Reads repo stages from the BurnMon snapshot; runs znd git after your confirm."`,
+	for _, need := range []string{`"id": "git"`, `"does": "Reads repo stages; runs znd git after your confirm. Shows a pull request by risk before Land."`,
 		`"needs": ["groundwork-layout", "znd"]`, `"reason": "Writes the snapshot that lists your repos"`, `"recipe": "herdr-app/mods/git/RECIPE.md"`} {
 		if !strings.Contains(cat, need) {
 			t.Errorf("catalog lacks %s", need)
 		}
 	}
 	for _, mod := range []string{"burn", "next-move", "station"} {
-		if !strings.Contains(readFile(t, herdrRoot+"/mods/"+mod+"/main.js"), `["terminals", "settings", "burn", "git", "rules", "world"]`) {
+		if !strings.Contains(readFile(t, herdrRoot+"/mods/"+mod+"/main.js"), `["terminals", "settings", "burn", "git", "rules", "skills", "machine", "files", "world"]`) {
 			t.Errorf("%s keptView does not know the git view", mod)
 		}
 	}

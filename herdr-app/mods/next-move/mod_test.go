@@ -261,8 +261,8 @@ func TestViewsInstalledOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	all := installedViews(real, func(string) bool { return true })
-	if len(all) != 5 || all[0].ID != "next-move" || all[0].View != "waits" || all[1].ID != "burn" || all[1].View != "burn" || all[2].ID != "git" || all[2].View != "git" || all[3].ID != "rules" || all[3].View != "rules" || all[4].ID != "station" || all[4].View != "station" {
-		t.Fatalf("real catalog views = %+v, want next-move (waits), burn (burn), git (git), rules (rules), then station (station)", all)
+	if len(all) != 10 || all[0].ID != "next-move" || all[0].View != "waits" || all[1].ID != "burn" || all[1].View != "burn" || all[2].ID != "git" || all[2].View != "git" || all[3].ID != "rules" || all[3].View != "rules" || all[4].ID != "skills" || all[4].View != "skills" || all[5].ID != "machine" || all[5].View != "machine" || all[6].ID != "znd-files" || all[6].View != "files" || all[7].ID != "plan" || all[7].View != "plan" || all[8].ID != "hub-pass" || all[8].View != "hub-pass" || all[9].ID != "station" || all[9].View != "station" {
+		t.Fatalf("real catalog views = %+v, want next-move (waits), burn (burn), git (git), rules (rules), skills (skills), machine (machine), znd-files (files), plan (plan), hub-pass (hub-pass), then station (station)", all)
 	}
 	src := readFile(t, "main.js")
 	for _, need := range []string{"/mods/", "/mod.json", "readTextFile", "c.view"} {
@@ -639,5 +639,35 @@ func TestModFolders(t *testing.T) {
 		if !strings.Contains(readFile(t, d+"/main.js"), "export default class") {
 			t.Errorf("%s/main.js has no default exported View class", d)
 		}
+	}
+}
+
+// The Views list holds more views of one row (run B11): the git row lists Review next to Git, and an entry of
+// the rail with a centre view and no panel opens that view by one press and toggles back by the next.
+func TestViewsListHoldsTheReviewViewOfGit(t *testing.T) {
+	src := readFile(t, "main.js")
+	for _, need := range []string{"Array.isArray(c.views)", `e.centre && !e.child`} {
+		if !strings.Contains(src, need) {
+			t.Errorf("main.js lacks %q", need)
+		}
+	}
+	var real []struct {
+		ID    string `json:"id"`
+		Views []struct {
+			ID    string `json:"id"`
+			Title string `json:"title"`
+		} `json:"views"`
+	}
+	if err := json.Unmarshal([]byte(readFile(t, root+"/herdr-app/catalog.json")), &real); err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, r := range real {
+		if r.ID == "git" && len(r.Views) == 1 && r.Views[0].ID == "review" && r.Views[0].Title == "Review" {
+			found = true
+		}
+	}
+	if !found {
+		t.Error("the git catalog row does not list the view review")
 	}
 }

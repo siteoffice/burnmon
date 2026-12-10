@@ -7,8 +7,10 @@ import (
 )
 
 // actingCommands are the znd commands that change something or write an audit
-// line. "settings set" is the only one of two words; "settings show" reads.
-var actingCommands = []string{"answer", "git", "update-mods", "audit", "settings set"}
+// line. "settings set" and the three "meter" commands have two words; "settings
+// show" reads. "meter write" writes a file, so no panel may name it.
+var actingCommands = []string{"answer", "git", "update-mods", "audit", "settings set",
+	"meter write", "meter install", "meter uninstall"}
 
 // checkRecipe reads the RECIPE.md of a mod row and applies the runs and acts
 // rules. It reads only the two lines and never starts a program.
@@ -81,8 +83,8 @@ func actingIn(runs string) string {
 			continue
 		}
 		cmd := f[1]
-		if f[1] == "settings" && len(f) > 2 {
-			cmd = "settings " + f[2]
+		if (f[1] == "settings" || f[1] == "meter") && len(f) > 2 {
+			cmd = f[1] + " " + f[2]
 		}
 		for _, a := range actingCommands {
 			if cmd == a {

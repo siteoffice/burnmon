@@ -194,10 +194,18 @@ function noticeOf(rules, st) {
   return null;
 }
 
+// viewerSteps: what runs before pane.split opens the viewer. The viewer opens beside a terminal, so while
+// a centre view covers the terminals the mod shows Terminals first and keeps that view in znd.view.before,
+// so Back returns to it (run B26, step 8). Each mod holds its copy of this function: a mod cannot call another.
+function viewerSteps(view) {
+  const v = String(view || "terminals");
+  return v === "terminals" ? { terminals: false, before: "" } : { terminals: true, before: v };
+}
+
 // viewOpened: whether this block's view shows now, and whether it just opened (it did not show at the last
-// render). The compact panel always shows; the full view shows while znd.view is rules.
-function viewOpened(kind, view, wasShown) {
-  const shown = kind === "panel" || view === "rules";
+// render). The compact panel shows while znd.panel is rules; the full view shows while znd.view is rules.
+function viewOpened(kind, view, wasShown, panel) {
+  const shown = kind === "panel" ? panel === "rules" : view === "rules";
   return { shown: shown, open: shown && !wasShown };
 }
 
@@ -269,6 +277,22 @@ async function znd(rules) {
   }
 }
 
+// fullLayout: the one layout of every full view (run B27, step 2). Three parts in this order: a head row, a
+// body with the list left and the detail right, and a foot strip across the whole width at the bottom, footRows
+// grid rows high. The list and the detail each scroll inside themselves, both ways; the page never scrolls
+// (rule 11). parts: id, head (children of the head row), list, detail, foot (children of the foot strip),
+// footEmpty (the one muted line when foot is empty), footRows, detailPx. ui holds the gpui builders and tok.
+function fullLayout(ui, grid, parts) {
+  const foot = parts.foot && parts.foot.length > 0 ? parts.foot : [parts.footEmpty];
+  return ui.v_flex().id(parts.id + "-root").size_full().bg(ui.tok("surface"))
+    .child(ui.h_flex().id(parts.id + "-head").h(grid.row + grid.gap).flex_none().px(grid.gap).gap(grid.gap).items_center().children(parts.head))
+    .child(ui.h_flex().id(parts.id + "-body").flex_1().min_h(0).gap(grid.gap).px(grid.gap)
+      .child(ui.v_flex().id(parts.id + "-list").flex_1().min_w(0).h_full().overflow_scrollbar().children(parts.list))
+      .child(ui.v_flex().id(parts.id + "-detail").w(parts.detailPx).flex_none().h_full().overflow_scrollbar().children(parts.detail)))
+    .child(ui.v_flex().id(parts.id + "-foot").w_full().h((parts.footRows || 6) * grid.row).flex_none().px(grid.gap)
+      .bg(ui.tok("surface_raised")).overflow_hidden().children(foot));
+}
+
 export default class Rules extends View {
   init(initProps, cx) {
     const given = props() || initProps || {};
@@ -325,6 +349,7 @@ export default class Rules extends View {
     cx.timer.every(this.rules.tick_ms, (cx2) => {
       const w = window();
       if (w && w.visible === false) return;
+      if (!this.wasShown) return; // no view of this mod shows: no run (run B26)
       cx2.spawn(async (cx3) => {
         if (!this.tokensOk) await this.loadStatic();
         await this.maybeRun(false);
@@ -377,7 +402,19 @@ export default class Rules extends View {
   openSource(rule) {
     const s = openSource(this.rules, rule);
     if (!s.on) return;
-    run("pane.split", { direction: "right", mod: "znd-viewer", props: { file: s.path } });
+    this.openInViewer("znd-viewer", s.path);
+  }
+
+  // openInViewer: show Terminals first when a centre view covers them, then open the viewer beside a terminal.
+  openInViewer(mod, file) {
+    const p = viewerSteps(shared("znd.view"));
+    setShared("znd.view.before", p.before);
+    if (p.terminals) {
+      setShared("znd.view", "terminals");
+      run("layout.select", { stack: "body", child: "cockpit" });
+      run("layout.select", { stack: "centre", child: "terminals" });
+    }
+    run("pane.split", { direction: "right", mod: mod, props: { file: file } });
   }
 
   focusTerminal() {
@@ -395,7 +432,7 @@ export default class Rules extends View {
   // back: the view before the full Rules view, else Terminals.
   back() {
     const v = String(shared("znd.view.before") || "terminals");
-    const child = v !== "rules" && ["terminals", "settings", "burn", "git", "world"].indexOf(v) >= 0 ? v : "terminals";
+    const child = v !== "rules" && ["terminals", "settings", "burn", "git", "skills", "machine", "files", "world"].indexOf(v) >= 0 ? v : "terminals";
     setShared("znd.view", child);
     // The value "world" is the body child; every other value is a centre child of the cockpit.
     if (child === "world") {
@@ -411,7 +448,7 @@ export default class Rules extends View {
     this.rcx = cx;
     this.fhRelease();
     // A run starts when the view opens, not only when the mod loads (a run in flight makes this a no-op).
-    const vo = viewOpened(this.kind, String(shared("znd.view") || "terminals"), this.wasShown);
+    const vo = viewOpened(this.kind, String(shared("znd.view") || "terminals"), this.wasShown, String(shared("znd.panel") || ""));
     this.wasShown = vo.shown;
     if (vo.open) cx.spawn(async (cx2) => { await this.maybeRun(true); cx2.notify(); });
     if (!this.tokensOk) return this.renderNoTokens();
@@ -505,8 +542,9 @@ export default class Rules extends View {
       .child(this.mono(div().h(plan[2].height).flex().items_center().truncate().tooltip(w.foot_compact), 11, "text_muted").child(w.foot_compact));
   }
 
-  // renderFull: the full view. Three parts of fixed size: head (back, count line, source), the rule rows on
-  // the left, the detail of the selected rule on the right. The list scrolls inside itself, vertical only.
+  // renderFull: the full view, the shared layout of run B27: the head row (Back, the count line, the source and
+  // age, Refresh), the body (the rule rows left, the detail of the selected rule right, each scrolling inside
+  // itself) and the foot strip across the full width (Open source, or the one muted line when no rule is picked).
   renderFull(cx) {
     const r = this.rules;
     const w = r.words;
@@ -516,24 +554,31 @@ export default class Rules extends View {
     const count = st.doc ? countLine(r, st.doc.counts) : "";
     const age = st.atMs ? sourceLine(r, (Date.now() - st.atMs) / 1000) : "";
     const problem = st.doc ? reportProblem(r, st.doc) : "";
-    const head = h_flex().h(r.row_px).px(8).gap(8).items_center()
-      .child(this.button("rules-back", w.back, () => this.back(), true))
-      .child(this.mono(div().flex_1().truncate().tooltip(count), 13, "text").child(count))
-      .child(this.mono(div().flex_none().tooltip(age + (st.atMs ? " | " + fmtExact(st.atMs) : "")), 12, "text_dim").child(age));
     const sel = pickRule(list, this.selected);
-    const left = v_flex().flex_1().h_full();
-    if (problem) left.child(this.mono(div().h(r.row_px).px(8).flex().items_center().truncate().tooltip(problem), 12, "warn").child(problem));
+    const ui = { v_flex: v_flex, h_flex: h_flex, div: div, tok: (n) => this.tok(n) };
+    const head = [
+      this.button("rules-back", w.back, () => this.back(), true),
+      this.mono(div().flex_1().truncate().tooltip(count), 13, "text").child(count),
+      this.mono(div().flex_none().tooltip(age + (st.atMs ? " | " + fmtExact(st.atMs) : "")), 12, "text_dim").child(age),
+      this.button("rules-refresh", w.refresh, (e, cx2) => { cx2.spawn(async (cx3) => { await this.maybeRun(true); cx3.notify(); }); }, !st.running, true),
+    ];
+    let rows = [];
+    if (problem) rows.push(this.mono(div().h(r.row_px).px(8).flex().items_center().truncate().tooltip(problem), 12, "warn").child(problem));
     if (note) {
-      left.child(this.mono(div().p(10).tooltip(note.head), 13, note.token).child(note.head))
-        .child(this.mono(div().px(10).tooltip(note.tail), 12, "text_muted").child(note.tail));
+      rows.push(this.mono(div().p(10).tooltip(note.head), 13, note.token).child(note.head));
+      rows.push(this.mono(div().px(10).tooltip(note.tail), 12, "text_muted").child(note.tail));
     } else {
-      left.child(this.renderColumns()).child(v_flex().flex_1().overflow_y_scrollbar().children(list.map((rule) => this.renderRow(rule, sel))));
+      rows = rows.concat([this.renderColumns()]).concat(list.map((rule) => this.renderRow(rule, sel)));
     }
-    return v_flex().id("rules-root").size_full().bg(this.tok("surface")).track_focus(this.focus)
+    const s = sel ? openSource(r, sel) : null;
+    const foot = s ? [h_flex().h(r.row_px).flex_none().gap(8).items_center().child(this.button("rules-open-source", w.open_source, () => this.openSource(sel), s.on, false, s.reason))] : [];
+    return fullLayout(ui, r.grid, {
+      id: "rules", head: head, list: rows, detail: this.renderDetail(sel), foot: foot, footRows: r.foot_rows,
+      footEmpty: this.mono(div().h(r.grid.row).flex().items_center().truncate().tooltip(w.foot_empty), 11, "text_muted").child(w.foot_empty),
+      detailPx: r.detail_px,
+    }).track_focus(this.focus)
       .on_mouse_down("back", () => this.back())
-      .on_window_mouse_up("back", () => this.back())
-      .child(head)
-      .child(h_flex().flex_1().child(left).child(this.renderDetail(sel)));
+      .on_window_mouse_up("back", () => this.back());
   }
 
   renderColumns() {
@@ -570,33 +615,32 @@ export default class Rules extends View {
       .child(this.mono(div().w(50).flex_none().tooltip(last && rule.catches.last ? fmtExact(Date.parse(rule.catches.last)) : ""), 12, "text_muted").child(last));
   }
 
-  // renderDetail: fixed width. For the selected rule: the full sentence, the state, the source file and
-  // line, each enforcer with found or not found, the wall line, the note, where the catches were looked
-  // for, and the button Open source.
+  // renderDetail: the children of the detail section. For the selected rule: the full sentence, the state, the
+  // source file and line, each enforcer with found or not found, the wall line, the note and where the catches
+  // were looked for. The button Open source is in the foot strip.
   renderDetail(rule) {
     const r = this.rules;
     const w = r.words;
-    const box = v_flex().id("rules-detail").w(r.detail_px).h_full().flex_none().px(8).py(4).gap(2).bg(this.tok("surface_raised")).overflow_hidden();
-    if (!rule) return box.child(this.mono(div().tooltip(w.detail_hover), 12, "text_dim").child(w.no_rule));
+    const box = [];
+    if (!rule) return [this.mono(div().tooltip(w.detail_hover), 12, "text_dim").child(w.no_rule)];
     const line = (a, b, c) => h_flex().min_h(r.row_px).gap(8).items_start()
       .child(this.mono(div().w(70).flex_none(), 11, "text_muted").child(a))
       .child(this.mono(div().flex_1().tooltip(b), 12, c || "text").child(b));
-    box.child(this.mono(div().tooltip(rule.sentence), 13, "text").child(rule.sentence));
-    box.child(line(w.label_state, stateMark(r, rule.state) + " " + stateWord(r, rule.state), stateToken(r, rule.state)));
+    box.push(this.mono(div().tooltip(rule.sentence), 13, "text").child(rule.sentence));
+    box.push(line(w.label_state, stateMark(r, rule.state) + " " + stateWord(r, rule.state), stateToken(r, rule.state)));
     const src = rule.source ? rule.source + (rule.source_line ? ":" + rule.source_line : "") : w.no_source;
-    box.child(line(w.label_source, src, rule.source ? "text" : "text_muted"));
+    box.push(line(w.label_source, src, rule.source ? "text" : "text_muted"));
     const wall = wallText(r, rule);
-    if (wall) box.child(line("", wall, "text_muted"));
-    if ((rule.guards || []).length === 0) box.child(line(w.label_guards, w.by_hand, "text_muted"));
+    if (wall) box.push(line("", wall, "text_muted"));
+    if ((rule.guards || []).length === 0) box.push(line(w.label_guards, w.by_hand, "text_muted"));
     for (const g of (rule.guards || [])) {
       const text = g.match + " (" + g.scope + ", " + (g.found ? w.found : w.not_found) + ")";
-      box.child(line(w.label_guards, text, g.found ? "text" : "warn").tooltip(g.where));
+      box.push(line(w.label_guards, text, g.found ? "text" : "warn").tooltip(g.where));
     }
-    box.child(line("", w.found_note + " " + w.harness_note, "text_muted"));
-    if (rule.note) box.child(line(w.label_note, rule.note, "text_muted"));
-    box.child(line(w.label_catches, catchesText(r, rule), "text"));
-    for (const l of logLines(r, this.cur().doc)) box.child(line("", l, "text_muted"));
-    const s = openSource(r, rule);
-    return box.child(div().flex_1()).child(h_flex().h(r.row_px).items_center().child(this.button("rules-open-source", w.open_source, () => this.openSource(rule), s.on, false, s.reason)));
+    box.push(line("", w.found_note + " " + w.harness_note, "text_muted"));
+    if (rule.note) box.push(line(w.label_note, rule.note, "text_muted"));
+    box.push(line(w.label_catches, catchesText(r, rule), "text"));
+    for (const l of logLines(r, this.cur().doc)) box.push(line("", l, "text_muted"));
+    return box;
   }
 }

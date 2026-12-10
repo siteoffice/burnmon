@@ -15,8 +15,11 @@ import (
 
 	"burnmon/internal/controls"
 	"burnmon/internal/controlsenv"
+	"burnmon/internal/files"
 	"burnmon/internal/livecmd"
 	"burnmon/internal/rules"
+	"burnmon/internal/settings"
+	"burnmon/internal/skills"
 	"burnmon/internal/snapshot"
 	"burnmon/internal/store"
 	"burnmon/internal/waitscmd"
@@ -46,6 +49,22 @@ type deps struct {
 	live func(warn io.Writer) livecmd.Env
 	// rules is where the read command rules looks; nil means there is nothing to read.
 	rules func() rules.Env
+	// gitList is the environment of the read command git list; nil means the folders of settings.
+	gitList func() settings.GitListEnv
+	// skills is where the read command skills looks; nil means there is nothing to read.
+	skills func() skills.Env
+	// machine is where the read command machine looks; nil means there is nothing to read.
+	machine func() machineEnv
+	// files is where the read command files looks; nil means there is nothing to read.
+	files func() files.Env
+	// review is where the read command review looks; nil means there is nothing to read.
+	review func() reviewEnv
+	// hub is where the read command hub looks; nil means there is nothing to read.
+	hub func() hubEnv
+	// meter is where znd meter looks; nil means there is nothing to read or change.
+	meter func() meterEnv
+	// stdin is what znd meter write reads; nil means an empty input.
+	stdin io.Reader
 }
 
 func realDeps() deps {
@@ -81,6 +100,13 @@ func realDeps() deps {
 			return rules.Env{ExeDir: exeDir, DataDir: dataDir, ClaudeDir: filepath.Join(home, ".claude"),
 				LogPaths: []string{filepath.Join(cwd, ".groundwork", "agent-log.ndjson")}, Now: time.Now}
 		},
+		skills:    func() skills.Env { return realSkillsEnv(exeDir, dataDir) },
+		machine:   func() machineEnv { return realMachineEnv(exeDir, dataDir) },
+		files:     func() files.Env { return realFilesEnv(exeDir, dataDir) },
+		review:    func() reviewEnv { return realReviewEnv(exeDir, dataDir) },
+		hub:       func() hubEnv { return realHubEnv(exeDir, dataDir) },
+		meter:     func() meterEnv { return realMeterEnv(exeDir, dataDir) },
+		stdin:     os.Stdin,
 		zndConfig: func() (controlsenv.ZndConfig, error) { return controlsenv.LoadZndConfig(exeDir, dataDir) },
 		env: func(z controlsenv.ZndConfig) controls.Env {
 			snapPath, _ := snapshot.DefaultPath()
@@ -100,10 +126,23 @@ const usage = "usage: znd answer <gate-wait-id> approve|send-back (--dry-run | -
 	"       znd audit --control <name> --target <text> --exit <code>\n" +
 	"       znd waits [--json] [-foreman <dir>] [-config <file>] [-snapshot <file>]   (read command)\n" +
 	"       znd live [--json] [-config <file>]   (read command)\n" +
+	"       znd git list --json [--refresh] [--root <path>]   (read command)\n" +
 	"       znd settings show --json   (read command)\n" +
 	"       znd settings set <key> <value> (--dry-run | --yes)\n" +
 	"       znd skin --json   (read command)\n" +
-	"       znd rules --json   (read command)"
+	"       znd rules --json   (read command)\n" +
+	"       znd skills --json   (read command)\n" +
+	"       znd machine --json [--full]   (read command)\n" +
+	"       znd files outputs --json [--since <hours>] [--limit <n>]   (read command)\n" +
+	"       znd files list --json --root <folder> [--dir <folder>]   (read command)\n" +
+	"       znd files peek --json --root <folder> --path <file> [--lines <n>]   (read command)\n" +
+	"       znd review show --json --cwd <repo> --pr <n|current>   (read command)\n" +
+	"       znd review diff --json --cwd <repo> --pr <n|current> --file <path> [--lines <n>]   (read command)\n" +
+	"       znd hub show --json --root <folder> [--root <folder> ...]   (read command)\n" +
+	"       znd plan show --json --root <folder> [--root <folder> ...] [--weeks 2|4]   (read command)\n" +
+	"       znd meter write   (status line command: reads JSON on standard input, always exits 0)\n" +
+	"       znd meter install [--claude-settings <file>] (--dry-run | --yes)\n" +
+	"       znd meter uninstall [--claude-settings <file>] (--dry-run | --yes)"
 
 func run(args []string, stdout, stderr io.Writer, d deps) int {
 	if len(args) == 0 {
@@ -114,6 +153,9 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 	case "answer":
 		return runAnswer(args[1:], stdout, stderr, d)
 	case "git":
+		if len(args) > 1 && args[1] == "list" {
+			return runGitList(args[2:], stdout, stderr, d)
+		}
 		return runGit(args[1:], stdout, stderr, d)
 	case "update-mods":
 		return runUpdateMods(args[1:], stdout, stderr, d)
@@ -129,8 +171,22 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		return runSkin(args[1:], stdout, stderr, d)
 	case "rules":
 		return runRules(args[1:], stdout, stderr, d)
+	case "skills":
+		return runSkills(args[1:], stdout, stderr, d)
+	case "machine":
+		return runMachine(args[1:], stdout, stderr, d)
+	case "files":
+		return runFiles(args[1:], stdout, stderr, d)
+	case "review":
+		return runReview(args[1:], stdout, stderr, d)
+	case "hub":
+		return runHub(args[1:], stdout, stderr, d)
+	case "plan":
+		return runPlan(args[1:], stdout, stderr, d)
+	case "meter":
+		return runMeter(args[1:], stdout, stderr, d)
 	case "--version":
-		fmt.Fprintln(stdout, "znd "+version)
+		fmt.Fprintln(stdout, versionLine())
 		return exitOK
 	}
 	fmt.Fprintf(stderr, "unknown command %q\n%s\n", args[0], usage)
@@ -183,6 +239,10 @@ func runLive(args []string, stdout, stderr io.Writer, d deps) int {
 	env := livecmd.Env{Now: d.now, Warn: stderr}
 	if d.live != nil {
 		env = d.live(stderr)
+	}
+	// The meter folder is where "znd meter write" keeps the status line figures.
+	if env.MeterDir == "" && d.meter != nil {
+		env.MeterDir = d.meter().Dir
 	}
 	return livecmd.Run(stdout, args, env)
 }

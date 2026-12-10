@@ -1,8 +1,9 @@
 // git: the Herdr mod of the Git panel. One file, two views chosen by props.view: panel (the compact
 // panel in the panel column of the cockpit) and git (the full view in the centre stack).
 //
-// It reads git_repos[] of the BurnMon snapshot file. The stage line of every repo comes from BurnMon
-// (internal\centre, the rule the Control Centre Git page uses); this file works out no stage. The five
+// It reads `znd git list --json` (one reader with a cache of 30 s, set by the setting git_read) and only
+// while one of its views shows. The stage line of every repo comes from internal\centre, the rule the
+// Control Centre Git page uses; this file works out no stage. The five
 // buttons (Save, Share, Land, Tag, Sync) run `znd git <recipe> --cwd <repo>` with the flags below and
 // --dry-run, show the snippet, and after a Confirm run the same argument list with --yes. The mod runs
 // only `znd`, never a shell, and writes no file. Land needs a second press on its Confirm button.
@@ -12,11 +13,13 @@
 // them. Words, limits and argument templates live in rules.json.
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState, Checkbox } from "gpui-base";
-import { appHome, home, exec, readTextFile, watchFolder, checking, theme, run, props, shared, setShared, terminals, spaces, panes, focused, window } from "herdr";
+import { appHome, home, exec, readTextFile, checking, theme, run, props, shared, setShared, terminals, spaces, panes, focused, window } from "herdr";
 
 // The shared slots: the data both views read, the pick the compact view hands to the full view.
 const SLOT = "znd.git.state";
 const PICK = "znd.git.pick";
+// The pull request the Review view shows: "<repo folder>|<number or current>", set by the first Land press.
+const REVIEW_PR = "znd.review.pr";
 const PROGRAM = "znd";
 
 function pad2(n) {
@@ -246,20 +249,227 @@ function stripDone(rules, s, res) {
   return stripCopy(s, { phase: "done", result: exitText(rules, res.code, res.stderr) });
 }
 
-// snapState: what the data says. missing: no snapshot read. old: a snapshot without git_repos (an older
-// BurnMon). ok: repos, and stale once written_at is older than stale_after_s.
+// snapState: what the data says. missing: znd gave no answer. off: the setting git_read is off. bad: an
+// answer without repos. line: nothing was read and the answer says why (no folder to scan). ok: repos,
+// and stale once read_at is older than stale_after_s.
 function snapState(rules, snap, nowMs) {
   if (!snap) return { kind: "missing" };
-  if (!Array.isArray(snap.git_repos)) return { kind: "old" };
-  const written = Date.parse(snap.written_at);
-  const age = isFinite(written) ? Math.max(0, (nowMs - written) / 1000) : null;
+  if (snap.setting === "off") return { kind: "off" };
+  if (!Array.isArray(snap.repos)) return { kind: "bad" };
+  const read = Date.parse(snap.read_at);
+  if (!isFinite(read) && snap.line) return { kind: "line", line: snap.line };
+  const age = isFinite(read) ? Math.max(0, (nowMs - read) / 1000) : null;
   return { kind: "ok", ageSec: age, stale: age === null || age > rules.stale_after_s };
+}
+
+// tickMark: the indicator of a Save row. The Checkbox has no styling, so the mod draws it (rules.tick_marks).
+// detailExtra: the lines of the right half under the six stages: the open branches (name, kind, where each
+// stops) and the worktrees (name, branch, changed count or "clean", the sessions in its folder). An empty list
+// gets one plain line, so the half never reads as broken (rule 20).
+function detailExtra(rules, repo) {
+  const w = rules.words;
+  const branches = (repo.open_branches || []).map((b) => ({ text: b.name + " (" + (b.kind || "branch") + ")", note: b.note || "" }));
+  if (branches.length === 0) branches.push({ text: w.no_open_branches, note: "" });
+  const worktrees = (repo.worktrees || []).map((x) => {
+    const where = x.detached || !x.branch ? w.detached : x.branch;
+    const state = x.missing ? w.worktree_missing : x.dirty > 0 ? fill(w.worktree_dirty, { n: x.dirty }) : w.worktree_clean;
+    const note = [state].concat(x.main ? [w.worktree_main] : [], x.sessions || []).join(", ");
+    return { text: x.name + " on " + where, note: note };
+  });
+  if (worktrees.length === 0) worktrees.push({ text: w.no_worktrees, note: "" });
+  return { branches: branches, worktrees: worktrees };
+}
+
+function tickMark(rules, on) {
+  return on ? rules.tick_marks.on : rules.tick_marks.off;
+}
+
+// hiddenPublished: how many published repos the compact list leaves out (it lists the open ones only).
+function hiddenPublished(repos) {
+  return repos.filter((r) => r.published).length;
+}
+
+// isShown: whether a view of this mod shows. The compact view (kind panel) shows while the panel column
+// holds Git; the full view (kind git) shows while the centre stack holds Git. A hidden view reads nothing.
+function isShown(kind, panel, view) {
+  if (kind === "review") return String(view || "") === "review";
+  if (kind === "review-panel") return String(panel || "") === "review";
+  return kind === "panel" ? String(panel || "") === "git" : String(view || "") === "git";
+}
+
+// ---- The Review view (run B11): the pure rules. The class below only draws and calls them. ----
+
+// reviewKey: the shared value znd.review.pr, "<repo folder>|<pull request number>". An empty number means
+// the pull request of the branch checked out in the repo ("current"), because the repo list has only a count.
+function reviewKey(repoPath, pr) {
+  return String(repoPath) + "|" + (pr ? String(pr) : "current");
+}
+
+function parseReviewKey(raw) {
+  const s = String(raw || "");
+  const i = s.lastIndexOf("|");
+  if (i <= 0) return null;
+  return { repo: s.slice(0, i), pr: s.slice(i + 1) || "current" };
+}
+
+// groupFiles: the files in the six layers, riskiest first; a layer with no file is not listed. Inside a layer
+// the files are sorted by path. folded is a map layer -> true for a group the person folded.
+function groupFiles(rules, files, folded) {
+  const out = [];
+  for (const layer of rules.layers) {
+    const rows = (files || []).filter((f) => f.layer === layer).sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+    if (rows.length === 0) continue;
+    out.push({ layer: layer, word: rules.layer_words[layer] || layer, count: rows.length, folded: !!(folded && folded[layer]), rows: rows });
+  }
+  return out;
+}
+
+// headlineOf: the one fact that stands out on the accept card, the first that holds: policy files, acting
+// code, failing checks, no pass receipt, running checks, no checks, else the calm line. A fact, never a verdict.
+function headlineOf(rules, doc) {
+  const h = rules.headlines;
+  const c = (doc && doc.layer_counts) || {};
+  if (c.policy > 0) return c.policy === 1 ? h.policy_one : fill(h.policy_many, { n: c.policy });
+  if (c.acting > 0) return c.acting === 1 ? h.acting_one : fill(h.acting_many, { n: c.acting });
+  const checks = doc && doc.pr ? doc.pr.checks : "";
+  if (checks === "fail") return h.checks_fail;
+  // A diff that was too large or too slow was never read for acting code, so it never reads as calm.
+  if (doc && doc.diff_note) return doc.diff_note;
+  const rec = doc && doc.receipt;
+  if (!(rec && rec.found)) return (rec && rec.reason) || h.no_receipt;
+  if (checks === "pending") return h.checks_pending;
+  if (checks === "") return h.no_checks;
+  return h.calm;
+}
+
+// landHandOff: the first Land press in the Git panel or the Git view. It sets the pull request to review and
+// the view to Review, keeps the view before it, and runs no znd command (the plan holds no argument list).
+function landHandOff(repo, nowView) {
+  const now = String(nowView || "terminals");
+  return { key: reviewKey(repo.path, ""), view: "review", before: now !== "review" ? now : null };
+}
+
+// landGate: the check before the first Land press in Review. fresh is the answer of a new `znd review show`,
+// or null when that read failed. A pull request that is not open, or whose head moved, turns Land off.
+function landGate(rules, onScreenSha, fresh) {
+  const w = rules.words;
+  if (!fresh || !fresh.pr) return { ok: false, text: "" };
+  if (fresh.pr.state !== "OPEN") return { ok: false, text: w.review_closed };
+  if (fresh.pr.head_sha !== onScreenSha) return { ok: false, text: w.review_changed };
+  return { ok: true, text: "" };
+}
+
+// landState: whether the Land button works, and the hover when it does not. A read error (gh signed out, a
+// timeout) turns it off with the error line, a merged or closed pull request with its own line.
+function landState(rules, doc, err) {
+  if (err) return { on: false, tip: err };
+  if (!doc) return { on: false, tip: "" };
+  if (doc.pr.state !== "OPEN") return { on: false, tip: rules.words.review_closed };
+  return { on: true, tip: "" };
+}
+
+// headMoved: a head that differs from the one the screen showed means the diff on screen is of the old head.
+// It returns the diff state with a newer sequence number and no diff, and the picked file to read again, or
+// no pick when that file left the pull request. A first read (no old head) is no move.
+function headMoved(st, selected, oldSha, doc) {
+  const sha = doc && doc.pr ? doc.pr.head_sha : "";
+  if (!oldSha || !sha || oldSha === sha) return { moved: false, st: st, selected: selected, reread: "" };
+  const still = (doc.files || []).some((f) => f.path === selected);
+  return { moved: true, st: Object.assign({}, st, { latest: st.latest + 1, diff: null }), selected: still ? selected : "", reread: still ? selected : "" };
+}
+
+// rowPress: Enter on a focused row of the layers list does what a single click does.
+function rowPress(key) {
+  return key === "enter";
+}
+
+// receiptRows: the checks of the pass receipt as rows, the failed ones first, at most six, then one line with
+// the count of the rest, so a failed check never hides behind a pass receipt.
+function receiptRows(rules, checks) {
+  const all = (checks || []).slice().sort((a, b) => (a.exit !== 0 ? 0 : 1) - (b.exit !== 0 ? 0 : 1));
+  const rows = all.slice(0, 6).map((ck) => ({ text: fill(rules.review_words.receipt_check, { command: ck.command, exit: ck.exit }), ok: ck.exit === 0 }));
+  if (all.length > 6) rows.push({ text: fill(rules.review_words.more_checks, { n: all.length - 6 }), ok: true });
+  return rows;
+}
+
+// landStripRepo: the repo object the Land strip works on, built from the pull request on screen.
+function landStripRepo(doc, repoPath) {
+  return { id: repoPath, name: lastFolder(repoPath), path: repoPath, branch: (doc && doc.pr && doc.pr.branch) || "" };
+}
+
+// diffStart and diffAnswer: a newer diff answer is never overwritten by an older one. Each read takes the
+// next sequence number; an answer counts only when its number is still the latest.
+function diffStart(st) {
+  const seq = st.latest + 1;
+  return { seq: seq, state: Object.assign({}, st, { latest: seq, diff: null }) };
+}
+
+function diffAnswer(st, seq, diff) {
+  return seq === st.latest ? Object.assign({}, st, { diff: diff }) : st;
+}
+
+// diffRows: the lines of one file's diff with their kind (hunk, add, del, ctx) and whether the line is an
+// acting line (its number in the new file is in acting). Line numbers follow the hunk headers.
+function diffRows(text, acting) {
+  const set = {};
+  for (const n of acting || []) set[n] = true;
+  const rows = [];
+  let no = 0;
+  let inHunk = false;
+  for (const line of String(text || "").split("\n")) {
+    const m = String(line).match(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/);
+    if (m) {
+      no = Number(m[1]);
+      inHunk = true;
+      rows.push({ text: line, kind: "hunk", acting: false });
+    } else if (line.indexOf("diff --git ") === 0) {
+      inHunk = false;
+      rows.push({ text: line, kind: "hunk", acting: false });
+    } else if (!inHunk) {
+      rows.push({ text: line, kind: "hunk", acting: false });
+    } else if (line.charAt(0) === "+") {
+      rows.push({ text: line, kind: "add", acting: !!set[no] });
+      no++;
+    } else if (line.charAt(0) === "-") {
+      rows.push({ text: line, kind: "del", acting: false });
+    } else {
+      rows.push({ text: line, kind: "ctx", acting: false });
+      if (line.charAt(0) !== "\\") no++;
+    }
+  }
+  return rows;
+}
+
+// isListedRead: a znd command the Review view may run is one of the two reads in rules.json (review_reads),
+// each a read command; nothing else starts from this view.
+function isListedRead(rules, argv) {
+  return rules.review_reads.indexOf(argv.slice(0, 3).join(" ")) >= 0;
+}
+
+// reportOpen: whether Open report or Open blind check can run, the file it opens, and the hover when it cannot.
+function reportOpen(rules, report, slug) {
+  if (report && report.path) return { on: true, tip: "", file: report.path };
+  return { on: false, tip: fill(rules.words.no_report, { slug: slug }), file: "" };
+}
+
+// viewerSteps: the viewer opens beside a terminal, so a centre view that covers the terminals shows them first.
+function viewerSteps(view) {
+  const v = String(view || "terminals");
+  return v === "terminals" ? { terminals: false, before: "" } : { terminals: true, before: v };
+}
+
+// backChild: the centre view that Back from the view `own` shows: the view kept before it, if it is one the
+// layout holds and not the view itself, else Terminals.
+function backChild(own, before) {
+  const v = String(before || "");
+  const known = ["terminals", "settings", "burn", "git", "rules", "skills", "machine", "files", "review"];
+  return v !== own && known.indexOf(v) >= 0 ? v : "terminals";
 }
 
 // applyTick: a data tick replaces the repos and the freshness. The strip, with its typed message and
 // ticked files, is the same object after the tick: nothing a user typed is lost.
 function applyTick(model, snap, nowMs) {
-  return Object.assign({}, model, { snap: snap, atMs: nowMs, repos: (snap && snap.git_repos) || [] });
+  return Object.assign({}, model, { snap: snap, atMs: nowMs, repos: (snap && snap.repos) || [] });
 }
 
 // countLine: "<n> repos, <m> open, <p> published", and "stale, <age>" when the snapshot is stale.
@@ -297,6 +507,12 @@ function compactRows(rules, openCount) {
   for (let i = 0; i < n; i++) rows.push(i === 0 ? rules.compact.card_rows_first : rules.compact.card_rows);
   rows.push(1);
   return rows;
+}
+
+// reviewCompactRows: the row count of each child of the Review compact panel: the label row, one card (the
+// count line, one row per listed repo, the button Open review) and the foot line.
+function reviewCompactRows(shownCount) {
+  return [1, 3 + shownCount, 1];
 }
 
 // lastFolder is the last folder name of a path, for the repo name fallback.
@@ -343,6 +559,22 @@ function rejectedText(rules, stderr) {
   return words + (line ? ": " + line : "");
 }
 
+// fullLayout: the one layout of every full view (run B27, step 2). Three parts in this order: a head row, a
+// body with the list left and the detail right, and a foot strip across the whole width at the bottom, footRows
+// grid rows high. The list and the detail each scroll inside themselves, both ways; the page never scrolls
+// (rule 11). parts: id, head (children of the head row), list, detail, foot (children of the foot strip),
+// footEmpty (the one muted line when foot is empty), footRows, detailPx. ui holds the gpui builders and tok.
+function fullLayout(ui, grid, parts) {
+  const foot = parts.foot && parts.foot.length > 0 ? parts.foot : [parts.footEmpty];
+  return ui.v_flex().id(parts.id + "-root").size_full().bg(ui.tok("surface"))
+    .child(ui.h_flex().id(parts.id + "-head").h(grid.row + grid.gap).flex_none().px(grid.gap).gap(grid.gap).items_center().children(parts.head))
+    .child(ui.h_flex().id(parts.id + "-body").flex_1().min_h(0).gap(grid.gap).px(grid.gap)
+      .child(ui.v_flex().id(parts.id + "-list").flex_1().min_w(0).h_full().overflow_scrollbar().children(parts.list))
+      .child(ui.v_flex().id(parts.id + "-detail").w(parts.detailPx).flex_none().h_full().overflow_scrollbar().children(parts.detail)))
+    .child(ui.v_flex().id(parts.id + "-foot").w_full().h((parts.footRows || 6) * grid.row).flex_none().px(grid.gap)
+      .bg(ui.tok("surface_raised")).overflow_hidden().children(foot));
+}
+
 export default class Git extends View {
   init(initProps, cx) {
     const given = props() || initProps || {};
@@ -364,9 +596,19 @@ export default class Git extends View {
     this.msgState = null;
     this.tagState = null;
     this.msgFocused = false;
+    // The Review view's state (run B11): the answer of znd review show, the picked file and its diff.
+    this.rv = null;
+    this.loadedKey = "";
+    this.selectedFile = "";
+    this.folded = {};
+    this.landMsg = "";
+    this.diffSt = { latest: 0, diff: null };
+    this.diffBusy = false;
+    this.diffPending = "";
     cx.spawn(async (cx2) => {
       await this.loadStatic();
-      await this.refresh();
+      // The Review view reads only when it shows, and only on its three events, so it reads nothing here.
+      if (this.kind !== "review") await this.refresh();
       cx2.notify();
       if (checking()) return;
       this.startWatching(cx2);
@@ -407,39 +649,60 @@ export default class Git extends View {
     return shared(SLOT) || { snap: null, atMs: 0, err: "", repos: [] };
   }
 
-  // refresh reads the snapshot file and keeps it in the shared slot for both views. A text read over
-  // 1 MiB fails and the error names it.
-  async refresh() {
+  // shows: whether a view of this mod shows now (see isShown).
+  shows() {
+    return isShown(this.kind, shared("znd.panel"), shared("znd.view"));
+  }
+
+  // refresh runs `znd git list --json` and keeps the answer in the shared slot for both views. znd serves
+  // its own cache for 30 s, so a call inside that time is cheap; force adds --refresh. A failed run keeps
+  // the last answer and names the reason.
+  async refresh(force) {
     if (!this.rules || this.busy) return;
     this.busy = true;
     try {
-      const r = await readText(home() + "/.burnmon/snapshot.json");
-      const snap = r.text ? parseJson(r.text) : null;
-      const err = r.err || (r.text && !snap ? "the snapshot did not parse" : "");
-      setShared(SLOT, Object.assign(applyTick(this.cur(), snap, Date.now()), { err: err }));
+      const res = await znd(this.rules, ["git", "list", "--json"].concat(force ? ["--refresh"] : []));
+      let snap = null;
+      let err = "";
+      if (res.rejected) err = rejectedText(this.rules, res.stderr);
+      else if (res.code !== 0) err = exitText(this.rules, res.code, res.stderr);
+      else {
+        snap = parseJson(res.stdout);
+        if (!snap) err = "znd git list did not print JSON";
+      }
+      setShared(SLOT, Object.assign(applyTick(this.cur(), snap || this.cur().snap, Date.now()), { err: err }));
     } finally {
       this.busy = false;
     }
   }
 
-  // Redraw on a change of the folder %USERPROFILE%\.burnmon\ (row A11 passed), and on a 5 s data timer
-  // as the fallback. Nothing else redraws.
-  startWatching(cx) {
-    const dir = home() + "/.burnmon";
+  // wake: the first draw after a view starts to show reads at once, so the list is not 5 s late.
+  wake(cx) {
+    if (!this.shows()) {
+      this.wasShown = false;
+      return;
+    }
+    if (this.wasShown) return;
+    this.wasShown = true;
     cx.spawn(async (cx2) => {
-      for (;;) {
-        try {
-          await watchFolder(dir);
-        } catch (e) {
-          return;
-        }
-        await this.refresh();
-        cx2.notify();
-      }
+      // Review reads the pull request through takeReviewPr; with none chosen it reads the repo list once, to offer the open ones.
+      if (this.kind !== "review") await this.refresh();
+      else if (!shared(REVIEW_PR)) await this.refresh();
+      cx2.notify();
     });
+  }
+
+  // A 5 s data timer, and only while a view of this mod shows. Nothing else reads. Review has no timer: a
+  // pull request changes slower than a person reads it, and Land checks the head before it runs.
+  startWatching(cx) {
+    if (this.kind === "review") return;
     cx.timer.every(this.rules.poll_ms, (cx2) => {
       const w = window();
       if (w && w.visible === false) return;
+      if (!this.shows()) {
+        this.wasShown = false;
+        return;
+      }
       cx2.spawn(async (cx3) => {
         if (!this.tokensOk) await this.loadStatic();
         await this.refresh();
@@ -463,7 +726,8 @@ export default class Git extends View {
 
   fh(id) {
     this.fhSeen[id] = true;
-    if (!this.fhs[id]) this.fhs[id] = this.fhPool.pop() || this.focus;
+    // A pull request can have more rows than the pool holds, so a row gets a handle of its own when the pool is empty.
+    if (!this.fhs[id]) this.fhs[id] = this.fhPool.pop() || (this.rcx ? this.rcx.focus_handle() : this.focus);
     return this.fhs[id];
   }
 
@@ -482,6 +746,8 @@ export default class Git extends View {
   }
 
   repoById(id) {
+    // In Review the strip's repo is the folder of the pull request on screen, not a row of the repo list.
+    if (this.kind === "review") return this.rv && this.rv.doc && this.rv.repo === id ? landStripRepo(this.rv.doc, id) : null;
     return this.repos().find((r) => r.id === id) || null;
   }
 
@@ -500,6 +766,12 @@ export default class Git extends View {
   // pickRecipe: a press on one of the five buttons for a repo. Save and Tag wait for their form; the
   // others run their dry run at once. A new press replaces the strip.
   pick(repo, recipe, cx) {
+    // Land goes through Review: the first press in the Git panel or the Git view opens it and runs nothing.
+    if (recipe === "land" && this.kind !== "review") {
+      this.landToReview(repo);
+      cx.notify();
+      return;
+    }
     this.selected = repo.id;
     this.strip = stripPick(this.rules, repo, recipe, this.strip);
     if (this.msgState && (!this.strip.message)) this.msgState.set_value("");
@@ -553,8 +825,9 @@ export default class Git extends View {
       const res = await znd(this.rules, argv);
       const r = res.rejected ? { code: -1, stderr: rejectedText(this.rules, res.stderr) } : res;
       if (this.strip && this.strip.repoId === s.repoId) this.strip = stripDone(this.rules, this.strip, r);
-      // After a result the panel forces one redraw from a fresh read.
-      await this.refresh();
+      // After a result the panel forces one redraw from a fresh read; Review reads the pull request again.
+      if (this.kind === "review" && this.rv) await this.loadShow(this.rv.key);
+      else await this.refresh(true);
       cx2.notify();
     });
   }
@@ -608,11 +881,166 @@ export default class Git extends View {
   // back: the view before the full Git view, else Terminals.
   back() {
     const v = String(shared("znd.view.before") || "terminals");
-    const child = v !== "git" && ["terminals", "settings", "burn"].indexOf(v) >= 0 ? v : "terminals";
+    const child = this.kind === "review" ? backChild("review", v) : v !== "git" && ["terminals", "settings", "burn"].indexOf(v) >= 0 ? v : "terminals";
     setShared("znd.view", child);
     run("layout.select", { stack: "body", child: "cockpit" });
     run("layout.select", { stack: "centre", child: child });
     if (child === "terminals") this.focusTerminal();
+  }
+
+  // landToReview: the first Land press in the Git panel or the Git view. It shows Review on the pull request of
+  // the repo's branch and keeps the view before it for Back. It runs no znd command: the dry run and the
+  // merge belong to the Land strip inside Review.
+  landToReview(repo) {
+    const p = landHandOff(repo, shared("znd.view"));
+    setShared(REVIEW_PR, p.key);
+    setShared("znd.review.seq", Date.now());
+    if (p.before !== null) setShared("znd.view.before", p.before);
+    setShared("znd.view", p.view);
+    run("layout.select", { stack: "body", child: "cockpit" });
+    run("layout.select", { stack: "centre", child: p.view });
+  }
+
+  // takeReviewPr: Review reads the pull request when it shows with a new pull request (event 1 of 3).
+  takeReviewPr(cx) {
+    if (this.kind !== "review" || !this.shows()) return;
+    const key = String(shared(REVIEW_PR) || "");
+    const stamp = key + "#" + String(shared("znd.review.seq") || "");
+    if (!key || stamp === this.loadedKey) return;
+    this.loadedKey = stamp;
+    this.selectedFile = "";
+    this.strip = null;
+    this.landMsg = "";
+    this.diffSt = { latest: this.diffSt.latest + 1, diff: null };
+    cx.spawn(async (cx2) => {
+      await this.loadShow(key);
+      cx2.notify();
+    });
+  }
+
+  // readShow runs `znd review show` for one pull request ("current" or a number) and returns the document or
+  // the reason, in plain words plus the first error line.
+  async readShow(repo, pr) {
+    const argv = ["review", "show", "--json", "--cwd", repo, "--pr", String(pr)];
+    const res = isListedRead(this.rules, argv) ? await znd(this.rules, argv) : { code: -1, stdout: "", stderr: "not a listed read", rejected: true };
+    if (res.rejected) return { doc: null, err: rejectedText(this.rules, res.stderr) };
+    if (res.code !== 0) return { doc: null, err: exitText(this.rules, res.code, res.stderr) };
+    const doc = parseJson(res.stdout);
+    if (!doc || !doc.pr) return { doc: null, err: "znd review show did not print JSON" };
+    return { doc: doc, err: "" };
+  }
+
+  async loadShow(key) {
+    const k = parseReviewKey(key);
+    if (!k || !this.rules) return;
+    const same = this.rv && this.rv.key === key;
+    this.rv = { key: key, repo: k.repo, doc: same ? this.rv.doc : null, err: "", loading: true, readAtMs: same ? this.rv.readAtMs : 0 };
+    if (this.rcx) this.rcx.notify();
+    const got = await this.readShow(k.repo, k.pr);
+    if (!this.rv || this.rv.key !== key) return;
+    const before = this.rv.doc;
+    this.rv = Object.assign({}, this.rv, { doc: got.doc || this.rv.doc, err: got.err, loading: false, readAtMs: got.doc ? Date.now() : this.rv.readAtMs });
+    if (got.doc) this.resetDiffOnMove(before, got.doc);
+  }
+
+  // resetDiffOnMove: a head that moved leaves the diff on screen stale, because the diff state is keyed by path
+  // only. Clear it and read the picked file again (or drop the pick when the file left the pull request).
+  resetDiffOnMove(before, after) {
+    const m = headMoved(this.diffSt, this.selectedFile, before && before.pr ? before.pr.head_sha : "", after);
+    if (!m.moved) return;
+    this.diffSt = m.st;
+    this.selectedFile = m.selected;
+    if (m.reread && this.rcx) this.loadDiff(m.reread, this.rcx);
+  }
+
+  // Refresh (event 2 of 3): read the same pull request again.
+  refreshReview(cx) {
+    if (!this.rv) return;
+    const key = this.rv.key;
+    cx.spawn(async (cx2) => {
+      await this.loadShow(key);
+      cx2.notify();
+    });
+  }
+
+  toggleGroup(layer, cx) {
+    this.folded = Object.assign({}, this.folded, { [layer]: !this.folded[layer] });
+    cx.notify();
+  }
+
+  selectFile(path, cx) {
+    this.selectedFile = path;
+    this.loadDiff(path, cx);
+    cx.notify();
+  }
+
+  // loadDiff: one `znd review diff` at a time. A pick made while one runs waits and runs after it; an answer
+  // counts only while its sequence number is the latest (diffAnswer), so an older one never overwrites a newer.
+  loadDiff(path, cx) {
+    const doc = this.rv ? this.rv.doc : null;
+    if (!doc) return;
+    if (this.diffBusy) {
+      this.diffPending = path;
+      return;
+    }
+    this.diffBusy = true;
+    const st = diffStart(this.diffSt);
+    this.diffSt = st.state;
+    const repo = this.rv.repo;
+    cx.spawn(async (cx2) => {
+      const argv = ["review", "diff", "--json", "--cwd", repo, "--pr", String(doc.pr.number), "--file", path];
+      const res = isListedRead(this.rules, argv) ? await znd(this.rules, argv) : { code: -1, stdout: "", stderr: "not a listed read", rejected: true };
+      let d;
+      if (res.rejected) d = { path: path, text: "", reason: rejectedText(this.rules, res.stderr) };
+      else if (res.code !== 0) d = { path: path, text: "", reason: exitText(this.rules, res.code, res.stderr) };
+      else d = parseJson(res.stdout) || { path: path, text: "", reason: "znd review diff did not print JSON" };
+      this.diffSt = diffAnswer(this.diffSt, st.seq, d);
+      this.diffBusy = false;
+      const next = this.diffPending;
+      this.diffPending = "";
+      if (next) this.loadDiff(next, cx2);
+      cx2.notify();
+    });
+  }
+
+  // landPress (event 3 of 3): read the pull request again before the first press. A head that moved, or a
+  // pull request that is no longer open, turns Land off with its line; the screen shows the new facts and the
+  // next press compares against them. Otherwise the D3 strip starts, unchanged.
+  landPress(cx) {
+    const rv = this.rv;
+    if (!rv || !rv.doc) return;
+    const onScreen = rv.doc.pr.head_sha;
+    cx.spawn(async (cx2) => {
+      const got = await this.readShow(rv.repo, rv.doc.pr.number);
+      if (got.doc && this.rv) {
+        this.rv = Object.assign({}, this.rv, { doc: got.doc, err: "", readAtMs: Date.now() });
+        this.resetDiffOnMove(rv.doc, got.doc);
+      } else if (!got.doc && this.rv) {
+        this.rv = Object.assign({}, this.rv, { err: got.err });
+      }
+      const gate = landGate(this.rules, onScreen, got.doc);
+      if (!gate.ok) {
+        this.landMsg = gate.text || got.err;
+        this.strip = null;
+        cx2.notify();
+        return;
+      }
+      this.landMsg = "";
+      this.pick(landStripRepo(got.doc, rv.repo), "land", cx2);
+    });
+  }
+
+  // openReport: the viewer opens a report file beside a terminal (pane.split with znd-viewer).
+  openReport(file) {
+    if (!file) return;
+    const p = viewerSteps(shared("znd.view"));
+    if (p.terminals) {
+      setShared("znd.view.before", p.before);
+      setShared("znd.view", "terminals");
+      run("layout.select", { stack: "body", child: "cockpit" });
+      run("layout.select", { stack: "centre", child: "terminals" });
+    }
+    if (this.rules.herdr_commands.indexOf("pane.split") >= 0) run("pane.split", { direction: "right", mod: "znd-viewer", props: { file: file } });
   }
 
   render(cx) {
@@ -621,6 +1049,10 @@ export default class Git extends View {
     if (!this.tokensOk) return this.renderNoTokens();
     if (!this.rules) return v_flex().size_full().bg(this.tok("surface")).p(8).child(div().text_size(13).text_color(this.tok("text_dim")).child("Loading"));
     this.takePick(cx);
+    this.takeReviewPr(cx);
+    this.wake(cx);
+    if (this.kind === "review") return this.renderReview(cx);
+    if (this.kind === "review-panel") return this.renderReviewCompact(cx);
     return this.kind === "panel" ? this.renderCompact(cx) : this.renderFull(cx);
   }
 
@@ -693,11 +1125,12 @@ export default class Git extends View {
     return (repo.stops_at || "") + (st.state && st.state !== "done" ? " (" + (r.state_words[st.state] || st.state) + ")" : "");
   }
 
-  // Why the panel has nothing to list: a missing snapshot, an old one, no repos. Plain words (rule 20).
+  // Why the panel has nothing to list: Git reading is off, no answer from znd, no folder, no repos. Plain words (rule 20).
   emptyText(st, repos) {
     const w = this.rules.words;
-    if (st.kind === "missing") return { head: w.no_snapshot, tail: w.needs + "  |  " + home() + "/.burnmon/snapshot.json" + (this.cur().err ? "  |  " + this.cur().err : "") };
-    if (st.kind === "old") return { head: w.too_old, tail: w.needs };
+    if (st.kind === "off") return { head: w.git_off, tail: w.git_off_why };
+    if (st.kind === "line") return { head: st.line, tail: w.no_repos_why };
+    if (st.kind === "missing" || st.kind === "bad") return { head: w.no_snapshot, tail: w.needs + (this.cur().err ? "  |  " + this.cur().err : "") };
     if (repos.length === 0) return { head: w.no_repos, tail: w.no_repos_why };
     return null;
   }
@@ -736,17 +1169,74 @@ export default class Git extends View {
         const row = h_flex().h(r.grid.row).items_center().gap(6);
         for (const recipe of r.recipes) {
           const f = fits[recipe];
-          row.child(this.button("git-c-" + recipe, r.recipe_labels[recipe], () => this.openFull(repo, recipe), f.on, true, f.reason, r.grid.row));
+          row.child(this.button("git-c-" + recipe, r.recipe_labels[recipe], (e, cx2) => {
+            if (recipe === "land") {
+              this.landToReview(repo);
+              cx2.notify();
+            } else this.openFull(repo, recipe);
+          }, f.on, true, f.reason, r.grid.row));
         }
         card.child(row);
       }
       body.child(card);
     });
-    return body.child(this.mono(div().h(plan[plan.length - 1].height).flex().items_center().truncate().tooltip(w.foot_land), 11, "text_muted").child(w.foot_compact));
+    const hid = hiddenPublished(repos);
+    const foot = w.foot_compact + (hid ? " | " + fill(w.published_hidden, { p: hid }) : "");
+    return body.child(this.mono(div().h(plan[plan.length - 1].height).flex().items_center().truncate().tooltip(w.foot_land), 11, "text_muted").child(foot));
   }
 
-  // renderFull: the full view. Four parts of fixed size: head (back, count line, freshness), repo rows,
-  // detail (right: the selected repo) and the confirm strip of six rows at the bottom.
+  // renderReviewCompact: the compact panel of Review, drawn as the cockpit picture shows it. Three children of
+  // whole grid rows (gridPlan): the label row, one card with the count line and at most max_cards repos with
+  // open pull requests (one row each) and the button Open review, the foot line. It reads the repo list the
+  // Git views read, `znd git list --json`, so it names a pull request only by its repo and its count.
+  renderReviewCompact(cx) {
+    const r = this.rules;
+    const w = r.words;
+    const s = r.style;
+    const st = snapState(r, this.cur().snap, Date.now());
+    const repos = this.repos();
+    const empty = this.emptyText(st, repos);
+    const open = repos.filter((x) => x.prs > 0 && x.github && !x.missing);
+    const shown = open.slice(0, r.compact.max_cards);
+    const plan = gridPlan(r, reviewCompactRows(shown.length));
+    const age = st.kind === "ok" && st.ageSec !== null ? (st.stale ? w.stale + ", " : w.file + ", ") + fmtAge(r, st.ageSec) : "";
+    const head = h_flex().h(plan[0].height).items_center().gap(8)
+      .child(this.label(w.review_panel_label, "accent")).child(div().flex_1())
+      .child(this.mono(div().flex_none().truncate().tooltip(age + (this.cur().atMs ? " | " + fmtExact(this.cur().atMs) : "")), 11, "text_muted").child(age));
+    const card = v_flex().id("review-panel-card").h(plan[1].height).w_full().flex_none().px(s.card.pad_x).rounded(s.card.radius)
+      .bg(this.tok(s.card.bg)).border_1().border_color(this.tok(s.card.line_colour)).overflow_hidden();
+    if (empty) {
+      card.child(this.mono(div().h(r.grid.row).flex().items_center().truncate().tooltip(empty.head), 13, "warn").child(empty.head));
+      card.child(this.mono(div().h(r.grid.row * 2).tooltip(empty.tail), 11, "text_muted").child(empty.tail));
+    } else {
+      const line = open.length === 0 ? w.review_none : fill(w.review_count, { n: open.reduce((a, x) => a + x.prs, 0), m: open.length });
+      card.child(this.mono(div().h(r.grid.row).flex().items_center().truncate().tooltip(line), 13, open.length === 0 ? "text_muted" : "text").child(line));
+      shown.forEach((repo) => {
+        card.child(h_flex().id("review-panel-" + repo.id).h(r.grid.row).items_center().gap(8)
+          .hover((x) => x.bg(this.tok("surface_hover")))
+          .on_click((e, cx2) => { this.landToReview(repo); cx2.notify(); })
+          .child(this.mono(div().flex_1().truncate().tooltip(repo.path), 12, "text").child(repo.name))
+          .child(this.mono(div().flex_none().tooltip(fill(w.land_prs, { n: repo.prs })), 12, "text_muted").child(fill(w.land_prs, { n: repo.prs }))));
+      });
+      card.child(h_flex().h(r.grid.row).items_center().gap(6)
+        .child(this.button("review-panel-open", w.review_open, (e, cx2) => { this.openReviewView(); cx2.notify(); }, true, false, "", r.grid.row)));
+    }
+    return v_flex().id("review-panel").size_full().p(12).gap(r.grid.gap).overflow_y_scrollbar().child(head).child(card)
+      .child(this.mono(div().h(plan[2].height).flex().items_center().truncate().tooltip(w.foot_review), 11, "text_muted").child(w.foot_review));
+  }
+
+  // openReviewView: the centre stack shows Review, keeping the view before it in znd.view.before so Back returns.
+  openReviewView() {
+    const now = String(shared("znd.view") || "terminals");
+    if (now !== "review") setShared("znd.view.before", now);
+    setShared("znd.view", "review");
+    run("layout.select", { stack: "body", child: "cockpit" });
+    run("layout.select", { stack: "centre", child: "review" });
+  }
+
+  // renderFull: the full view, the shared layout of run B27: the head row (Back, the count line, the source and
+  // age), the body (the repo rows left, the detail of the selected repo right, each scrolling inside itself) and
+  // the foot strip across the full width (the confirm strip: title, snippet or form, Confirm and Cancel).
   renderFull(cx) {
     const r = this.rules;
     const w = r.words;
@@ -755,18 +1245,24 @@ export default class Git extends View {
     const empty = this.emptyText(st, repos);
     const age = st.kind === "ok" && st.ageSec !== null ? fmtAge(r, st.ageSec) : "";
     const count = st.kind === "ok" ? countLine(r, repos, st) : "";
-    const head = h_flex().h(r.row_px).px(8).gap(8).items_center()
-      .child(this.button("git-back", w.back, () => this.back(), true))
-      .child(this.mono(div().flex_1().truncate().tooltip(count), 13, "text").child(count))
-      .child(this.mono(div().flex_none().tooltip(w.file + (this.cur().atMs ? " | " + fmtExact(this.cur().atMs) : "")), 12, "text_dim").child(age ? w.file + ", " + age : ""));
+    const head = [
+      this.button("git-back", w.back, () => this.back(), true),
+      this.mono(div().flex_1().truncate().tooltip(count), 13, "text").child(count),
+      this.mono(div().flex_none().tooltip(w.file + (this.cur().atMs ? " | " + fmtExact(this.cur().atMs) : "")), 12, "text_dim").child(age ? w.file + ", " + age : ""),
+    ];
     let rows;
     if (empty) {
       rows = [this.mono(div().p(10).tooltip(empty.tail), 13, "warn").child(empty.head), this.mono(div().px(10).tooltip(empty.tail), 12, "text_muted").child(empty.tail)];
     } else {
-      rows = repos.map((repo) => this.renderRow(repo));
+      rows = [this.renderColumns()].concat(repos.map((repo) => this.renderRow(repo)));
     }
     const sel = this.repoById(this.selected);
-    return v_flex().id("git-root").size_full().bg(this.tok("surface")).track_focus(this.focus)
+    const ui = { v_flex: v_flex, h_flex: h_flex, div: div, tok: (n) => this.tok(n) };
+    return fullLayout(ui, r.grid, {
+      id: "git", head: head, list: rows, detail: this.renderDetail(sel, st), foot: this.renderStrip(sel, cx), footRows: r.foot_rows,
+      footEmpty: this.mono(div().h(r.grid.row).flex().items_center().truncate().tooltip(w.foot_empty), 11, "text_muted").child(w.foot_empty),
+      detailPx: r.detail_px,
+    }).track_focus(this.focus)
       .on_mouse_down("back", () => this.back())
       .on_window_mouse_up("back", () => this.back())
       .on_mouse_down("left", (e, cx2) => {
@@ -784,12 +1280,224 @@ export default class Git extends View {
           this.strip = null;
           cx2.notify();
         }
+      });
+  }
+
+  // renderReview: the Review view. Four parts of fixed size: the head line, the layers list on the left, the
+  // diff in the middle and the accept card on the right, with the Land strip at its foot. The page never scrolls;
+  // the layers list and the diff scroll inside themselves, vertical only. Every part names its source in plain words.
+  renderReview(cx) {
+    const r = this.rules;
+    const w = r.words;
+    const rw = r.review_words;
+    const rv = this.rv;
+    const doc = rv ? rv.doc : null;
+    const ui = { v_flex: v_flex, h_flex: h_flex, div: div, tok: (n) => this.tok(n) };
+    // The shared layout of run B27: the head row, the layers list left, the detail right (the accept card and
+    // the diff of the picked file), and the Land strip across the full width at the foot.
+    const frame = (head, list, detail, foot) => fullLayout(ui, r.grid, {
+      id: "review", head: head, list: list, detail: detail, foot: foot, footRows: r.foot_rows,
+      footEmpty: this.mono(div().h(r.grid.row).flex().items_center().truncate().tooltip(w.foot_empty_review), 11, "text_muted").child(w.foot_empty_review),
+      detailPx: r.review.detail_px,
+    }).track_focus(this.focus)
+      .on_mouse_down("back", () => this.back())
+      .on_window_mouse_up("back", () => this.back())
+      .on_mouse_down("left", (e, cx2) => {
+        const next = stripClickAway(this.strip);
+        if (next !== this.strip) {
+          this.strip = next;
+          cx2.notify();
+        }
       })
-      .child(head)
-      .child(this.renderColumns())
-      .child(v_flex().flex_1().overflow_y_scrollbar().children(rows))
-      .child(this.renderDetail(sel, st))
-      .child(this.renderStrip(sel, cx));
+      .on_key_down((e, cx2) => {
+        const what = keyOutcome(this.strip, e.keystroke, this.msgFocused);
+        if (what === "confirm") {
+          this.confirm(cx2, true);
+        } else if (what === "clear") {
+          this.strip = null;
+          cx2.notify();
+        }
+      });
+    let headText = "";
+    let source = "";
+    if (doc) {
+      const p = doc.pr;
+      headText = fill(rw.head, { n: p.number, title: p.title }) + "  " + fill(rw.branch, { branch: p.branch, base: p.base }) + "  " +
+        fill(rw.totals, { n: doc.totals.files, a: doc.totals.adds, d: doc.totals.dels }) + (p.state !== "OPEN" ? "  " + String(p.state).toLowerCase() : "");
+      const ageS = rv.readAtMs ? Math.max(0, (Date.now() - rv.readAtMs) / 1000) : 0;
+      source = ageS < 2 ? rw.source_now : fill(rw.source, { age: fmtAge(r, ageS) });
+      if (doc.diff_note) headText += "  " + doc.diff_note;
+    } else if (rv && rv.loading) {
+      headText = rw.reading;
+    }
+    // A read error shows in the head line, also when an older read is still on screen.
+    if (rv && rv.err) headText = rv.err;
+    const busy = !!rv && rv.loading;
+    const head = [
+      this.button("review-back", w.back, () => this.back(), true),
+      this.mono(div().flex_1().truncate().tooltip(headText), 13, rv && rv.err ? "warn" : "text").child(headText),
+      this.mono(div().flex_none().tooltip(rv && rv.readAtMs ? fmtExact(rv.readAtMs) : ""), 12, "text_dim").child(source),
+      this.button("review-refresh", w.review_refresh, () => this.refreshReview(cx), !!rv && !busy, true, busy ? rw.reading : ""),
+    ];
+    if (!doc) return frame(head, this.renderReviewEmpty(cx), [], []);
+    const sel = this.selectedFile;
+    const selFile = (doc.files || []).find((f) => f.path === sel);
+    const groups = groupFiles(r, doc.files, this.folded);
+    const listRows = [];
+    for (const g of groups) {
+      listRows.push(h_flex().id("review-g-" + g.layer).h(r.row_px).px(8).gap(8).items_center().bg(this.tok("surface_raised"))
+        .track_focus(this.fh("review-g-" + g.layer))
+        .focus((s) => s.border_2().border_color(this.tok("text")))
+        .hover((s) => s.bg(this.tok("surface_hover")))
+        .on_click((e, cx2) => this.toggleGroup(g.layer, cx2))
+        .on_key_down((e, cx2) => {
+          if (rowPress(e.keystroke)) {
+            cx2.stop_propagation();
+            this.toggleGroup(g.layer, cx2);
+          }
+        })
+        .child(this.mono(div().flex_1().truncate().tooltip(g.word), 12, r.layer_tokens[g.layer] || "text")
+          .child((g.folded ? "+ " : "- ") + (g.count === 1 ? fill(rw.group_one, { layer: g.word }) : fill(rw.group, { layer: g.word, n: g.count })))));
+      if (g.folded) continue;
+      for (const f of g.rows) listRows.push(this.renderReviewFile(f, g.word, f.path === sel));
+    }
+    return frame(head, listRows, this.renderReviewCard(doc, cx).concat(this.renderReviewDiff(doc, sel, selFile)), this.renderReviewLand(doc, cx));
+  }
+
+  // The empty state: no pull request chosen, with the open pull requests of the repos in the Git list.
+  renderReviewEmpty(cx) {
+    const r = this.rules;
+    const w = r.words;
+    const rw = r.review_words;
+    const rv = this.rv;
+    const box = [];
+    if (rv && rv.loading) return [this.mono(div().p(10), 13, "text_muted").child(rw.reading)];
+    if (rv && rv.err) {
+      return [this.mono(div().p(10).tooltip(rv.err), 13, "warn").child(rv.err),
+        this.mono(div().px(10), 12, "text_muted").child(w.review_empty)];
+    }
+    box.push(this.mono(div().p(10), 13, "text").child(w.review_empty));
+    const open = this.repos().filter((x) => x.prs > 0 && x.github && !x.missing);
+    for (const repo of open) {
+      box.push(h_flex().id("review-pick-" + repo.id).h(r.row_px).px(8).gap(8).items_center().bg(this.tok("surface_raised"))
+        .hover((s) => s.bg(this.tok("surface_hover")))
+        .on_click((e, cx2) => {
+          setShared(REVIEW_PR, reviewKey(repo.path, ""));
+          setShared("znd.review.seq", Date.now());
+          cx2.notify();
+        })
+        .child(this.mono(div().w(150).truncate().tooltip(repo.path), 13, "text").child(repo.name))
+        .child(this.mono(div().flex_1().truncate(), 12, "text_muted").child(fill(w.land_prs, { n: repo.prs }))));
+    }
+    if (open.length === 0) box.push(this.mono(div(), 12, "text_muted").child(this.cur().err || rw.empty_none));
+    return box;
+  }
+
+  // renderReviewFile: one dense row of the layers list. The layer word and the marks are words, so colour is
+  // never the only signal. A single click opens its diff (rule 13).
+  renderReviewFile(f, word, picked) {
+    const r = this.rules;
+    const rw = r.review_words;
+    const acting = (f.acting_lines || []).length > 0;
+    const mark = f.secret ? rw.secret_mark : f.binary ? rw.binary_mark : acting ? rw.acting_mark : "";
+    const path = f.old_path ? f.old_path + " -> " + f.path : f.path;
+    return h_flex().id("review-f-" + f.path).h(r.row_px).px(8).gap(8).items_center()
+      .bg(picked ? this.tok("surface_selected") : this.tok("surface"))
+      .track_focus(this.fh("review-f-" + f.path))
+      .focus((s) => s.border_2().border_color(this.tok("text")))
+      .hover((s) => s.bg(this.tok("surface_hover")))
+      .on_click((e, cx2) => this.selectFile(f.path, cx2))
+      .on_key_down((e, cx2) => {
+        if (rowPress(e.keystroke)) {
+          cx2.stop_propagation();
+          this.selectFile(f.path, cx2);
+        }
+      })
+      .child(this.mono(div().w(56).flex_none(), 11, r.layer_tokens[f.layer] || "text").child(word))
+      .child(this.mono(div().flex_1().min_w(0).truncate().tooltip(path), 12, "text").child(path))
+      .child(this.mono(div().w(64).flex_none(), 11, "text_muted").child("+" + f.adds + " -" + f.dels))
+      .child(this.mono(div().w(64).flex_none().tooltip(mark), 11, acting ? "state_needs_you" : "text_muted").child(mark));
+  }
+
+  // renderReviewDiff: the diff of the picked file, in the full width of its part; a long line wraps and its row grows.
+  renderReviewDiff(doc, sel, selFile) {
+    const r = this.rules;
+    const rw = r.review_words;
+    const dd = this.diffSt.diff && this.diffSt.diff.path === sel ? this.diffSt.diff : null;
+    const kids = [];
+    let foot = "";
+    if (!sel) {
+      kids.push(this.mono(div().p(10), 12, "text_dim").child(rw.pick_file));
+    } else if (!dd) {
+      kids.push(this.mono(div().p(10), 12, "text_muted").child(rw.diff_reading));
+    } else if (dd.reason) {
+      kids.push(this.mono(div().p(10).tooltip(dd.reason), 12, "warn").child(dd.reason));
+    } else {
+      const colour = { add: "state_done", del: "warn", hunk: "accent", ctx: "text" };
+      diffRows(dd.text, selFile ? selFile.acting_lines : []).forEach((row, i) => {
+        kids.push(h_flex().id("review-l" + i).w_full().min_h(r.review.diff_line_min)
+          .child(this.mono(div().w(14).flex_none().tooltip(row.acting ? rw.acting_mark : ""), 11, "state_needs_you").child(row.acting ? r.marks.square : ""))
+          .child(this.mono(div().flex_1().min_w(0).whitespace_normal(), 12, colour[row.kind] || "text").child(row.text)));
+      });
+      if (dd.truncated) foot = fill(rw.diff_more, { shown: dd.lines_shown, total: dd.lines_total });
+    }
+    const title = sel || "";
+    return [h_flex().id("review-diff").h(r.row_px).px(8).gap(8).items_center().bg(this.tok("surface_raised"))
+      .child(this.mono(div().flex_1().min_w(0).truncate().tooltip(title), 12, "text").child(title))
+      .child(this.mono(div().flex_none().tooltip(foot), 11, "text_muted").child(foot))].concat(kids);
+  }
+
+  // renderReviewCard: the accept card, the first children of the detail. One headline stands out; under it one row
+  // each for the checks, the review state, the pass receipt and the two reports. The Land strip is the foot strip.
+  renderReviewCard(doc, cx) {
+    const r = this.rules;
+    const rw = r.review_words;
+    const sinceRead = this.rv && this.rv.readAtMs ? Math.max(0, (Date.now() - this.rv.readAtMs) / 1000) : 0;
+    const head1 = headlineOf(r, doc);
+    const c = doc.layer_counts || {};
+    const loud = c.policy > 0 || c.acting > 0 || doc.pr.checks === "fail" || !!doc.diff_note;
+    const kv = (label, value, tip, colour) => h_flex().h(r.row_px).gap(8).items_center()
+      .child(this.mono(div().w(86).flex_none(), 11, "text_muted").child(label))
+      .child(this.mono(div().flex_1().min_w(0).truncate().tooltip(tip || value), 12, colour || "text").child(value));
+    const rec = doc.receipt || {};
+    const recText = rec.found ? fill(rw.receipt_found, { step: rec.step, age: fmtAge(r, (rec.age_s || 0) + sinceRead) }) : (rec.reason || "");
+    const rows = [
+      kv(rw.checks_label, rw.checks[doc.pr.checks] || doc.pr.checks, "", doc.pr.checks === "fail" ? "state_needs_you" : "text"),
+      kv(rw.state_label, r.review.decisions[doc.pr.review] || doc.pr.review, ""),
+      kv(rw.receipt_label, recText, recText + (rec.ts ? " | " + rec.ts : ""), rec.found ? "text" : "text_muted"),
+    ];
+    for (const ck of receiptRows(r, rec.checks)) {
+      rows.push(this.mono(div().h(r.row_px).flex().items_center().truncate().tooltip(ck.text), 11, ck.ok ? "text_muted" : "state_needs_you").child(ck.text));
+    }
+    if (doc.diff_note) rows.push(this.mono(div().h(r.row_px).flex().items_center().truncate().tooltip(doc.diff_note), 11, "warn").child(doc.diff_note));
+    const reports = doc.reports || {};
+    const reportRow = (label, rep, id, btn) => {
+      const open = reportOpen(r, rep, reports.slug || "");
+      const text = rep ? fill(rw.report_found, { name: rep.name, age: fmtAge(r, (rep.age_s || 0) + sinceRead) }) : "";
+      return h_flex().h(r.row_px).gap(8).items_center()
+        .child(this.mono(div().w(86).flex_none(), 11, "text_muted").child(label))
+        .child(this.mono(div().flex_1().min_w(0).truncate().tooltip(rep ? rep.path : ""), 11, "text_muted").child(text))
+        .child(this.button(id, btn, () => this.openReport(open.file), open.on, true, open.tip));
+    };
+    rows.push(reportRow(rw.report_label, reports.sprint_report, "review-open-report", rw.open_report));
+    rows.push(reportRow(rw.blind_label, reports.blind_check, "review-open-blind", rw.open_blind));
+    return [this.mono(div().h(r.row_px * 2).flex().items_center().tooltip(head1), 15, loud ? "state_needs_you" : "text").child(head1)].concat(rows);
+  }
+
+  // renderReviewLand: the foot of the card. Empty it shows the Land button and its hint; with a strip it is the
+  // D3 strip of the Git view, step for step.
+  renderReviewLand(doc, cx) {
+    const r = this.rules;
+    const w = r.words;
+    const repo = landStripRepo(doc, this.rv.repo);
+    if (this.strip && this.strip.repoId === repo.id) return this.renderStrip(repo, cx);
+    const land = landState(r, doc, this.rv.err);
+    const box = v_flex().id("review-land").w_full().flex_none().on_mouse_down("left", (e, cx3) => cx3.stop_propagation());
+    box.child(h_flex().h(r.row_px).gap(8).items_center()
+      .child(this.button("review-land-btn", r.recipe_labels.land, () => this.landPress(cx), land.on, false, land.on ? "" : land.tip))
+      .child(this.mono(div().flex_1().truncate().tooltip(w.review_land_hint), 11, "text_muted").child(w.review_land_hint)));
+    if (this.landMsg) box.child(this.mono(div().h(r.row_px * 2).tooltip(this.landMsg), 12, "warn").child(this.landMsg));
+    return [box];
   }
 
   renderColumns() {
@@ -822,19 +1530,20 @@ export default class Git extends View {
       .child(this.mono(div().w(90).tooltip(fill(w.ahead_behind, { a: repo.ahead, b: repo.behind })), 12, "text_muted").child(ab));
   }
 
-  // renderDetail: fixed size, eight rows: the selected repo, its six stages with notes, and the five buttons.
+  // renderDetail: the children of the detail section: the selected repo, its six stages with notes, the five
+  // buttons, the open branches and the worktrees.
   renderDetail(repo, st) {
     const r = this.rules;
     const w = r.words;
-    const box = v_flex().h(r.row_px * 8).px(8).bg(this.tok("surface_raised"));
-    if (!repo) return box.child(this.mono(div(), 12, "text_dim").child(w.pick));
+    const box = [];
+    if (!repo) return [this.mono(div(), 12, "text_dim").child(w.no_repo_selected)];
     const line = (a, b, c) => h_flex().h(r.row_px).gap(8).items_center()
       .child(this.mono(div().w(70).flex_none(), 11, "text_muted").child(a))
       .child(this.mono(div().flex_1().truncate().tooltip(b), 12, c || "text").child(b));
-    box.child(line(w.path_label, repo.path, "text_muted").tooltip(w.folder_hover));
+    box.push(line(w.path_label, repo.path, "text_muted").tooltip(w.folder_hover));
     for (const s of (repo.lane || [])) {
-      box.child(h_flex().h(r.row_px).gap(8).items_center()
-        .child(this.mono(div().w(70).flex_none(), 12, r.state_tokens[s.state] || "stage_off").child(this.stateMark(s.state) + " " + s.stage))
+      box.push(h_flex().h(r.row_px).gap(8).items_center()
+        .child(this.mono(div().w(r.stage_col_px).flex_none().truncate().tooltip(s.stage + ": " + (r.state_words[s.state] || s.state)), 12, r.state_tokens[s.state] || "stage_off").child(this.stateMark(s.state) + " " + s.stage))
         .child(this.mono(div().w(60).flex_none(), 12, "text").child(r.state_words[s.state] || s.state))
         .child(this.mono(div().flex_1().truncate().tooltip(s.note), 12, "text_muted").child(s.note)));
     }
@@ -844,19 +1553,28 @@ export default class Git extends View {
       const f = fits[recipe];
       buttons.child(this.button("git-b-" + recipe, r.recipe_labels[recipe], (e, cx2) => this.pick(repo, recipe, cx2), f.on, !(this.strip && this.strip.recipe === recipe && this.strip.repoId === repo.id), f.reason));
     }
-    return box.child(buttons);
+    box.push(buttons);
+    // The open branches and the worktrees (run B26, step 7), each line with its note on hover.
+    const extra = detailExtra(r, repo);
+    box.push(this.mono(div().h(r.row_px).flex().items_center(), 11, "text_muted").child(w.open_branches_label));
+    const pair = (x) => h_flex().h(r.row_px).gap(8).items_center()
+      .child(this.mono(div().flex_1().truncate().tooltip(x.text), 12, "text").child(x.text))
+      .child(this.mono(div().flex_1().truncate().tooltip(x.note), 12, "text_muted").child(x.note));
+    for (const b of extra.branches) box.push(pair(b));
+    box.push(this.mono(div().h(r.row_px).flex().items_center(), 11, "text_muted").child(w.worktrees_label));
+    for (const x of extra.worktrees) box.push(pair(x));
+    return box;
   }
 
-  // renderStrip: the confirm strip, six rows, fixed. Empty it says "Pick a button on a repo". It holds the
+  // renderStrip: the children of the foot strip, eight rows of the list at most. Empty it says "Pick a button on a repo". It holds the
   // title, the snippet, for Save and Tag the form, and Confirm and Cancel. It never redraws what was typed
   // away: the text fields are retained state.
   renderStrip(repo, cx) {
     const r = this.rules;
     const w = r.words;
     const s = this.strip;
-    const box = v_flex().id("git-strip").h(r.row_px * 6).px(8).py(2).bg(this.tok("surface_raised")).overflow_hidden()
-      .on_mouse_down("left", (e, cx3) => cx3.stop_propagation());
-    if (!s || !repo || repo.id !== s.repoId) return box.child(this.mono(div().h(r.row_px).flex().items_center(), 12, "text_dim").child(w.pick));
+    const box = v_flex().id("git-strip").w_full().flex_none().on_mouse_down("left", (e, cx3) => cx3.stop_propagation());
+    if (!s || !repo || repo.id !== s.repoId) return [box.child(this.mono(div().h(r.row_px).flex().items_center(), 12, "text_dim").child(w.pick))];
     const files = s.recipe === "save" ? savePaths(r, repo.files, s.checked) : [];
     let title = fill(r.titles[s.recipe], { n: files.length, repo: repo.name, branch: repo.branch || w.detached, tag: s.tag || "" });
     box.child(this.mono(div().h(r.row_px).flex().items_center().truncate().tooltip(title), 13, "text").child(title));
@@ -886,7 +1604,7 @@ export default class Git extends View {
     }
     if (s.phase !== "done") buttons.child(this.button("git-cancel", w.cancel, (e, cx2) => this.cancel(cx2), true, true));
     else buttons.child(this.button("git-close", w.cancel, (e, cx2) => this.cancel(cx2), true, true));
-    return box.child(buttons);
+    return [box.child(buttons)];
   }
 
   // renderForm: the Save form (a message field and a checklist of the changed files) or the Tag form
@@ -906,7 +1624,7 @@ export default class Git extends View {
         .child(Checkbox.new("git-f-" + f).checked(s.checked[f] === true).on_change((checked, cx2) => {
           this.strip = stripEdit(this.strip, { checked: Object.assign({}, this.strip.checked, { [f]: checked }) });
           cx2.notify();
-        }))
+        }).child(this.mono(div().flex_none(), 12, "text").child(tickMark(r, s.checked[f] === true))))
         .child(this.mono(div().flex_1().truncate().tooltip(f), 12, "text").child(f)));
       const more = repo.files_total > (repo.files || []).length ? [this.mono(div().h(r.row_px).flex().items_center(), 11, "text_muted").child(fill(w.files_shown, { shown: (repo.files || []).length, total: repo.files_total }))] : [];
       out.child(v_flex().flex_1().overflow_y_scrollbar().children(list.concat(more)));

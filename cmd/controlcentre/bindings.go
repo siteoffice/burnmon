@@ -43,7 +43,8 @@ func (b *settingsBox) set(s centre.Settings) {
 // picker (nil without one).
 type bindEnv struct {
 	w                                                winbind.Window
-	root, dataDir, settingsPath, snapPath, auditPath string
+	root, dataDir, exeDir, settingsPath, snapPath, auditPath string
+	gitRead *gitReadBox // the one Git reader, run in the background (nil in tests that skip it)
 	roots                                            *rootBox
 	now                                              func() time.Time
 	svc                                              *controls.Service
@@ -97,6 +98,13 @@ func bindAll(e bindEnv) {
 	})
 	bind("ccSkinFollowSet", func(follow bool) error {
 		return setSkinFollow(follow)
+	})
+	// ccGitRead and ccGitReadSet: the Settings row "Git reading", one value in znd.json for every Git view.
+	bind("ccGitRead", func() string {
+		return gitReadNow(e)
+	})
+	bind("ccGitReadSet", func(v string) error {
+		return gitReadSet(e, v)
 	})
 	bind("ccComment", func(req centre.CommentRequest) (centre.CommentResult, error) {
 		return commentWrite(e, req)

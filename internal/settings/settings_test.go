@@ -31,6 +31,8 @@ func TestTableRows(t *testing.T) {
 		"skin":                        {"Theme", "znd-dark", ""},
 		"agents_list":                 {"Cockpit", "own", ""},
 		"scene_light":                 {"Theme", "auto", ""},
+		"git_read":                    {"Git", "local", ""},
+		"plan_weeks":                  {"Plan", "2", ""},
 	}
 	rows := Table()
 	if len(rows) != len(want) {
@@ -42,7 +44,7 @@ func TestTableRows(t *testing.T) {
 			t.Errorf("unexpected key %q", s.Key)
 			continue
 		}
-		if s.Group != w.group || s.Default != w.def || s.Needs != w.needs || s.Title == "" || s.Help == "" || (s.Key != "scene" && s.Key != "skin" && s.Key != "scene_light" && len(s.Values) != 2) {
+		if s.Group != w.group || s.Default != w.def || s.Needs != w.needs || s.Title == "" || s.Help == "" || (s.Key != "scene" && s.Key != "skin" && s.Key != "scene_light" && s.Key != "git_read" && len(s.Values) != 2) {
 			t.Errorf("%s = %+v", s.Key, s)
 		}
 		if !s.Allowed(s.Default) {
@@ -243,5 +245,22 @@ func TestLocateFileFindsAnyNameWithTheSameLookup(t *testing.T) {
 	f, ok, second := LocateFile("rules.json", exe, data)
 	if !ok || f != filepath.Join(exe, "rules.json") || second != filepath.Join(data, "rules.json") {
 		t.Fatalf("got %q %v %q", f, ok, second)
+	}
+}
+
+// Run B12: the planning horizon is a key of its own, two or four weeks, default two (spec scope step 3).
+func TestPlanWeeksKeyAllowsTwoAndFourOnly(t *testing.T) {
+	s, ok := Find("plan_weeks")
+	if !ok {
+		t.Fatal("plan_weeks is not in the table")
+	}
+	if s.Title != "Planning horizon" || s.Group != "Plan" || s.Default != "2" || s.Help == "" {
+		t.Errorf("plan_weeks = %+v", s)
+	}
+	if len(s.Values) != 2 || s.Values[0] != (Value{"2", "2 weeks"}) || s.Values[1] != (Value{"4", "4 weeks"}) {
+		t.Errorf("values = %+v", s.Values)
+	}
+	if !s.Allowed("2") || !s.Allowed("4") || s.Allowed("3") || s.Allowed("") || s.Allowed("04") {
+		t.Error("plan_weeks must allow 2 and 4 and refuse everything else")
 	}
 }

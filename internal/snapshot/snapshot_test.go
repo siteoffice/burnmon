@@ -10,6 +10,7 @@ import (
 
 	"burnmon/internal/graph"
 	"burnmon/internal/live"
+	"burnmon/internal/meter"
 	"burnmon/internal/sysmon"
 	"burnmon/internal/waits"
 )
@@ -34,9 +35,9 @@ func liveFixture() live.Snapshot {
 			},
 		},
 		Chart: []live.Bucket{
-			{At: t0.Add(-10 * time.Minute).Format(time.RFC3339), BySession: map[string]live.ClassCounts{"x": {Fresh: 9999}}},
+			{At: t0.Add(-10 * time.Minute).Format(time.RFC3339), Cost: 0.5, CostBySession: map[string]float64{"s-sub": 0.5}, BySession: map[string]live.ClassCounts{"s-sub": {Fresh: 300}}},
 			{At: t0.Add(-2 * time.Minute).Format(time.RFC3339), Cost: 1,
-				BySession: map[string]live.ClassCounts{"s-parent": {Fresh: 100, Output: 50, CacheRead: 400, CacheWrite: 50}}},
+				BySession: map[string]live.ClassCounts{"s-parent": {Fresh: 100, Output: 50, CacheRead: 400, CacheWrite: 50}}, CostBySession: map[string]float64{"s-parent": 1}},
 		},
 	}
 }
@@ -627,5 +628,25 @@ func TestSnapshotHasNextMove(t *testing.T) {
 	_ = json.Unmarshal(empty, &eo)
 	if v, ok := eo["next_move"]; !ok || string(v) != "null" {
 		t.Fatalf("empty next_move = %s (present %v), want null", v, ok)
+	}
+}
+
+// meter: Build carries the meter block into the file when the caller read one,
+// and leaves the key out when it did not, so a file of a user without the
+// meter is byte for byte what it was.
+func TestBuildMeterBlockOptional(t *testing.T) {
+	blk := &meter.Block{Files: 1, FiveHour: &meter.Limit{Pct: 49, ResetsAt: 1796900000, WrittenAt: "2026-10-23T09:55:00Z"},
+		Sessions: []meter.SessionFill{{SessionID: "s", Project: "p", ContextPct: 42, WrittenAt: "2026-10-23T09:55:00Z"}}}
+	with := Build(Input{Now: t0, TickSeconds: 5, Live: liveFixture(), Meter: blk})
+	if with.Meter == nil || with.Meter.FiveHour.Pct != 49 {
+		t.Fatalf("meter = %+v", with.Meter)
+	}
+	b, _ := json.Marshal(with)
+	if !strings.Contains(string(b), `"meter":{"files":1`) {
+		t.Fatalf("file has no meter key: %s", b)
+	}
+	without, _ := json.Marshal(Build(Input{Now: t0, TickSeconds: 5, Live: liveFixture()}))
+	if strings.Contains(string(without), `"meter"`) {
+		t.Fatal("a file with no meter block has a meter key")
 	}
 }

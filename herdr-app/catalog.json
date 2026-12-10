@@ -96,7 +96,7 @@
     "id": "git",
     "kind": "mod",
     "title": "Git",
-    "does": "Reads repo stages from the BurnMon snapshot; runs znd git after your confirm.",
+    "does": "Reads repo stages; runs znd git after your confirm. Shows a pull request by risk before Land.",
     "needs": ["groundwork-layout", "znd"],
     "recommends": [
       { "id": "burnmon-dev", "reason": "Writes the snapshot that lists your repos" }
@@ -104,7 +104,8 @@
     "source": { "repo": "burnmon", "folder": "herdr-app/mods/git" },
     "platforms": ["windows", "macos"],
     "recipe": "herdr-app/mods/git/RECIPE.md",
-    "view": "git"
+    "view": "git",
+    "views": [{ "id": "review", "title": "Review" }]
   },
   {
     "id": "rules",
@@ -117,6 +118,70 @@
     "platforms": ["windows", "macos"],
     "recipe": "herdr-app/mods/rules/RECIPE.md",
     "view": "rules"
+  },
+  {
+    "id": "skills",
+    "kind": "mod",
+    "title": "Skills",
+    "does": "Lists each skill, its cost per session and its use; runs znd skills, which only reads.",
+    "needs": ["groundwork-layout", "znd", "znd-viewer"],
+    "recommends": [
+      { "id": "burnmon-dev", "reason": "Keeps the usage store that the verdicts read" }
+    ],
+    "source": { "repo": "burnmon", "folder": "herdr-app/mods/skills" },
+    "platforms": ["windows", "macos"],
+    "recipe": "herdr-app/mods/skills/RECIPE.md",
+    "view": "skills"
+  },
+  {
+    "id": "machine",
+    "kind": "mod",
+    "title": "Machine and Lanes",
+    "does": "Says whether the laptop is the problem and which lane holds it; runs znd machine, which only reads.",
+    "needs": ["groundwork-layout", "znd", "znd-viewer"],
+    "recommends": [],
+    "source": { "repo": "burnmon", "folder": "herdr-app/mods/machine" },
+    "platforms": ["windows", "macos"],
+    "recipe": "herdr-app/mods/machine/RECIPE.md",
+    "view": "machine"
+  },
+  {
+    "id": "znd-files",
+    "kind": "mod",
+    "title": "Files and Outputs",
+    "does": "What the agents wrote lately and your project files, opened in a side pane; znd files only reads.",
+    "needs": ["groundwork-layout", "znd", "znd-viewer"],
+    "recommends": [
+      { "id": "burnmon-dev", "reason": "Keeps the store that the Outputs list reads" }
+    ],
+    "source": { "repo": "burnmon", "folder": "herdr-app/mods/znd-files" },
+    "platforms": ["windows", "macos"],
+    "recipe": "herdr-app/mods/znd-files/RECIPE.md",
+    "view": "files"
+  },
+  {
+    "id": "plan",
+    "kind": "mod",
+    "title": "Plan",
+    "does": "Shows two or four weeks of plan dates and the next fixed date; znd plan show only reads.",
+    "needs": ["groundwork-layout", "znd"],
+    "recommends": [],
+    "source": { "repo": "burnmon", "folder": "herdr-app/mods/plan" },
+    "platforms": ["windows", "macos"],
+    "recipe": "herdr-app/mods/plan/RECIPE.md",
+    "view": "plan"
+  },
+  {
+    "id": "hub-pass",
+    "kind": "mod",
+    "title": "Hub pass",
+    "does": "Shows how many briefs wait for the hub and whether today's pass is done; znd hub show only reads.",
+    "needs": ["groundwork-layout", "znd"],
+    "recommends": [],
+    "source": { "repo": "burnmon", "folder": "herdr-app/mods/hub-pass" },
+    "platforms": ["windows", "macos"],
+    "recipe": "herdr-app/mods/hub-pass/RECIPE.md",
+    "view": "hub-pass"
   },
   {
     "id": "station",

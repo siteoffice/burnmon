@@ -4,6 +4,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"burnmon/internal/live"
 )
 
 // unknownUnit is the unit name of a session whose folder is not known.
@@ -92,6 +94,100 @@ func BurnUnits(sessions []Session, now time.Time) []BurnUnit {
 		return units[i].Project < units[j].Project
 	})
 	return units
+}
+
+// BurnUnitsWindow is BurnUnits over every session with a turn in the last BurnUnitWindow: the live
+// sessions, and the rows of the sessions list that are no longer live (state "dormant", their tokens and
+// cost as the list row shows them, subagents counted into the parent). A session that is live is counted
+// once. fx turns the USD of a row into EUR.
+func BurnUnitsWindow(sessions []Session, rows []live.ListRow, now time.Time, fx float64) []BurnUnit {
+	all := append([]Session{}, sessions...)
+	seen := map[string]bool{}
+	for _, s := range sessions {
+		seen[s.Vendor+"|"+s.ID] = true
+		if s.ParentID != "" {
+			seen[s.Vendor+"|"+s.ParentID] = true
+		}
+	}
+	for _, r := range rows {
+		at, err := time.Parse(time.RFC3339, r.LastTurn)
+		if err != nil || seen[r.Vendor+"|"+r.SessionID] || now.Sub(at) > BurnUnitWindow {
+			continue
+		}
+		all = append(all, Session{
+			Vendor: r.Vendor, Agent: r.Agent, ID: r.SessionID, Project: r.Project, Model: r.Model, State: "dormant",
+			Tokens: r.Tokens, Cost: Cost{USD: r.CostUSD, EUR: r.CostUSD * fx, Label: CostLabel},
+			LastActivity: r.LastTurn, Source: sourceStore, NoPrice: r.NoPrice,
+		})
+	}
+	return BurnUnits(all, now)
+}
+
+// BurnUnitsFromChart sets tokens, cost and session_count of each unit from the chart buckets of the last
+// BurnUnitWindow, the same source as Burn.TokensLast30Min and Burn.Cost30, so the rows add up to the header
+// and the rate. A session that ran four hours counts only its last 30 minutes. A session names its unit
+// through the live sessions, the list rows, then chart_projects; one that none of them knows goes to
+// "unknown". State, last activity and no_price stay as BurnUnitsWindow set them.
+func BurnUnitsFromChart(units []BurnUnit, sessions []Session, rows []live.ListRow, snap live.Snapshot, now time.Time, fx float64) []BurnUnit {
+	project := map[string]string{}
+	for sid, p := range snap.ChartProjects {
+		project[sid] = lastFolder(p)
+	}
+	for _, r := range rows {
+		project[r.SessionID] = lastFolder(r.Project)
+	}
+	for _, s := range sessions {
+		project[s.ID] = lastFolder(s.Project)
+	}
+	byProject := map[string]*BurnUnit{}
+	out := make([]BurnUnit, len(units))
+	for i, u := range units {
+		u.Tokens, u.SessionCount, u.Cost = 0, 0, Cost{Label: CostLabel}
+		out[i] = u
+		byProject[u.Project] = &out[i]
+	}
+	usd := map[string]float64{}
+	seen := map[string]map[string]bool{}
+	cutoff := now.Add(-BurnUnitWindow)
+	for _, b := range snap.Chart {
+		at, err := time.Parse(time.RFC3339, b.At)
+		if err != nil || !at.After(cutoff) {
+			continue
+		}
+		for sid, c := range b.BySession {
+			p := project[sid]
+			if p == "" {
+				p = unknownUnit
+			}
+			u, ok := byProject[p]
+			if !ok {
+				out = append(out, BurnUnit{Project: p, State: "dormant", Source: sourceStore, Cost: Cost{Label: CostLabel}})
+				// append may move the slice: point the map at the new elements.
+				for i := range out {
+					byProject[out[i].Project] = &out[i]
+				}
+				u = byProject[p]
+			}
+			u.Tokens += c.Fresh + c.CacheWrite + c.CacheRead + c.Output
+			usd[p] += b.CostBySession[sid]
+			if seen[p] == nil {
+				seen[p] = map[string]bool{}
+			}
+			seen[p][sid] = true
+		}
+	}
+	for i := range out {
+		p := out[i].Project
+		out[i].Cost = cost(usd[p], fx)
+		out[i].SessionCount = len(seen[p])
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Tokens != out[j].Tokens {
+			return out[i].Tokens > out[j].Tokens
+		}
+		return out[i].Project < out[j].Project
+	})
+	return out
 }
 
 // BurnTotal is the sum of every burn unit, written by BurnMon so a screen adds

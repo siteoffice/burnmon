@@ -7,7 +7,10 @@ Source: the section "Recipe" of the spec C:\ZND\10_holding\05_docs\superpowers\s
 Two places. Each keeps its size when its content changes (rule 6).
 
 **The burn line** (the bottom zone of the layout, 36 px). It shows, in this order: the label BURN; the figure
-"5h and week: not measured" (BurnMon writes no such field); the cost of the last 5 minutes with its label
+the two plan bars "5h" and "week" from the `meter` block of the document (the percent and "resets HH:MM",
+"as of HH:MM" once a figure is older than 30 minutes; run B24, figures of `znd meter write`), or the words
+"5h and week: not measured" with a hover that says how to switch the meter on when there is no meter file;
+the cost of the last 5 minutes with its label
 "API price equivalent"; "<N> sessions, <M> needs you" from Herdr's agents (the second part in red while M is
 above 0); the source (file or collector) and the age of the data; a gap; the skin name, a button that opens
 the theme picker; and the button "World", which shows the Station floor over the whole body and, pressed again, goes back to the view before it.
@@ -124,10 +127,10 @@ Host calls:
 ### 4. Watch out
 
 - Cost basis: the cost of a unit is the API price equivalent of the events of its sessions (`cost`). The Sessions list of BurnMon Dev shows `cost_usd` from the business cost. The two can differ for the same sessions; that is the basis, not a fault. A model with no rate in the price book reads "no price", never 0.00.
-- Cost window of a unit (turn DA.09, S1 of the second diff): the snapshot gives `burn_units[].cost` as a
-  roll-up of the sessions in `sessions[]` and names no time window for it (SOURCE: `internal\snapshot\burn_units.go`;
-  only the burn line is "last 5 minutes"). So the unit cost has window not known, and the mod names no window
-  beside it. The hover keeps the label BurnMon wrote. Naming a window waits on BurnMon writing one.
+- Window of a unit (run B28): `burn_units[].tokens`, `.cost` and `.session_count` count the last 30 minutes only,
+  from the same chart buckets as the 30 minute rate (SOURCE: `internal\snapshot\burn_units.go`, BurnUnitsFromChart);
+  a session that ran four hours counts its last 30 minutes, and the rows add up to the header. The unit rows
+  and the header say "last 30 min". The hover keeps the label BurnMon wrote.
 - The snapshot is missing and `znd` is not installed: the error state shows. No other numbers appear.
 - The snapshot is over 1 MiB: the read fails and the error state names the limit. The collector then takes over.
 - The collector shows a console window on Windows: row A17 fails, and the build stops (D2). The spec

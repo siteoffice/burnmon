@@ -17,6 +17,7 @@ import (
 
 	"burnmon/internal/dataset"
 	"burnmon/internal/live"
+	"burnmon/internal/meter"
 	"burnmon/internal/pricing"
 	"burnmon/internal/snapshot"
 	"burnmon/internal/snapshotwriter"
@@ -35,6 +36,9 @@ type Env struct {
 	ExeDir, DataDir string
 	// StorePath is the store file. Empty means store.DefaultPath.
 	StorePath string
+	// MeterDir is the folder of the session meter files ("znd meter write"). Empty
+	// means no meter block, so a test never reads this laptop's own meter files.
+	MeterDir string
 	// Collect is the one pass that brings the store up to date. Nil means the
 	// real pass over the session trails on this machine.
 	Collect func(st *store.Store, cfg *pricing.Config) error
@@ -84,6 +88,10 @@ type document struct {
 	BurnUnitsTotal snapshot.BurnTotal `json:"burn_units_total"`
 	// BurnChart is the same 30 minute token list the file holds (burn strip).
 	BurnChart snapshot.BurnChart `json:"burn_chart"`
+	// Meter is the newest plan limit figures and the context fill per session,
+	// from the meter files of the last 24 hours. The key is left out when there
+	// is no such file.
+	Meter *meter.Block `json:"meter,omitempty"`
 }
 
 // Run prints the live document and returns the exit code.
@@ -154,12 +162,13 @@ func Run(w io.Writer, args []string, env Env) int {
 	}
 	file := snapshot.Build(snapshot.Input{
 		Now: now, TickSeconds: int(snapshotwriter.Tick / time.Second), FXUSDEUR: cfg.FXUSDEUR, Live: snap,
+		Meter: readMeter(env.MeterDir, now),
 	})
 	lastFolderNames(&snap)
 	b, err := json.MarshalIndent(document{
 		SchemaVersion: file.SchemaVersion, WrittenAt: file.WrittenAt, TickSeconds: file.TickSeconds,
 		Snapshot: snap, Burn: file.Burn, BurnUnits: file.BurnUnits, BurnUnitsTotal: file.BurnUnitsTotal,
-		BurnChart: file.BurnChart,
+		BurnChart: file.BurnChart, Meter: file.Meter,
 	}, "", " ")
 	if err != nil {
 		fmt.Fprintln(warn, "internal error:", err)
@@ -201,3 +210,10 @@ func realCollect(st *store.Store, cfg *pricing.Config) error {
 	return nil
 }
 
+// readMeter reads the meter folder, or nothing when no folder is set.
+func readMeter(dir string, now time.Time) *meter.Block {
+	if dir == "" {
+		return nil
+	}
+	return meter.Read(dir, now)
+}

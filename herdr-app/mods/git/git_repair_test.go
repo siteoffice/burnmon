@@ -119,7 +119,7 @@ func TestRulesKeysAllRead(t *testing.T) {
 	src := readFile(t, "main.js")
 	rules := readFile(t, "rules.json")
 	dynamic := map[string]bool{"schema": true, "done": true, "active": true, "todo": true, "off": true, "warn": true, "bad": true,
-		"round": true, "square": true, "0": true, "1": true, "2": true, "5": true}
+		"round": true, "square": true, "build": true, "docs": true, "0": true, "1": true, "2": true, "5": true}
 	for _, m := range regexp.MustCompile(`"([a-z_0-9]+)":`).FindAllStringSubmatch(rules, -1) {
 		k := m[1]
 		if dynamic[k] {

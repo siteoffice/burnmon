@@ -3,15 +3,25 @@
 // no file and makes no network call. A read is capped at 1 MiB by the host.
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { appHome, readTextFile, theme, run, props } from "herdr";
+import { appHome, readTextFile, theme, run, props, shared, setShared } from "herdr";
 
 const MAX_LINES = 4000;
+
+// restoreChild: the view to show again when the viewer closes, from znd.view.before. The mod that opened the
+// viewer kept the centre view that covered the terminals there; "" means none (Terminals showed already).
+function restoreChild(before) {
+  const v = String(before || "");
+  return ["settings", "burn", "git", "rules", "skills", "machine", "files", "waits", "world"].indexOf(v) >= 0 ? v : "";
+}
 
 export default class ZndViewer extends View {
   init(initProps, cx) {
     // The props come from props() (herdr.d.ts), as in next-move and burn.
     const given = props() || initProps || {};
     this.file = given.file || "";
+    // props.text is a snippet shown as text, not a file (the Machine panel's fix and stop snippets); props.title names it.
+    this.text = typeof given.text === "string" ? given.text : null;
+    this.title = given.title || "";
     this.tokens = {};
     this.tokensOk = false;
     this.tokensRead = false;
@@ -21,7 +31,7 @@ export default class ZndViewer extends View {
     this.fhPool = [];
     this.focus = cx.focus_handle();
     for (let i = 0; i < 48; i++) this.fhPool.push(cx.focus_handle());
-    this.note = this.file ? "Loading" : "No file given";
+    this.note = this.text !== null ? this.title : this.file ? "Loading" : "No file given";
     cx.spawn(async (cx2) => {
       try {
         const tf = await readTextFile(appHome() + "/tokens/znd.json");
@@ -32,6 +42,11 @@ export default class ZndViewer extends View {
         this.tokens = {};
       }
       this.tokensRead = true;
+      if (this.text !== null) {
+        this.lines = this.text.split("\n").slice(0, MAX_LINES);
+        cx2.notify();
+        return;
+      }
       if (!this.file) {
         cx2.notify();
         return;
@@ -58,8 +73,21 @@ export default class ZndViewer extends View {
     return (themeName && t[themeName]) || t.foreground;
   }
 
+  // closeViewer closes the pane, then returns to the view that showed before the viewer opened (run B26,
+  // step 8). The kept view is cleared, so a later open from Terminals does not bring it back.
   closeViewer() {
     run("pane.close", {});
+    const child = restoreChild(shared("znd.view.before"));
+    if (!child) return;
+    setShared("znd.view.before", "");
+    setShared("znd.view", child);
+    // The value "world" is the body child; every other value is a centre child of the cockpit.
+    if (child === "world") {
+      run("layout.select", { stack: "body", child: "world" });
+      return;
+    }
+    run("layout.select", { stack: "body", child: "cockpit" });
+    run("layout.select", { stack: "centre", child: child });
   }
 
   // fh gives one focus handle per button id. Handles are made in init only, as herdr's

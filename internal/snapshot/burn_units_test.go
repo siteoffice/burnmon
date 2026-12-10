@@ -191,21 +191,10 @@ func TestSnapshotHasBurnUnits(t *testing.T) {
 	if s.SchemaVersion != 1 {
 		t.Fatalf("schema_version %d, want 1", s.SchemaVersion)
 	}
-	want := BurnUnits(s.Sessions, t0)
-	if len(want) == 0 {
-		t.Fatal("fixture gives no units")
-	}
-	if len(s.BurnUnits) != len(want) {
-		t.Fatalf("burn_units %+v, want %+v", s.BurnUnits, want)
-	}
-	for i := range want {
-		if s.BurnUnits[i] != want[i] {
-			t.Fatalf("unit %d: %+v, want %+v", i, s.BurnUnits[i], want[i])
-		}
-	}
-	// The fixture has a parent (coding, 1200, the full folder of burnmon) and a
-	// subagent (waiting, 300, no project): two units, "burnmon" and "unknown".
-	if len(s.BurnUnits) != 2 || s.BurnUnits[0].Project != "burnmon" || s.BurnUnits[0].Tokens != 1200 || s.BurnUnits[0].State != "coding" ||
+	// The fixture has a parent (coding, the full folder of burnmon) and a subagent (waiting, no project):
+	// two units, "burnmon" and "unknown". Their tokens are the 30 minute figures of the chart (run B28):
+	// 600 for the parent, 300 for the subagent, not the lifetime 1200 and 300 of the sessions.
+	if len(s.BurnUnits) != 2 || s.BurnUnits[0].Project != "burnmon" || s.BurnUnits[0].Tokens != 600 || s.BurnUnits[0].State != "coding" ||
 		s.BurnUnits[1].Project != "unknown" || s.BurnUnits[1].Tokens != 300 || s.BurnUnits[1].State != "waiting" {
 		t.Fatalf("fixture units: %+v", s.BurnUnits)
 	}
@@ -239,8 +228,8 @@ func TestSnapshotHasBurnUnitsTotal(t *testing.T) {
 	if want := BurnUnitsTotal(s.BurnUnits); s.BurnUnitsTotal != want {
 		t.Fatalf("burn_units_total %+v, want %+v", s.BurnUnitsTotal, want)
 	}
-	if s.BurnUnitsTotal.Tokens != 1500 {
-		t.Fatalf("fixture total tokens %d, want 1500", s.BurnUnitsTotal.Tokens)
+	if s.BurnUnitsTotal.Tokens != 900 {
+		t.Fatalf("fixture total tokens %d, want 900 (the 30 minute figures)", s.BurnUnitsTotal.Tokens)
 	}
 	b, err := json.Marshal(s)
 	if err != nil {

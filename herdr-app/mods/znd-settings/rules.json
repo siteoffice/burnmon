@@ -53,5 +53,15 @@
   "recede_group": "Theme",
   "strip_snippet_prefixes": ["# change:", "# expect:"],
   "row_px": 28,
+  "value_col_px": 88,
+  "font_px": 12,
+  "label_char_px": 7.2,
+  "pad_px": 10,
+  "focus_ring_px": 2,
+  "grid_px": 8,
+  "column_gap_px": 8,
+  "marks": { "square": "\u25a0" },
+  "version_mods": ["next-move", "znd-viewer", "znd-settings", "burn", "git", "rules", "skills", "machine", "znd-files", "hub-pass", "plan", "station"],
+  "version_words": { "nostamp": "no stamp", "older": "older", "newer": "newer", "differs": "differs", "unknown": "znd version not known", "layout": "layout" },
   "strip_rows": 4
 }

@@ -37,6 +37,9 @@ type Bucket struct {
 	At        string                 `json:"at"`
 	BySession map[string]ClassCounts `json:"by_session,omitempty"`
 	Cost      float64                `json:"cost"`
+	// CostBySession splits Cost by session, from the same turnCost, so a Burn unit
+	// cost and the 30 minute rate come from one source.
+	CostBySession map[string]float64 `json:"cost_by_session,omitempty"`
 }
 
 // Session is one running session (or subagent) on the Now page.
@@ -681,7 +684,12 @@ func buildChart(events []schema.Event, cfg *pricing.Config, windowStart, now tim
 		}
 		cc.Output += e.Output
 		b.BySession[e.SessionID] = cc
-		b.Cost += turnCost(e, cfg)
+		tc := turnCost(e, cfg)
+		b.Cost += tc
+		if b.CostBySession == nil {
+			b.CostBySession = map[string]float64{}
+		}
+		b.CostBySession[e.SessionID] += tc
 	}
 	return slots
 }

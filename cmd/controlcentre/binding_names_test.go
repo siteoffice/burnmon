@@ -14,8 +14,9 @@ func TestCCBindingNamesMatchPage(t *testing.T) {
 	// 17 since 2026-11-15: ccControls and ccControlSet (the four controls moved from BurnMon Dev's gear).
 	// 19 since RP.3 (2026-12-02): ccHeld and ccCloseNow, the close guard.
 	// 21 since SK.3 (2026-12-06): ccSkin and ccSkinFollowSet, the ZND skin.
-	if len(ccBindingNames) != 21 {
-		t.Fatalf("ccBindingNames has %d names, want 21", len(ccBindingNames))
+	// 23 since B26.4 (2026-12-09): ccGitRead and ccGitReadSet, the Git reading row.
+	if len(ccBindingNames) != 23 {
+		t.Fatalf("ccBindingNames has %d names, want 23", len(ccBindingNames))
 	}
 	seen := map[string]bool{}
 	for _, n := range ccBindingNames {

@@ -331,7 +331,9 @@ var api = {
   held: function(on){ return ccHeld(on) },
   closeNow: function(){ return ccCloseNow() },
   skin: function(){ return ccSkin() },
-  skinFollowSet: function(f){ return ccSkinFollowSet(f) }
+  skinFollowSet: function(f){ return ccSkinFollowSet(f) },
+  gitRead: function(){ return ccGitRead() },
+  gitReadSet: function(v){ return ccGitReadSet(v) }
 };
 (function(){
   var NS = 'http://www.w3.org/2000/svg';
@@ -529,6 +531,8 @@ var api = {
   // window is shown (the K4 row fallback). While a skin is applied it decides light or dark; without one the
   // page's own theme setting does, so opting out restores today's look.
   var skinSt = {follow: true, applied: false, light: false, line: ''};
+  // gitReadSt: the saved value of the setting git_read of znd.json (off, local, github), read with the skin.
+  var gitReadSt = 'local';
 
   function modeAttr() {
     var root = document.documentElement;
@@ -551,6 +555,7 @@ var api = {
   function skinPoll() {
     if (document.hidden) return;
     Promise.resolve(api.skin()).then(skinApply, function() {});
+    Promise.resolve(api.gitRead()).then(function(v) { if (v !== gitReadSt) { gitReadSt = v; heldRebase(); } }, function() {});
   }
 
   // panelWidth: the dragged width while set, else the preset's.
@@ -1568,7 +1573,7 @@ var api = {
   // settingBase: the saved value a row compares with. A dragged panel width has no preset, so every preset is a change.
   function settingBase(key) {
     if (key === 'panel') return settings.panel_px ? '' : settings.panel;
-    if (key === 'git_prs') return !!settings.git_prs;
+    if (key === 'git_read') return gitReadSt;
     if (key === 'skin_follow') return !!skinSt.follow;
     return settings[key];
   }
@@ -1691,7 +1696,7 @@ var api = {
     hd.flash = false;
     lockHeld(true);
     paintHeld();
-    var ownKeys = Object.keys(hd.settings).filter(function(k) { return k !== 'skin_follow'; });
+    var ownKeys = Object.keys(hd.settings).filter(function(k) { return k !== 'skin_follow' && k !== 'git_read'; });
     if (ownKeys.length) {
       chain = chain.then(function() {
         var s = {width: settings.width, menu: settings.menu, weeks: settings.weeks, theme: settings.theme, git_prs: !!settings.git_prs,
@@ -1709,6 +1714,15 @@ var api = {
         return Promise.resolve(api.skinFollowSet(hd.settings.skin_follow)).then(function() {
           delete hd.settings.skin_follow;
           skinPoll();
+        });
+      });
+    }
+    // The Git reading key lives in znd.json too, with its own write.
+    if ('git_read' in hd.settings) {
+      chain = chain.then(function() {
+        return Promise.resolve(api.gitReadSet(hd.settings.git_read)).then(function() {
+          gitReadSt = hd.settings.git_read;
+          delete hd.settings.git_read;
         });
       });
     }
@@ -1840,7 +1854,8 @@ var api = {
     var skinLine = h('p', 'rootline', skinSt.line);
     skinLine.id = 'skinline';
     pane.appendChild(skinLine);
-    row('git_prs', 'GitHub pull requests', 'Show GitHub pull requests (runs gh, needs network).', [[false, 'Off'], [true, 'On']]);
+    row('git_read', 'Git reading', 'Off reads no repo. Local runs git. GitHub also runs gh (needs network). The same setting as in Herdr.',
+      [['off', 'Off'], ['local', 'Local git only'], ['github', 'Git and GitHub']]);
     row('panel', 'Right panel width', 'Or drag the panel edge; a double-click on the edge goes back to this width.',
       [['narrow', 'Narrow'], ['normal', 'Normal'], ['wide', 'Wide']]);
     controlsRows();
@@ -2425,7 +2440,7 @@ var api = {
       return c;
     }, function(br) { return br.name + ' ' + br.merged; }, 'No local branch.');
     var prN = Math.max(2, Math.floor(rrows * 0.4)), tagN = Math.max(2, Math.floor((rrows - prN) / 2)), remN = Math.max(1, rrows - prN - tagN);
-    var prEmpty = d.pr_line || (r.prs < 0 ? (r.github ? 'Switch on GitHub pull requests in Settings to see them.' : 'No GitHub remote.') : 'No open pull request.');
+    var prEmpty = d.pr_line || (r.prs < 0 ? (r.github ? 'Set Git reading to Git and GitHub in Settings to see them.' : 'No GitHub remote.') : 'No open pull request.');
     gitSection(right, 'Pull requests', d.prs, prN, function(p) {
       var c = h('div', 'rw' + (p.checks === 'fail' ? ' warn' : ''));
       c.appendChild(h('span', 'gn', '#' + p.number));

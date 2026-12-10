@@ -139,15 +139,20 @@ func TestB22CentreField(t *testing.T) {
 			continue
 		}
 		set++
-		if (e.ID != "burn" && e.ID != "git" && e.ID != "rules") || e.Centre != e.ID {
-			t.Errorf("rail %q sets centre %q: only burn (run B22), git (run B5) and rules (run B6) set it", e.ID, e.Centre)
+		// The rail entry pass opens the centre child hub-pass (the mod folder and the view carry that name).
+		want := e.ID
+		if e.ID == "pass" {
+			want = "hub-pass"
+		}
+		if (e.ID != "waits" && e.ID != "burn" && e.ID != "git" && e.ID != "rules" && e.ID != "skills" && e.ID != "machine" && e.ID != "files" && e.ID != "review" && e.ID != "plan" && e.ID != "pass") || e.Centre != want {
+			t.Errorf("rail %q sets centre %q: only waits (run B27), burn (run B22), git (run B5), rules (run B6), skills (run B7), machine (run B8), files (run B10), review (run B11), plan (run B12) and pass (run B13) set it", e.ID, e.Centre)
 		}
 		if !kids[e.Centre] {
 			t.Errorf("rail %q centre %q is not a child of the stack centre", e.ID, e.Centre)
 		}
 	}
-	if set != 3 {
-		t.Errorf("%d rail entries set centre, want 3 (burn, git and rules)", set)
+	if set != 10 {
+		t.Errorf("%d rail entries set centre, want 10 (waits, burn, git, rules, skills, machine, files, review, plan and pass)", set)
 	}
 }
 
@@ -169,13 +174,6 @@ func TestB22PressRailSecondPress(t *testing.T) {
 	soon := fnBody(t, src, "  renderSoon(cx) {", "\n  }\n")
 	if strings.Contains(soon, "showCentre") {
 		t.Error("the Soon panel must never open a centre view")
-	}
-	for _, e := range b22Entries(t) {
-		if e.ID == "machine" || e.ID == "plan" {
-			if e.Centre != "" {
-				t.Errorf("rail %q has centre %q before its build", e.ID, e.Centre)
-			}
-		}
 	}
 }
 

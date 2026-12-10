@@ -13,9 +13,9 @@ import (
 	"path/filepath"
 	"time"
 
-	"burnmon/internal/centre"
 	"burnmon/internal/graph"
 	"burnmon/internal/live"
+	"burnmon/internal/meter"
 	"burnmon/internal/sysmon"
 	"burnmon/internal/waits"
 )
@@ -32,8 +32,12 @@ const CostLabel = "API price equivalent"
 // treats it as stale: no process has written it lately.
 const StaleAfterTicks = 3
 
-// burnWindow is the span Burn looks back over.
+// burnWindow is the span of the fields tokens_last_5min and tokens_per_minute, kept as they were.
 const burnWindow = 5 * time.Minute
+
+// BurnUnitWindow is the span the Burn panel of Herdr counts, the same 30 minutes as the pane
+// "Sessions, last 30 min" of BurnMon Dev (run B27, 2026-12-10).
+const BurnUnitWindow = 30 * time.Minute
 
 const (
 	sourceStore  = "store"
@@ -87,6 +91,12 @@ type Burn struct {
 	Cost            Cost    `json:"cost"` // last 5 minutes
 	Source          string  `json:"source"`
 	AgeSeconds      int64   `json:"age_seconds"` // seconds since the store was read
+	// Run B27, added to version 1 as new fields only: the same figures over the last 30 minutes. The
+	// Burn panel and the burn line read these and say "last 30 min".
+	WindowMinutes     int     `json:"window_minutes"`
+	TokensLast30Min   int64   `json:"tokens_last_30min"`
+	TokensPerMinute30 float64 `json:"tokens_per_minute_30min"`
+	Cost30            Cost    `json:"cost_30min"`
 }
 
 // Process is one harness's summed process load from the last sample.
@@ -147,11 +157,6 @@ type Snapshot struct {
 	SessionsList  []live.ListRow `json:"sessions_list"`
 	SessionCounts live.Counts    `json:"session_counts"`
 
-	// Run B5, added to version 1 as a new field only: one item per repo the
-	// Control Centre scans, with the lane the Git page shows. Built by
-	// centre.GitScanner, so no second stage rule exists.
-	GitRepos []centre.GitRepoItem `json:"git_repos"`
-
 	// Run B4, added to version 1 as a new field only: sessions[] rolled up per
 	// project folder, the one sum the Herdr Burn panel reads.
 	BurnUnits []BurnUnit `json:"burn_units"`
@@ -164,6 +169,11 @@ type Snapshot struct {
 	// minute history as one token total per chart slot, so the Herdr burn strip
 	// draws bars without the raw chart (which the file does not carry).
 	BurnChart BurnChart `json:"burn_chart"`
+
+	// Run B24, added to version 1 as a new field only: the plan limit figures and
+	// the context fill per session that "znd meter write" keeps. Left out when
+	// the writer read no meter file of the last 24 hours.
+	Meter *meter.Block `json:"meter,omitempty"`
 
 	// R10, added to version 1 as new fields only: the entries of the last
 	// finished "claude agents --json" poll. BurnMon Dev uses them to decide
@@ -229,11 +239,11 @@ type Input struct {
 	SessionsList  []live.ListRow
 	SessionCounts live.Counts
 
-	// Run B5: from centre.GitScanner.Items.
-	GitRepos []centre.GitRepoItem
-
 	// B8: the writer's agent view state; nil leaves agent_view out.
 	AgentView *AgentViewStatus
+
+	// B24: the meter files of the last 24 hours (meter.Read); nil leaves meter out.
+	Meter *meter.Block
 }
 
 func cost(usd, fx float64) Cost {
@@ -269,7 +279,6 @@ func Build(in Input) Snapshot {
 		AgentSessions: append([]AgentSession{}, in.AgentSessions...),
 		SessionsList:  append([]live.ListRow{}, in.SessionsList...),
 		SessionCounts: in.SessionCounts,
-		GitRepos:      append([]centre.GitRepoItem{}, in.GitRepos...),
 	}
 	if in.AgentView != nil {
 		av := *in.AgentView
@@ -302,28 +311,38 @@ func Build(in Input) Snapshot {
 		walk(ls, "")
 	}
 
-	s.BurnUnits = BurnUnits(s.Sessions, in.Now)
+	s.BurnUnits = BurnUnitsFromChart(BurnUnitsWindow(s.Sessions, in.SessionsList, in.Now, in.FXUSDEUR), s.Sessions, in.SessionsList, in.Live, in.Now, in.FXUSDEUR)
 	s.BurnUnitsTotal = BurnUnitsTotal(s.BurnUnits)
 	s.BurnChart = BuildBurnChart(in.Live)
+	s.Meter = in.Meter
 
-	var tokens int64
-	var usd float64
-	cutoff := in.Now.Add(-burnWindow)
+	var tokens, tokens30 int64
+	var usd, usd30 float64
+	cutoff, cutoff30 := in.Now.Add(-burnWindow), in.Now.Add(-BurnUnitWindow)
 	for _, b := range in.Live.Chart {
 		at, err := time.Parse(time.RFC3339, b.At)
-		if err != nil || !at.After(cutoff) {
+		if err != nil || !at.After(cutoff30) {
 			continue
 		}
+		var n int64
 		for _, c := range b.BySession {
-			tokens += c.Fresh + c.CacheWrite + c.CacheRead + c.Output
+			n += c.Fresh + c.CacheWrite + c.CacheRead + c.Output
 		}
-		usd += b.Cost
+		tokens30 += n
+		usd30 += b.Cost
+		if at.After(cutoff) {
+			tokens += n
+			usd += b.Cost
+		}
 	}
 	gen, _ := time.Parse(time.RFC3339, in.Live.GeneratedAt)
 	s.Burn = Burn{
 		TokensLast5Min:  tokens,
 		TokensPerMinute: float64(tokens) / burnWindow.Minutes(),
 		Cost:            cost(usd, in.FXUSDEUR),
+		WindowMinutes:   int(BurnUnitWindow.Minutes()),
+		TokensLast30Min: tokens30, TokensPerMinute30: float64(tokens30) / BurnUnitWindow.Minutes(),
+		Cost30:          cost(usd30, in.FXUSDEUR),
 		Source:          sourceStore,
 		AgeSeconds:      ageSeconds(in.Now, gen),
 	}

@@ -89,6 +89,38 @@ function fmtExact(ms) {
     pad2(d.getHours()) + ":" + pad2(d.getMinutes()) + ":" + pad2(d.getSeconds());
 }
 
+// hhmm is a local clock time, 24 hours, for "resets 11:33" and "as of 10:00" (UI rule 17).
+function hhmm(ms) {
+  const d = new Date(ms);
+  if (isNaN(d.getTime())) return "";
+  return pad2(d.getHours()) + ":" + pad2(d.getMinutes());
+}
+
+// meterView is what the burn line draws for the 5 hour and week limits, from the `meter` block of the
+// document ("znd meter write" figures, session meter spec scope 5). One bar per window the block holds,
+// with the percent held to 0..100 and "resets HH:MM"; a figure written more than meter_stale_min ago
+// carries "as of HH:MM". With no block, or a block with no window (a team account), `bars` is empty and the
+// line says `none`; `tip` is the hover that says how to switch the meter on, or why there is no figure (rule 20).
+function meterView(rules, meter, nowMs) {
+  const w = rules.words;
+  const out = { bars: [], none: w.five_hour_week, tip: meter ? w.meter_no_limits : w.meter_tip };
+  if (!meter) return out;
+  const staleMs = (Number(rules.meter_stale_min) || 30) * 60000;
+  for (const [key, name] of [["five_hour", w.five_hour_short], ["seven_day", w.week_short]]) {
+    const l = meter[key];
+    if (!l || !isFinite(Number(l.pct))) continue;
+    const wrote = Date.parse(l.written_at);
+    const resets = Number(l.resets_at) > 0 ? fill(w.meter_resets, { t: hhmm(Number(l.resets_at) * 1000) }) : "";
+    out.bars.push({
+      name: name,
+      pct: Math.max(0, Math.min(100, Math.round(Number(l.pct)))),
+      resets: resets,
+      as_of: isFinite(wrote) && nowMs - wrote > staleMs ? fill(w.meter_as_of, { t: hhmm(wrote) }) : "",
+    });
+  }
+  return out;
+}
+
 // stateWord is the word of a stage, from rules.json (UI rule 15); a stage the
 // file does not know shows as it is.
 function stateWord(rules, state) {
@@ -217,6 +249,24 @@ function flatten(doc) {
   return rows;
 }
 
+// burnReads: whether a view of this mod shows, so the data timer may read. The burn line shows all the
+// time and keeps its timer, so the needs-you colour needs no panel open. The compact panel shows while the
+// panel column holds Burn; the full view shows while the centre stack holds Burn (run B26, step 6).
+function burnReads(kind, panel, view) {
+  if (kind === "line") return true;
+  return kind === "panel" ? String(panel || "") === "burn" : String(view || "") === "burn";
+}
+
+// burnFigures: the rate and the cost the Burn panel and the burn line show. A BurnMon of run B27 or later
+// writes the 30 minute fields; an older one writes only the 5 minute fields, and the word then says so.
+function burnFigures(burn, w) {
+  if (!burn) return null;
+  if (burn.tokens_per_minute_30min !== undefined && burn.cost_30min) {
+    return { perMin: burn.tokens_per_minute_30min, cost: burn.cost_30min, word: w.last_30_min };
+  }
+  return { perMin: burn.tokens_per_minute, cost: burn.cost, word: w.last_5_min_fallback };
+}
+
 function normDoc(doc) {
   return {
     atMs: Date.parse(doc.written_at),
@@ -225,10 +275,28 @@ function normDoc(doc) {
     // burn_units_total: tokens, cost { eur, label } and no_price over all units, written by BurnMon (Q9).
     total: doc.burn_units_total || null,
     burn: doc.burn || null,
+    // meter: the 5 hour and week limits and the context fill per session ("znd meter write"); null without a file.
+    meter: doc.meter || null,
     // burn_chart: BurnMon's token total per 60 s slot of the last 30 minutes; the strip draws it as it is.
     chart: (doc.burn_chart && Array.isArray(doc.burn_chart.tokens)) ? doc.burn_chart.tokens : null,
     sessions: flatten(doc),
   };
+}
+
+// fullLayout: the one layout of every full view (run B27, step 2). Three parts in this order: a head row, a
+// body with the list left and the detail right, and a foot strip across the whole width at the bottom, footRows
+// grid rows high. The list and the detail each scroll inside themselves, both ways; the page never scrolls
+// (rule 11). parts: id, head (children of the head row), list, detail, foot (children of the foot strip),
+// footEmpty (the one muted line when foot is empty), footRows, detailPx. ui holds the gpui builders and tok.
+function fullLayout(ui, grid, parts) {
+  const foot = parts.foot && parts.foot.length > 0 ? parts.foot : [parts.footEmpty];
+  return ui.v_flex().id(parts.id + "-root").size_full().bg(ui.tok("surface"))
+    .child(ui.h_flex().id(parts.id + "-head").h(grid.row + grid.gap).flex_none().px(grid.gap).gap(grid.gap).items_center().children(parts.head))
+    .child(ui.h_flex().id(parts.id + "-body").flex_1().min_h(0).gap(grid.gap).px(grid.gap)
+      .child(ui.v_flex().id(parts.id + "-list").flex_1().min_w(0).h_full().overflow_scrollbar().children(parts.list))
+      .child(ui.v_flex().id(parts.id + "-detail").w(parts.detailPx).flex_none().h_full().overflow_scrollbar().children(parts.detail)))
+    .child(ui.v_flex().id(parts.id + "-foot").w_full().h((parts.footRows || 6) * grid.row).flex_none().px(grid.gap)
+      .bg(ui.tok("surface_raised")).overflow_hidden().children(foot));
 }
 
 export default class Burn extends View {
@@ -292,6 +360,10 @@ export default class Burn extends View {
   startTimer(cx) {
     cx.timer.every(this.rules.poll_ms, (cx2) => {
       const w = window();
+      if (!burnReads(this.kind, shared("znd.panel"), shared("znd.view"))) {
+        this.wasShown = false;
+        return;
+      }
       if (w && w.visible === false && Date.now() - this.lastReadMs < this.rules.hidden_poll_ms) return;
       cx2.spawn(async (cx3) => {
         // A copy that started before the token file was in the app home reads it
@@ -300,6 +372,20 @@ export default class Burn extends View {
         await this.refresh(cx3);
         cx3.notify();
       });
+    });
+  }
+
+  // wakeRead: the first draw after a view starts to show reads at once, so the data is not a tick late.
+  wakeRead(cx) {
+    if (!this.rules || !burnReads(this.kind, shared("znd.panel"), shared("znd.view"))) {
+      this.wasShown = false;
+      return;
+    }
+    if (this.wasShown) return;
+    this.wasShown = true;
+    cx.spawn(async (cx2) => {
+      await this.refresh(cx2);
+      cx2.notify();
     });
   }
 
@@ -422,7 +508,7 @@ export default class Burn extends View {
   // Terminals.
   keptView(own) {
     const v = String(shared("znd.view.before") || "terminals");
-    return v !== own && ["terminals", "settings", "burn", "git", "rules", "world"].indexOf(v) >= 0 ? v : "terminals";
+    return v !== own && ["terminals", "settings", "burn", "git", "rules", "skills", "machine", "files", "world"].indexOf(v) >= 0 ? v : "terminals";
   }
 
   // backView: show the view kept before an entry's view, else Terminals.
@@ -496,6 +582,7 @@ export default class Burn extends View {
   render(cx) {
     this.rcx = cx;
     this.fhRelease();
+    this.wakeRead(cx);
     if (!this.tokensOk) return this.renderNoTokens();
     if (!this.rules) {
       return v_flex().size_full().bg(this.tok("surface")).p(8).child(div().text_size(13).text_color(this.tok("text_dim")).child("Loading"));
@@ -559,7 +646,7 @@ export default class Burn extends View {
       .child(card()
         .child(mono(div().truncate().tooltip(w.five_hour_week), 12, "text_muted").child(w.five_hour_week))
         .child(h_flex().items_center().gap(8)
-          .child(mono(div().flex_none(), 12, "text").child(st.data && st.data.burn ? fmtTokens(r, st.data.burn.tokens_per_minute) + " " + w.tokens_per_minute : ""))
+          .child(mono(div().flex_none(), 12, "text").child(st.data && st.data.burn ? fmtTokens(r, burnFigures(st.data.burn, w).perMin) + " " + w.tokens_per_minute + ", " + burnFigures(st.data.burn, w).word : ""))
           .child(this.renderStrip(st.data ? st.data.chart : null))));
   }
 
@@ -603,7 +690,7 @@ export default class Burn extends View {
       .child(label);
   }
 
-  // The burn line: tokens per minute, the cost of those 5 minutes with its label,
+  // The burn line: tokens per minute, the cost of those 30 minutes with its label,
   // the source word and the age.
   renderLine(cx) {
     const r = this.rules;
@@ -615,17 +702,25 @@ export default class Burn extends View {
     const mono = (el, size, colour) => el.text_size(size).font_family(r.style.font_mono).text_color(this.tok(colour));
     const bar = h_flex().size_full().items_center().gap(r.line.gap).px(r.line.pad).bg(this.tok("surface"))
       .child(this.label(w.line_label));
-    // The 5h and week figure: BurnMon has no such field, so the words say it is not measured. The cockpit
-    // demo draws the two bars of Main.png in the accent colour.
-    const pct = (name, value) => h_flex().flex_none().items_center().gap(8)
+    // The 5h and week figure: the bars of the `meter` block (meterView), or the words w.five_hour_week
+    // ("not measured") with the hover that says how to switch the meter on. The cockpit demo draws the two
+    // fixed bars of Main.png in the accent colour.
+    const pct = (name, value, note) => h_flex().flex_none().items_center().gap(8)
       .child(mono(div(), 12, "text_muted").child(name))
       .child(h_flex().w(r.bar.w).h(r.bar.h).flex_none().rounded(r.bar.h / 2).bg(this.tok("line"))
         .child(div().h(r.bar.h).w(Math.round((r.bar.w * value) / 100)).rounded(r.bar.h / 2).bg(this.tok("accent"))))
-      .child(mono(div(), 12, "text").child(value + "%"));
+      .child(mono(div(), 12, "text").child(value + "%"))
+      .when(!!note, (el) => el.child(mono(div().flex_none().tooltip(note), 12, "text_dim").child(note)));
     if (demo) {
       bar.child(pct(w.five_hour_short, dm.five_hour_pct)).child(pct(w.week_short, dm.week_pct));
     } else {
-      bar.child(mono(div().flex_none().tooltip(w.five_hour_week), 12, "text_muted").child(w.five_hour_week));
+      const mv = meterView(r, st.data ? st.data.meter : null, now);
+      if (mv.bars.length === 0) {
+        bar.child(mono(div().flex_none().tooltip(mv.tip), 12, "text_muted").child(mv.none));
+      }
+      for (const b of mv.bars) {
+        bar.child(pct(b.name, b.pct, [b.resets, b.as_of].filter((x) => x).join(", ")));
+      }
     }
     // The cost with its label, as before. With no data the line says so, in the warn colour. The cost text
     // gives way first, so nothing overlaps at 60 percent width (R12).
@@ -633,7 +728,8 @@ export default class Burn extends View {
     if (demo) {
       costText = dm.cost;
     } else if (st.data && st.data.burn) {
-      costText = fmtCost(r, st.data.burn.cost && st.data.burn.cost.eur) + " " + w.last_5_min + " (" + costLabel(r, st.data.burn.cost) + ")";
+      const bf = burnFigures(st.data.burn, w);
+      costText = fmtCost(r, bf.cost && bf.cost.eur) + " " + bf.word + " (" + costLabel(r, bf.cost) + ")";
     }
     if (costText) {
       bar.child(mono(div().min_w(0).truncate().tooltip(costText), 12, "text_muted").child(costText));
@@ -736,10 +832,11 @@ export default class Burn extends View {
     const headText = tot
       ? w.total + ": " + fmtTokens(r, tokens) + " tokens  |  " + fmtCost(r, eur, anyNoPrice) + " (" + label + ")"
       : (isCollecting(r, st, Date.now()) ? w.collecting : w.no_burn_data) + " (" + label + ")";
-    const header = h_flex().h(r.row_px).px(8).gap(8).items_center()
-      .child(this.button("back", w.back, () => this.showTerminals()))
-      .child(div().flex_1().truncate().text_size(13).text_color(this.tok("text")).tooltip(headText).child(headText))
-      .child(div().text_size(12).text_color(this.tok("text_dim")).tooltip(hoverText(st, st.data ? fmtExact(st.data.atMs) : "")).child(headerWord(r, st, now)));
+    const head = [
+      this.button("back", w.back, () => this.showTerminals()),
+      div().flex_1().truncate().text_size(13).text_color(this.tok("text")).tooltip(headText).child(headText),
+      div().text_size(12).text_color(this.tok("text_dim")).tooltip(hoverText(st, st.data ? fmtExact(st.data.atMs) : "")).child(headerWord(r, st, now)),
+    ];
 
     let body;
     if (!st.data) {
@@ -751,9 +848,16 @@ export default class Burn extends View {
     } else if (units.length === 0) {
       body = [div().p(10).text_size(13).text_color(this.tok("text_muted")).child(w.no_sessions)];
     } else {
-      body = units.map((u) => this.renderUnit(u, counts[u.project] || 0, st, now));
+      body = [this.renderColumns()].concat(units.map((u) => this.renderUnit(u, counts[u.project] || 0, st, now)));
     }
-    return v_flex().id("burn-root").size_full().bg(this.tok("surface")).track_focus(this.focus)
+    // The shared layout of run B27: the head row, the unit rows left, the figures of the window right, and the
+    // foot strip across the full width (the sessions of the picked unit, or the one muted line).
+    const ui = { v_flex: v_flex, h_flex: h_flex, div: div, tok: (n) => this.tok(n) };
+    return fullLayout(ui, r.grid, {
+      id: "burn", head: head, list: body, detail: this.renderWindow(st, now), foot: this.renderDetail(st), footRows: r.foot_rows,
+      footEmpty: div().h(r.grid.row).flex().items_center().text_size(11).text_color(this.tok("text_muted")).tooltip(w.foot_empty).child(w.foot_empty),
+      detailPx: r.detail_px,
+    }).track_focus(this.focus)
       .on_mouse_down("back", () => this.showTerminals())
       // Rule 14: the mouse back button acts anywhere in the window while this view shows
       // (on_window_mouse_up, DOCUMENTED in gpui-kit.d.ts; the zone handler above stays).
@@ -764,11 +868,25 @@ export default class Burn extends View {
           this.detail = "";
           cx2.notify();
         }
-      })
-      .child(header)
-      .child(this.renderColumns())
-      .child(v_flex().flex_1().overflow_y_scrollbar().children(body))
-      .child(this.renderDetail(st));
+      });
+  }
+
+  // renderWindow: the children of the detail section, the figures of the 30 minute window: the rate, the cost and
+  // the number of units, each as a label and a value. A document of an older BurnMon names its 5 minute window.
+  renderWindow(st, now) {
+    const r = this.rules;
+    const w = r.words;
+    const line = (a, b, tip) => h_flex().min_h(r.row_px).gap(8).items_start()
+      .child(div().w(70).flex_none().text_size(11).text_color(this.tok("text_muted")).child(a))
+      .child(div().flex_1().text_size(12).text_color(this.tok("text")).tooltip(tip || b).child(b));
+    if (!st.data || !st.data.burn) return [div().text_size(12).text_color(this.tok("text_dim")).child(w.no_burn_data)];
+    const bf = burnFigures(st.data.burn, w);
+    const rows = [
+      line(bf.word, fmtTokens(r, bf.perMin) + " " + w.tokens_per_minute),
+      line(w.cost_short, fmtCost(r, bf.cost && bf.cost.eur, st.data.total && st.data.total.no_price), costLabel(r, bf.cost)),
+      line(w.units, String(st.data.units.length)),
+    ];
+    return rows;
   }
 
   renderColumns() {
@@ -783,8 +901,8 @@ export default class Burn extends View {
       .child(cell(c[1]))
       .child(cell(c[2], 110))
       .child(cell(c[3], 70))
-      .child(cell(c[4], 80))
-      .child(cell(c[5], 90))
+      .child(cell(c[4], 112))
+      .child(cell(c[5], 96))
       .child(cell(c[6], 90));
   }
 
@@ -808,18 +926,18 @@ export default class Burn extends View {
       .child(div().flex_1().truncate().text_size(13).text_color(this.tok("text")).tooltip(u.project).child(u.project))
       .child(div().w(110).truncate().text_size(12).text_color(this.tok("text_muted")).tooltip(terms).child(terms))
       .child(div().w(70).text_size(12).text_color(this.tok("text_muted")).child(String(u.session_count)))
-      .child(div().w(80).text_size(12).text_color(this.tok("text")).tooltip(String(u.tokens)).child(fmtTokens(r, u.tokens)))
-      .child(div().w(90).truncate().text_size(12).text_color(this.tok("text")).tooltip(costText + " (" + ((u.cost && u.cost.label) || "") + ")").child(costText))
+      .child(div().w(112).text_size(12).text_color(this.tok("text")).tooltip(String(u.tokens)).child(fmtTokens(r, u.tokens)))
+      .child(div().w(96).truncate().text_size(12).text_color(this.tok("text")).tooltip(costText + " (" + ((u.cost && u.cost.label) || "") + ")").child(costText))
       .child(div().w(90).text_size(12).text_color(this.tok("text_dim")).tooltip(fmtExact(Date.parse(u.last_activity))).child(fmtAge(r, ageSec)));
   }
 
-  // The detail has a fixed size: detail_rows rows, so no zone moves when it fills.
+  // The children of the foot strip: the sessions of the picked unit, at most detail_rows rows. Empty, the one
+  // muted line of the strip says what to do.
   renderDetail(st) {
     const r = this.rules;
     const w = r.words;
-    const box = v_flex().h(r.row_px * r.detail_rows).px(8).bg(this.tok("surface_raised"));
     if (!this.detail || !st.data) {
-      return box.child(div().text_size(12).text_color(this.tok("text_dim")).child(w.detail_empty));
+      return [div().h(r.grid.row).flex().items_center().text_size(12).text_color(this.tok("text_dim")).child(w.detail_empty)];
     }
     const all = st.data.sessions.filter((s) => s.folder === this.detail);
     const shown = all.length > r.detail_rows ? all.slice(0, r.detail_rows - 1) : all;
@@ -836,6 +954,6 @@ export default class Burn extends View {
     if (all.length > shown.length) {
       rows.push(div().h(r.row_px).flex().items_center().text_size(12).text_color(this.tok("text_dim")).child("+" + (all.length - shown.length) + " more"));
     }
-    return box.children(rows);
+    return rows;
   }
 }

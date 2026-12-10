@@ -47,7 +47,16 @@ go build -trimpath -ldflags "-s -w -H windowsgui" -o burnmon-dev.exe .\cmd\burnm
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 go build -trimpath -ldflags "-s -w -H windowsgui" -o controlcentre.exe .\cmd\controlcentre
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-go build -trimpath -ldflags "-s -w" -o znd.exe .\cmd\znd
+# The commit and the date go into znd.exe (znd --version) and into a stamp.json in each Herdr mod folder,
+# so the Settings page can say which build runs (run B26). stamp.json is not committed.
+$stampCommit = "unknown"
+$stampDate = Get-Date -Format "yyyy-MM-dd"
+try { $c = (git rev-parse --short HEAD 2>$null); if ($LASTEXITCODE -eq 0 -and $c) { $stampCommit = $c.Trim() } } catch { }
+go build -trimpath -ldflags "-s -w -X main.commit=$stampCommit -X main.buildDate=$stampDate" -o znd.exe .\cmd\znd
+Get-ChildItem -Directory herdr-app\mods | ForEach-Object {
+    $stamp = '{"commit": "' + $stampCommit + '", "date": "' + $stampDate + '"}'
+    [System.IO.File]::WriteAllText((Join-Path $_.FullName "stamp.json"), $stamp)
+}
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 Write-Host "Built burnmon-cli.exe (CLI), burnmon.exe (app), burnmon-dev.exe (BurnMon Dev), controlcentre.exe (Control Centre) and znd.exe (the program the Herdr mods run)"
 $localHook = Join-Path $PSScriptRoot "build.local.ps1"
