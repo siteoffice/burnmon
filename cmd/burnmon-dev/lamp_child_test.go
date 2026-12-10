@@ -277,6 +277,10 @@ func TestSetLampKey(t *testing.T) {
 		if err := setLampKey(dir, ok.key, ok.val, r.child); err != nil {
 			t.Fatalf("setLampKey(%q, %v): %v", ok.key, ok.val, err)
 		}
+		// The follow-up goroutine reads burnmon-dev.json; on Windows the next save
+		// cannot rename over the file while that read holds it, so wait for the
+		// follow-up (the event this loop races) before the next save.
+		r.child.pending.Wait()
 	}
 	b, err := os.ReadFile(filepath.Join(dir, "burnmon-dev.json"))
 	if err != nil {
