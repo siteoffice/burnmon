@@ -147,7 +147,7 @@ func TestStripPlaceAndShape(t *testing.T) {
 	if n := strings.Index(strips, "\n  renderBurn("); n > 0 {
 		strips = strips[:n]
 	}
-	for _, need := range []string{".h(", ".w(", `.id("burn-strip")`, ".tooltip(", `run("layout.select"`, `child: "burn"`, ".on_click("} {
+	for _, need := range []string{".h(", ".max_w(", `.id("burn-strip")`, ".tooltip(", `run("layout.select"`, `child: "burn"`, ".on_click("} {
 		if !strings.Contains(strips, need) {
 			t.Errorf("renderStrip lacks %q", need)
 		}

@@ -800,7 +800,8 @@ export default class Burn extends View {
       setShared("znd.view", "burn");
       run("layout.select", { stack: "centre", child: "burn" });
     };
-    const box = h_flex().w(s.bars * (s.bar_px + s.gap_px)).h(s.max_px).items_end().gap(s.gap_px);
+    // The strip fills its card, up to its full size, so its background never runs past the card edge.
+    const box = h_flex().w_full().max_w(s.bars * (s.bar_px + s.gap_px)).h(s.max_px).items_end().gap(s.gap_px);
     let inner;
     if (chart === null) {
       // No burn_chart in the document: an older BurnMon or znd wrote it (UI rule 20).
@@ -810,14 +811,14 @@ export default class Burn extends View {
     } else {
       const max = Math.max.apply(null, list.map((v) => Number(v) || 0));
       const bars = [];
-      for (let i = list.length; i < s.bars; i++) bars.push(div().w(s.bar_px).h(0));
+      for (let i = list.length; i < s.bars; i++) bars.push(div().flex_1().max_w(s.bar_px).h(0));
       for (const v of list) {
         const n = Number(v) || 0;
-        bars.push(div().w(s.bar_px).h(n > 0 ? Math.max(1, Math.round((n / max) * s.max_px)) : 0).bg(this.tok("accent")));
+        bars.push(div().flex_1().max_w(s.bar_px).h(n > 0 ? Math.max(1, Math.round((n / max) * s.max_px)) : 0).bg(this.tok("accent")));
       }
       inner = box.children(bars);
     }
-    return div().id("burn-strip").w(s.bars * (s.bar_px + s.gap_px) + 12).h(s.button_px).flex_none().flex().items_center().justify_center()
+    return div().id("burn-strip").w_full().max_w(s.bars * (s.bar_px + s.gap_px) + 12).px(4).h(s.button_px).flex_none().flex().items_center().justify_center()
       .rounded(4).track_focus(this.fh("burn-strip")).tab_index(0).border_2()
       .border_color(this.tok(on ? "surface_raised" : "surface"))
       .bg(this.tok(on ? "surface_raised" : "surface")).opacity(on ? 1 : 0.6)
