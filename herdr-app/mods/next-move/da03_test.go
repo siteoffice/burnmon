@@ -125,7 +125,7 @@ func TestDA03T1LayoutTree(t *testing.T) {
 	if w := by["work"]; w.Type != "column" || daKids(w) != "tabs,centre" {
 		t.Errorf("work = %s children %s, want a column of tabs,centre", w.Type, daKids(w))
 	}
-	if c := by["centre"]; c.Type != "stack" || c.Active != "terminals" || daKids(c) != "terminals,settings,burn,git,rules,skills,machine,files,review,plan,hub-pass,themes" {
+	if c := by["centre"]; c.Type != "stack" || c.Active != "terminals" || daKids(c) != "terminals,settings,waits,burn,git,rules,skills,machine,files,review,plan,hub-pass,themes" {
 		t.Errorf("centre = %s active %s children %s", c.Type, c.Active, daKids(c))
 	}
 	if x := by["terminals"]; x.Type != "column" || daKids(x) != "head,term" || parent["terminals"] != "centre" {
@@ -143,7 +143,7 @@ func TestDA03T1LayoutTree(t *testing.T) {
 		}
 	}
 	// What left the layout: the code of its views stays, the blocks do not.
-	for _, id := range []string{"spaces", "agents", "waits", "station", "inspector", "views", "dock", "dock-buttons"} {
+	for _, id := range []string{"spaces", "agents", "station", "inspector", "views", "dock", "dock-buttons"} { // run B27: "waits" is back as the centre child of the full Waits view
 		if _, ok := by[id]; ok {
 			t.Errorf("node %q is still in the layout", id)
 		}

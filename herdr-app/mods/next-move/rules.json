@@ -39,7 +39,7 @@
   "agent_words": { "claude-code": "Claude Code", "codex": "Codex", "copilot-cli": "Copilot CLI", "copilot-vscode": "Copilot in VS Code", "cowork": "Cowork", "hermes": "Hermes" },
   "agents_list": { "key": "agents_list", "stack": "unit-agents", "children": { "own": "agents-own", "herdr": "agents-stock" } },
   "rail": [
-    { "id": "waits", "label": "Waits", "child": "panel-waits", "mod": "next-move" },
+    { "id": "waits", "label": "Waits", "child": "panel-waits", "mod": "next-move", "centre": "waits" },
     { "id": "run", "label": "Run" },
     { "id": "review", "label": "Review", "mod": "git", "centre": "review" },
     { "id": "git", "label": "Git", "child": "panel-git", "mod": "git", "centre": "git" },
@@ -88,6 +88,12 @@
     { "min": 0, "div": 1, "unit": "s" }
   ],
   "row_px": 28,
+  "grid": { "row": 22, "gap": 8 },
+  "foot_rows": 6,
+  "detail_px": 380,
+  "refresh_label": "Refresh",
+  "refresh_tip": "reading",
+  "pick_wait": "Pick a wait to see it here",
   "strip_rows": 4,
   "kind_words": {
     "gate": "Gate",
@@ -116,7 +122,7 @@
   "slow_text": "znd is slow, {age}",
   "no_file_text": "no file for this item",
   "colour_map_missing": "The ZND token file is missing; reading it again:",
-  "empty_strip": "Pick Approve or Send back on a spec gate row",
+  "empty_strip": "Pick a wait, then Open, Approve or Send back",
   "burn_line_text": "Burn panel not installed",
   "head_no_agent": "no agent",
   "head_words": {

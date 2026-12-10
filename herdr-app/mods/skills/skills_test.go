@@ -31,7 +31,8 @@ func readFile(t *testing.T, rel string) string {
 // pureFns are the top-level functions of main.js that the scenarios may call.
 var pureFns = []string{"pad2", "fmtExact", "fmtAge", "fill", "firstLine", "verdictWord", "verdictMark", "verdictToken", "sortSkills",
 	"rowKey", "countLine", "sourceLine", "tokensText", "openSkill", "detailLines", "parseReport", "rejectedText", "errorText", "runDue",
-	"nextSlot", "noticeOf", "needsFileCheck", "viewerSteps", "viewOpened", "gridH", "gridPlan", "compactRows", "pickSkill", "displayName", "compactSub"}
+	"nextSlot", "noticeOf", "needsFileCheck", "viewerSteps", "viewOpened", "gridH", "gridPlan", "compactRows", "pickSkill", "displayName", "compactSub",
+	"switchArgv", "switchOff", "switchResult", "analyseLines"}
 
 func fnSource(t *testing.T, src, name string) string {
 	t.Helper()
@@ -402,8 +403,9 @@ func TestRunsOnlyZndSkillsJSON(t *testing.T) {
 		t.Errorf("program %q argv %v", r.Program, r.Argv)
 	}
 	src := readFile(t, "main.js")
-	if n := strings.Count(src, "exec("); n != 1 {
-		t.Errorf("main.js calls exec %d times, want 1", n)
+	// Two calls: the read command, and the switch (Disable and Enable, run B27 step 7, reopens rule A5 for Skills).
+	if n := strings.Count(src, "exec("); n != 2 {
+		t.Errorf("main.js calls exec %d times, want 2", n)
 	}
 	if !strings.Contains(src, "exec(PROGRAM, rules.argv") {
 		t.Error("exec must run PROGRAM with the argv of rules.json")
@@ -435,12 +437,7 @@ func TestFullViewSource(t *testing.T) {
 			t.Errorf("main.js lacks %q", need)
 		}
 	}
-	for _, bad := range []string{"--yes", "--dry-run", "Confirm"} {
-		if strings.Contains(src, bad) {
-			t.Errorf("main.js names %q, but no button of this panel acts", bad)
-		}
-	}
-	for _, need := range []string{".hover((s)", ".active((s)", ".focus((s)", `e.keystroke === "enter"`, "button_off_opacity", "overflow_y_scrollbar"} {
+	for _, need := range []string{".hover((s)", ".active((s)", ".focus((s)", `e.keystroke === "enter"`, "button_off_opacity", "fullLayout(", "overflow_y_scrollbar"} {
 		if !strings.Contains(src, need) {
 			t.Errorf("draw code lacks %q", need)
 		}
@@ -505,7 +502,7 @@ func TestRecipeParts(t *testing.T) {
 		}
 		last = i
 	}
-	for _, line := range []string{"runs: znd skills --json\n", "acts: no\n"} {
+	for _, line := range []string{"runs: znd skills --json, znd skills disable, znd skills enable\n", "acts: yes\n"} {
 		if !strings.Contains(r, "\n"+line) {
 			t.Errorf("RECIPE.md lacks the line %q", strings.TrimSpace(line))
 		}

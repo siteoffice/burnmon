@@ -3,8 +3,10 @@
 //
 // It runs one read command, `znd skills --json`, and draws the document: every skill installed for Claude
 // Code, what its listing costs in every session, how often it ran in the window, and one verdict word
-// (in use, idle, unused, no data). The verdict is a computed word, never an action. No button acts, so there
-// is no confirm and no audit line. The mod runs only `znd` and writes no file. Open skill opens the SKILL.md
+// (in use, idle, unused, no data). The verdict is a computed word, never an action. Disable and Enable
+// (run B27) switch the selected skill through `znd skills disable|enable`: the dry run shows the change as a
+// snippet, Confirm runs it with --yes, and znd writes the audit line and the settings.json.prev copy. Analyse
+// fills the detail. The mod runs only `znd` and writes no file. Open skill opens the SKILL.md
 // of the selected skill in the viewer of Herdr through pane.split.
 //
 // The pure rules sit at the top as plain functions (verdictWord, sortSkills, countLine, detailLines, runDue,
@@ -124,6 +126,43 @@ function openSkill(rules, skill, fileMissing) {
   if (skill.private || !skill.path) return { on: false, reason: rules.words.no_path, path: "" };
   if (fileMissing) return { on: false, reason: rules.words.no_file, path: "" };
   return { on: true, reason: "", path: skill.path };
+}
+
+// switchArgv: the argument list of the switch, from the one list of rules.json. flag is --dry-run or --yes.
+function switchArgv(rules, verb, id, flag) {
+  return rules.switch_argv.map((a) => (a === "{verb}" ? verb : a === "{id}" ? id : a === "{flag}" ? flag : a));
+}
+
+// switchOff: whether Disable, Enable and Analyse are on, and the hover when they are off. A private skill has
+// no name to hand to znd, so nothing acts on it.
+function switchOff(rules, skill) {
+  if (!skill) return { on: false, reason: rules.words.no_skill };
+  if (skill.private || !skill.id) return { on: false, reason: rules.words.private_off };
+  return { on: true, reason: "" };
+}
+
+// switchResult: the strip text after a znd run. A good run shows its stdout (the snippet of a dry run, the
+// saved line of a real one); a failed run shows the plain words of rules.json and the first error line.
+function switchResult(rules, res) {
+  if (res.rejected) return { ok: false, text: rejectedText(rules, res.stderr) };
+  if (res.code === 0) return { ok: true, text: String(res.stdout || "").trim() };
+  const t = rules.switch_exit_text;
+  return { ok: false, text: fill(t[String(res.code)] || t.other, { code: res.code, stderr: firstLine(res.stderr) }) };
+}
+
+// analyseLines: what Analyse puts in the detail: the cost, the calls and sessions over the window, the rule
+// that gave the verdict, and the file path.
+function analyseLines(rules, skill, doc) {
+  const w = rules.words;
+  const days = (doc && doc.window_days) || 30;
+  const out = [];
+  out.push([w.label_name, displayName(rules, skill), "text"]);
+  out.push([w.label_cost, tokensText(rules, skill), "text"]);
+  out.push([w.label_use, fill(w.calls_window, { calls: skill.calls_window || 0, sessions: skill.sessions_window || 0, days: days }), "text"]);
+  out.push([w.label_all, fill(w.calls_total, { n: skill.calls_total || 0 }), "text"]);
+  out.push([w.label_rule, rules.rule_words[skill.verdict] || "", verdictToken(rules, skill.verdict)]);
+  out.push([w.label_path, !skill.private && skill.path ? skill.path : w.no_path, "text"]);
+  return out;
 }
 
 // needsFileCheck: whether the file of the shown skill still has to be checked: a skill with a path that is
@@ -288,6 +327,17 @@ function parseJson(text) {
   }
 }
 
+// zndSwitch: the one switch call, Disable or Enable, with --dry-run or --yes. The change is made by znd, which
+// writes the audit line and keeps the settings file as settings.json.prev; this mod writes no file.
+async function zndSwitch(rules, verb, id, flag) {
+  if (checking()) return { code: -1, stdout: "", stderr: "not run while herdr-app check loads the mod", rejected: true };
+  try {
+    return await exec(PROGRAM, switchArgv(rules, verb, id, flag), { timeout: rules.switch_timeout_ms });
+  } catch (e) {
+    return { code: -1, stdout: "", stderr: String(e), rejected: true };
+  }
+}
+
 // znd is the only place a program starts: the program znd with the one fixed argument list of rules.json.
 // While herdr-app check loads the mod nothing starts. The program runs by its bare name, so Herdr must have
 // started with znd on its PATH; otherwise the run is "program not found" and the panel says so.
@@ -300,6 +350,22 @@ async function znd(rules) {
   }
 }
 
+// fullLayout: the one layout of every full view (run B27, step 2). Three parts in this order: a head row, a
+// body with the list left and the detail right, and a foot strip across the whole width at the bottom, footRows
+// grid rows high. The list and the detail each scroll inside themselves, both ways; the page never scrolls
+// (rule 11). parts: id, head (children of the head row), list, detail, foot (children of the foot strip),
+// footEmpty (the one muted line when foot is empty), footRows, detailPx. ui holds the gpui builders and tok.
+function fullLayout(ui, grid, parts) {
+  const foot = parts.foot && parts.foot.length > 0 ? parts.foot : [parts.footEmpty];
+  return ui.v_flex().id(parts.id + "-root").size_full().bg(ui.tok("surface"))
+    .child(ui.h_flex().id(parts.id + "-head").h(grid.row + 6).flex_none().px(8).gap(grid.gap).items_center().children(parts.head))
+    .child(ui.h_flex().id(parts.id + "-body").flex_1().min_h(0).gap(grid.gap).px(8)
+      .child(ui.v_flex().id(parts.id + "-list").flex_1().min_w(0).h_full().overflow_scrollbar().children(parts.list))
+      .child(ui.v_flex().id(parts.id + "-detail").w(parts.detailPx).flex_none().h_full().overflow_scrollbar().gap(2).children(parts.detail)))
+    .child(ui.v_flex().id(parts.id + "-foot").w_full().h((parts.footRows || 6) * grid.row).flex_none().px(12).py(4).gap(2)
+      .bg(ui.tok("surface_raised")).overflow_hidden().children(foot));
+}
+
 export default class Skills extends View {
   init(initProps, cx) {
     const given = props() || initProps || {};
@@ -310,6 +376,8 @@ export default class Skills extends View {
     this.tokensRead = false;
     this.missingTokens = {};
     this.selected = "";
+    this.analysed = "";
+    this.strip = { phase: "empty", verb: "", id: "", text: "", ok: true };
     this.fileMissing = {};
     this.fileRunning = {};
     this.fhs = {};
@@ -417,6 +485,7 @@ export default class Skills extends View {
   // selectSkill selects a row and checks its file.
   selectSkill(key, cx) {
     this.selected = key;
+    if (this.strip.phase === "dry" || this.strip.phase === "done") this.strip = { phase: "empty", verb: "", id: "", text: "", ok: true };
     this.focus.focus();
     this.checkFile(pickSkill(this.list(), key), cx);
     cx.notify();
@@ -451,6 +520,45 @@ export default class Skills extends View {
       address = pane ? pane.terminal : null;
     }
     if (address) run("pane.focus", { terminal: address });
+  }
+
+  // pressSwitch: Disable or Enable on the selected skill. The dry run shows the change as a snippet; nothing is
+  // written until Confirm.
+  pressSwitch(verb, skill, cx) {
+    if (!switchOff(this.rules, skill).on) return;
+    const title = fill(this.rules.words.switch_title, { verb: verb === "enable" ? this.rules.words.enable : this.rules.words.disable, id: skill.id });
+    this.strip = { phase: "dry-running", verb: verb, id: skill.id, title: title, text: "", ok: true };
+    cx.notify();
+    cx.spawn(async (cx2) => {
+      const res = await zndSwitch(this.rules, verb, skill.id, "--dry-run");
+      const r = switchResult(this.rules, res);
+      this.strip = { phase: r.ok ? "dry" : "done", verb: verb, id: skill.id, title: title, text: r.text, ok: r.ok };
+      cx2.notify();
+    });
+  }
+
+  // confirmSwitch: run the shown change with --yes, then read the skills again.
+  confirmSwitch(cx) {
+    const st = this.strip;
+    if (st.phase !== "dry") return;
+    this.strip = Object.assign({}, st, { phase: "running" });
+    cx.notify();
+    cx.spawn(async (cx2) => {
+      const res = await zndSwitch(this.rules, st.verb, st.id, "--yes");
+      const r = switchResult(this.rules, res);
+      this.strip = { phase: "done", verb: st.verb, id: st.id, title: st.title, text: r.text, ok: r.ok };
+      cx2.notify();
+      if (r.ok) {
+        await this.maybeRun(true);
+        cx2.notify();
+      }
+    });
+  }
+
+  // cancelSwitch: drop the shown change. Nothing was written.
+  cancelSwitch(cx) {
+    this.strip = { phase: "empty", verb: "", id: "", text: "", ok: true };
+    cx.notify();
   }
 
   // back: the view before the full Skills view, else Terminals.
@@ -560,12 +668,14 @@ export default class Skills extends View {
           .child(this.mono(div().flex_1().truncate().tooltip(sub), 11, "text_muted").child(sub)));
       });
     }
-    return v_flex().id("skills-panel").size_full().p(12).gap(r.grid.gap).child(head).child(card)
+    return v_flex().id("skills-panel").size_full().p(12).gap(r.grid.gap).overflow_y_scrollbar().child(head).child(card)
       .child(this.mono(div().h(plan[2].height).flex().items_center().truncate().tooltip(w.foot_compact), 11, "text_muted").child(w.foot_compact));
   }
 
-  // renderFull: the full view. Three parts of fixed size: head (back, count line, source), the skill rows on
-  // the left, the detail of the selected skill on the right. The list scrolls inside itself, vertical only.
+  // renderFull: the full view, the shared layout of run B27: the head row (Back, the count line, the source and
+  // age, Refresh), the body (the skill rows left, the detail of the selected skill right, each scrolling
+  // inside itself) and the foot strip across the full width (Disable, Enable, Analyse, Open skill, and the
+  // change that waits for Confirm).
   renderFull(cx) {
     const r = this.rules;
     const st = this.cur();
@@ -573,25 +683,60 @@ export default class Skills extends View {
     const note = this.notice();
     const count = st.doc ? countLine(r, st.doc) : "";
     const age = st.doc ? sourceLine(r, st.doc, (Date.now() - st.atMs) / 1000) : "";
-    const head = h_flex().h(r.row_px).px(8).gap(8).items_center()
-      .child(this.button("skills-back", r.words.back, () => this.back(), true))
-      .child(this.mono(div().flex_1().truncate().tooltip(count), 13, "text").child(count))
-      .child(this.mono(div().flex_none().truncate().tooltip(age + (st.atMs ? " | " + fmtExact(st.atMs) : "")), 12, st.doc && st.doc.store !== "read" ? "warn" : "text_dim").child(age));
     const sel = pickSkill(list, this.selected);
     this.checkFile(sel, cx);
     const selIndex = sel ? list.indexOf(sel) : -1;
-    const left = v_flex().flex_1().h_full();
+    const ui = { v_flex: v_flex, h_flex: h_flex, div: div, tok: (n) => this.tok(n) };
+    const head = [
+      this.button("skills-back", r.words.back, () => this.back(), true),
+      this.mono(div().flex_1().truncate().tooltip(count), 13, "text").child(count),
+      this.mono(div().flex_none().truncate().tooltip(age + (st.atMs ? " | " + fmtExact(st.atMs) : "")), 12, st.doc && st.doc.store !== "read" ? "warn" : "text_dim").child(age),
+      this.button("skills-refresh", r.words.refresh, (e, cx2) => { cx2.spawn(async (cx3) => { await this.maybeRun(true); cx3.notify(); }); }, !st.running, true, r.words.switch_working),
+    ];
+    let rows;
     if (note) {
-      left.child(this.mono(div().p(10).tooltip(note.head), 13, note.token).child(note.head))
-        .child(this.mono(div().px(10).tooltip(note.tail), 12, "text_muted").child(note.tail));
+      rows = [this.mono(div().p(10).tooltip(note.head), 13, note.token).child(note.head),
+        this.mono(div().px(10).tooltip(note.tail), 12, "text_muted").child(note.tail)];
     } else {
-      left.child(this.renderColumns()).child(v_flex().flex_1().overflow_y_scrollbar().children(list.map((skill, i) => this.renderRow(skill, i, selIndex))));
+      rows = [this.renderColumns()].concat(list.map((skill, i) => this.renderRow(skill, i, selIndex)));
     }
-    return v_flex().id("skills-root").size_full().bg(this.tok("surface")).track_focus(this.focus)
+    return fullLayout(ui, r.grid, {
+      id: "skills", head: head, list: rows, detail: this.renderDetail(sel), foot: this.renderFoot(sel, cx), footRows: r.foot_rows,
+      footEmpty: this.mono(div().h(r.grid.row).flex().items_center().truncate().tooltip(r.words.foot_empty), 11, "text_muted").child(r.words.foot_empty),
+      detailPx: r.detail_px,
+    }).track_focus(this.focus)
       .on_mouse_down("back", () => this.back())
       .on_window_mouse_up("back", () => this.back())
-      .child(head)
-      .child(h_flex().flex_1().child(left).child(this.renderDetail(sel)));
+      .on_key_down((e) => { if (e.keystroke === "escape" && this.strip.phase !== "empty") this.cancelSwitch(this.rcx); });
+  }
+
+  // renderFoot: the children of the foot strip. The button row always shows; below it the change that waits
+  // for Confirm (the snippet of the dry run), or the result of the last run.
+  renderFoot(sel, cx) {
+    const r = this.rules;
+    const w = r.words;
+    const off = switchOff(r, sel);
+    const s = openSkill(r, sel, sel ? !!this.fileMissing[sel.path] : false);
+    const busy = this.strip.phase === "dry-running" || this.strip.phase === "running";
+    const on = off.on && !busy;
+    const kids = [h_flex().h(r.row_px).flex_none().gap(8).items_center()
+      .child(this.button("skills-disable", w.disable, (e, cx2) => this.pressSwitch("disable", sel, cx2), on, true, off.reason))
+      .child(this.button("skills-enable", w.enable, (e, cx2) => this.pressSwitch("enable", sel, cx2), on, true, off.reason))
+      .child(this.button("skills-analyse", w.analyse, (e, cx2) => { this.analysed = rowKey(sel, this.list().indexOf(sel)); cx2.notify(); }, off.on, true, off.reason))
+      .child(this.button("skills-open-skill", w.open_skill, () => this.openSkill(sel), s.on, true, s.reason))];
+    const st = this.strip;
+    if (st.phase === "empty") return kids;
+    kids.push(this.mono(div().h(18).flex_none().truncate().tooltip(st.title), 13, "text").child(st.title));
+    if (busy) return kids.concat([this.mono(div().h(18).flex_none(), 12, "text_muted").child(w.switch_working)]);
+    const text = st.text || "";
+    const lines = st.phase === "dry" ? text.split("\n").map((l) => l.trim()).filter((l) => l.length > 0) : [text];
+    for (const l of lines.slice(0, 2)) kids.push(this.mono(div().h(18).flex_none().truncate().tooltip(text), 12, st.ok ? "text_muted" : "warn").child(l));
+    if (st.phase === "dry") {
+      kids.push(h_flex().h(r.row_px).flex_none().gap(8).items_center()
+        .child(this.button("skills-confirm", w.confirm, (e, cx2) => this.confirmSwitch(cx2), true))
+        .child(this.button("skills-cancel", w.cancel, (e, cx2) => this.cancelSwitch(cx2), true, true)));
+    }
+    return kids;
   }
 
   renderColumns() {
@@ -628,19 +773,17 @@ export default class Skills extends View {
       .child(this.mono(div().w(70).flex_none(), 12, "text_muted").child(String(skill.sessions_window || 0)));
   }
 
-  // renderDetail: fixed width. For the selected skill: the lines of detailLines and the button Open skill.
+  // renderDetail: the children of the detail section. For the selected skill: the lines of detailLines, or the
+  // lines of analyseLines after Analyse. No button sits here: the buttons are in the foot strip.
   renderDetail(skill) {
     const r = this.rules;
     const w = r.words;
     const doc = this.cur().doc;
-    const box = v_flex().id("skills-detail").w(r.detail_px).h_full().flex_none().px(8).py(4).gap(2).bg(this.tok("surface_raised")).overflow_hidden();
-    if (!skill) return box.child(this.mono(div().tooltip(w.detail_hover), 12, "text_dim").child(w.no_skill));
-    for (const l of detailLines(r, skill, doc)) {
-      box.child(h_flex().min_h(r.row_px).gap(8).items_start()
-        .child(this.mono(div().w(70).flex_none(), 11, "text_muted").child(l[0]))
-        .child(this.mono(div().flex_1().tooltip(l[1]), 12, l[2]).child(l[1])));
-    }
-    const s = openSkill(r, skill, !!this.fileMissing[skill.path]);
-    return box.child(div().flex_1()).child(h_flex().h(r.row_px).items_center().child(this.button("skills-open-skill", w.open_skill, () => this.openSkill(skill), s.on, false, s.reason)));
+    if (!skill) return [this.mono(div().tooltip(w.detail_hover), 12, "text_dim").child(w.no_skill)];
+    const analysed = this.analysed !== "" && this.analysed === rowKey(skill, this.list().indexOf(skill));
+    const lines = analysed ? analyseLines(r, skill, doc) : detailLines(r, skill, doc);
+    return lines.map((l) => h_flex().min_h(r.row_px).gap(8).items_start()
+      .child(this.mono(div().w(70).flex_none(), 11, "text_muted").child(l[0]))
+      .child(this.mono(div().flex_1().tooltip(l[1]), 12, l[2]).child(l[1])));
   }
 }

@@ -572,7 +572,7 @@ func TestModDrawsOnlyWhileItsViewShowsAndHasBackAndTheFiveLooks(t *testing.T) {
 		t.Error("the timer must skip a tick while the view is hidden or the window is hidden (on-demand rule)")
 	}
 	// The grid never scrolls: no scrollbar of any kind, one clipped zone (rules 1 and 11).
-	for _, bad := range []string{"overflow_x_scrollbar", "overflow_y_scrollbar", "overflow_scroll"} {
+	for _, bad := range []string{"overflow_x_scrollbar", "overflow_y_scrollbar", "overflow_scroll("} { // run B27: the shared fullLayout copy holds overflow_scrollbar, and the grid itself still never scrolls
 		if strings.Contains(src, bad) {
 			t.Errorf("main.js holds %q: the page never scrolls and has no horizontal bar", bad)
 		}

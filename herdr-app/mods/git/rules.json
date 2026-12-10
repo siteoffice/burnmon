@@ -81,6 +81,7 @@
     "no_repos": "No repos found under your roots",
     "no_repos_why": "Roots are set in the Control Centre (Settings, root)",
     "pick": "Pick a button on a repo",
+    "no_repo_selected": "No repo selected",
     "no_znd": "znd not found; install it from the catalog",
     "timeout": "znd did not answer in 60 s",
     "znd_failed": "znd could not run",

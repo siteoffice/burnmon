@@ -26,13 +26,13 @@ const ROW_H = 16;
 // The height kept above No.Far for its line, so the line never reaches a desk name.
 const NOFAR_LINE_H = 20;
 // One card of the theme picker: a 16:9 preview, the title row and the credit row, in a fixed box.
-const PICK_W = 272;
-const PICK_IMG_H = 144;
+const PICK_W = 240;
+const PICK_IMG_H = 128;
 // The button row of a place scene (the demo preview) is in every card, so all cards keep one size.
 const PICK_H = PICK_IMG_H + 3 * ROW_H + 2 + 4 * 2 + 12 + 4 + 28 + 4;
 // One card of the Skins section: a swatch (name line and five colour chips) and the label row.
-const SKIN_W = 176;
-const SKIN_CHIP_W = 24;
+const SKIN_W = 160;
+const SKIN_CHIP_W = 20;
 const SKIN_CHIP_H = 12;
 const SKIN_SWATCH_H = 6 * 2 + ROW_H + 4 + SKIN_CHIP_H;
 const SKIN_H = SKIN_SWATCH_H + ROW_H + 2 + 4 + 6 * 2 + 4;

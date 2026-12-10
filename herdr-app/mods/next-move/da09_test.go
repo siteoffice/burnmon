@@ -23,7 +23,8 @@ func TestDA09StripHintOnlyWithSpecGate(t *testing.T) {
 	if !strings.Contains(body, "r.row_px * r.strip_rows") {
 		t.Error("renderStrip: the strip must keep its fixed height")
 	}
-	if strings.Count(src, "this.renderStrip(cx, ") != 2 {
-		t.Error("both views must pass their listed rows to renderStrip")
+	// Run B27: the full view builds its own foot strip (renderWaitsFoot); the panel still passes its rows to renderStrip.
+	if strings.Count(src, "this.renderStrip(cx, ") != 1 || !strings.Contains(src, "this.renderWaitsFoot(cx, chosen)") {
+		t.Error("the panel must pass its listed rows to renderStrip and the full view must build its foot strip")
 	}
 }

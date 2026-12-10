@@ -102,6 +102,14 @@ async function readJson(path) {
   }
 }
 
+// widestGroup: the width of the widest button group over every row: the most value buttons of one row (a row
+// with no values holds one button, the picker) times the column width, plus the 4 px gaps between them.
+function widestGroup(r, settings) {
+  let n = 1;
+  for (const e of settings) n = Math.max(n, e.values.length);
+  return n * r.value_col_px + (n - 1) * 4;
+}
+
 export default class ZndSettings extends View {
   init(initProps, cx) {
     this.rules = null;
@@ -365,7 +373,7 @@ export default class ZndSettings extends View {
     const isCurrent = setting.valid !== false && v.value === current;
     const on = enabled && !isCurrent;
     const id = "val-" + setting.key + "-" + v.value;
-    return div().id(id).h(24).px(10).flex().items_center().rounded(4).track_focus(this.fh(id))
+    return div().id(id).w(this.rules.value_col_px).flex_none().h(24).px(10).flex().items_center().truncate().rounded(4).track_focus(this.fh(id))
       .bg(isCurrent ? this.tok("accent") : on ? this.tok("button") : this.tok("surface_raised"))
       .text_color(isCurrent ? this.tok("accent_text") : on ? this.tok("button_text") : this.tok("text_dim")).text_size(12)
       .tooltip(v.label)
@@ -402,13 +410,14 @@ export default class ZndSettings extends View {
     }
     if (rep && Array.isArray(rep.settings)) {
       const enabled = !this.err;
+      const groupW = widestGroup(r, rep.settings);
       let group = "";
       for (const e of rep.settings) {
         if (e.group !== group) {
           group = e.group;
           rows.push(div().id("group-" + group).h(r.row_px).px(10).flex().items_center().text_size(12).text_color(this.tok("text_muted")).child(group));
         }
-        rows.push(this.renderRow(e, enabled));
+        rows.push(this.renderRow(e, enabled, groupW));
       }
     } else if (!this.err) {
       rows.push(div().px(10).py(4).text_size(13).text_color(this.tok("text_muted")).child(this.loaded ? "No settings" : "Loading"));
@@ -461,7 +470,7 @@ export default class ZndSettings extends View {
   }
 
   // One dense row: title, the value buttons, the help line over the rest of the width.
-  renderRow(e, enabled) {
+  renderRow(e, enabled, groupW) {
     const r = this.rules;
     let help = e.help;
     let warn = false;
@@ -471,7 +480,9 @@ export default class ZndSettings extends View {
     } else if (e.active === false) {
       help = this.rules.inactive_line + "  |  " + e.help;
     }
-    const buttons = h_flex().gap(4);
+    // Fixed-width columns (run B27, step 5): every row gives its group the width of the widest group, and every
+    // value button the column width, so the first buttons line up, then the second, and so on.
+    const buttons = h_flex().w(groupW).flex_none().gap(4);
     for (const v of e.values) buttons.child(this.valueButton(e, v, e.current, enabled));
     // A key with no fixed values (the scene) is picked in the picker: one button opens it, and
     // Back there returns to this page.

@@ -98,6 +98,11 @@
                           "content": { "mod": "znd-settings" }
                         },
                         {
+                          "id": "waits",
+                          "type": "block",
+                          "content": { "mod": "next-move", "props": { "view": "waits" } }
+                        },
+                        {
                           "id": "burn",
                           "type": "block",
                           "content": { "mod": "burn", "props": { "view": "burn" } }

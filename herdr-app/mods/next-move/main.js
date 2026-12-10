@@ -213,6 +213,8 @@ async function readJson(path) {
 // Waits (run B26, step 6).
 function waitsReads(kind, panel, view) {
   if (kind === "panel") return String(panel || "") === "waits";
+  // The full view is the centre child "waits" (run B27): it reads only while it shows.
+  if (kind === "waits") return String(view || "") === "waits";
   return true;
 }
 
@@ -222,6 +224,22 @@ function waitsReads(kind, panel, view) {
 function viewerSteps(view) {
   const v = String(view || "terminals");
   return v === "terminals" ? { terminals: false, before: "" } : { terminals: true, before: v };
+}
+
+// fullLayout: the one layout of every full view (run B27, step 2). Three parts in this order: a head row, a
+// body with the list left and the detail right, and a foot strip across the whole width at the bottom, footRows
+// grid rows high. The list and the detail each scroll inside themselves, both ways; the page never scrolls
+// (rule 11). parts: id, head (children of the head row), list, detail, foot (children of the foot strip),
+// footEmpty (the one muted line when foot is empty), footRows, detailPx. ui holds the gpui builders and tok.
+function fullLayout(ui, grid, parts) {
+  const foot = parts.foot && parts.foot.length > 0 ? parts.foot : [parts.footEmpty];
+  return ui.v_flex().id(parts.id + "-root").size_full().bg(ui.tok("surface"))
+    .child(ui.h_flex().id(parts.id + "-head").h(grid.row + 6).flex_none().px(8).gap(grid.gap).items_center().children(parts.head))
+    .child(ui.h_flex().id(parts.id + "-body").flex_1().min_h(0).gap(grid.gap).px(8)
+      .child(ui.v_flex().id(parts.id + "-list").flex_1().min_w(0).h_full().overflow_scrollbar().children(parts.list))
+      .child(ui.v_flex().id(parts.id + "-detail").w(parts.detailPx).flex_none().h_full().overflow_scrollbar().gap(2).children(parts.detail)))
+    .child(ui.v_flex().id(parts.id + "-foot").w_full().h((parts.footRows || 6) * grid.row).flex_none().px(12).py(4).gap(2)
+      .bg(ui.tok("surface_raised")).overflow_hidden().children(foot));
 }
 
 export default class NextMove extends View {
@@ -1252,17 +1270,20 @@ export default class NextMove extends View {
     return parts.join("  |  ");
   }
 
+  // renderWaits: the full view of Waits, the shared layout of run B27: the head row (Back, the count line,
+  // Refresh), the body (the waits left, the selected wait right, each scrolling inside itself) and the foot
+  // strip across the full width (Open, the answer buttons, and the change that waits for Confirm).
   renderWaits(cx) {
     this.takeCommand(cx);
     const st = this.state;
     const r = this.rules;
     const sel = shared(SEL_SLOT);
+    const chosen = st.items.find((i) => i.id === sel) || null;
     const rows = st.items.map((item) => {
-      const spec = this.isSpecGate(item);
-      const row = h_flex().id("row-" + item.id).h(r.row_px).px(8).gap(8).items_center()
+      return h_flex().id("row-" + item.id).h(r.row_px).px(8).gap(8).items_center()
         .bg(sel === item.id ? this.tok("surface_selected") : this.tok("surface"))
         .hover((s) => s.bg(this.tok("surface_hover")))
-        // A row that feeds action buttons: a click selects, its Open button opens (rule 13 exception).
+        // A row that feeds action buttons: a click selects, the Open button of the foot strip opens (rule 13 exception).
         .on_click(() => {
           setShared(SEL_SLOT, item.id);
           this.focus.focus();
@@ -1272,24 +1293,28 @@ export default class NextMove extends View {
         .child(div().flex_1().truncate().text_size(13).text_color(this.tok("text")).tooltip(item.title + " | " + (item.detail || "")).child(item.title))
         .child(div().w(140).truncate().text_size(12).text_color(this.tok("text_muted")).tooltip(item.project || "").child(item.project || ""))
         .child(div().w(60).text_size(12).text_color(this.tok("text_dim")).tooltip(item.since || "").child(fmtAge(r, item.age_seconds)));
-      row.child(this.button("btn-open-" + item.id, "Open", () => this.openItem(item), !!this.itemFile(item), r.no_file_text));
-      if (spec) {
-        for (const v of r.verdicts) {
-          row.child(this.button("btn-" + v.id + "-" + item.id, v.label, (e, cx2) => this.pressVerdict(item, v.id, cx2)));
-        }
-      }
-      return row;
     });
-    let body;
+    let list;
     if (st.err) {
-      body = [div().p(10).text_size(13).text_color(this.tok("warn")).child(st.err.text),
+      list = [div().p(10).text_size(13).text_color(this.tok("warn")).child(st.err.text),
         div().px(10).text_size(12).text_color(this.tok("text_muted")).child("znd waits --json: " + (st.err.detail || ""))];
     } else if (rows.length === 0) {
-      body = [div().p(10).text_size(13).text_color(this.tok("text_muted")).child(st.loaded ? r.empty_banner : "Loading")];
+      list = [div().p(10).text_size(13).text_color(this.tok("text_muted")).child(st.loaded ? r.empty_banner : "Loading")];
     } else {
-      body = rows;
+      list = rows;
     }
-    return v_flex().id("waits-root").size_full().bg(this.tok("surface")).track_focus(this.focus)
+    const ui = { v_flex: v_flex, h_flex: h_flex, div: div, tok: (n) => this.tok(n) };
+    const count = this.countLine();
+    const head = [
+      this.button("back", "Back", () => this.showCentre("terminals")),
+      div().flex_1().truncate().text_size(13).text_color(this.tok("text")).tooltip(count).child(count),
+      this.button("waits-refresh", r.refresh_label, (e, cx2) => { cx2.spawn(async (cx3) => { await this.refresh(true); cx3.notify(); }); }, !this.busy, r.refresh_tip),
+    ];
+    return fullLayout(ui, r.grid, {
+      id: "waits", head: head, list: list, detail: this.renderWaitDetail(chosen), foot: this.renderWaitsFoot(cx, chosen), footRows: r.foot_rows,
+      footEmpty: div().h(r.grid.row).flex().items_center().truncate().text_size(11).text_color(this.tok("text_muted")).tooltip(r.empty_strip).child(r.empty_strip),
+      detailPx: r.detail_px,
+    }).track_focus(this.focus)
       .on_mouse_down("back", () => this.showCentre("terminals"))
       // Rule 14: the mouse back button acts anywhere in the window while this view shows
       // (on_window_mouse_up, DOCUMENTED in gpui-kit.d.ts; the zone handler above stays).
@@ -1297,12 +1322,46 @@ export default class NextMove extends View {
       .on_key_down((e, cx2) => {
         if (e.keystroke === "escape") this.cancel(cx2);
         else if (e.keystroke === "enter") this.confirm(cx2);
-      })
-      .child(h_flex().h(r.row_px).px(8).gap(8).items_center()
-        .child(this.button("back", "Back", () => this.showCentre("terminals")))
-        .child(div().flex_1().truncate().text_size(12).text_color(this.tok("text_muted")).tooltip(this.countLine()).child(this.countLine())))
-      .child(v_flex().flex_1().overflow_y_scrollbar().children(body))
-      .child(this.renderStrip(cx, st.items));
+      });
+  }
+
+  // renderWaitDetail: the children of the detail section: the selected wait, line by line.
+  renderWaitDetail(item) {
+    const r = this.rules;
+    if (!item) return [div().text_size(12).text_color(this.tok("text_dim")).child(r.pick_wait)];
+    const line = (label, text, colour) => h_flex().min_h(r.row_px).gap(8).items_start()
+      .child(div().w(70).flex_none().text_size(11).text_color(this.tok("text_muted")).child(label))
+      .child(div().flex_1().text_size(12).text_color(this.tok(colour || "text")).tooltip(text).child(text));
+    const kids = [line("KIND", this.wordFor(item)), line("PROJECT", item.project || "-"), line("TITLE", item.title),
+      line("WAITS", fmtAge(r, item.age_seconds), "text_muted")];
+    if (item.detail) kids.push(line("DETAIL", item.detail, "text_muted"));
+    kids.push(line("FILE", this.itemFile(item) || r.no_file_text, "text_muted"));
+    return kids;
+  }
+
+  // renderWaitsFoot: the children of the foot strip: the button row for the selected wait (Open, and the answer
+  // buttons on a spec gate), then the strip text of a change that waits for Confirm, and Confirm and Cancel.
+  renderWaitsFoot(cx, item) {
+    const r = this.rules;
+    const s = this.strip;
+    const spec = !!item && this.isSpecGate(item);
+    const buttons = h_flex().h(r.row_px).flex_none().gap(8).items_center();
+    if (item) buttons.child(this.button("btn-open-" + item.id, "Open", () => this.openItem(item), !!this.itemFile(item), r.no_file_text, spec ? false : undefined));
+    else buttons.child(this.button("btn-open-none", "Open", () => {}, false, r.pick_wait));
+    if (spec) {
+      for (const v of r.verdicts) {
+        buttons.child(this.button("btn-" + v.id + "-" + item.id, v.label, (e, cx2) => this.pressVerdict(item, v.id, cx2), true, "", v.id === "approve" ? undefined : false));
+      }
+    }
+    const kids = [buttons];
+    if (s.phase === "empty") return kids;
+    kids.push(div().h(18).flex_none().truncate().text_size(13).text_color(this.tok("text")).tooltip(s.title).child(s.title));
+    const text = s.phase === "dry-running" || s.phase === "running" ? "Working" : s.text;
+    kids.push(div().h(18).flex_none().truncate().text_size(12).text_color(s.ok ? this.tok("text_muted") : this.tok("warn")).tooltip(s.text).child(text));
+    kids.push(h_flex().h(r.row_px).flex_none().gap(8).items_center()
+      .child(this.button("strip-confirm", "Confirm", (e, cx2) => this.confirm(cx2), s.phase === "dry"))
+      .child(this.button("strip-cancel", "Cancel", (e, cx2) => this.cancel(cx2))));
+    return kids;
   }
 
   // renderStrip: the confirm strip, fixed height (rule 6). Empty, it shows its hint only while a spec

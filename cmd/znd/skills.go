@@ -20,6 +20,13 @@ const skillsUsage = "usage: znd skills --json   (read command)"
 // nothing and writes no audit line. A store that is missing or cannot be read is named in the report
 // ("store"), with exit 0: every verdict then reads "no data".
 func runSkills(args []string, stdout, stderr io.Writer, d deps) int {
+	if len(args) > 0 && (args[0] == "disable" || args[0] == "enable") {
+		return runSkillsSwitch(args[0], args[1:], stdout, stderr, d)
+	}
+	if len(args) > 0 && args[0] == "toggle" {
+		fmt.Fprintln(stderr, skillsSwitchUsage)
+		return exitUsage
+	}
 	for _, a := range args {
 		switch a {
 		case "--dry-run", "--yes":

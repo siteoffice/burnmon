@@ -279,7 +279,15 @@
    "label": "API price equivalent"
   },
   "source": "store",
-  "age_seconds": 0
+  "age_seconds": 0,
+  "window_minutes": 30,
+  "tokens_last_30min": 1760,
+  "tokens_per_minute_30min": 58.666666666666664,
+  "cost_30min": {
+   "usd": 0.011240799999999999,
+   "eur": 0.010341535999999998,
+   "label": "API price equivalent"
+  }
  },
  "burn_units": [
   {

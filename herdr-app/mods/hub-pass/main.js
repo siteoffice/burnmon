@@ -447,6 +447,22 @@ async function znd(rules, argv) {
   }
 }
 
+// fullLayout: the one layout of every full view (run B27, step 2). Three parts in this order: a head row, a
+// body with the list left and the detail right, and a foot strip across the whole width at the bottom, footRows
+// grid rows high. The list and the detail each scroll inside themselves, both ways; the page never scrolls
+// (rule 11). parts: id, head (children of the head row), list, detail, foot (children of the foot strip),
+// footEmpty (the one muted line when foot is empty), footRows, detailPx. ui holds the gpui builders and tok.
+function fullLayout(ui, grid, parts) {
+  const foot = parts.foot && parts.foot.length > 0 ? parts.foot : [parts.footEmpty];
+  return ui.v_flex().id(parts.id + "-root").size_full().bg(ui.tok("surface"))
+    .child(ui.h_flex().id(parts.id + "-head").h(grid.row + 6).flex_none().px(8).gap(grid.gap).items_center().children(parts.head))
+    .child(ui.h_flex().id(parts.id + "-body").flex_1().min_h(0).gap(grid.gap).px(8)
+      .child(ui.v_flex().id(parts.id + "-list").flex_1().min_w(0).h_full().overflow_scrollbar().children(parts.list))
+      .child(ui.v_flex().id(parts.id + "-detail").w(parts.detailPx).flex_none().h_full().overflow_scrollbar().gap(2).children(parts.detail)))
+    .child(ui.v_flex().id(parts.id + "-foot").w_full().h((parts.footRows || 6) * grid.row).flex_none().px(12).py(4).gap(2)
+      .bg(ui.tok("surface_raised")).overflow_hidden().children(foot));
+}
+
 export default class HubPass extends View {
   init(initProps, cx) {
     this.rules = null;

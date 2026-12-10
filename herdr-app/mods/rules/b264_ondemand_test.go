@@ -61,8 +61,8 @@ out.panelOff = burnReads("panel", "waits", "burn"); out.fullOn = burnReads("burn
 
 func TestWaitsReadOnlyWhileShown(t *testing.T) {
 	m := runFnJS(t, "next-move", "waitsReads", `out.banner = waitsReads("banner", "", ""); out.panelOn = waitsReads("panel", "waits", "terminals");
-out.panelOff = waitsReads("panel", "git", "terminals"); out.waitsView = waitsReads("waits", "", "");`)
-	wantBools(t, m, map[string]bool{"banner": true, "panelOn": true, "panelOff": false, "waitsView": true})
+out.panelOff = waitsReads("panel", "git", "terminals"); out.waitsView = waitsReads("waits", "", "waits"); out.waitsHidden = waitsReads("waits", "", "terminals");`)
+	wantBools(t, m, map[string]bool{"banner": true, "panelOn": true, "panelOff": false, "waitsView": true, "waitsHidden": false})
 	src := readFile(t, "../next-move/main.js")
 	w := src[strings.Index(src, "  startWatching(cx)"):strings.Index(src, "  // force: a Confirm")]
 	if !strings.Contains(w, "waitsReads(") {

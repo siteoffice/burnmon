@@ -552,6 +552,22 @@ function rejectedText(rules, stderr) {
   return words + (line ? ": " + line : "");
 }
 
+// fullLayout: the one layout of every full view (run B27, step 2). Three parts in this order: a head row, a
+// body with the list left and the detail right, and a foot strip across the whole width at the bottom, footRows
+// grid rows high. The list and the detail each scroll inside themselves, both ways; the page never scrolls
+// (rule 11). parts: id, head (children of the head row), list, detail, foot (children of the foot strip),
+// footEmpty (the one muted line when foot is empty), footRows, detailPx. ui holds the gpui builders and tok.
+function fullLayout(ui, grid, parts) {
+  const foot = parts.foot && parts.foot.length > 0 ? parts.foot : [parts.footEmpty];
+  return ui.v_flex().id(parts.id + "-root").size_full().bg(ui.tok("surface"))
+    .child(ui.h_flex().id(parts.id + "-head").h(grid.row + 6).flex_none().px(8).gap(grid.gap).items_center().children(parts.head))
+    .child(ui.h_flex().id(parts.id + "-body").flex_1().min_h(0).gap(grid.gap).px(8)
+      .child(ui.v_flex().id(parts.id + "-list").flex_1().min_w(0).h_full().overflow_scrollbar().children(parts.list))
+      .child(ui.v_flex().id(parts.id + "-detail").w(parts.detailPx).flex_none().h_full().overflow_scrollbar().gap(2).children(parts.detail)))
+    .child(ui.v_flex().id(parts.id + "-foot").w_full().h((parts.footRows || 6) * grid.row).flex_none().px(12).py(4).gap(2)
+      .bg(ui.tok("surface_raised")).overflow_hidden().children(foot));
+}
+
 export default class Git extends View {
   init(initProps, cx) {
     const given = props() || initProps || {};
@@ -1464,7 +1480,7 @@ export default class Git extends View {
     const r = this.rules;
     const w = r.words;
     const box = v_flex().id("git-detail").flex_1().min_w(0).px(8).bg(this.tok("surface_raised")).overflow_y_scrollbar();
-    if (!repo) return box.child(this.mono(div(), 12, "text_dim").child(w.pick));
+    if (!repo) return box.child(this.mono(div(), 12, "text_dim").child(w.no_repo_selected));
     const line = (a, b, c) => h_flex().h(r.row_px).gap(8).items_center()
       .child(this.mono(div().w(70).flex_none(), 11, "text_muted").child(a))
       .child(this.mono(div().flex_1().truncate().tooltip(b), 12, c || "text").child(b));

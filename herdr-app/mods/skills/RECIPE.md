@@ -50,15 +50,22 @@ plus the first error line. While the first read runs the panel says "reading" an
 - **Redraw**: `znd skills --json` runs when a view opens. It runs again 60 s after the last run ended, while
   a view shows. A 5 s timer only decides whether a run is due. One run serves both views. A hidden window
   skips the tick, and so does a tick while no view of this mod shows.
-- **No button acts.** The mod calls one read command, `znd skills --json`, with one fixed argument list. It
-  takes no `--dry-run` and no `--yes`, changes nothing and leaves no audit line. No confirm text exists.
+- **Buttons that act (run B27, Wilco, 2026-12-10).** Disable and Enable switch the selected skill through
+  `znd skills disable|enable <name>`. The dry run (`--dry-run`) shows the change to the Claude Code settings
+  file as a snippet and writes nothing. Confirm runs the same call with `--yes`: `znd` writes a start and a
+  result audit line (control `skills_disable` or `skills_enable`) and keeps the file before the change as
+  `settings.json.prev`. Cancel changes nothing. A user skill is switched through its `skillOverrides` key
+  (Enable removes the key, chosen by lane A, for the gate). A plugin skill is switched through its
+  `enabledPlugins` entry, and the snippet names the other skills that switch takes with it. Analyse reads
+  nothing new: it fills the detail with the cost, the calls and sessions over the window, the rule that gave
+  the verdict and the file path. Rules keeps no switch.
 - **Private skills**: a skill that matches a term of a wall rule shows as "private skill" with its cost and
   use, never its name or path. `znd` does not print terms or names of such a skill.
 - **Fixed lines** (recipe format part 2). `RECIPE.md` holds these two lines, each on its own line:
 
 ```text
-runs: znd skills --json
-acts: no
+runs: znd skills --json, znd skills disable, znd skills enable
+acts: yes
 ```
 
 ### 3. Built from
@@ -110,7 +117,7 @@ Row results of the first turn of run B7 (2026-12-09), each from a test over a fi
 ### 5. Done when
 
 - `herdr-app check <mod folder>` passes. Measured by herdr-app check.
-- The catalog check passes with `acts: no` next to `znd skills --json`. Test.
+- The catalog check passes with `acts: yes` next to the two switch commands. Test.
 - Every skill under `.claude\skills` shows a row, and no skill of `.trash` does. Test.
 - A skill called in the last 30 days reads "in use", one never called reads "unused". Test.
 - With BurnMon's store removed from view, no row reads "unused", all read "no data". Test.

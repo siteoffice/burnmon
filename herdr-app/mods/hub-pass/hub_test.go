@@ -478,7 +478,8 @@ func TestModDrawsOnlyWhileItsViewShowsAndHasBackAndTheFiveLooks(t *testing.T) {
 			t.Errorf("main.js lacks %q: a list scrolls vertically inside a clipped zone", need)
 		}
 	}
-	if strings.Contains(src, "overflow_x_scrollbar") || strings.Contains(src, "overflow_scroll") {
+	if strings.Contains(src, "overflow_x_scrollbar") || strings.Contains(src, "overflow_scroll(") {
+		// Run B27 changed rule 11: a section may scroll both ways, only through the shared fullLayout (overflow_scrollbar).
 		t.Error("rule 11: no horizontal scrollbar")
 	}
 }

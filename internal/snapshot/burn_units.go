@@ -4,6 +4,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"burnmon/internal/live"
 )
 
 // unknownUnit is the unit name of a session whose folder is not known.
@@ -92,6 +94,33 @@ func BurnUnits(sessions []Session, now time.Time) []BurnUnit {
 		return units[i].Project < units[j].Project
 	})
 	return units
+}
+
+// BurnUnitsWindow is BurnUnits over every session with a turn in the last BurnUnitWindow: the live
+// sessions, and the rows of the sessions list that are no longer live (state "dormant", their tokens and
+// cost as the list row shows them, subagents counted into the parent). A session that is live is counted
+// once. fx turns the USD of a row into EUR.
+func BurnUnitsWindow(sessions []Session, rows []live.ListRow, now time.Time, fx float64) []BurnUnit {
+	all := append([]Session{}, sessions...)
+	seen := map[string]bool{}
+	for _, s := range sessions {
+		seen[s.Vendor+"|"+s.ID] = true
+		if s.ParentID != "" {
+			seen[s.Vendor+"|"+s.ParentID] = true
+		}
+	}
+	for _, r := range rows {
+		at, err := time.Parse(time.RFC3339, r.LastTurn)
+		if err != nil || seen[r.Vendor+"|"+r.SessionID] || now.Sub(at) > BurnUnitWindow {
+			continue
+		}
+		all = append(all, Session{
+			Vendor: r.Vendor, Agent: r.Agent, ID: r.SessionID, Project: r.Project, Model: r.Model, State: "dormant",
+			Tokens: r.Tokens, Cost: Cost{USD: r.CostUSD, EUR: r.CostUSD * fx, Label: CostLabel},
+			LastActivity: r.LastTurn, Source: sourceStore, NoPrice: r.NoPrice,
+		})
+	}
+	return BurnUnits(all, now)
 }
 
 // BurnTotal is the sum of every burn unit, written by BurnMon so a screen adds

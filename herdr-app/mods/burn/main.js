@@ -257,6 +257,16 @@ function burnReads(kind, panel, view) {
   return kind === "panel" ? String(panel || "") === "burn" : String(view || "") === "burn";
 }
 
+// burnFigures: the rate and the cost the Burn panel and the burn line show. A BurnMon of run B27 or later
+// writes the 30 minute fields; an older one writes only the 5 minute fields, and the word then says so.
+function burnFigures(burn, w) {
+  if (!burn) return null;
+  if (burn.tokens_per_minute_30min !== undefined && burn.cost_30min) {
+    return { perMin: burn.tokens_per_minute_30min, cost: burn.cost_30min, word: w.last_30_min };
+  }
+  return { perMin: burn.tokens_per_minute, cost: burn.cost, word: w.last_5_min_fallback };
+}
+
 function normDoc(doc) {
   return {
     atMs: Date.parse(doc.written_at),
@@ -271,6 +281,22 @@ function normDoc(doc) {
     chart: (doc.burn_chart && Array.isArray(doc.burn_chart.tokens)) ? doc.burn_chart.tokens : null,
     sessions: flatten(doc),
   };
+}
+
+// fullLayout: the one layout of every full view (run B27, step 2). Three parts in this order: a head row, a
+// body with the list left and the detail right, and a foot strip across the whole width at the bottom, footRows
+// grid rows high. The list and the detail each scroll inside themselves, both ways; the page never scrolls
+// (rule 11). parts: id, head (children of the head row), list, detail, foot (children of the foot strip),
+// footEmpty (the one muted line when foot is empty), footRows, detailPx. ui holds the gpui builders and tok.
+function fullLayout(ui, grid, parts) {
+  const foot = parts.foot && parts.foot.length > 0 ? parts.foot : [parts.footEmpty];
+  return ui.v_flex().id(parts.id + "-root").size_full().bg(ui.tok("surface"))
+    .child(ui.h_flex().id(parts.id + "-head").h(grid.row + 6).flex_none().px(8).gap(grid.gap).items_center().children(parts.head))
+    .child(ui.h_flex().id(parts.id + "-body").flex_1().min_h(0).gap(grid.gap).px(8)
+      .child(ui.v_flex().id(parts.id + "-list").flex_1().min_w(0).h_full().overflow_scrollbar().children(parts.list))
+      .child(ui.v_flex().id(parts.id + "-detail").w(parts.detailPx).flex_none().h_full().overflow_scrollbar().gap(2).children(parts.detail)))
+    .child(ui.v_flex().id(parts.id + "-foot").w_full().h((parts.footRows || 6) * grid.row).flex_none().px(12).py(4).gap(2)
+      .bg(ui.tok("surface_raised")).overflow_hidden().children(foot));
 }
 
 export default class Burn extends View {
@@ -620,7 +646,7 @@ export default class Burn extends View {
       .child(card()
         .child(mono(div().truncate().tooltip(w.five_hour_week), 12, "text_muted").child(w.five_hour_week))
         .child(h_flex().items_center().gap(8)
-          .child(mono(div().flex_none(), 12, "text").child(st.data && st.data.burn ? fmtTokens(r, st.data.burn.tokens_per_minute) + " " + w.tokens_per_minute : ""))
+          .child(mono(div().flex_none(), 12, "text").child(st.data && st.data.burn ? fmtTokens(r, burnFigures(st.data.burn, w).perMin) + " " + w.tokens_per_minute + ", " + burnFigures(st.data.burn, w).word : ""))
           .child(this.renderStrip(st.data ? st.data.chart : null))));
   }
 
@@ -664,7 +690,7 @@ export default class Burn extends View {
       .child(label);
   }
 
-  // The burn line: tokens per minute, the cost of those 5 minutes with its label,
+  // The burn line: tokens per minute, the cost of those 30 minutes with its label,
   // the source word and the age.
   renderLine(cx) {
     const r = this.rules;
@@ -702,7 +728,8 @@ export default class Burn extends View {
     if (demo) {
       costText = dm.cost;
     } else if (st.data && st.data.burn) {
-      costText = fmtCost(r, st.data.burn.cost && st.data.burn.cost.eur) + " " + w.last_5_min + " (" + costLabel(r, st.data.burn.cost) + ")";
+      const bf = burnFigures(st.data.burn, w);
+      costText = fmtCost(r, bf.cost && bf.cost.eur) + " " + bf.word + " (" + costLabel(r, bf.cost) + ")";
     }
     if (costText) {
       bar.child(mono(div().min_w(0).truncate().tooltip(costText), 12, "text_muted").child(costText));

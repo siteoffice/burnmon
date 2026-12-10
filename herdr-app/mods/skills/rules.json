@@ -3,6 +3,9 @@
   "program": "znd",
   "argv": ["skills", "--json"],
   "timeout_ms": 60000,
+  "switch_argv": ["skills", "{verb}", "{id}", "{flag}"],
+  "switch_timeout_ms": 20000,
+  "foot_rows": 6,
   "tick_ms": 5000,
   "rerun_after_ms": 60000,
   "row_px": 28,
@@ -32,7 +35,31 @@
     "2": "znd refused the call (usage)",
     "other": "znd stopped with exit {code}"
   },
+  "switch_exit_text": {
+    "1": "znd failed: {stderr}",
+    "2": "znd refused the call (usage): {stderr}",
+    "5": "Refused: {stderr}",
+    "other": "znd failed with exit {code}: {stderr}"
+  },
+  "rule_words": {
+    "in use": "In use: the store shows a call inside the window.",
+    "idle": "Idle: no call inside the window, but one before it, or the file is newer than the window.",
+    "unused": "Never called in the store, and the file is older than the window.",
+    "no data": "No data: BurnMon's store could not be read, so no verdict is given."
+  },
   "words": {
+    "disable": "Disable",
+    "enable": "Enable",
+    "analyse": "Analyse",
+    "confirm": "Confirm",
+    "cancel": "Cancel",
+    "refresh": "Refresh",
+    "private_off": "private skill, no name shown",
+    "foot_empty": "Pick a skill, then Disable, Enable or Analyse",
+    "switch_title": "{verb} {id}?",
+    "switch_working": "Working",
+    "analyse_title": "Analysis",
+    "label_rule": "RULE",
     "panel_label": "SKILLS",
     "back": "Back",
     "count": "{n} skills, about {tokens} tokens per session, {in_use} in use, {idle} idle, {unused} unused",

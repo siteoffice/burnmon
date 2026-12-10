@@ -10,9 +10,10 @@
   "rerun_full_ms": 600000,
   "row_px": 28,
   "detail_px": 380,
-  "verdict_px": 96,
+  "foot_rows": 6,
+  "bar": { "w": 120, "h": 8 },
   "grid": { "row": 22, "gap": 8 },
-  "compact": { "max_checks": 4, "max_lanes": 3, "card_rows": 9 },
+  "compact": { "max_checks": 3, "max_lanes": 3, "card_rows": 9, "name_px": 150 },
   "button_off_opacity": 0.45,
   "style": {
     "font_mono": "JetBrains Mono",
@@ -46,6 +47,9 @@
   "words": {
     "panel_label": "MACHINE",
     "back": "Back",
+    "refresh": "Refresh",
+    "full_count": "{checks} checks, {lanes} lanes",
+    "foot_empty": "Pick a check or a lane, then Show fix or Show stop",
     "source": "from znd machine, read {age} ago, slow checks {slow}",
     "slow_none": "not read yet",
     "slow_ago": "{age} ago",

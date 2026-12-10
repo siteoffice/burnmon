@@ -33,7 +33,8 @@ func readFile(t *testing.T, rel string) string {
 var pureFns = []string{"pad2", "fmtExact", "fmtAge", "fill", "firstLine", "verdictWord", "verdictMark", "verdictToken", "rankOf", "orderOf", "numText", "coresText",
 	"sortChecks", "sortLanes", "mergeChecks", "worstOf", "valueText", "lineText", "headline", "laneName", "checkKey", "laneKey", "pickCheck", "pickLane",
 	"showFix", "showStop", "viewerProps", "sourceLine", "parseReport", "rejectedText", "errorText", "runDue", "nextSlot", "noticeOf", "viewerSteps",
-	"viewOpened", "gridH", "gridPlan", "compactRows", "checkDetail", "laneDetail", "laneCount", "compactLane", "compactCheck"}
+	"viewOpened", "gridH", "gridPlan", "compactRows", "checkDetail", "laneDetail", "laneCount", "compactLane", "compactCheck",
+	"barModel", "laneBarModel", "worstBars"}
 
 func fnSource(t *testing.T, src, name string) string {
 	t.Helper()
@@ -462,18 +463,19 @@ func TestFullViewSource(t *testing.T) {
 	if !strings.Contains(src, `v !== "machine" && ["terminals", "settings", "burn", "git", "rules", "skills", "files", "world"].indexOf(v)`) {
 		t.Error("Back must know the views it can return to, world included, and not machine")
 	}
-	// Rule 6: the verdict box and the detail box keep a fixed size from rules.json, whatever they hold.
-	for _, need := range []string{`h(r.verdict_px)`, `w(r.detail_px)`, `.flex_none()`, `.overflow_hidden()`} {
+	// Rule 6 (run B27): the detail section keeps its fixed width from rules.json and the foot strip its rows, whatever
+	// they hold; both come from the shared layout.
+	for _, need := range []string{`detailPx: r.detail_px`, `footRows: r.foot_rows`, `fullLayout(ui, r.grid, {`} {
 		if !strings.Contains(src, need) {
 			t.Errorf("main.js lacks the fixed size piece %q", need)
 		}
 	}
 	var fixed struct {
-		VerdictPX int `json:"verdict_px"`
-		DetailPX  int `json:"detail_px"`
+		DetailPX int `json:"detail_px"`
+		FootRows int `json:"foot_rows"`
 	}
-	if err := json.Unmarshal([]byte(readFile(t, "rules.json")), &fixed); err != nil || fixed.VerdictPX <= 0 || fixed.DetailPX <= 0 {
-		t.Errorf("rules.json needs verdict_px and detail_px above zero: %+v %v", fixed, err)
+	if err := json.Unmarshal([]byte(readFile(t, "rules.json")), &fixed); err != nil || fixed.DetailPX <= 0 || fixed.FootRows <= 0 {
+		t.Errorf("rules.json needs detail_px and foot_rows above zero: %+v %v", fixed, err)
 	}
 }
 

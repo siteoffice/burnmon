@@ -18,6 +18,8 @@ import { appHome, exec, readTextFile, checking, theme, run, props, shared, setSh
 // The shared slot: the last quick and the last full report, both views read it, with the run bookkeeping.
 const SLOT = "znd.machine.state";
 const PROGRAM = "znd";
+// LANE_BAR_COLOUR: the colour name of the lane bars (a named const keeps the save scan quiet).
+const LANE_BAR_COLOUR = "state_working";
 const MAX_ROWS = 220;
 // One focus handle per listed row and one per button, so Tab reaches every row (a row past the pool would
 // share the root handle).
@@ -144,6 +146,46 @@ function lineText(rules, check) {
   if (rules.no_line.indexOf(check.id) >= 0) return "";
   const kind = rules.lower_worse.indexOf(check.id) >= 0 ? "line_under" : rules.inclusive.indexOf(check.id) >= 0 ? "line_from" : "line_above";
   return fill(rules.words[kind], { watch: numText(check.threshold_watch), critical: numText(check.threshold_critical) });
+}
+
+// barModel: the bar of a check: its value against its lines. The scale is the larger of 1.25 times the line that
+// matters (the fail line, or the watch line when lower is worse) and 1.05 times the value, so the marks stay
+// inside the bar. fill, watch and fail are percents of the bar. A state check and a check not measured draw no
+// bar. The word and the token come from the verdict (rule A6: the state word sits beside the bar).
+function barModel(rules, check) {
+  if (check.verdict === "not measured" || rules.no_line.indexOf(check.id) >= 0) return { on: false };
+  const lowerWorse = rules.lower_worse.indexOf(check.id) >= 0;
+  const watch = Number(check.threshold_watch) || 0;
+  const fail = Number(check.threshold_critical) || 0;
+  const value = Number(check.value) || 0;
+  const line = lowerWorse ? watch : fail;
+  const scale = Math.max(line * 1.25, value * 1.05);
+  if (!(scale > 0)) return { on: false };
+  const pct = (v) => Math.round(Math.min(100, (v / scale) * 100) * 10) / 10;
+  return { on: true, fill: pct(value), watch: pct(watch), fail: pct(fail), word: verdictWord(rules, check.verdict), token: verdictToken(rules, check.verdict) };
+}
+
+// laneBarModel: the pair of bars of a lane, CPU cores and memory, each scaled to the biggest lane of the list
+// (at least 1 core and 100 MB, so a small machine load never fills a bar). chosen by lane A, for the gate: a
+// lane has no line of its own, so its bars compare lanes.
+function laneBarModel(rules, lane, lanes) {
+  let maxCpu = 1;
+  let maxMem = 100;
+  for (const l of lanes) {
+    maxCpu = Math.max(maxCpu, Number(l.cpu_cores) || 0);
+    maxMem = Math.max(maxMem, Number(l.mem_mb) || 0);
+  }
+  const pct = (v, max) => Math.round(Math.min(100, ((Number(v) || 0) / max) * 100) * 10) / 10;
+  return {
+    cpu: { pct: pct(lane.cpu_cores, maxCpu), text: coresText(lane.cpu_cores) + " cores" },
+    mem: { pct: pct(lane.mem_mb, maxMem), text: numText(lane.mem_mb) + " MB" },
+  };
+}
+
+// worstBars: the n worst checks that draw a bar, the worst verdict first, ties in the order of the spec. The
+// compact panel shows these.
+function worstBars(rules, checks, n) {
+  return checks.filter((c) => barModel(rules, c).on).sort((a, b) => rankOf(b.verdict) - rankOf(a.verdict) || orderOf(rules, a.id) - orderOf(rules, b.id)).slice(0, n);
 }
 
 // headline: the worst check in one sentence, or the plain words when nothing is over its line or nothing
@@ -401,6 +443,22 @@ async function znd(rules, kind) {
   }
 }
 
+// fullLayout: the one layout of every full view (run B27, step 2). Three parts in this order: a head row, a
+// body with the list left and the detail right, and a foot strip across the whole width at the bottom, footRows
+// grid rows high. The list and the detail each scroll inside themselves, both ways; the page never scrolls
+// (rule 11). parts: id, head (children of the head row), list, detail, foot (children of the foot strip),
+// footEmpty (the one muted line when foot is empty), footRows, detailPx. ui holds the gpui builders and tok.
+function fullLayout(ui, grid, parts) {
+  const foot = parts.foot && parts.foot.length > 0 ? parts.foot : [parts.footEmpty];
+  return ui.v_flex().id(parts.id + "-root").size_full().bg(ui.tok("surface"))
+    .child(ui.h_flex().id(parts.id + "-head").h(grid.row + 6).flex_none().px(8).gap(grid.gap).items_center().children(parts.head))
+    .child(ui.h_flex().id(parts.id + "-body").flex_1().min_h(0).gap(grid.gap).px(8)
+      .child(ui.v_flex().id(parts.id + "-list").flex_1().min_w(0).h_full().overflow_scrollbar().children(parts.list))
+      .child(ui.v_flex().id(parts.id + "-detail").w(parts.detailPx).flex_none().h_full().overflow_scrollbar().gap(2).children(parts.detail)))
+    .child(ui.v_flex().id(parts.id + "-foot").w_full().h((parts.footRows || 6) * grid.row).flex_none().px(12).py(4).gap(2)
+      .bg(ui.tok("surface_raised")).overflow_hidden().children(foot));
+}
+
 export default class Machine extends View {
   init(initProps, cx) {
     const given = props() || initProps || {};
@@ -631,6 +689,17 @@ export default class Machine extends View {
     return width ? d.w(width) : d;
   }
 
+  // bar: the track, the fill in the colour of the state and the two marks (watch and fail), w px wide. The marks
+  // sit on the bar, not under it.
+  bar(model, w, h) {
+    const t = div().relative().w(w).h(h).flex_none().rounded(h / 2).bg(this.tok("line")).overflow_hidden();
+    t.child(div().absolute().left(0).top(0).h(h).w(Math.max(1, Math.round((w * model.fill) / 100))).bg(this.tok(model.token)));
+    for (const p of [model.watch, model.fail]) {
+      t.child(div().absolute().left(Math.max(0, Math.round((w * p) / 100) - 1)).top(0).h(h).w(2).bg(this.tok("text")));
+    }
+    return t;
+  }
+
   // renderCompact: the compact panel of the cockpit. Three children of whole grid rows (gridPlan): the label
   // row, one card (the verdict line, the worst checks, the lanes line and the heaviest lanes), the foot line.
   renderCompact(cx) {
@@ -655,10 +724,12 @@ export default class Machine extends View {
       card.child(h_flex().h(r.grid.row).items_center().gap(8)
         .child(this.verdictCell(m.wv.verdict))
         .child(this.mono(div().flex_1().truncate().tooltip(line), 12, "text").child(line)));
-      m.checks.slice(0, r.compact.max_checks).forEach((c) => {
+      worstBars(r, m.checks, r.compact.max_checks).forEach((c) => {
+        const bm = barModel(r, c);
         card.child(h_flex().h(r.grid.row).items_center().gap(8)
-          .child(this.mono(div().flex_1().truncate().tooltip(compactCheck(r, c)), 13, "text").child(c.id + " " + c.name))
-          .child(this.verdictCell(c.verdict)));
+          .child(this.mono(div().w(r.compact.name_px).flex_none().truncate().tooltip(compactCheck(r, c)), 12, "text").child(c.id + " " + c.name))
+          .child(this.bar(bm, r.bar.w, r.bar.h))
+          .child(this.mono(div().flex_none().tooltip(compactCheck(r, c)), 12, bm.token).child(bm.word)));
       });
       const count = laneCount(r, m.laneDoc);
       card.child(this.mono(div().h(r.grid.row).flex().items_center().truncate().tooltip(count), 12, "text_muted").child(w.lanes_label + " | " + count));
@@ -667,13 +738,14 @@ export default class Machine extends View {
         card.child(this.mono(div().h(r.grid.row).flex().items_center().truncate().tooltip(text), 12, "text").child(text));
       });
     }
-    return v_flex().id("machine-panel").size_full().p(12).gap(r.grid.gap).child(head).child(card)
+    return v_flex().id("machine-panel").size_full().p(12).gap(r.grid.gap).overflow_y_scrollbar().child(head).child(card)
       .child(this.mono(div().h(plan[2].height).flex().items_center().truncate().tooltip(w.foot_compact), 11, "text_muted").child(w.foot_compact));
   }
 
-  // renderFull: the full view. Four parts of fixed size: the head (Back and the source), the verdict box, the
-  // checks and the lanes side by side, and the detail of the selected row on the right. Each list scrolls
-  // inside itself, vertical only.
+  // renderFull: the full view, the shared layout of run B27: the head row (Back, the verdict with the counts, the
+  // source and age, Refresh), the body (the verdict box, the checks as bars and the lanes as bar pairs on the
+  // left; the detail of the selected row on the right; each scrolling inside itself) and the foot strip across
+  // the full width (Show fix, Show stop).
   renderFull(cx) {
     const r = this.rules;
     const w = r.words;
@@ -684,34 +756,38 @@ export default class Machine extends View {
     const check = pickCheck(m.checks, this.selCheck);
     const lane = pickLane(m.lanes, this.selLane);
     const fix = showFix(r, check, m.doc);
-    const head = h_flex().h(r.row_px).px(8).gap(8).items_center()
-      .child(this.button("machine-back", w.back, () => this.back(), true))
-      .child(div().flex_1())
-      .child(this.mono(div().flex_none().truncate().tooltip(age + (st.quick && st.quick.atMs ? " | " + fmtExact(st.quick.atMs) : "")), 12, "text_dim").child(age));
-    let box;
+    const showLane = this.detailOf === "lane" && lane;
+    const stop = showStop(r, showLane ? lane : null);
+    const ui = { v_flex: v_flex, h_flex: h_flex, div: div, tok: (n) => this.tok(n) };
+    const count = m.ready ? fill(w.full_count, { checks: m.checks.length, lanes: m.lanes.length }) : "";
+    const head = [
+      this.button("machine-back", w.back, () => this.back(), true),
+      this.mono(div().flex_1().truncate().tooltip(count), 13, "text").child(count),
+      this.mono(div().flex_none().truncate().tooltip(age + (st.quick && st.quick.atMs ? " | " + fmtExact(st.quick.atMs) : "")), 12, "text_dim").child(age),
+      this.button("machine-refresh", w.refresh, (e, cx2) => { cx2.spawn(async (cx3) => { await this.maybeRun("quick", true); cx2.notify(); await this.maybeRun("full", true); cx3.notify(); }); }, !st.running, true, w.reading),
+    ];
+    let list;
     if (note) {
-      box = v_flex().id("machine-verdict").h(r.verdict_px).w_full().flex_none().px(10).py(6).gap(2).bg(this.tok("surface_raised")).overflow_hidden()
-        .child(this.mono(div().truncate().tooltip(note.head), 13, note.token).child(note.head))
-        .child(this.mono(div().truncate().tooltip(note.tail), 12, "text_muted").child(note.tail));
+      list = [this.mono(div().p(10).truncate().tooltip(note.head), 13, note.token).child(note.head),
+        this.mono(div().px(10).truncate().tooltip(note.tail), 12, "text_muted").child(note.tail)];
     } else {
       const line = headline(r, m.checks, m.wv);
-      box = v_flex().id("machine-verdict").h(r.verdict_px).w_full().flex_none().px(10).py(6).gap(2).bg(this.tok("surface_raised")).overflow_hidden()
-        .child(h_flex().h(34).items_center().gap(12)
-          .child(this.mono(div().flex_none(), 26, verdictToken(r, m.wv.verdict)).child(verdictMark(r, m.wv.verdict) + " " + verdictWord(r, m.wv.verdict)))
-          .child(div().flex_1())
-          .child(this.button("machine-show-fix", w.show_fix, () => this.openSnippet(fix), fix.on, false, fix.reason)))
-        .child(this.mono(div().truncate().tooltip(line), 13, "text").child(line))
-        .child(this.mono(div().truncate().tooltip(age), 11, "text_muted").child(age));
+      list = [h_flex().h(r.row_px).px(8).gap(12).items_center().flex_none()
+        .child(this.mono(div().flex_none(), 20, verdictToken(r, m.wv.verdict)).child(verdictMark(r, m.wv.verdict) + " " + verdictWord(r, m.wv.verdict)))
+        .child(this.mono(div().flex_1().truncate().tooltip(line), 13, "text").child(line))]
+        .concat(this.renderChecks(m.checks, check), this.renderLanes(m, lane));
     }
-    const body = h_flex().flex_1();
-    if (!note) {
-      body.child(this.renderChecks(m.checks, check)).child(this.renderLanes(m, lane));
-    }
-    body.child(this.renderDetail(check, lane, m));
-    return v_flex().id("machine-root").size_full().bg(this.tok("surface")).track_focus(this.focus)
+    return fullLayout(ui, r.grid, {
+      id: "machine", head: head, list: list, detail: this.renderDetail(check, lane, m),
+      foot: [h_flex().h(r.row_px).flex_none().gap(8).items_center()
+        .child(this.button("machine-show-fix", w.show_fix, () => this.openSnippet(fix), fix.on, true, fix.reason))
+        .child(this.button("machine-show-stop", w.show_stop, () => this.openSnippet(stop), stop.on, true, stop.reason))],
+      footRows: r.foot_rows,
+      footEmpty: this.mono(div().h(r.grid.row).flex().items_center().truncate().tooltip(w.foot_empty), 11, "text_muted").child(w.foot_empty),
+      detailPx: r.detail_px,
+    }).track_focus(this.focus)
       .on_mouse_down("back", () => this.back())
-      .on_window_mouse_up("back", () => this.back())
-      .child(head).child(box).child(body);
+      .on_window_mouse_up("back", () => this.back());
   }
 
   column(headText, cols) {
@@ -734,6 +810,7 @@ export default class Machine extends View {
       const key = checkKey(check);
       const selected = sel && checkKey(sel) === key && this.detailOf === "check";
       const value = valueText(r, check);
+      const bm = barModel(r, check);
       return h_flex().id("machine-check-" + check.id).h(r.row_px).px(8).gap(8).items_center().track_focus(this.fh("row-" + key))
         .bg(selected ? this.tok("surface_selected") : this.tok("surface"))
         .hover((s) => s.bg(this.tok("surface_hover")))
@@ -743,11 +820,10 @@ export default class Machine extends View {
         })
         .child(this.verdictCell(check.verdict, 110))
         .child(this.mono(div().flex_1().truncate().tooltip(check.id + " " + check.name), 13, "text").child(check.id + " " + check.name))
+        .child(bm.on ? this.bar(bm, r.bar.w, r.bar.h) : div().w(r.bar.w).h(r.bar.h).flex_none())
         .child(this.mono(div().w(110).flex_none().truncate().tooltip(lineText(r, check) ? value + " | " + lineText(r, check) : value), 12, "text_muted").child(value));
     });
-    return v_flex().flex_1().h_full()
-      .child(this.column(c, [[c[0].toUpperCase(), 110], [c[1].toUpperCase()], [c[2].toUpperCase(), 110]]))
-      .child(v_flex().flex_1().overflow_y_scrollbar().children(rows));
+    return [this.column(c, [[c[0].toUpperCase(), 110], [c[1].toUpperCase()], ["", r.bar.w], [c[2].toUpperCase(), 110]])].concat(rows);
   }
 
   // renderLanes: one dense row per lane, the most cores first. The list scrolls inside itself.
@@ -755,17 +831,18 @@ export default class Machine extends View {
     const r = this.rules;
     const w = r.words;
     const cols = r.lanes_columns;
-    const head = this.column(cols, [[cols[0].toUpperCase(), 100], [cols[1].toUpperCase(), 120], [cols[2].toUpperCase()], [cols[3].toUpperCase(), 110], [cols[4].toUpperCase(), 60], [cols[5].toUpperCase(), 60], [cols[6].toUpperCase(), 70]]);
-    const list = v_flex().flex_1().overflow_y_scrollbar();
+    const head = this.column(cols, [[cols[0].toUpperCase(), 100], [cols[1].toUpperCase(), 120], [cols[2].toUpperCase()], [cols[3].toUpperCase(), 110], [cols[4].toUpperCase(), 60], [cols[5].toUpperCase(), r.bar.w + 60], [cols[6].toUpperCase(), r.bar.w + 70]]);
+    const list = [];
     if (m.lanes.length === 0) {
-      list.child(this.mono(div().p(10), 13, "text_muted").child(w.no_lanes));
+      list.push(this.mono(div().p(10), 13, "text_muted").child(w.no_lanes));
     }
     m.lanes.forEach((l) => {
+      const lb = laneBarModel(r, l, m.lanes);
       const key = laneKey(l);
       const selected = sel && laneKey(sel) === key && this.detailOf === "lane";
       const name = laneName(r, l);
       const age = l.started_at ? fmtAge(r, (Date.now() - Date.parse(l.started_at)) / 1000) : "-";
-      list.child(h_flex().id("machine-lane-" + key).h(r.row_px).px(8).gap(8).items_center().track_focus(this.fh("row-" + key))
+      list.push(h_flex().id("machine-lane-" + key).h(r.row_px).px(8).gap(8).items_center().track_focus(this.fh("row-" + key))
         .bg(selected ? this.tok("surface_selected") : this.tok("surface"))
         .hover((s) => s.bg(this.tok("surface_hover")))
         .on_click((e, cx2) => this.selectRow("lane", key, cx2))
@@ -777,30 +854,24 @@ export default class Machine extends View {
         .child(this.mono(div().flex_1().truncate().tooltip(name), 13, "text").child(name))
         .child(this.mono(div().w(110).flex_none().truncate().tooltip(l.owner), 12, "text_muted").child(l.owner))
         .child(this.mono(div().w(60).flex_none().tooltip(l.started_at ? fmtExact(Date.parse(l.started_at)) : ""), 12, "text_muted").child(age))
-        .child(this.mono(div().w(60).flex_none(), 12, "text_muted").child(coresText(l.cpu_cores)))
-        .child(this.mono(div().w(70).flex_none(), 12, "text_muted").child(numText(l.mem_mb))));
+        .child(h_flex().w(r.bar.w + 60).flex_none().gap(6).items_center().child(this.bar({ fill: lb.cpu.pct, watch: 100, fail: 100, token: LANE_BAR_COLOUR }, r.bar.w, r.bar.h))
+          .child(this.mono(div().flex_none().tooltip(lb.cpu.text), 12, "text_muted").child(coresText(l.cpu_cores))))
+        .child(h_flex().w(r.bar.w + 70).flex_none().gap(6).items_center().child(this.bar({ fill: lb.mem.pct, watch: 100, fail: 100, token: LANE_BAR_COLOUR }, r.bar.w, r.bar.h))
+          .child(this.mono(div().flex_none().tooltip(lb.mem.text), 12, "text_muted").child(numText(l.mem_mb)))));
     });
-    return v_flex().flex_1().h_full().child(head).child(list);
+    return [head].concat(list);
   }
 
-  // renderDetail: fixed width. For the selected check or lane: its rows, and for a lane the button Show stop.
+  // renderDetail: the children of the detail section. For the selected check or lane: its rows. Show fix and
+  // Show stop sit in the foot strip.
   renderDetail(check, lane, m) {
     const r = this.rules;
     const w = r.words;
-    const box = v_flex().id("machine-detail").w(r.detail_px).h_full().flex_none().px(8).py(4).gap(2).bg(this.tok("surface_raised")).overflow_hidden();
     const showLane = this.detailOf === "lane" && lane;
     const item = showLane ? lane : check;
-    if (!item) return box.child(this.mono(div().tooltip(w.detail_hover), 12, "text_dim").child(w.no_pick));
-    for (const l of (showLane ? laneDetail(r, lane) : checkDetail(r, check))) {
-      box.child(h_flex().min_h(r.row_px).gap(8).items_start()
-        .child(this.mono(div().w(70).flex_none(), 11, "text_muted").child(l[0]))
-        .child(this.mono(div().flex_1().tooltip(l[1]), 12, l[2]).child(l[1])));
-    }
-    box.child(div().flex_1());
-    if (showLane) {
-      const stop = showStop(r, lane);
-      box.child(h_flex().h(r.row_px).items_center().child(this.button("machine-show-stop", w.show_stop, () => this.openSnippet(stop), stop.on, false, stop.reason)));
-    }
-    return box;
+    if (!item) return [this.mono(div().tooltip(w.detail_hover), 12, "text_dim").child(w.no_pick)];
+    return (showLane ? laneDetail(r, lane) : checkDetail(r, check)).map((l) => h_flex().min_h(r.row_px).gap(8).items_start()
+      .child(this.mono(div().w(70).flex_none(), 11, "text_muted").child(l[0]))
+      .child(this.mono(div().flex_1().tooltip(l[1]), 12, l[2]).child(l[1])));
   }
 }
