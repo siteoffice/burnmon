@@ -134,17 +134,50 @@ func TestStripMoreLineCountsHiddenLiveRows(t *testing.T) {
 	}
 }
 
-// An older BurnMon writes no sessions[]: the flat rows carry the live mark only from the collector shape, and
-// the strip still works on them.
+// An older BurnMon writes no burn_units[].sessions[]: flatten and detailRows build the rows from the flat
+// sessions[] of the document. A collector-shape row (cost is a number) is marked live, a file-shape row is not.
+// node runs flatten, detailRows and stripRows on such a document and the strip still sorts it: the waiting row
+// first, the live one before the ended one that has more tokens.
 func TestStripFlatFallbackKeepsWorking(t *testing.T) {
-	src := readFile(t, "main.js")
-	i := strings.Index(src, "function detailRows(")
-	fn := src[i:]
-	if j := strings.Index(fn, "\n}\n"); j > 0 {
-		fn = fn[:j]
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node is not installed")
 	}
-	if !strings.Contains(fn, "data.sessions") || !strings.Contains(fn, "live:") {
-		t.Error("detailRows must carry the live mark on both the sessions[] rows and the flat fallback rows")
+	src := readFile(t, "main.js")
+	var fns strings.Builder
+	for _, sig := range []string{"function fill(", "function lastFolder(", "function flatten(", "function detailRows(", "function stripRows("} {
+		fns.WriteString(topFunc(t, src, sig))
+	}
+	js := `const rules = JSON.parse(require("fs").readFileSync("rules.json", "utf8"));
+` + fns.String() + `
+const doc = {burn_units: [], sessions: [
+  {id: "ended", project: "C:/x/p", state: "dormant", tokens: 900, cost: {eur: 1}},
+  {session_id: "live-low", project: "C:/x/p", stage: "coding", tokens: 5, cost: 0.5},
+  {id: "wait", project: "C:/x/p", state: "waiting", tokens: 1, cost: {eur: 0}},
+  {id: "other-unit", project: "C:/x/q", state: "coding", tokens: 99999, cost: {eur: 0}}
+]};
+const out = stripRows(rules, detailRows({units: [{project: "p"}], sessions: flatten(doc)}, "p"));
+console.log(JSON.stringify({shown: out.shown.map((s) => ({id: s.id, state: s.state, tokens: s.tokens, live: s.live})), more: out.more}));`
+	raw, err := testexec.Command(node, "-e", js).CombinedOutput()
+	if err != nil {
+		t.Fatalf("node: %v\n%s", err, raw)
+	}
+	line := strings.TrimSpace(string(raw))
+	if i := strings.LastIndex(line, "\n"); i >= 0 {
+		line = line[i+1:]
+	}
+	var res stripOut
+	if err := json.Unmarshal([]byte(line), &res); err != nil {
+		t.Fatalf("node output %q: %v", raw, err)
+	}
+	if want := "wait,live-low,ended"; res.ids() != want {
+		t.Errorf("flat fallback order %s, want %s", res.ids(), want)
+	}
+	if len(res.Shown) == 3 && (!res.Shown[1].Live || res.Shown[2].Live) {
+		t.Errorf("live marks: collector row %v, file row %v, want true and false", res.Shown[1].Live, res.Shown[2].Live)
+	}
+	if res.More != "" {
+		t.Errorf("more = %q, want none for 3 rows", res.More)
 	}
 }
 

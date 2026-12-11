@@ -32,8 +32,10 @@ The cockpit demo (a split pane of the next-move mod with the prop `cockpit_demo`
   Order of the rows (run B32): sessions that ask for a look (needs you), then live ones at work, then live
   idle ones, then the rest (ended, dormant); inside a group tokens high first. `burn_units[].sessions[].live`
   (additive) marks the live ones. With more rows than eight the last line reads "+N more", and
-  "+N more (k live)" when k hidden rows are live. An older BurnMon writes no `live` mark: every row then
-  counts as not live and the order goes by state, then tokens.
+  "+N more (k live)" when k hidden rows are live. An older BurnMon writes no `live` mark and no
+  `burn_units[].sessions[]`. The strip then reads the flat `sessions[]`: a row of the collector shape counts as
+  live, a row of the file shape does not. Of the not live rows only a waiting one goes first; a working one
+  sorts with the ended ones, by tokens.
 
 The column "terminals" counts Herdr panes whose folder name equals the unit. A unit with no pane
 shows 0. A unit with two or more panes shows the count and the mark "shared" (see Watch out).
