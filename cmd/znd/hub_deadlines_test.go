@@ -15,8 +15,8 @@ import (
 )
 
 const (
-	dlCheck = "✅"
-	dlWhite = "⚪"
+	dlCheck = "\u2705"
+	dlWhite = "\u26aa"
 	dlRed   = "\U0001F534"
 )
 
@@ -248,6 +248,87 @@ func TestHubDeadlinesReadsOnlyTheFirst256KiB(t *testing.T) {
 	doc, _ := dlDoc(t, hubDeps(), dlWrite(t, s))
 	if doc.Total != want || doc.Total >= rows {
 		t.Fatalf("total %d of %d rows in the file, want %d (only the first 256 KiB, no half row)", doc.Total, rows, want)
+	}
+}
+
+// A closed word counts only as the first word of the first cell, after marks, emoji, bold marks and spaces. The rows
+// are made-up copies of the shapes of lines 21, 36 and 40 of the hub file (turn B33.4, finding F1 and F6): a closed
+// word later in the cell, such as "nothing sent", must not close the row.
+func TestHubDeadlinesClosedWordCountsOnlyAsTheFirstWord(t *testing.T) {
+	s := dlHead +
+		dlRow("**2026-12-18 (Fri)**: kill check, nothing sent yet, done when the kettle boils", "kettle", "**Open, closed words later in the cell**") +
+		dlRow("**2026-12-20** was DECIDED later, not closed", "teapot", "**Open, DECIDED in the middle**") +
+		dlRow("PARTIAL (Wilco, 2026-11-30; was 2026-11-13 (Fri))", "teapot", "**Partial with two dates**") +
+		dlRow(dlWhite+" **DECIDED 2026-10-11**", "kettle", "**Closed, mark then word**") +
+		dlRow("**ON HOLD (2026-10-20)**", "kettle", "**Closed, bold then two words**") +
+		dlRow("  **  Sent 2026-11-23", "kettle", "**Closed, spaces and bold then word**") +
+		dlRow(dlCheck+" later text", "kettle", "**Closed by the mark anywhere**") +
+		dlRow("Donegal 2026-12-30", "kettle", "**Open, a longer word that starts with done**")
+	doc, _ := dlDoc(t, hubDeps(), dlWrite(t, s))
+	var items []string
+	for _, r := range doc.Rows {
+		items = append(items, r.Item)
+	}
+	want := []string{"Partial with two dates", "Open, closed words later in the cell", "Open, DECIDED in the middle", "Open, a longer word that starts with done"}
+	if strings.Join(items, "|") != strings.Join(want, "|") {
+		t.Fatalf("open rows %q, want %q", items, want)
+	}
+	if doc.Rows[0].Date != "2026-11-30" || doc.Rows[0].State != "partial" {
+		t.Errorf("partial row %+v, want the first date of the cell and the word partial (F8, for the gate)", doc.Rows[0])
+	}
+}
+
+// Finding F5: NOW is a whole word. A heading such as KNOWN ISSUES above the NOW heading must not win.
+func TestHubDeadlinesHeadingMatchesNOWAsAWholeWord(t *testing.T) {
+	s := "# DEADLINES\n\n## KNOWN ISSUES\n\n| a | b | c | d |\n|---|---|---|---|\n| **2026-01-01** | wrong | wrong table | x |\n\n" + strings.TrimPrefix(dlHead, "# DEADLINES\n\n") +
+		dlRow("**2026-12-12**", "kettle", "right table")
+	doc, _ := dlDoc(t, hubDeps(), dlWrite(t, s))
+	if len(doc.Rows) != 1 || doc.Rows[0].Item != "right table" {
+		t.Fatalf("rows %+v, want the table under the NOW heading only", doc.Rows)
+	}
+	doc, _ = dlDoc(t, hubDeps(), dlWrite(t, "## KNOWN ISSUES\n\n| a | b | c |\n|---|---|---|\n| x | y | z |\n"))
+	if doc.Problem != "DEADLINES.md has no table under a NOW heading" {
+		t.Errorf("problem %q, want no table: KNOWN is not NOW", doc.Problem)
+	}
+}
+
+// Finding F4: when the read is cut and the table runs to the cut, rows after it are lost, and the list says so.
+func TestHubDeadlinesSaysSoWhenTheCutLandsInsideTheTable(t *testing.T) {
+	s := dlHead
+	pad := strings.Repeat("n", 500)
+	for len(s) < 300<<10 {
+		s += "| **2026-12-12** | kettle | row | " + pad + " |\n"
+	}
+	doc, _ := dlDoc(t, hubDeps(), dlWrite(t, s))
+	if doc.Problem != "DEADLINES.md is over 256 KiB, rows after the cut are not read" {
+		t.Errorf("problem %q, want the cut named in plain words", doc.Problem)
+	}
+	if doc.Total == 0 {
+		t.Error("the rows before the cut still list")
+	}
+	// A long file whose table ends well before the cut gives no problem line.
+	s = dlHead + dlRow("**2026-12-12**", "kettle", "row") + "\n## Later\n\n" + strings.Repeat("text line that is long enough to pad the file out\n", 7000)
+	if len(s) <= 256<<10 {
+		t.Fatalf("fixture is %d bytes, want over 256 KiB", len(s))
+	}
+	doc, _ = dlDoc(t, hubDeps(), dlWrite(t, s))
+	if doc.Problem != "" || len(doc.Rows) != 1 {
+		t.Errorf("problem %q rows %d, want no problem when the table ends before the cut", doc.Problem, len(doc.Rows))
+	}
+}
+
+// Finding F2: the Go source is pure ASCII (rule A-L12), the marks are escapes.
+func TestHubDeadlinesGoSourceIsASCII(t *testing.T) {
+	for _, f := range []string{"hub_deadlines.go", "hub_deadlines_test.go"} {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, c := range b {
+			if c > 0x7e || (c < 0x20 && c != '\n' && c != '\t' && c != '\r') {
+				t.Fatalf("%s byte %d is %#x, want printable ASCII", f, i, c)
+			}
+		}
 	}
 }
 

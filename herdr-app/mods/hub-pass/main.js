@@ -480,6 +480,12 @@ function nextDeadlines(rules, dl, folder, res, endMs) {
   return { folder: folder, doc: doc, err: err, atMs: atMs, endMs: endMs, running: false };
 }
 
+// deadlinesStale: true when the deadlines slot holds another folder than the shown one, which happens when a run for hub
+// A ends after the chip of hub B was picked. The list of B then has to run once more.
+function deadlinesStale(dl, shownFolder) {
+  return !!(dl && shownFolder && dl.folder !== shownFolder);
+}
+
 // parseDeadlines: the document of znd hub deadlines, or the reason it cannot be read.
 function parseDeadlines(rules, text) {
   if (!String(text || "").trim()) return { doc: null, err: rules.words.no_output };
@@ -642,6 +648,9 @@ export default class HubPass extends View {
     if (!acceptAnswer(this.dlHeld, now)) return;
     this.dlHeld = now;
     this.dl = nextDeadlines(this.rules, prev, folder, res, Date.now());
+    // The chip may have changed while this run went; read the list of the hub that shows now (once per change).
+    const sh2 = this.shown(this.chips());
+    if (deadlinesStale(this.dl, sh2.chip && sh2.doc && sh2.doc.has_hub ? sh2.chip.folder : "")) await this.runDeadlines();
   }
 
   // Redraw: on opening, then 60 s after the last run ended, while the view shows. A 5 s timer only decides

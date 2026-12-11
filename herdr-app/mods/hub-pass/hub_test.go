@@ -34,7 +34,7 @@ var pureFns = []string{"pad2", "fmtExact", "fmtAge", "fill", "firstLine", "lastP
 	"rejectedText", "errorText", "failText", "pathNote", "isBusy", "runDue", "nextSlot", "acceptAnswer", "rootsOf", "stateView", "lastPassText",
 	"snapshotAgeSec", "stateLine", "projectRows", "briefRows", "listFooter", "detailRows", "openState", "inboxState", "briefFile", "inboxFile",
 	"viewerProps", "viewerSteps", "viewOpened", "keepSelection", "chipState", "emptyText", "ageOfDate", "midnightOf", "exactIso", "countsText", "briefKey", "waitLine", "oldestWaiting", "gridH",
-	"deadlineRows", "nearestDeadline", "deadlineState", "nextDeadlines", "parseDeadlines", "dayOf"}
+	"deadlineRows", "nearestDeadline", "deadlineState", "nextDeadlines", "parseDeadlines", "dayOf", "deadlinesStale"}
 
 func fnSource(t *testing.T, src, name string) string {
 	t.Helper()

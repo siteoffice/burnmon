@@ -91,6 +91,26 @@ out.junk = [junk.doc.rows.length, junk.err, junk.atMs];`)
 	same(t, m, "junk", `[3,"znd printed a document this panel cannot read",1000]`)
 }
 
+// Finding F3: a run for hub A ends after Wilco picked the chip of hub B. The slot then holds A, so the list of B
+// must run once more; a slot that already holds the shown folder, or no shown hub, needs no run.
+func TestDeadlinesStaleWhenTheSlotHoldsAnotherFolderThanTheShownOne(t *testing.T) {
+	m := runJS(t, `
+out.other = deadlinesStale({ folder: "C:\\a", doc: null, err: "", running: false }, "C:\\b");
+out.same = deadlinesStale({ folder: "C:\\b", doc: null, err: "", running: false }, "C:\\b");
+out.noSlot = deadlinesStale(null, "C:\\b");
+out.noShown = deadlinesStale({ folder: "C:\\a" }, "");`)
+	same(t, m, "other", `true`)
+	same(t, m, "same", `false`)
+	same(t, m, "noSlot", `false`)
+	same(t, m, "noShown", `false`)
+	src := readFile(t, "main.js")
+	body := src[strings.Index(src, "  async runDeadlines()"):]
+	body = body[:strings.Index(body, "\n  }\n")]
+	if !strings.Contains(body, "deadlinesStale(") {
+		t.Error("runDeadlines must run again when deadlinesStale says the slot holds another folder")
+	}
+}
+
 func TestDeadlineRulesAreTheSecondReadCommandOfTheMod(t *testing.T) {
 	var r struct {
 		Argv  []string       `json:"deadlines_argv"`

@@ -43,9 +43,12 @@ type hubDeadlineDoc struct {
 var (
 	hubDateRe    = regexp.MustCompile(`\d{4}-\d{2}-\d{2}`)
 	hubPartialRe = regexp.MustCompile(`(?i)partial`)
-	// A closed row holds the done mark U+2705 or one of these words in its first cell (chosen by lane A, for the
-	// gate: DONE, SENT and CLOSED are the spec's words; DECIDED, SUPERSEDED and ON HOLD are moved or parked rows).
-	hubClosedRe = regexp.MustCompile(`(?i)\b(done|sent|closed|decided|superseded|on hold)\b`)
+	// A closed row holds the done mark U+2705 anywhere in its first cell, or starts that cell with one of these words
+	// once marks, emoji, bold marks and spaces are skipped (chosen by lane A, for the gate: DONE, SENT and CLOSED are
+	// the spec's words; DECIDED, SUPERSEDED and ON HOLD are moved or parked rows). A word later in the cell, such as
+	// "nothing sent", does not close the row (spec fact 1: a closed row starts with the word).
+	hubClosedRe = regexp.MustCompile(`(?i)^(done|sent|closed|decided|superseded|on hold)\b`)
+	hubNowRe    = regexp.MustCompile(`\bNOW\b`)
 )
 
 // runHubDeadlines is the read command hub deadlines. Like hub show it takes neither --dry-run nor --yes and writes
@@ -111,15 +114,18 @@ func runHubDeadlines(args []string, stdout, stderr io.Writer, d deps) int {
 // first heading that holds NOW. A missing file or table gives an empty list and one problem line.
 func hubDeadlines(root string, now time.Time, walls []string) hubDeadlineDoc {
 	doc := hubDeadlineDoc{Now: now.Format(time.RFC3339), Name: filepath.Base(filepath.Clean(root)), Rows: []hubDeadlineRow{}}
-	text, problem := hubReadDeadlines(filepath.Join(root, "DEADLINES.md"))
+	text, cut, problem := hubReadDeadlines(filepath.Join(root, "DEADLINES.md"))
 	if problem != "" {
 		doc.Problem = problem
 		return doc
 	}
-	rows, found := hubParseDeadlines(text, walls)
+	rows, found, toEnd := hubParseDeadlines(text, walls)
 	if !found {
 		doc.Problem = "DEADLINES.md has no table under a NOW heading"
 		return doc
+	}
+	if cut && toEnd {
+		doc.Problem = "DEADLINES.md is over 256 KiB, rows after the cut are not read"
 	}
 	// Stable: rows of one date keep the file order, rows with no date come last in file order.
 	sort.SliceStable(rows, func(i, j int) bool {
@@ -137,29 +143,30 @@ func hubDeadlines(root string, now time.Time, walls []string) hubDeadlineDoc {
 	return doc
 }
 
-// hubReadDeadlines returns the text of the file, at most the first 256 KiB. When the file is longer, the last
-// line that has no line end inside the read is dropped, so a cut row never reads as a row.
-func hubReadDeadlines(path string) (string, string) {
+// hubReadDeadlines returns the text of the file, at most the first 256 KiB, and whether the file was longer. When it
+// was, the last line that has no line end inside the read is dropped, so a cut row never reads as a row.
+func hubReadDeadlines(path string) (string, bool, string) {
 	fi, err := os.Lstat(path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return "", "DEADLINES.md not found"
+			return "", false, "DEADLINES.md not found"
 		}
-		return "", "DEADLINES.md could not be read"
+		return "", false, "DEADLINES.md could not be read"
 	}
 	if hubIsLink(fi) || fi.IsDir() {
-		return "", "DEADLINES.md could not be read"
+		return "", false, "DEADLINES.md could not be read"
 	}
 	f, err := os.Open(path)
 	if err != nil {
-		return "", "DEADLINES.md could not be read"
+		return "", false, "DEADLINES.md could not be read"
 	}
 	defer f.Close()
 	b, err := io.ReadAll(io.LimitReader(f, hubDeadlinesRead+1))
 	if err != nil {
-		return "", "DEADLINES.md could not be read"
+		return "", false, "DEADLINES.md could not be read"
 	}
-	if len(b) > hubDeadlinesRead {
+	cut := len(b) > hubDeadlinesRead
+	if cut {
 		b = b[:hubDeadlinesRead]
 		if i := strings.LastIndexByte(string(b), '\n'); i >= 0 {
 			b = b[:i+1]
@@ -167,35 +174,38 @@ func hubReadDeadlines(path string) (string, string) {
 			b = nil
 		}
 	}
-	return string(b), ""
+	return string(b), cut, ""
 }
 
 // hubParseDeadlines finds the first heading line that holds NOW, then the first table under it, and returns the
-// open rows in file order. found is false when there is no such heading or table.
-func hubParseDeadlines(text string, walls []string) ([]hubDeadlineRow, bool) {
+// open rows in file order. found is false when there is no such heading or table. toEnd is true when nothing but blank
+// lines follows the table, so a cut of the file would have cut the table.
+func hubParseDeadlines(text string, walls []string) ([]hubDeadlineRow, bool, bool) {
 	lines := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
 	i := 0
 	for ; i < len(lines); i++ {
-		if strings.HasPrefix(lines[i], "#") && strings.Contains(lines[i], "NOW") {
+		if strings.HasPrefix(lines[i], "#") && hubNowRe.MatchString(lines[i]) {
 			break
 		}
 	}
 	for i++; i < len(lines) && !strings.HasPrefix(lines[i], "|"); i++ {
 		if strings.HasPrefix(lines[i], "#") {
-			return nil, false
+			return nil, false, false
 		}
 	}
 	if i >= len(lines) {
-		return nil, false
+		return nil, false, false
 	}
 	rows := []hubDeadlineRow{}
 	// The first two lines of the table are the head and the separator.
-	for n := i + 2; n < len(lines) && strings.HasPrefix(lines[n], "|"); n++ {
+	n := i + 2
+	for ; n < len(lines) && strings.HasPrefix(lines[n], "|"); n++ {
 		if r, ok := hubDeadlineRowOf(lines[n], n+1, walls); ok {
 			rows = append(rows, r)
 		}
 	}
-	return rows, true
+	toEnd := strings.TrimSpace(strings.Join(lines[min(n, len(lines)):], "")) == ""
+	return rows, true, toEnd
 }
 
 // hubSplitCells splits a table line on "|" that is not preceded by a backslash and trims each cell.
@@ -241,6 +251,17 @@ func hubDeadlineText(s string) string {
 	return out
 }
 
+// hubFirstWord drops everything before the first ASCII letter or digit of a cell: marks, emoji, bold marks, spaces.
+func hubFirstWord(s string) string {
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' {
+			return s[i:]
+		}
+	}
+	return ""
+}
+
 // hubDeadlineRowOf reads one table line. ok is false for a closed row. A cell that is missing reads empty.
 func hubDeadlineRowOf(line string, lineNo int, walls []string) (hubDeadlineRow, bool) {
 	cells := hubSplitCells(line)
@@ -251,7 +272,7 @@ func hubDeadlineRowOf(line string, lineNo int, walls []string) (hubDeadlineRow, 
 		return ""
 	}
 	first := cell(0)
-	if strings.Contains(first, "✅") || hubClosedRe.MatchString(first) {
+	if strings.Contains(first, "\u2705") || hubClosedRe.MatchString(hubFirstWord(first)) {
 		return hubDeadlineRow{}, false
 	}
 	r := hubDeadlineRow{Date: hubDateRe.FindString(first), State: "open", Project: hubDeadlineText(cell(1)), Item: hubDeadlineText(cell(2)), Line: lineNo}

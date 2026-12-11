@@ -125,4 +125,7 @@ Herdr facts:
 - L7 The shown pass state "unknown" reads "no data" (the word the Skills panel already uses for no data), and "empty" reads "nothing waits".
 - L11 `znd hub deadlines` treats a first cell with the done mark, DONE, SENT, CLOSED, DECIDED, SUPERSEDED or ON HOLD (any case) as closed. The spec lists DONE, SENT and CLOSED only; with those three the oldest 20 of 68 rows are closed or parked ones and the December deadlines fall out of the list (MEASURED in turn B33.1). The main gate item of run B33.
 - L12 `znd hub deadlines` adds the field `total` (open rows before the cut to 20) for the footer "showing 20 of N", and `name` and `now` as `znd hub show` does. It takes one `--root` only.
+- L13 A wall row of `znd hub deadlines` keeps its date, state word and line and shows the project empty and the item "private row", so the date order holds and no hub text leaves the command (turn B33.1, finding F7 of B33.3).
+- L14 The tests of `znd hub deadlines` use made-up rows that copy the shapes of lines 21, 36 and 40 of the hub file, not a copy of the file, because the wall keeps hub text out of this repo. The real file is read once, read only, per run (finding F6 of B33.3).
+- L15 L11 is narrowed: a closed word counts only as the first word of the first cell after marks, emoji, bold marks and spaces, so "nothing sent" later in an open row does not close it. The done mark counts anywhere in the cell (finding F1 of B33.3).
 - L8 The document stays in the instance of the mod, not in a shared slot, so no other mod can read a headline.
