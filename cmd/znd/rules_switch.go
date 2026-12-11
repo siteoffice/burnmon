@@ -132,7 +132,7 @@ func runRulesSwitch(verb string, args []string, stdout, stderr io.Writer, d deps
 			moves = append(moves, ruleMove{event: g.Event, index: g.Index, group: g.Group})
 		}
 		if there := findRuleHooks(hooks, events, rule.Guards); len(there) > 0 {
-			fmt.Fprintf(stderr, "refused: %s already holds a hook entry with %s (%s entry %d): take it out or switch the rule on by hand, nothing is written\n", file, guardTexts(rule.Guards), there[0].event, there[0].index)
+			fmt.Fprintf(stderr, "refused: %s already holds a hook entry with %s (%s entry %d): the hook is on already, so take the entry for %s out of %s to make the rule on again, nothing is written\n", file, guardTexts(rule.Guards), there[0].event, there[0].index, id, recFile)
 			return exitUsage
 		}
 		next, err = insertMoves(top, hooks, moves)

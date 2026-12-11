@@ -45,9 +45,10 @@ type lampChild struct {
 	savedOff  func() bool // true only when the file was read and says lamp_enabled false; an unreadable file is not off. Tick uses it when set
 	enabled   func() bool // lamp_enabled as the file says now; nil means on. A lamp closed from its menu saved false before it ended
 
-	syncMu  sync.Mutex     // one file read plus Sync at a time, so the later read of the file wins
-	fileMu  sync.Mutex     // held while burnmon-dev.json is read by a follow-up or replaced by a save: on Windows a rename over a file that is open for reading fails with "Access is denied"
-	pending sync.WaitGroup // follow-ups started by startLampAsync still running (tests wait on it)
+	syncMu       sync.Mutex                 // one file read plus Sync at a time, so the later read of the file wins
+	fileMu       sync.Mutex                 // held while burnmon-dev.json is read by a follow-up or replaced by a save: on Windows a rename over a file that is open for reading fails with "Access is denied"
+	readSettings func(string) lamp.Settings // reads the lamp keys under fileMu; nil means readLampSettings (a test holds the read open)
+	pending      sync.WaitGroup             // follow-ups started by startLampAsync still running (tests wait on it)
 
 	mu       sync.Mutex
 	want     bool
@@ -316,7 +317,11 @@ func syncLampFromFile(setDir string, c *lampChild) {
 	c.syncMu.Lock()
 	defer c.syncMu.Unlock()
 	c.fileMu.Lock()
-	on := readLampSettings(setDir).Enabled
+	read := c.readSettings
+	if read == nil {
+		read = readLampSettings
+	}
+	on := read(setDir).Enabled
 	c.fileMu.Unlock()
 	c.Sync(on)
 }

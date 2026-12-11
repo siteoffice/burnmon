@@ -595,3 +595,17 @@ func TestRulesEnableRefusesWhenAGroupWithTheSameMatchTextSitsThere(t *testing.T)
 		t.Error("a refused enable changed the record")
 	}
 }
+
+// A hook put back by hand while the rule is off leaves Enable refused. The words name the record file and the
+// rule id to take out, so the user has a way out (blind check B34.2, finding F1).
+func TestRulesEnableRefusalNamesTheRecordFileAndTheRuleToTakeOut(t *testing.T) {
+	r := newRuleRig(t, ruleSwitchSettings)
+	if code, _, errs := callRulesSwitch(r.d, "disable", "land", "--yes"); code != exitOK {
+		t.Fatalf("disable: exit %d, %q", code, errs)
+	}
+	r.set(t, strings.Replace(r.settings(t), `"PreToolUse": [`, `"PreToolUse": [{"matcher":"Write","hooks":[{"type":"command","command":"pwsh -File D:/mine/land_apply_ask.ps1"}]},`, 1))
+	code, _, errs := callRulesSwitch(r.d, "enable", "land", "--dry-run")
+	if code != exitUsage || !strings.Contains(errs, rules.DisabledFile) || !strings.Contains(errs, "the entry for land") {
+		t.Errorf("exit %d, stderr %q: want the record file name %s and the rule id land", code, errs, rules.DisabledFile)
+	}
+}
