@@ -295,8 +295,11 @@ func TestRunNothingToReadWithoutEnv(t *testing.T) {
 	}
 }
 
-// runCases is the one table of text and project cases. Foreman's quick_job.py holds the same rules (check_text,
-// check_project's name rule); its own test file carries the same rows. A change here is a change there.
+// runTextCases is the one table of text cases here. Foreman's quick_job.py holds the same rules (check_text,
+// check_project's name rule), matched by reading the code, not by a shared test. Foreman's own test file
+// (flows\_lib\test_quick_job.py) holds only these text rows: 201 chars, 200 chars, newline, backtick, non ascii,
+// empty and tab. The carriage return, delete char and space and symbols rows are tested on this side only.
+// A change to a rule here is a change in quick_job.py.
 var runTextCases = []struct {
 	name string
 	text string
