@@ -353,6 +353,59 @@ function stripRows(rules, all) {
   return { shown: shown, more: more };
 }
 
+// orderUnits: the units of the Burn list, the top spender first (run B41). Cost in euro high first, a tie by tokens
+// high first, then the order of the input; a unit with no cost figure sorts last. Returns a new list.
+function orderUnits(units) {
+  const eur = (u) => (u.cost && isFinite(Number(u.cost.eur)) ? Number(u.cost.eur) : -Infinity);
+  const sorted = units.map((u, i) => ({ u: u, i: i }));
+  sorted.sort((a, b) => (eur(b.u) === eur(a.u) ? 0 : eur(b.u) > eur(a.u) ? 1 : -1) || (Number(b.u.tokens) || 0) - (Number(a.u.tokens) || 0) || a.i - b.i);
+  return sorted.map((x) => x.u);
+}
+
+// pickUnit: the unit the detail shows. The one picked, while it is still in the list; else the top unit, so the
+// detail is never empty while units exist; else "" (run B41).
+function pickUnit(ordered, selected) {
+  if (ordered.some((u) => u.project === selected)) return selected;
+  return ordered.length ? ordered[0].project : "";
+}
+
+// unitCells: the optional cells of a unit row by the width of the list column (run B41). State word, name and cost
+// always fit 232 px; the session count needs 300 px, the tokens per minute 360 px. What is left out is on the hover.
+function unitCells(listPx) {
+  return { sessions: listPx >= 300, tpm: listPx >= 360 };
+}
+
+// sparkFor: the 5 h token series of one session from burn_spark, or null when the document has none (an older znd) or
+// no entry for the session (run B41).
+function sparkFor(spark, id) {
+  const s = spark && spark.sessions ? spark.sessions[id] : null;
+  return Array.isArray(s) ? s : null;
+}
+
+// sparkBars: the bar heights in px for a series, scaled to the busiest bucket; a bucket with tokens is at least 1 px.
+// A missing series is null, which the row draws as the word "not measured". The mod scales, BurnMon counts (rule 16).
+function sparkBars(series, maxPx) {
+  if (!Array.isArray(series)) return null;
+  const max = Math.max.apply(null, series.map((v) => Number(v) || 0).concat([0]));
+  return series.map((v) => {
+    const n = Number(v) || 0;
+    return n > 0 && max > 0 ? Math.max(1, Math.round((n / max) * maxPx)) : 0;
+  });
+}
+
+// emptyWord: the sentence of a Burn list with no unit. "5 h" only when the 5 h series holds no session either, so the
+// sentence is never false; with no series (an older znd) the list is a 30 minute list and says so (run B41).
+function emptyWord(rules, spark) {
+  const none = spark && spark.sessions && Object.keys(spark.sessions).length === 0;
+  return none ? rules.words.no_sessions_5h : rules.words.no_sessions;
+}
+
+// barText: the text of a plan bar in the Burn detail: the value against its limit, then the reset time and, for an
+// old figure, its age (run B41). b is one bar of meterView.
+function barText(rules, b) {
+  return [fill(rules.words.bar_text, { name: b.name, pct: b.pct }), b.resets, b.as_of].filter((x) => x).join(", ");
+}
+
 // burnReads: whether a view of this mod shows, so the data timer may read. The burn line shows all the
 // time and keeps its timer, so the needs-you colour needs no panel open. The compact panel shows while the
 // panel column holds Burn; the full view shows while the centre stack holds Burn (run B26, step 6).
@@ -383,6 +436,9 @@ function normDoc(doc) {
     meter: doc.meter || null,
     // burn_chart: BurnMon's token total per 60 s slot of the last 30 minutes; the strip draws it as it is.
     chart: (doc.burn_chart && Array.isArray(doc.burn_chart.tokens)) ? doc.burn_chart.tokens : null,
+    // burn_spark: tokens per session over the last 5 h in 10 minute buckets, only in the document of "znd live --json";
+    // null without it (the snapshot file, or an older znd). The Burn detail draws one sparkline per session from it.
+    spark: (doc.burn_spark && doc.burn_spark.sessions) ? doc.burn_spark : null,
     sessions: flatten(doc),
   };
 }
@@ -821,6 +877,8 @@ export default class Burn extends View {
       const name = u.project + (who ? ", " + who : "");
       const cost = fmtCost(r, u.cost && u.cost.eur, u.no_price);
       return h_flex().id("unit-row-" + u.project).h(r.row_px).gap(8).items_center()
+        .child(div().w(8).h(8).flex_none().rounded(2).bg(this.tok(this.stateToken(u.state))))
+        .child(mono(div().w(r.state_cell_px).flex_none().truncate().tooltip(stateWord(r, u.state)), 11, "text_muted").child(stateWord(r, u.state)))
         .child(mono(div().flex_1().truncate().tooltip(name), 12, "text").child(name))
         .child(mono(div().flex_none().tooltip(cost + " (" + costLabel(r, u.cost) + ")"), 12, "text").child(cost));
     });
@@ -846,7 +904,9 @@ export default class Burn extends View {
         .child(mono(div().truncate().tooltip(w.five_hour_week), 12, "text_muted").child(w.five_hour_week))
         .child(mono(div().truncate().tooltip(st.data && st.data.burn ? fmtTokens(r, burnFigures(st.data.burn, w).perMin) + " " + w.tokens_per_minute + ", " + burnFigures(st.data.burn, w).word : ""), 12, "text").child(st.data && st.data.burn ? fmtTokens(r, burnFigures(st.data.burn, w).perMin) + " " + w.tokens_per_minute + ", " + burnFigures(st.data.burn, w).word : ""))
         // The strip has its own row, so the longer 30 minute words never push it past the card (Wilco, 2026-12-10).
-        .child(this.renderStrip(st.data ? st.data.chart : null)));
+        .child(this.renderStrip(st.data ? st.data.chart : null)))
+      // The hint that the strip above opens the full view, on one line (run B41).
+      .child(mono(div().flex_none().truncate().tooltip(w.press_again), 11, "text_muted").child(w.press_again));
   }
 
   // renderNoTokens: without the token file every tok() is the theme foreground,
@@ -1051,6 +1111,11 @@ export default class Burn extends View {
     const now = Date.now();
     const units = st.data ? st.data.units : [];
     const counts = st.data ? this.terminalCounts(units) : {};
+    // The top spender first, and the top unit picked on open, so the detail is never empty (run B41).
+    const ordered = orderUnits(units);
+    this.selected = pickUnit(ordered, this.selected);
+    const listPx = listColumnPx(this.base.layout, logicalWidth(window, settings, this.winW));
+    const cells = unitCells(listPx);
     // The total is BurnMon's burn_units_total (Q9); the mod sums nothing. A file from a
     // BurnMon that does not write it has no total, and the header then says there is no data.
     const tot = st.data ? st.data.total : null;
@@ -1076,17 +1141,17 @@ export default class Burn extends View {
           w.needs + "  |  " + home() + "/.burnmon/snapshot.json  |  " + r.collector.program + " " + r.collector.argv.join(" ") + (st.err ? "  |  " + st.err : "")),
       ];
     } else if (units.length === 0) {
-      body = [div().p(10).text_size(13).text_color(this.tok("text_muted")).child(w.no_sessions)];
+      body = [div().p(10).text_size(13).text_color(this.tok("text_muted")).child(emptyWord(r, st.data.spark))];
     } else {
-      body = [this.renderColumns()].concat(units.map((u) => this.renderUnit(u, counts[u.project] || 0, st, now)));
+      body = ordered.map((u) => this.renderUnit(u, counts[u.project] || 0, st, now, cells));
     }
-    // The shared layout of run B27: the head row, the unit rows left, the figures of the window right, and the
-    // foot strip across the full width (the sessions of the picked unit, or the one muted line).
+    // The shared layout of run B27: the head row, the unit rows left, the sessions of the picked unit right, and the
+    // foot strip across the full width (run B41: only the button that names BurnMon Dev).
     const ui = { v_flex: v_flex, h_flex: h_flex, div: div, tok: (n) => this.tok(n) };
     return fullLayout(ui, r.grid, {
-      id: "burn", head: head, list: body, detail: this.renderWindow(st, now), foot: this.renderDetail(st), footRows: r.foot_rows,
+      id: "burn", head: head, list: body, detail: this.renderWindow(st, now), foot: this.renderFoot(), footRows: r.foot_rows,
       footEmpty: div().h(r.grid.row).flex().items_center().text_size(11).text_color(this.tok("text_muted")).tooltip(w.foot_empty).child(w.foot_empty),
-      listPx: listColumnPx(this.base.layout, logicalWidth(window, settings, this.winW)), onWheel: zoomWheelHandler(settings, this.base.zoom, run), listScroll: this.listScroll, detailScroll: this.detailScroll,
+      listPx: listPx, onWheel: zoomWheelHandler(settings, this.base.zoom, run), listScroll: this.listScroll, detailScroll: this.detailScroll,
       onWidth: (w, cx) => { if (Math.abs(w - this.winW) >= 1) { this.winW = w; cx.notify(); } },
     }).track_focus(this.focus)
       .on_mouse_down("back", () => this.showTerminals())
@@ -1094,95 +1159,100 @@ export default class Burn extends View {
       // (on_window_mouse_up, DOCUMENTED in gpui-kit.d.ts; the zone handler above stays).
       .on_window_mouse_up("back", () => this.showTerminals())
       .on_key_down((e, cx2) => {
+        // Escape goes back to the top unit.
         if (e.keystroke === "escape") {
           this.selected = "";
-          this.detail = "";
           cx2.notify();
         }
       });
   }
 
-  // renderWindow: the children of the detail section, the figures of the 30 minute window: the rate, the cost and
-  // the number of units, each as a label and a value. A document of an older BurnMon names its 5 minute window.
+  // renderWindow: the children of the detail section (run B41). The 5 h bar and the week bar over the full detail
+  // width, each with its value against its limit; under them the sessions of the selected unit (renderDetail). With
+  // no meter block the one line "5 h and week: not measured" with the hover that says how to switch the meter on.
   renderWindow(st, now) {
     const r = this.rules;
     const w = r.words;
-    const line = (a, b, tip) => h_flex().min_h(r.row_px).gap(8).items_start()
-      .child(div().w(70).flex_none().text_size(11).text_color(this.tok("text_muted")).child(a))
-      .child(div().flex_1().text_size(12).text_color(this.tok("text")).tooltip(tip || b).child(b));
-    if (!st.data || !st.data.burn) return [div().text_size(12).text_color(this.tok("text_dim")).child(w.no_burn_data)];
-    const bf = burnFigures(st.data.burn, w);
-    const rows = [
-      line(bf.word, fmtTokens(r, bf.perMin) + " " + w.tokens_per_minute),
-      line(w.cost_short, fmtCost(r, bf.cost && bf.cost.eur, st.data.total && st.data.total.no_price), costLabel(r, bf.cost)),
-      line(w.units, String(st.data.units.length)),
-    ];
-    return rows;
+    if (!st.data) return [div().text_size(12).text_color(this.tok("text_dim")).child(w.no_burn_data)];
+    const mv = meterView(r, st.data.meter, now);
+    const bars = mv.bars.map((b) => {
+      const text = barText(r, b);
+      return v_flex().id("burn-bar-" + b.name).w_full().flex_none().gap(2).py(4)
+        .child(div().w_full().truncate().text_size(12).text_color(this.tok("text")).tooltip(text).child(text))
+        .child(h_flex().w_full().h(r.bar.h).rounded(r.bar.h / 2).bg(this.tok("line"))
+          .child(div().h(r.bar.h).w(b.pct + "%").rounded(r.bar.h / 2).bg(this.tok("accent"))));
+    });
+    const top = bars.length > 0 ? bars : [div().w_full().h(r.row_px).flex().items_center().truncate().text_size(12).text_color(this.tok("text_muted")).tooltip(mv.tip).child(mv.none)];
+    return top.concat(this.renderDetail(st));
   }
 
-  renderColumns() {
-    const r = this.rules;
-    const cell = (text, width) => {
-      const d = div().text_size(12).text_color(this.tok("text_dim")).child(text);
-      return width ? d.w(width) : d.flex_1();
-    };
-    const c = r.columns;
-    return h_flex().h(r.row_px).px(8).gap(8).items_center().bg(this.tok("surface_raised"))
-      .child(div().w(8))
-      .child(cell(c[1]))
-      .child(cell(c[2], 110))
-      .child(cell(c[3], 70))
-      .child(cell(c[4], 112))
-      .child(cell(c[5], 96))
-      .child(cell(c[6], 90));
-  }
-
-  renderUnit(u, count, st, now) {
+  renderUnit(u, count, st, now, cells) {
     const r = this.rules;
     const w = r.words;
     const ageSec = (Number(u.age_seconds) || 0) + Math.max(0, (now - st.data.atMs) / 1000);
     const terms = count >= 2 ? count + " " + w.shared : String(count);
     const costText = fmtCost(r, u.cost && u.cost.eur, u.no_price);
-    return h_flex().id("unit-" + u.project).h(r.row_px).px(8).gap(8).items_center()
+    const perMinFig = fmtTokens(r, (Number(u.tokens) || 0) / 30);
+    const perMin = perMinFig + " " + w.tokens_per_minute;
+    const perMinShort = perMinFig + w.per_min_short;
+    // What a narrow list leaves out of the row is on the hover: sessions, terminals, tokens per minute, last activity.
+    const tip = [u.project, costText + " (" + ((u.cost && u.cost.label) || "") + ")", perMin, u.session_count + " " + w.sessions, terms + " " + w.terminals, fmtAge(r, ageSec)].join(" | ");
+    return h_flex().id("unit-" + u.project).h(r.row_px).px(8).gap(8).items_center().tooltip(tip)
       .bg(this.selected === u.project ? this.tok("surface_selected") : this.tok("surface"))
       .hover((s) => s.bg(this.tok("surface_hover")))
-      // A single click opens the sessions of the unit; a second click closes them (rule 13).
+      // A single click shows the sessions of the unit in the detail (rule 13).
       .on_click((e, cx2) => {
         this.selected = u.project;
         this.focus.focus();
-        this.detail = this.detail === u.project ? "" : u.project;
         cx2.notify();
       })
-      .child(div().w(8).h(8).rounded(2).bg(this.tok(this.stateToken(u.state))).tooltip(stateWord(r, u.state)))
-      .child(div().flex_1().truncate().text_size(13).text_color(this.tok("text")).tooltip(u.project).child(u.project))
-      .child(div().w(110).truncate().text_size(12).text_color(this.tok("text_muted")).tooltip(terms).child(terms))
-      .child(div().w(70).text_size(12).text_color(this.tok("text_muted")).child(String(u.session_count)))
-      .child(div().w(112).text_size(12).text_color(this.tok("text")).tooltip(String(u.tokens)).child(fmtTokens(r, u.tokens)))
-      .child(div().w(96).truncate().text_size(12).text_color(this.tok("text")).tooltip(costText + " (" + ((u.cost && u.cost.label) || "") + ")").child(costText))
-      .child(div().w(90).text_size(12).text_color(this.tok("text_dim")).tooltip(fmtExact(Date.parse(u.last_activity))).child(fmtAge(r, ageSec)));
+      .child(div().w(8).h(8).flex_none().rounded(2).bg(this.tok(this.stateToken(u.state))))
+      .child(div().w(r.state_cell_px).flex_none().text_size(11).text_color(this.tok("text_muted")).child(stateWord(r, u.state)))
+      .child(div().flex_1().min_w(0).truncate().text_size(13).text_color(this.tok("text")).tooltip(u.project).child(u.project))
+      .when(cells.tpm, (el) => el.child(div().w(r.tpm_cell_px).flex_none().truncate().text_size(12).text_color(this.tok("text_muted")).tooltip(perMin).child(perMinShort)))
+      .when(cells.sessions, (el) => el.child(div().w(r.sessions_cell_px).flex_none().text_size(12).text_color(this.tok("text_muted")).child(String(u.session_count))))
+      .child(div().w(r.cost_cell_px).flex_none().truncate().text_size(12).text_color(this.tok("text")).tooltip(costText).child(costText));
   }
 
-  // The children of the foot strip: the sessions of the picked unit, at most detail_rows rows. Empty, the one
-  // muted line of the strip says what to do.
+  // renderFoot: the children of the foot strip (run B41), the one button of the inventory row, "Open BurnMon Dev".
+  // No mod starts a program besides the collector, so the button is off and its hover names the program
+  // (chosen by lane A, for the gate).
+  renderFoot() {
+    const w = this.rules.words;
+    return [h_flex().h(this.rules.grid.row + this.rules.grid.gap).items_center().child(this.button("burn-open-dev", w.open_dev, () => {}, false, true, w.open_dev_off))];
+  }
+
+  // The session rows of the detail (run B41): the sessions of the selected unit in the B32 order, each as one row:
+  // the state word first, the sparkline of its tokens over the last 5 h, the tokens and the cost of the last 30
+  // minutes. The vendor, agent and model are on the hover. The section ends with "{n} more below" when rows are
+  // hidden. With no unit selected, or no session, the one muted sentence.
   renderDetail(st) {
     const r = this.rules;
     const w = r.words;
-    if (!this.detail || !st.data) {
+    if (!this.selected || !st.data) {
       return [div().h(r.grid.row).flex().items_center().text_size(12).text_color(this.tok("text_dim")).child(w.detail_empty)];
     }
-    const strip = stripRows(r, detailRows(st.data, this.detail));
+    const strip = stripRows(r, detailRows(st.data, this.selected));
+    if (strip.shown.length === 0) {
+      return [div().h(r.grid.row).flex().items_center().text_size(12).text_color(this.tok("text_muted")).child(emptyWord(r, st.data.spark))];
+    }
     const rows = strip.shown.map((s) => {
       const cost = fmtCost(r, s.eur, s.noPrice);
       // The hover of a figure holds the lifetime total with the words "since start" when BurnMon wrote one.
       const tokTip = s.sinceTokens === null ? String(s.tokens) : String(s.tokens) + " (" + fmtTokens(r, s.sinceTokens) + " " + w.since_start + ")";
       const costTip = s.sinceEur === null ? cost : cost + " (" + fmtCost(r, s.sinceEur, s.noPrice) + " " + w.since_start + ")";
-      return h_flex().h(r.row_px).gap(8).items_center()
-        .child(div().w(90).truncate().text_size(12).text_color(this.tok("text_muted")).tooltip(s.vendor).child(s.vendor))
-        .child(div().w(110).truncate().text_size(12).text_color(this.tok("text_muted")).tooltip(s.agent).child(s.agent))
-        .child(div().flex_1().truncate().text_size(12).text_color(this.tok("text")).tooltip(s.model).child(s.model))
-        .child(div().w(90).text_size(12).text_color(this.tok("text_muted")).child(stateWord(r, s.state)))
-        .child(div().w(80).text_size(12).text_color(this.tok("text")).tooltip(tokTip).child(fmtTokens(r, s.tokens)))
-        .child(div().w(90).truncate().text_size(12).text_color(this.tok("text")).tooltip(costTip).child(cost));
+      const heights = sparkBars(sparkFor(st.data.spark, s.id), r.spark.max_px);
+      const who = [s.vendor, s.agent, s.model].filter((x) => x).join(" | ");
+      const spark = heights === null
+        ? div().flex_1().min_w(0).truncate().text_size(11).text_color(this.tok("text_dim")).tooltip(w.spark_none).child(w.spark_none)
+        : h_flex().flex_1().min_w(0).h(r.spark.max_px).items_end().gap(r.spark.gap_px).tooltip(w.spark_hover)
+          .children(heights.map((px) => div().flex_1().h(px).bg(this.tok("accent"))));
+      return h_flex().h(r.row_px).gap(8).items_center().tooltip(who)
+        .child(div().w(8).h(8).flex_none().rounded(2).bg(this.tok(this.stateToken(s.state))))
+        .child(div().w(r.state_cell_px).flex_none().text_size(12).text_color(this.tok("text_muted")).child(stateWord(r, s.state)))
+        .child(spark)
+        .child(div().w(r.tokens_cell_px).flex_none().text_size(12).text_color(this.tok("text")).tooltip(tokTip).child(fmtTokens(r, s.tokens)))
+        .child(div().w(r.cost_cell_px).flex_none().truncate().text_size(12).text_color(this.tok("text")).tooltip(costTip).child(cost));
     });
     if (strip.more) {
       rows.push(div().h(r.row_px).flex().items_center().text_size(12).text_color(this.tok("text_dim")).child(strip.more));

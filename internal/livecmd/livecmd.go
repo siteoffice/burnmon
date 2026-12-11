@@ -19,6 +19,7 @@ import (
 	"burnmon/internal/live"
 	"burnmon/internal/meter"
 	"burnmon/internal/pricing"
+	"burnmon/internal/schema"
 	"burnmon/internal/snapshot"
 	"burnmon/internal/snapshotwriter"
 	"burnmon/internal/store"
@@ -92,6 +93,58 @@ type document struct {
 	// from the meter files of the last 24 hours. The key is left out when there
 	// is no such file.
 	Meter *meter.Block `json:"meter,omitempty"`
+	// BurnSpark is the tokens per session over the last 5 hours, for the sparkline
+	// of the Burn full view. Only this document holds it, the snapshot file does not.
+	BurnSpark burnSpark `json:"burn_spark"`
+}
+
+// Spark window: 5 hours in 30 buckets of 10 minutes, the bar count of the 30
+// minute strip.
+const (
+	sparkWindow  = 5 * time.Hour
+	sparkBuckets = 30
+	sparkSeconds = int(sparkWindow/time.Second) / sparkBuckets
+)
+
+// burnSpark is one token series per session, oldest bucket first. A session is
+// listed only when it has a turn in the window, so a reader treats a missing id as
+// "no data" and never as zero.
+type burnSpark struct {
+	BucketSeconds int                `json:"bucket_seconds"`
+	WindowStart   string             `json:"window_start"`
+	BySession     map[string][]int64 `json:"sessions"`
+}
+
+// buildBurnSpark sums the four token classes of every real turn of the last 5
+// hours per session and bucket, the same sum BuildBurnChart uses. A turn is real
+// by the same test as live.isTurn.
+func buildBurnSpark(events []schema.Event, now time.Time) burnSpark {
+	start := now.Add(-sparkWindow)
+	bs := burnSpark{BucketSeconds: sparkSeconds, WindowStart: start.UTC().Format(time.RFC3339), BySession: map[string][]int64{}}
+	width := time.Duration(sparkSeconds) * time.Second
+	for _, e := range events {
+		if (e.Model == "" && e.Input == 0 && e.Output == 0) || e.At.IsZero() || e.At.Before(start) || e.At.After(now) {
+			continue
+		}
+		idx := int(e.At.Sub(start) / width)
+		if idx >= sparkBuckets {
+			idx = sparkBuckets - 1
+		}
+		series := bs.BySession[e.SessionID]
+		if series == nil {
+			series = make([]int64, sparkBuckets)
+		}
+		n := e.Input + e.Output
+		if e.CacheWrite != nil {
+			n += *e.CacheWrite
+		}
+		if e.CacheRead != nil {
+			n += *e.CacheRead
+		}
+		series[idx] += n
+		bs.BySession[e.SessionID] = series
+	}
+	return bs
 }
 
 // Run prints the live document and returns the exit code.
@@ -146,6 +199,12 @@ func Run(w io.Writer, args []string, env Env) int {
 		fmt.Fprintln(warn, "internal error:", err)
 		return 1
 	}
+	// One more windowed read, 5 hours, for the sparkline series (burn_spark).
+	sparkEvents, err := st.EventsSince(now.Add(-sparkWindow))
+	if err != nil {
+		fmt.Fprintln(warn, "internal error:", err)
+		return 1
+	}
 	snap := live.BuildSnapshot(events, &cfg, now)
 	if err := live.ApplySessionTotals(snap.Sessions, st, &cfg); err != nil {
 		fmt.Fprintln(warn, "internal error:", err)
@@ -168,7 +227,7 @@ func Run(w io.Writer, args []string, env Env) int {
 	b, err := json.MarshalIndent(document{
 		SchemaVersion: file.SchemaVersion, WrittenAt: file.WrittenAt, TickSeconds: file.TickSeconds,
 		Snapshot: snap, Burn: file.Burn, BurnUnits: file.BurnUnits, BurnUnitsTotal: file.BurnUnitsTotal,
-		BurnChart: file.BurnChart, Meter: file.Meter,
+		BurnChart: file.BurnChart, Meter: file.Meter, BurnSpark: buildBurnSpark(sparkEvents, now),
 	}, "", " ")
 	if err != nil {
 		fmt.Fprintln(warn, "internal error:", err)

@@ -22,21 +22,31 @@ The cockpit demo (a split pane of the next-move mod with the prop `cockpit_demo`
 
 **The view Burn** (fills the centre stack, opened from the Views list). Three parts, each of fixed size:
 - **Header line** (one row): the totals of all units (tokens, cost with label) and the source word.
-- **Unit rows**: one dense row per `burn_units[]` item (rule 7). Columns: state mark, unit, terminals,
-  sessions, tokens, cost, last activity. Rows keep the order of the snapshot.
-- **Detail** (fixed, eight rows): the sessions of the selected unit. Columns: vendor, agent, model,
-  state, tokens, cost. Empty, it says "Click a unit to see its sessions". The rows come from
+- **Unit rows** (layout v2, run B41): one dense row per `burn_units[]` item (rule 7), the top spender first (cost
+  high first, a tie by tokens). Cells: state mark and word, unit, cost; the session count from a 300 px list column,
+  the tokens per minute from 360 px. Terminals and last activity are on the hover. The top unit is selected on open.
+- **Detail** (right section, run B41): first the 5 h bar and the week bar over the full detail width, each with its
+  value against its limit ("5h 49% of limit, resets 14:00"; no meter file: "5h and week: not measured" with the hover
+  that says how to switch the meter on). Under them the sessions of the selected unit, one row each: state word,
+  a sparkline of its tokens over the last 5 h, tokens, cost; vendor, agent and model on the hover. The sparkline
+  reads `burn_spark` of `znd live --json` (read only, `sessions` is an id to 30 buckets of 600 s, oldest first,
+  the four token classes summed, a session only when it has a turn in the last 5 h; schema_version stays 1). The
+  snapshot file does not hold it, so while a fresh file is the source the sparkline says "not measured".
+  The section ends with "{n} more below" when rows are hidden. With no unit it says "No sessions in the last
+  5 h" when the 5 h series holds no session either, else "No sessions in the last 30 minutes".
+  The session rows come from
   `burn_units[].sessions[]`, written beside the unit row, so they add up to it: tokens and cost of the
   last 30 minutes, the hover holds the lifetime total with "since start". A live session with no turn
-  in 30 minutes shows with 0 tokens. An older BurnMon writes no such list: the strip then shows the flat
+  in 30 minutes shows with 0 tokens. An older BurnMon writes no such list: the detail then shows the flat
   `sessions[]` with lifetime figures.
   Order of the rows (run B32): sessions that ask for a look (needs you), then live ones at work, then live
   idle ones, then the rest (ended, dormant); inside a group tokens high first. `burn_units[].sessions[].live`
-  (additive) marks the live ones. With more rows than eight the last line reads "+N more", and
-  "+N more (k live)" when k hidden rows are live. An older BurnMon writes no `live` mark and no
+  (additive) marks the live ones. With more rows than eight the last line reads "N more below", and
+  "N more below (k live)" when k hidden rows are live. An older BurnMon writes no `live` mark and no
   `burn_units[].sessions[]`. The strip then reads the flat `sessions[]`: a row of the collector shape counts as
   live, a row of the file shape does not. Of the not live rows only a waiting one goes first; a working one
   sorts with the ended ones, by tokens.
+- **Foot**: the button "Open BurnMon Dev", off with a hover (no mod starts a program besides the collector).
 
 The column "terminals" counts Herdr panes whose folder name equals the unit. A unit with no pane
 shows 0. A unit with two or more panes shows the count and the mark "shared" (see Watch out).

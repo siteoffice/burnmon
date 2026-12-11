@@ -32,7 +32,7 @@ func TestRP2Rule19FiveLooks(t *testing.T) {
 	}
 }
 
-// Q1: a single click on a unit opens its sessions.
+// Q1: a single click on a unit opens its sessions (layout v2: the detail shows the selected unit).
 func TestRP2SingleClickOpens(t *testing.T) {
 	src := readFile(t, "main.js")
 	if strings.Contains(src, "click_count") {
@@ -42,9 +42,9 @@ func TestRP2SingleClickOpens(t *testing.T) {
 	if got := r.Words["detail_empty"]; got != "Click a unit to see its sessions" {
 		t.Errorf("detail_empty = %q", got)
 	}
-	unit := src[strings.Index(src, "renderUnit(u, count, st, now) {"):]
-	if !strings.Contains(unit, `this.detail = this.detail === u.project ? "" : u.project`) {
-		t.Error("a single click on a unit does not open its sessions")
+	unit := src[strings.Index(src, "renderUnit(u, count, st, now, cells) {"):]
+	if !strings.Contains(unit, `this.selected = u.project`) {
+		t.Error("a single click on a unit does not select it (the detail shows the selected unit)")
 	}
 }
 
