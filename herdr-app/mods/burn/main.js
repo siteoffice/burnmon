@@ -466,7 +466,7 @@ function fullLayout(ui, grid, parts) {
   const detail = ui.v_flex().id(parts.id + "-detail").flex_1().min_w(0).h_full().overflow_y_scrollbar().children(parts.detail);
   if (parts.detailScroll) detail.track_scroll(parts.detailScroll);
   const col = ui.v_flex().id(parts.id + "-listcol").w(parts.listPx).flex_none().h_full().min_h(0).child(list);
-  if (more) col.child(ui.h_flex().id(parts.id + "-more").h(grid.row).flex_none().items_center().px(8).text_size(11).text_color(ui.tok("text_muted")).child(more));
+  if (more) col.child(textMono(ui.h_flex().id(parts.id + "-more").h(grid.row).flex_none().items_center().px(8), ui.style, 11, ui.tok("text_muted")).child(more));
   return ui.v_flex().id(parts.id + "-root").size_full().bg(ui.tok("surface"))
     .on_scroll_wheel((e, cx) => { if (parts.onWheel) parts.onWheel(e, cx); })
     .on_size_change((size, cx) => { if (parts.onWidth) parts.onWidth(size.width, cx); })
@@ -976,7 +976,7 @@ export default class Burn extends View {
       .border_1().border_color(other ? this.tok(o.line_colour) : accent)
       .when(!other, (el) => el.bg(fill))
       .when(!on, (el) => el.opacity(this.rules.button_off_opacity))
-      .text_color(other ? this.tok(o.text) : accent).text_size(b.size)
+      .when(true, (el) => textUi(el, this.rules.style, b.size, other ? this.tok(o.text) : accent))
       .focus((s) => s.border_2().border_color(this.tok("text")))
       .when(!on && !!offTip, (el) => el.tooltip(offTip))
       .when(on, (el) => el
@@ -1114,9 +1114,9 @@ export default class Burn extends View {
     let inner;
     if (chart === null) {
       // No burn_chart in the document: an older BurnMon or znd wrote it (UI rule 20).
-      inner = box.items_center().child(div().flex_1().truncate().text_size(11).text_color(this.tok("warn")).tooltip(r.words.history_needs_newer).child(r.words.history_needs_newer));
+      inner = box.items_center().child(div().flex_1().truncate().when(true, (el) => textUi(el, this.rules.style, 11, this.tok("warn"))).tooltip(r.words.history_needs_newer).child(r.words.history_needs_newer));
     } else if (points < s.min_points) {
-      inner = box.items_center().child(div().flex_1().truncate().text_size(11).text_color(this.tok("text_dim")).tooltip(hover).child(r.words.collecting_history));
+      inner = box.items_center().child(div().flex_1().truncate().when(true, (el) => textUi(el, this.rules.style, 11, this.tok("text_dim"))).tooltip(hover).child(r.words.collecting_history));
     } else {
       const max = Math.max.apply(null, list.map((v) => Number(v) || 0));
       const bars = [];
@@ -1171,28 +1171,28 @@ export default class Burn extends View {
       : (isCollecting(r, st, Date.now()) ? w.collecting : w.no_burn_data) + " (" + label + ")";
     const head = [
       this.button("back", w.back, () => this.showTerminals(), true, true),
-      div().flex_1().truncate().text_size(13).text_color(this.tok("text")).tooltip(headText).child(headText),
-      div().text_size(12).text_color(this.tok("text_dim")).tooltip(hoverText(st, st.data ? fmtExact(st.data.atMs) : "")).child(headerWord(r, st, now)),
+      div().flex_1().truncate().when(true, (el) => textUi(el, this.rules.style, 13, this.tok("text"))).tooltip(headText).child(headText),
+      div().when(true, (el) => textMono(el, this.rules.style, 12, this.tok("text_dim"))).tooltip(hoverText(st, st.data ? fmtExact(st.data.atMs) : "")).child(headerWord(r, st, now)),
     ];
 
     let body;
     if (!st.data) {
       body = [
-        div().p(10).text_size(13).text_color(this.tok("warn")).child(isCollecting(r, st, Date.now()) ? w.collecting : w.no_burn_data),
-        div().px(10).text_size(12).text_color(this.tok("text_muted")).tooltip(st.err || "").child(
+        div().p(10).when(true, (el) => textUi(el, this.rules.style, 13, this.tok("warn"))).child(isCollecting(r, st, Date.now()) ? w.collecting : w.no_burn_data),
+        div().px(10).when(true, (el) => textUi(el, this.rules.style, 12, this.tok("text_muted"))).tooltip(st.err || "").child(
           w.needs + "  |  " + home() + "/.burnmon/snapshot.json  |  " + r.collector.program + " " + r.collector.argv.join(" ") + (st.err ? "  |  " + st.err : "")),
       ];
     } else if (units.length === 0) {
-      body = [div().p(10).text_size(13).text_color(this.tok("text_muted")).child(emptyWord(r, st.data.spark))];
+      body = [div().p(10).when(true, (el) => textUi(el, this.rules.style, 13, this.tok("text_muted"))).child(emptyWord(r, st.data.spark))];
     } else {
       body = ordered.map((u) => this.renderUnit(u, counts[u.project] || 0, st, now, cells));
     }
     // The shared layout of run B27: the head row, the unit rows left, the sessions of the picked unit right, and the
     // foot strip across the full width (run B41: only the button that names BurnMon Dev).
-    const ui = { v_flex: v_flex, h_flex: h_flex, div: div, tok: (n) => this.tok(n) };
+    const ui = { v_flex: v_flex, h_flex: h_flex, div: div, tok: (n) => this.tok(n), style: this.rules.style };
     return fullLayout(ui, r.grid, {
       id: "burn", head: head, list: body, detail: this.renderWindow(st, now), foot: this.renderFoot(), footRows: r.foot_rows,
-      footEmpty: div().h(r.grid.row).flex().items_center().text_size(11).text_color(this.tok("text_muted")).tooltip(w.foot_empty).child(w.foot_empty),
+      footEmpty: div().h(r.grid.row).flex().items_center().when(true, (el) => textUi(el, this.rules.style, 11, this.tok("text_muted"))).tooltip(w.foot_empty).child(w.foot_empty),
       listPx: listPx, onWheel: zoomWheelHandler(settings, this.base.zoom, run), listScroll: this.listScroll, detailScroll: this.detailScroll,
       onWidth: (w, cx) => { if (Math.abs(w - this.winW) >= 1) { this.winW = w; cx.notify(); } },
     }).track_focus(this.focus)
@@ -1215,16 +1215,16 @@ export default class Burn extends View {
   renderWindow(st, now) {
     const r = this.rules;
     const w = r.words;
-    if (!st.data) return [div().text_size(12).text_color(this.tok("text_dim")).child(w.no_burn_data)];
+    if (!st.data) return [div().when(true, (el) => textUi(el, this.rules.style, 12, this.tok("text_dim"))).child(w.no_burn_data)];
     const mv = meterView(r, st.data.meter, now);
     const bars = mv.bars.map((b) => {
       const text = barText(r, b);
       return v_flex().id("burn-bar-" + b.name).w_full().flex_none().gap(2).py(4)
-        .child(div().w_full().truncate().text_size(12).text_color(this.tok("text")).tooltip(text).child(text))
+        .child(div().w_full().truncate().when(true, (el) => textMono(el, this.rules.style, 12, this.tok("text"))).tooltip(text).child(text))
         .child(h_flex().w_full().h(r.bar.h).rounded(r.bar.h / 2).bg(this.tok("line"))
           .child(div().h(r.bar.h).w(b.pct + "%").rounded(r.bar.h / 2).bg(this.tok("accent"))));
     });
-    const top = bars.length > 0 ? bars : [div().w_full().h(r.row_px).flex().items_center().truncate().text_size(12).text_color(this.tok("text_muted")).tooltip(mv.tip).child(mv.none)];
+    const top = bars.length > 0 ? bars : [div().w_full().h(r.row_px).flex().items_center().truncate().when(true, (el) => textUi(el, this.rules.style, 12, this.tok("text_muted"))).tooltip(mv.tip).child(mv.none)];
     return top.concat(this.renderDetail(st));
   }
 
@@ -1249,11 +1249,11 @@ export default class Burn extends View {
         cx2.notify();
       })
       .child(div().w(8).h(8).flex_none().rounded(2).bg(this.tok(this.stateToken(u.state))))
-      .child(div().w(r.state_cell_px).flex_none().text_size(11).text_color(this.tok("text_muted")).child(stateWord(r, u.state)))
+      .child(div().w(r.state_cell_px).flex_none().when(true, (el) => textMono(el, this.rules.style, 11, this.tok("text_muted"))).child(stateWord(r, u.state)))
       .child(textCond(div().flex_1().min_w(0).truncate(), this.rules.style, 13, this.tok("text")).tooltip(u.project).child(u.project))
-      .when(cells.tpm, (el) => el.child(div().w(r.tpm_cell_px).flex_none().truncate().text_size(12).text_color(this.tok("text_muted")).tooltip(perMin).child(perMinShort)))
-      .when(cells.sessions, (el) => el.child(div().w(r.sessions_cell_px).flex_none().text_size(12).text_color(this.tok("text_muted")).child(String(u.session_count))))
-      .child(div().w(r.cost_cell_px).flex_none().truncate().text_size(12).text_color(this.tok("text")).tooltip(costText).child(costShort(r, u.cost && u.cost.eur, u.no_price)));
+      .when(cells.tpm, (el) => el.child(div().w(r.tpm_cell_px).flex_none().truncate().when(true, (el) => textMono(el, this.rules.style, 12, this.tok("text_muted"))).tooltip(perMin).child(perMinShort)))
+      .when(cells.sessions, (el) => el.child(div().w(r.sessions_cell_px).flex_none().when(true, (el) => textMono(el, this.rules.style, 12, this.tok("text_muted"))).child(String(u.session_count))))
+      .child(div().w(r.cost_cell_px).flex_none().truncate().when(true, (el) => textMono(el, this.rules.style, 12, this.tok("text"))).tooltip(costText).child(costShort(r, u.cost && u.cost.eur, u.no_price)));
   }
 
   // renderFoot: the children of the foot strip (run B41). Empty since run B43: no mod starts a program besides the
@@ -1271,11 +1271,11 @@ export default class Burn extends View {
     const r = this.rules;
     const w = r.words;
     if (!this.selected || !st.data) {
-      return [div().h(r.grid.row).flex().items_center().text_size(12).text_color(this.tok("text_dim")).child(w.detail_empty)];
+      return [div().h(r.grid.row).flex().items_center().when(true, (el) => textUi(el, this.rules.style, 12, this.tok("text_dim"))).child(w.detail_empty)];
     }
     const strip = stripRows(r, detailRows(st.data, this.selected));
     if (strip.shown.length === 0) {
-      return [div().h(r.grid.row).flex().items_center().text_size(12).text_color(this.tok("text_muted")).child(emptyWord(r, st.data.spark))];
+      return [div().h(r.grid.row).flex().items_center().when(true, (el) => textUi(el, this.rules.style, 12, this.tok("text_muted"))).child(emptyWord(r, st.data.spark))];
     }
     const rows = strip.shown.map((s) => {
       const cost = fmtCost(r, s.eur, s.noPrice);
@@ -1285,18 +1285,18 @@ export default class Burn extends View {
       const heights = sparkBars(sparkFor(st.data.spark, s.id), r.spark.max_px);
       const who = [s.vendor, s.agent, s.model].filter((x) => x).join(" | ");
       const spark = heights === null
-        ? div().flex_1().min_w(0).truncate().text_size(11).text_color(this.tok("text_dim")).tooltip(w.spark_none).child(w.spark_none)
+        ? div().flex_1().min_w(0).truncate().when(true, (el) => textUi(el, this.rules.style, 11, this.tok("text_dim"))).tooltip(w.spark_none).child(w.spark_none)
         : h_flex().flex_1().min_w(0).h(r.spark.max_px).items_end().gap(r.spark.gap_px).tooltip(w.spark_hover)
           .children(heights.map((px) => div().flex_1().h(px).bg(this.tok("accent"))));
       return h_flex().h(r.row_px).gap(8).items_center().tooltip(who)
         .child(div().w(8).h(8).flex_none().rounded(2).bg(this.tok(this.stateToken(s.state))))
-        .child(div().w(r.state_cell_px).flex_none().text_size(12).text_color(this.tok("text_muted")).child(stateWord(r, s.state)))
+        .child(div().w(r.state_cell_px).flex_none().when(true, (el) => textMono(el, this.rules.style, 12, this.tok("text_muted"))).child(stateWord(r, s.state)))
         .child(spark)
-        .child(div().w(r.tokens_cell_px).flex_none().text_size(12).text_color(this.tok("text")).tooltip(tokTip).child(fmtTokens(r, s.tokens)))
-        .child(div().w(r.cost_cell_px).flex_none().truncate().text_size(12).text_color(this.tok("text")).tooltip(costTip).child(costShort(r, s.eur, s.noPrice)));
+        .child(div().w(r.tokens_cell_px).flex_none().when(true, (el) => textMono(el, this.rules.style, 12, this.tok("text"))).tooltip(tokTip).child(fmtTokens(r, s.tokens)))
+        .child(div().w(r.cost_cell_px).flex_none().truncate().when(true, (el) => textMono(el, this.rules.style, 12, this.tok("text"))).tooltip(costTip).child(costShort(r, s.eur, s.noPrice)));
     });
     if (strip.more) {
-      rows.push(div().h(r.row_px).flex().items_center().text_size(12).text_color(this.tok("text_dim")).child(strip.more));
+      rows.push(div().h(r.row_px).flex().items_center().when(true, (el) => textMono(el, this.rules.style, 12, this.tok("text_dim"))).child(strip.more));
     }
     return rows;
   }

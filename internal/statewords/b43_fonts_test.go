@@ -12,7 +12,7 @@ import (
 	"testing"
 )
 
-var fontMods = []string{"burn", "git", "hub-pass", "machine", "plan", "rules", "run", "skills", "znd-files"}
+var fontMods = []string{"burn", "git", "hub-pass", "machine", "next-move", "plan", "rules", "run", "skills", "station", "znd-files", "znd-settings"}
 
 // sentenceWords reports whether a word file value reads as a sentence: three or more words once the {n} slots
 // are taken out. A count such as "{n} PRs" or a state word such as "needs you" is not one.
@@ -96,7 +96,7 @@ func TestEveryModDrawsTextThroughTheThreeHelpers(t *testing.T) {
 		}
 		// the font is named in the base block (applyBase and the three helpers) and nowhere else
 		blk := helperBlock(t, m)
-		rest := strings.Replace(src, blk, "", 1)
+		rest := withoutStyled(strings.Replace(src, blk, "", 1))
 		if n := strings.Count(rest, "font_mono"); n != 0 {
 			t.Errorf("%s names font_mono %d times outside the base block", m, n)
 		}
@@ -116,4 +116,45 @@ func TestTheThreeHelpersAreInTheBase(t *testing.T) {
 			t.Errorf("the base block lacks %q", need)
 		}
 	}
+}
+
+// B43.3 F2: a draw call that sets a text size goes through one of the three helpers (a helper method of the class or
+// textUi, textCond, textMono). A bare text_size outside the base block draws in Herdr's own face, in no font kind.
+func TestEveryTextSizeCallGoesThroughAHelper(t *testing.T) {
+	helper := regexp.MustCompile(`(?:textUi|textCond|textMono|this\.(?:ui|cond|mono)|\b(?:ui|cond|mono))\(`)
+	for _, m := range fontMods {
+		src := modSource(t, m)
+		rest := withoutStyled(strings.Replace(src, helperBlock(t, m), "", 1))
+		for i, line := range strings.Split(rest, "\n") {
+			if strings.HasPrefix(strings.TrimSpace(line), "//") || !strings.Contains(line, ".text_size(") {
+				continue
+			}
+			// before the word file is read a mod has no style and no font choice: the Loading line and the missing token
+			// file line draw in Herdr's own face
+			if strings.Contains(line, "!this.rules)") || strings.Contains(line, `child("Loading")`) || strings.Contains(line, "token file is missing") || strings.Contains(line, "text_color(t.blocked)") {
+				continue
+			}
+			if !helper.MatchString(line) {
+				t.Errorf("%s main.js (outside the base block) line %d draws with a bare text_size: %s", m, i+1, strings.TrimSpace(line))
+			}
+		}
+	}
+}
+
+// withoutStyled cuts the `styled(el, spec)` method of next-move: it picks the font of one style entry from the
+// entry's own `mono` flag, and five entries (sentence, question, body, unit and rail) carry no colour, so they cannot
+// go through the three helpers, which set a colour. Every other mod has no such method.
+func withoutStyled(src string) string {
+	i := strings.Index(src, "  styled(el, spec) {")
+	if i < 0 {
+		return src
+	}
+	if c := strings.LastIndex(src[:i], "  // styled applies"); c >= 0 {
+		i = c
+	}
+	j := strings.Index(src[i:], "\n  }\n")
+	if j < 0 {
+		return src
+	}
+	return src[:i] + src[i+j:]
 }

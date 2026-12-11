@@ -342,6 +342,12 @@ function previewLines(rules, text) {
   return lines.slice(0, cap.max_lines);
 }
 
+// canPreview: a brief is read for the preview only when it has a file and its headline is not the hidden word: the wall
+// hides a headline with a wall term, and the first lines of that file would show the term (B43.3 F1).
+function canPreview(rules, b) {
+  return !!(b && b.rel && b.headline !== rules.words.hidden);
+}
+
 // previewRows: the detail rows of the preview for the brief with this key: the lines, the reading sentence while the
 // read runs, or the error sentence. [] for another brief or no preview (run B43). pv is { key, state, lines, err }.
 function previewRows(rules, pv, key) {
@@ -610,7 +616,7 @@ function fullLayout(ui, grid, parts) {
   const detail = ui.v_flex().id(parts.id + "-detail").flex_1().min_w(0).h_full().overflow_y_scrollbar().children(parts.detail);
   if (parts.detailScroll) detail.track_scroll(parts.detailScroll);
   const col = ui.v_flex().id(parts.id + "-listcol").w(parts.listPx).flex_none().h_full().min_h(0).child(list);
-  if (more) col.child(ui.h_flex().id(parts.id + "-more").h(grid.row).flex_none().items_center().px(8).text_size(11).text_color(ui.tok("text_muted")).child(more));
+  if (more) col.child(textMono(ui.h_flex().id(parts.id + "-more").h(grid.row).flex_none().items_center().px(8), ui.style, 11, ui.tok("text_muted")).child(more));
   return ui.v_flex().id(parts.id + "-root").size_full().bg(ui.tok("surface"))
     .on_scroll_wheel((e, cx) => { if (parts.onWheel) parts.onWheel(e, cx); })
     .on_size_change((size, cx) => { if (parts.onWidth) parts.onWidth(size.width, cx); })
@@ -943,7 +949,7 @@ export default class HubPass extends View {
     if (!sel || sel.kind !== "brief" || !sh.doc || !sh.doc.has_hub || !sh.chip || !sh.chip.folder || checking()) return;
     if (this.preview && this.preview.key === sel.key && this.preview.folder === sh.chip.folder) return;
     const b = briefRows(this.rules, sh.doc).find((x) => x.key === sel.key);
-    if (!b || !b.rel) return;
+    if (!canPreview(this.rules, b)) return;
     const folder = sh.chip.folder;
     this.preview = { key: sel.key, folder: folder, state: "reading", lines: [], err: "" };
     cx.spawn(async (cx2) => {
@@ -995,7 +1001,7 @@ export default class HubPass extends View {
       .border_1().border_color(other ? this.tok(o.line_colour) : accent)
       .when(!other, (el) => el.bg(fill))
       .when(!on, (el) => el.opacity(this.rules.button_off_opacity))
-      .text_color(other ? this.tok(o.text) : accent).text_size(b.size)
+      .when(true, (el) => textUi(el, this.rules.style, b.size, other ? this.tok(o.text) : accent))
       .focus((s) => s.border_2().border_color(this.tok("text")))
       .when(!on && !!offTip, (el) => el.tooltip(offTip))
       .when(on, (el) => el
@@ -1031,7 +1037,7 @@ export default class HubPass extends View {
       .hover((s) => s.bg(this.tok("surface_hover")))
       .active((s) => s.bg(this.tok("surface_selected")))
       .focus((s) => s.border_1().border_color(this.tok("text")))
-      .text_size(c.size).text_color(this.tok(selected ? "text" : "text_dim"))
+      .when(true, (el) => textUi(el, this.rules.style, c.size, this.tok(selected ? "text" : "text_dim")))
       .on_click(() => pick())
       .on_key_down((e) => {
         if (e.keystroke === "enter") pick();
@@ -1116,7 +1122,7 @@ export default class HubPass extends View {
     const foot = doc && doc.has_hub ? [h_flex().h(r.row_px).flex_none().gap(8).items_center()
       .child(this.button("hub-open-brief", w.open_brief, () => this.openInViewer(briefFile(folder, picked.rel)), open.on && !!picked, false, open.reason))
       .child(this.button("hub-open-inbox", w.open_inbox, () => this.openInViewer(inboxFile(folder)), inbox.on && !!folder, true, inbox.reason))] : [];
-    const ui = { v_flex: v_flex, h_flex: h_flex, div: div, tok: (n) => this.tok(n) };
+    const ui = { v_flex: v_flex, h_flex: h_flex, div: div, tok: (n) => this.tok(n), style: this.rules.style };
     return fullLayout(ui, r.grid, {
       id: "hub", head: head, list: list, detail: this.renderDetail(doc, sh, now), foot: foot, footRows: r.foot_rows,
       footEmpty: this.ui(div().h(r.grid.row).flex().items_center().truncate().tooltip(w.foot_empty), 11, "text_muted").child(w.foot_empty),

@@ -580,7 +580,7 @@ function fullLayout(ui, grid, parts) {
   const detail = ui.v_flex().id(parts.id + "-detail").flex_1().min_w(0).h_full().overflow_y_scrollbar().children(parts.detail);
   if (parts.detailScroll) detail.track_scroll(parts.detailScroll);
   const col = ui.v_flex().id(parts.id + "-listcol").w(parts.listPx).flex_none().h_full().min_h(0).child(list);
-  if (more) col.child(ui.h_flex().id(parts.id + "-more").h(grid.row).flex_none().items_center().px(8).text_size(11).text_color(ui.tok("text_muted")).child(more));
+  if (more) col.child(textMono(ui.h_flex().id(parts.id + "-more").h(grid.row).flex_none().items_center().px(8), ui.style, 11, ui.tok("text_muted")).child(more));
   return ui.v_flex().id(parts.id + "-root").size_full().bg(ui.tok("surface"))
     .on_scroll_wheel((e, cx) => { if (parts.onWheel) parts.onWheel(e, cx); })
     .on_size_change((size, cx) => { if (parts.onWidth) parts.onWidth(size.width, cx); })
@@ -1222,7 +1222,7 @@ export default class Git extends View {
       .border_1().border_color(other ? this.tok(o.line_colour) : accent)
       .when(!other, (el) => el.bg(fill))
       .when(!on, (el) => el.opacity(this.rules.button_off_opacity))
-      .text_color(other ? this.tok(o.text) : accent).text_size(b.size)
+      .when(true, (el) => textUi(el, this.rules.style, b.size, other ? this.tok(o.text) : accent))
       .focus((s) => s.border_2().border_color(this.tok("text")))
       .when(!on && !!offTip, (el) => el.tooltip(offTip))
       .when(on, (el) => el
@@ -1400,7 +1400,7 @@ export default class Git extends View {
     // The first repo is selected on open, and again after a refresh that drops the selection.
     this.selected = firstSelection(repos.map((x) => x.id), this.selected);
     const sel = this.repoById(this.selected);
-    const ui = { v_flex: v_flex, h_flex: h_flex, div: div, tok: (n) => this.tok(n) };
+    const ui = { v_flex: v_flex, h_flex: h_flex, div: div, tok: (n) => this.tok(n), style: this.rules.style };
     return fullLayout(ui, r.grid, {
       id: "git", head: head, list: rows, detail: this.renderDetail(sel, st), foot: this.renderStrip(sel, cx), footRows: r.foot_rows,
       footEmpty: this.ui(div().h(r.grid.row).flex().items_center().truncate().tooltip(w.foot_empty), 11, "text_muted").child(w.foot_empty),
@@ -1436,7 +1436,7 @@ export default class Git extends View {
     const rw = r.review_words;
     const rv = this.rv;
     const doc = rv ? rv.doc : null;
-    const ui = { v_flex: v_flex, h_flex: h_flex, div: div, tok: (n) => this.tok(n) };
+    const ui = { v_flex: v_flex, h_flex: h_flex, div: div, tok: (n) => this.tok(n), style: this.rules.style };
     // The shared layout of run B27: the head row, the layers list left, the detail right (the accept card and
     // the diff of the picked file), and the Land strip across the full width at the foot.
     const frame = (head, list, detail, foot) => fullLayout(ui, r.grid, {

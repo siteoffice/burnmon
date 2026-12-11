@@ -78,3 +78,23 @@ func TestB43PreviewReadsOnlyThroughReadTextFile(t *testing.T) {
 		t.Error("RECIPE.md does not describe the preview (L16 and the files the mod reads)")
 	}
 }
+
+// F1 of the B43.3 blind check: a brief whose headline the wall hides ("(hidden)") is never read for a preview.
+func TestB43HiddenHeadlineReadsNoFile(t *testing.T) {
+	m := runJS(t, `
+const shown = { rel: "a/b.md", headline: "Kettle ships the lid" };
+const hid = { rel: "a/b.md", headline: rules.words.hidden };
+out.shown = canPreview(rules, shown);
+out.hidden = canPreview(rules, hid);
+out.norel = canPreview(rules, { rel: "", headline: "x" });
+out.none = canPreview(rules, undefined);
+`)
+	same(t, m, "shown", "true")
+	same(t, m, "hidden", "false")
+	same(t, m, "norel", "false")
+	same(t, m, "none", "false")
+	src := readFile(t, "main.js")
+	if !strings.Contains(src, "!canPreview(this.rules, b)") {
+		t.Error("wantPreview does not guard the read with canPreview")
+	}
+}

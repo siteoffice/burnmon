@@ -285,7 +285,7 @@ func TestListTitlesUseTheCondensedFont(t *testing.T) {
 	if !strings.Contains(between(modSource(t, "git"), "  renderRow(repo) {", "  // renderDetail"), "this.cond(") {
 		t.Error("git list titles are not condensed")
 	}
-	if !strings.Contains(between(modSource(t, "next-move"), "  renderWaits(cx) {", "  renderWaitDetail"), "font_cond") {
+	if !strings.Contains(between(modSource(t, "next-move"), "  renderWaits(cx) {", "  renderWaitDetail"), "textCond(") {
 		t.Error("waits list titles are not condensed")
 	}
 }
@@ -380,15 +380,15 @@ func TestListRowsKeepStateWordAndTimeInTheNarrowColumn(t *testing.T) {
 		t.Error("run list row word and age are not fixed")
 	}
 	nm := between(modSource(t, "next-move"), "  renderWaits(cx) {", "    let list;")
-	for _, bad := range []string{".w(120)", ".w(140)", ".w(60)", ".truncate().text_size(12).text_color(this.tok(\"text_muted\")).tooltip(this.wordFor(item))"} {
+	for _, bad := range []string{".w(120)", ".w(140)", ".w(60)", ".truncate().when(true, (el) => textMono(el, this.rules.style, 12, this.tok(\"text_muted\"))).tooltip(this.wordFor(item))"} {
 		if strings.Contains(nm, bad) {
 			t.Errorf("waits row still has %s", bad)
 		}
 	}
-	if !strings.Contains(nm, "div().flex_none().text_size(12).text_color(this.tok(\"text_muted\")).tooltip(this.wordFor(item))") {
+	if !strings.Contains(nm, "div().flex_none().when(true, (el) => textMono(el, this.rules.style, 12, this.tok(\"text_muted\"))).tooltip(this.wordFor(item))") {
 		t.Error("waits kind word is not flex_none")
 	}
-	if !strings.Contains(nm, "item.project") || !strings.Contains(nm, "font_cond") {
+	if !strings.Contains(nm, "item.project") || !strings.Contains(nm, "textCond(") {
 		t.Error("waits row lost the unit or the condensed title")
 	}
 	git := between(modSource(t, "git"), "  renderRow(repo) {", "  // renderDetail")

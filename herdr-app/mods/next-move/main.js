@@ -343,7 +343,7 @@ function fullLayout(ui, grid, parts) {
   const detail = ui.v_flex().id(parts.id + "-detail").flex_1().min_w(0).h_full().overflow_y_scrollbar().children(parts.detail);
   if (parts.detailScroll) detail.track_scroll(parts.detailScroll);
   const col = ui.v_flex().id(parts.id + "-listcol").w(parts.listPx).flex_none().h_full().min_h(0).child(list);
-  if (more) col.child(ui.h_flex().id(parts.id + "-more").h(grid.row).flex_none().items_center().px(8).text_size(11).text_color(ui.tok("text_muted")).child(more));
+  if (more) col.child(textMono(ui.h_flex().id(parts.id + "-more").h(grid.row).flex_none().items_center().px(8), ui.style, 11, ui.tok("text_muted")).child(more));
   return ui.v_flex().id(parts.id + "-root").size_full().bg(ui.tok("surface"))
     .on_scroll_wheel((e, cx) => { if (parts.onWheel) parts.onWheel(e, cx); })
     .on_size_change((size, cx) => { if (parts.onWidth) parts.onWidth(size.width, cx); })
@@ -1046,7 +1046,7 @@ export default class NextMove extends View {
       .when(!other, (el) => el.bg(fill).border_1().border_color(accent))
       .when(other, (el) => el.border_1().border_color(this.tok(o.line_colour)))
       .when(!on, (el) => el.opacity(this.rules.button_off_opacity))
-      .text_color(other ? this.tok(o.text) : accent).text_size(b.size).font_weight(b.weight)
+      .when(true, (el) => textUi(el, this.rules.style, b.size, other ? this.tok(o.text) : accent)).font_weight(b.weight)
       .focus((s) => s.border(b.focus_ring).border_color(this.tok("text")))
       .when(on, (el) => el
         .hover((s) => s.bg(other ? this.tok("surface_hover") : tint(accent, "40", this.tok("surface_hover"))))
@@ -1162,7 +1162,7 @@ export default class NextMove extends View {
   // slowChild: "znd is slow, <age>" in the muted colour (C1), next to the last good banner.
   slowChild() {
     const text = this.state.slowNote;
-    return div().flex_none().truncate().text_size(12).text_color(this.tok("text_muted")).tooltip(text).child(text);
+    return div().flex_none().truncate().when(true, (el) => textUi(el, this.rules.style, 12, this.tok("text_muted"))).tooltip(text).child(text);
   }
 
   // renderAgentsNeedYou: "<n> agent(s) need you: <name>, <age>" for the agent waiting
@@ -1175,7 +1175,7 @@ export default class NextMove extends View {
     const text = words + ": " + agentName(a, r.words.no_name) + (age ? ", " + age : "");
     return bar
       .child(div().w(8).h(8).rounded(2).bg(this.tok("state_needs_you")))
-      .child(div().flex_1().truncate().text_size(13).text_color(this.tok("text")).tooltip(text).child(text))
+      .child(div().flex_1().truncate().when(true, (el) => textUi(el, this.rules.style, 13, this.tok("text"))).tooltip(text).child(text))
       .when(!!this.state.slowNote, (el) => el.child(this.slowChild()))
       .child(this.button("banner-open-agent", r.words.open_terminal, () => this.openAgent(a), true, "", true));
   }
@@ -1402,7 +1402,7 @@ export default class NextMove extends View {
     const word = a ? (hw ? hw.word : a.status) : r.head_no_agent;
     const token = hw ? hw.colour : "text_muted";
     return h_flex().size_full().items_center().gap(8).px(12).bg(this.tok("surface")).border_b(1).border_color(this.tok("line"))
-      .child(div().flex_1().truncate().text_size(12).font_family(s.font_mono).text_color(this.tok("text")).tooltip(left).child(left))
+      .child(div().flex_1().truncate().when(true, (el) => textMono(el, this.rules.style, 12, this.tok("text"))).tooltip(left).child(left))
       .child(this.styled(div().flex_none().tooltip(word), Object.assign({}, s.label, { colour: token })).child(String(word).toUpperCase()));
   }
 
@@ -1655,10 +1655,10 @@ export default class NextMove extends View {
           h_flex().id("view-" + v.id).h(this.rules.row_px).px(10).items_center()
             .hover((s) => s.bg(this.tok("surface_hover")))
             .on_click(() => this.showCentre(v.child))
-            .child(div().flex_1().truncate().text_size(13).text_color(this.tok("text")).tooltip(v.title).child(v.title)))
-      : [div().px(10).text_size(12).text_color(this.tok("text_dim")).child("No views installed")];
+            .child(div().flex_1().truncate().when(true, (el) => textCond(el, this.rules.style, 13, this.tok("text"))).tooltip(v.title).child(v.title)))
+      : [div().px(10).when(true, (el) => textUi(el, this.rules.style, 12, this.tok("text_dim"))).child("No views installed")];
     return v_flex().size_full().bg(this.tok("surface_raised"))
-      .child(div().h(this.rules.row_px).px(10).flex().items_center().text_size(12).text_color(this.tok("text_muted")).child("Views"))
+      .child(div().h(this.rules.row_px).px(10).flex().items_center().when(true, (el) => textUi(el, this.rules.style, 12, this.tok("text_muted"))).child("Views"))
       .children(rows);
   }
 
@@ -1682,7 +1682,7 @@ export default class NextMove extends View {
 
   renderBurn(cx) {
     return h_flex().size_full().items_center().px(12).bg(this.tok("surface"))
-      .child(div().text_size(12).text_color(this.tok("text_dim")).child(this.rules.burn_line_text));
+      .child(div().when(true, (el) => textUi(el, this.rules.style, 12, this.tok("text_dim"))).child(this.rules.burn_line_text));
   }
 
   countLine() {
@@ -1728,31 +1728,31 @@ export default class NextMove extends View {
         })
         .child(this.groupMark(item))
         // The kind word and the age are never cut: only the title gives way. The unit leads the title.
-        .child(div().flex_none().text_size(12).text_color(this.tok("text_muted")).tooltip(this.wordFor(item)).child(this.wordFor(item)))
-        .child(div().flex_1().min_w(0).truncate().text_size(13).font_family(r.style.font_cond).text_color(this.tok("text")).tooltip((item.project ? item.project + " | " : "") + item.title + " | " + (item.detail || "")).child((item.project ? item.project + "  " : "") + item.title))
-        .child(div().flex_none().text_size(12).text_color(this.tok("text_dim")).tooltip(item.since || "").child(fmtAge(r, item.age_seconds)));
+        .child(div().flex_none().when(true, (el) => textMono(el, this.rules.style, 12, this.tok("text_muted"))).tooltip(this.wordFor(item)).child(this.wordFor(item)))
+        .child(div().flex_1().min_w(0).truncate().when(true, (el) => textCond(el, this.rules.style, 13, this.tok("text"))).tooltip((item.project ? item.project + " | " : "") + item.title + " | " + (item.detail || "")).child((item.project ? item.project + "  " : "") + item.title))
+        .child(div().flex_none().when(true, (el) => textMono(el, this.rules.style, 12, this.tok("text_dim"))).tooltip(item.since || "").child(fmtAge(r, item.age_seconds)));
     });
     let list;
     if (st.err) {
-      list = [div().p(10).text_size(13).text_color(this.tok("warn")).child(r.view_words.error + ": " + st.err.text),
-        div().px(10).text_size(12).text_color(this.tok("text_muted")).child(r.view_words.error_todo),
-        div().px(10).text_size(12).text_color(this.tok("text_muted")).child("znd waits --json: " + (st.err.detail || ""))];
+      list = [div().p(10).when(true, (el) => textUi(el, this.rules.style, 13, this.tok("warn"))).child(r.view_words.error + ": " + st.err.text),
+        div().px(10).when(true, (el) => textUi(el, this.rules.style, 12, this.tok("text_muted"))).child(r.view_words.error_todo),
+        div().px(10).when(true, (el) => textUi(el, this.rules.style, 12, this.tok("text_muted"))).child("znd waits --json: " + (st.err.detail || ""))];
     } else if (rows.length === 0) {
-      list = [div().p(10).text_size(13).text_color(this.tok("text_muted")).child(st.loaded ? r.empty_banner : fill(r.view_words.loading, { source: "Foreman" }))];
+      list = [div().p(10).when(true, (el) => textUi(el, this.rules.style, 13, this.tok("text_muted"))).child(st.loaded ? r.empty_banner : fill(r.view_words.loading, { source: "Foreman" }))];
     } else {
       list = rows;
     }
-    const ui = { v_flex: v_flex, h_flex: h_flex, div: div, tok: (n) => this.tok(n) };
+    const ui = { v_flex: v_flex, h_flex: h_flex, div: div, tok: (n) => this.tok(n), style: this.rules.style };
     const count = this.countLine();
     const head = [
       this.button("back", "Back", () => this.showCentre("terminals")),
-      div().flex_none().text_size(13).text_color(this.tok("text")).child(r.words.title),
-      div().flex_1().truncate().text_size(13).text_color(this.tok("text")).tooltip(count).child(count),
+      div().flex_none().when(true, (el) => textUi(el, this.rules.style, 13, this.tok("text"))).child(r.words.title),
+      div().flex_1().truncate().when(true, (el) => textMono(el, this.rules.style, 13, this.tok("text"))).tooltip(count).child(count),
       this.button("waits-refresh", r.refresh_label, (e, cx2) => { cx2.spawn(async (cx3) => { await this.refresh(true); cx3.notify(); }); }, !this.busy, r.refresh_tip),
     ];
     return fullLayout(ui, r.grid, {
       id: "waits", head: head, list: list, detail: this.renderWaitDetail(chosen), foot: this.renderWaitsFoot(cx, chosen), footRows: r.foot_rows,
-      footEmpty: div().h(r.grid.row).flex().items_center().truncate().text_size(11).text_color(this.tok("text_muted")).tooltip(r.empty_strip).child(r.empty_strip),
+      footEmpty: div().h(r.grid.row).flex().items_center().truncate().when(true, (el) => textUi(el, this.rules.style, 11, this.tok("text_muted"))).tooltip(r.empty_strip).child(r.empty_strip),
       listPx: listColumnPx(this.base.layout, this.logicalW()), listScroll: this.listScroll, detailScroll: this.detailScroll,
       onWidth: (w, cx) => { if (Math.abs(w - this.winW) >= 1) { this.winW = w; cx.notify(); } },
     }).track_focus(this.focus)
@@ -1769,10 +1769,10 @@ export default class NextMove extends View {
   // renderWaitDetail: the children of the detail section: the selected wait, line by line.
   renderWaitDetail(item) {
     const r = this.rules;
-    if (!item) return [div().text_size(12).text_color(this.tok("text_dim")).child(r.pick_wait)];
+    if (!item) return [div().when(true, (el) => textUi(el, this.rules.style, 12, this.tok("text_dim"))).child(r.pick_wait)];
     const line = (label, text, colour) => h_flex().min_h(r.row_px).gap(8).items_start()
-      .child(div().w(70).flex_none().text_size(11).text_color(this.tok("text_muted")).child(label))
-      .child(div().flex_1().text_size(12).text_color(this.tok(colour || "text")).tooltip(text).child(text));
+      .child(div().w(70).flex_none().when(true, (el) => textMono(el, this.rules.style, 11, this.tok("text_muted"))).child(label))
+      .child(div().flex_1().when(true, (el) => textUi(el, this.rules.style, 12, this.tok(colour || "text"))).tooltip(text).child(text));
     const kids = [line("KIND", this.wordFor(item)), line("PROJECT", item.project || "-"), line("TITLE", item.title),
       line("WAITS", fmtAge(r, item.age_seconds), "text_muted")];
     if (item.detail) kids.push(line("DETAIL", item.detail, "text_muted"));
@@ -1797,9 +1797,9 @@ export default class NextMove extends View {
     else buttons.child(this.button("btn-open-none", "Open", () => {}, false, r.pick_wait));
     const kids = [buttons];
     if (s.phase === "empty") return kids;
-    kids.push(div().h(18).flex_none().truncate().text_size(13).text_color(this.tok("text")).tooltip(s.title).child(s.title));
+    kids.push(div().h(18).flex_none().truncate().when(true, (el) => textUi(el, this.rules.style, 13, this.tok("text"))).tooltip(s.title).child(s.title));
     const text = s.phase === "dry-running" || s.phase === "running" ? "Working" : s.text;
-    kids.push(div().h(18).flex_none().truncate().text_size(12).text_color(s.ok ? this.tok("text_muted") : this.tok("warn")).tooltip(s.text).child(text));
+    kids.push(div().h(18).flex_none().truncate().when(true, (el) => textUi(el, this.rules.style, 12, s.ok ? this.tok("text_muted") : this.tok("warn"))).tooltip(s.text).child(text));
     kids.push(h_flex().h(r.row_px).flex_none().gap(8).items_center()
       .child(this.button("strip-confirm", "Confirm", (e, cx2) => this.confirm(cx2), s.phase === "dry", "", true))
       .child(this.button("strip-cancel", "Cancel", (e, cx2) => this.cancel(cx2))));
@@ -1814,10 +1814,10 @@ export default class NextMove extends View {
     const box = v_flex().h(r.row_px * r.strip_rows).px(10).py(4).gap(2).border_t_1().border_color(this.tok(r.style.card.line_colour));
     if (s.phase === "empty") {
       if (!(items || []).some((i) => this.isSpecGate(i))) return box;
-      return box.child(div().text_size(12).text_color(this.tok("text_dim")).child(r.empty_strip));
+      return box.child(div().when(true, (el) => textUi(el, this.rules.style, 12, this.tok("text_dim"))).child(r.empty_strip));
     }
-    box.child(div().truncate().text_size(13).text_color(this.tok("text")).tooltip(s.title).child(s.title));
-    box.child(div().truncate().text_size(12).text_color(s.ok ? this.tok("text_muted") : this.tok("warn")).tooltip(s.text).child(
+    box.child(div().truncate().when(true, (el) => textUi(el, this.rules.style, 13, this.tok("text"))).tooltip(s.title).child(s.title));
+    box.child(div().truncate().when(true, (el) => textUi(el, this.rules.style, 12, s.ok ? this.tok("text_muted") : this.tok("warn"))).tooltip(s.text).child(
       s.phase === "dry-running" || s.phase === "running" ? "Working" : s.text));
     const buttons = h_flex().gap(8)
       .child(this.button("strip-confirm", "Confirm", (e, cx2) => this.confirm(cx2), s.phase === "dry", "", true))

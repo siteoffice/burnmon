@@ -2436,7 +2436,7 @@ export default class Station extends View {
       .border_2().border_color(other ? this.tok(o.line_colour) : accent)
       .when(!other, (el) => el.bg(fill))
       .when(!on, (el) => el.opacity(this.rules.button_off_opacity))
-      .text_color(other ? this.tok(o.text) : accent).text_size(b.size)
+      .when(true, (el) => textUi(el, this.rules.style, b.size, other ? this.tok(o.text) : accent))
       .focus((s) => s.border_color(this.tok("text")))
       .when(!on && !!offTip, (el) => el.tooltip(offTip))
       .when(on, (el) => el
@@ -2648,7 +2648,7 @@ export default class Station extends View {
     const empty = worldIsEmpty(this.floorModel().length, this.demoOn());
     const ws = worldState(this.rules, { loaded: this.state.loaded, reject: this.state.reject, slow: this.state.slow, spaces: empty ? 0 : 1 });
     const wsLine = ws.state === "loading" || ws.state === "error" || ws.state === "partial"
-      ? div().id("world-state").h(r.inspector_row_px).flex_none().px(8).flex().items_center().truncate().text_size(12).text_color(this.tok(ws.state === "error" ? "warn" : "text_muted"))
+      ? div().id("world-state").h(r.inspector_row_px).flex_none().px(8).flex().items_center().truncate().when(true, (el) => textUi(el, this.rules.style, 12, this.tok(ws.state === "error" ? "warn" : "text_muted")))
         .tooltip(ws.text + (ws.todo ? " | " + ws.todo : "")).child(ws.text + (ws.todo ? " | " + ws.todo : ""))
       : null;
     if (this.scene && this.scene.kind === "stage") {
@@ -2738,7 +2738,7 @@ export default class Station extends View {
     const r = this.rules;
     const desks = [0, 1, 2, 3].map((i) => div().id("empty-desk-" + i).w(DESK_W).h(DESK_H).flex_none().rounded(this.rad(4)).border_1().border_color(this.tok("surface_raised")).bg(this.tok("surface")));
     return v_flex().flex_1().min_h(0).items_center().justify_center().gap(12)
-      .child(div().h(ROW_H + 4).flex_none().text_size(13).text_color(this.tok("text_muted")).child(r.words.world_empty))
+      .child(div().h(ROW_H + 4).flex_none().when(true, (el) => textUi(el, this.rules.style, 13, this.tok("text_muted"))).child(r.words.world_empty))
       .child(h_flex().flex_none().gap(8).children(desks));
   }
 
@@ -2749,7 +2749,7 @@ export default class Station extends View {
     const current = String(shared(SCENE_SLOT) || SCENE_DEFAULT);
     const buttons = this.themes.map((t) => this.button("pick-" + t.name, t.title, (e, cx2) => { this.resetScene(); this.pickScene(t.name, cx2); }, true, "", t.name === current));
     return h_flex().id("scene-picker").h(r.scene_picker_px).flex_none().px(8).gap(8).items_center().overflow_hidden().bg(this.tok("surface_raised"))
-      .child(div().flex_none().text_size(11).text_color(this.tok("text_muted")).child(r.words.scene_picker_label))
+      .child(div().flex_none().when(true, (el) => textMono(el, this.rules.style, 11, this.tok("text_muted"))).child(r.words.scene_picker_label))
       .children(buttons);
   }
 
@@ -2863,7 +2863,7 @@ export default class Station extends View {
       // The view is never blank: say what failed, in the word file's words (rule 20).
       const why = fill(pr.words.draw_failed, { why: String(e).slice(0, 160) });
       console.log(why);
-      return root.child(div().absolute().left(8).top(8).text_size(12).text_color(this.tok("warn")).child(why));
+      return root.child(div().absolute().left(8).top(8).when(true, (el) => textUi(el, this.rules.style, 12, this.tok("warn"))).child(why));
     }
     return root;
   }
@@ -2879,7 +2879,7 @@ export default class Station extends View {
           .when(!!it.pad, (e) => e.px(Math.round(it.pad * s)))
           .when(!!it.id, (e) => e.id(it.id))
           .when(!!it.glide, (e) => e.when(this.motion, (e2) => e2.transition("left", { duration: this.rules.nofar.glide_ms, easing: "linear" })))
-          .text_size(px).text_color(it.tok ? this.tok(it.tok) : it.col).tooltip(it.tip || it.txt).child(it.txt);
+          .when(true, (el) => textUi(el, this.rules.style, px, it.tok ? this.tok(it.tok) : it.col)).tooltip(it.tip || it.txt).child(it.txt);
         return it.bold ? el.font_bold() : el;
       }
       // A stage mask: a drawing that takes the colour of a token (the lamp glow, the card, the tick).
@@ -2887,20 +2887,20 @@ export default class Station extends View {
         .child(svg("scenes/" + this.sceneName + "/" + stagePartFile(this.scene.data, this.scene.data.parts[it.part], this.stageLight)).w(it.w * s).h(it.h * s).text_color(this.tok(it.tint)));
       // A stage bubble: what an agent does, in a rounded box; the box is filled for an agent that needs you.
       case "bubble": return div().absolute().left(it.x * s).top(it.y * s).w(it.w * s).h(it.h * s).px(4).flex().items_center().justify_center().rounded(Math.round(6 * s))
-        .bg(this.tok(it.fill)).border_1().border_color(this.tok(it.line)).truncate().text_size(stageTextPx(it.txt, it.w - 8, it.px, s)).text_color(this.tok(it.text)).tooltip(it.tip || it.txt).child(it.txt);
+        .bg(this.tok(it.fill)).border_1().border_color(this.tok(it.line)).truncate().when(true, (el) => textUi(el, this.rules.style, stageTextPx(it.txt, it.w - 8, it.px, s), this.tok(it.text))).tooltip(it.tip || it.txt).child(it.txt);
       // A stage plate: a sign, a name plate or a chip of the look in use. Its colours are the scene's own
       // (it.fill_col, it.text_col, it.line_col) or a token when the state decides (it.fill_tok and so on).
       case "plate": return div().absolute().left(it.x * s).top(it.y * s).w(it.w * s).h(it.h * s).flex().items_center().justify_center().truncate()
         .when(!!it.id, (e) => e.id(it.id))
         .when(!!it.glide, (e) => e.when(this.motion, (e2) => e2.transition("left", { duration: this.rules.nofar.glide_ms, easing: "linear" })))
-        .rounded(Math.round((it.radius || 0) * s)).tooltip(it.tip || it.txt).text_size(stageTextPx(it.txt, it.w - 8, it.px, s, it.bold ? 0.85 : 0.76))
-        .bg(it.fill_tok ? this.tok(it.fill_tok) : it.fill_col).text_color(it.text_tok ? this.tok(it.text_tok) : it.text_col)
+        .rounded(Math.round((it.radius || 0) * s)).tooltip(it.tip || it.txt).when(true, (el) => textUi(el, this.rules.style, stageTextPx(it.txt, it.w - 8, it.px, s, it.bold ? 0.85 : 0.76), it.text_tok ? this.tok(it.text_tok) : it.text_col))
+        .bg(it.fill_tok ? this.tok(it.fill_tok) : it.fill_col)
         .when(it.line_w > 0, (e) => (it.line_w >= 2 ? e.border_2() : e.border_1()).border_color(it.line_tok ? this.tok(it.line_tok) : it.line_col))
         .when(!!it.bold, (e) => e.font_bold()).child(it.txt);
       case "hit": return this.placeHit(it, s);
       // No.Far's line: a small bubble above the robot, glides with it, no click, no focus.
       case "say": return div().id(it.id).absolute().left(it.x * s).top(it.y * s).w(it.w * s).h(it.h * s).px(3).flex().items_center().rounded(4)
-        .bg(this.tok("surface")).border_1().border_color(this.tok("line")).truncate().text_size(10).text_color(this.tok("text")).tooltip(it.txt)
+        .bg(this.tok("surface")).border_1().border_color(this.tok("line")).truncate().when(true, (el) => textUi(el, this.rules.style, 10, this.tok("text"))).tooltip(it.txt)
         .when(this.motion, (e) => e.transition("left", { duration: this.rules.nofar.glide_ms, easing: "linear" })).child(it.txt);
       default: return null;
     }
@@ -2991,7 +2991,7 @@ export default class Station extends View {
       const more = fill(r.words.more, { n: vis.hidden.length });
       const names = vis.hidden.map((d) => deskName(d, r.words.no_name) + (d.status === "blocked" ? " (" + r.words.room_need_you + ")" : "")).join(", ");
       desks.push(div().w(r.desk.cell_w + 4).h(r.desk.cell_h).flex_none().flex().items_center().justify_center()
-        .text_size(12).text_color(this.tok("text_muted")).tooltip(names).child(more));
+        .when(true, (el) => textMono(el, this.rules.style, 12, this.tok("text_muted"))).tooltip(names).child(more));
     }
     // The plant column is kept only in a wide room with few desks (F3).
     const showPlant = cols <= r.room.plant_max_columns && room.desks.length <= r.room.plant_max_desks;
@@ -3029,8 +3029,8 @@ export default class Station extends View {
     return v_flex().w_full().h_full().min_w(0).min_h(0).overflow_hidden().rounded(4)
       .border_1().border_color(this.tok("line")).bg(this.tok("surface_raised"))
       .child(h_flex().h(r.room.bar_px).flex_none().items_center().px(8).border_b_1().border_color(this.tok("line"))
-        .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(this.tok("text")).tooltip(room.name).child(room.name))
-        .child(div().flex_none().pl(8).text_size(11).text_color(need ? this.tok("state_needs_you") : this.tok("text_dim")).tooltip(count).child(count)))
+        .child(div().flex_1().min_w(0).truncate().when(true, (el) => textCond(el, this.rules.style, 12, this.tok("text"))).tooltip(room.name).child(room.name))
+        .child(div().flex_none().pl(8).when(true, (el) => textMono(el, this.rules.style, 11, need ? this.tok("state_needs_you") : this.tok("text_dim"))).tooltip(count).child(count)))
       .child(div().relative().flex_1().min_h(0).overflow_hidden()
         // The wall strip of the scene sits at the top; the desk area starts below it.
         .when(wallH > 0, (el) => el.child(this.renderWall(roomW, gagSwaps, hum)))
@@ -3091,8 +3091,7 @@ export default class Station extends View {
           const hhmm = String(t.getHours()).padStart(2, "0") + ":" + String(t.getMinutes()).padStart(2, "0");
           label += ", " + fill(this.rules.words.door_since, { time: hhmm });
         }
-        out.push(div().absolute().right(g.dx).top(g.dy + g.h + 1).px(3).rounded(2).bg(this.tok("surface")).text_size(10)
-          .text_color(this.tok("text_muted")).tooltip(g.hover + " (" + label + ")").child(label));
+        out.push(div().absolute().right(g.dx).top(g.dy + g.h + 1).px(3).rounded(2).bg(this.tok("surface")).when(true, (el) => textMono(el, this.rules.style, 10, this.tok("text_muted"))).tooltip(g.hover + " (" + label + ")").child(label));
       }
     }
     return out;
@@ -3120,7 +3119,7 @@ export default class Station extends View {
       const w = Math.min(roomW, say.length * 6 + 12);
       const bx = Math.max(0, Math.min(x, roomW - w));
       out.push(glide(div().absolute().left(bx).bottom(nf.h + 6).w(w).h(NOFAR_LINE_H - 4).px(5).flex().items_center().rounded(4)
-        .bg(this.tok("surface")).border_1().border_color(this.tok("line")).truncate().text_size(10).text_color(this.tok("text"))
+        .bg(this.tok("surface")).border_1().border_color(this.tok("line")).truncate().when(true, (el) => textUi(el, this.rules.style, 10, this.tok("text")))
         .tooltip(say).child(say)));
     }
     return out;
@@ -3200,7 +3199,7 @@ export default class Station extends View {
     }
     if (d.status === "done") {
       cell.child(div().absolute().left(52).top(6).w(16).h(16).rounded_full().bg(colour).flex().items_center().justify_center()
-        .text_size(11).text_color(this.tok("accent_text")).child(String.fromCharCode(10003)));
+        .when(true, (el) => textUi(el, this.rules.style, 11, this.tok("accent_text"))).child(String.fromCharCode(10003)));
     }
     if (st) this.renderGagsOnDesk(cell, d);
     const id = "desk-" + d.address;
@@ -3221,9 +3220,9 @@ export default class Station extends View {
         }
       })
       .child(cell)
-      .child(div().w(r.desk.cell_w).h(ROW_H).truncate().text_size(12).text_color(this.tok(st ? "text" : "text_dim")).child(name))
-      .when(!!title, (el) => el.child(div().w(r.desk.cell_w).h(ROW_H).truncate().text_size(11).text_color(this.tok("text_muted")).tooltip(title).child(title)))
-      .child(div().w(r.desk.cell_w).h(ROW_H).truncate().text_size(11).text_color(colour).child(word));
+      .child(div().w(r.desk.cell_w).h(ROW_H).truncate().when(true, (el) => textCond(el, this.rules.style, 12, this.tok(st ? "text" : "text_dim"))).child(name))
+      .when(!!title, (el) => el.child(div().w(r.desk.cell_w).h(ROW_H).truncate().when(true, (el) => textUi(el, this.rules.style, 11, this.tok("text_muted"))).tooltip(title).child(title)))
+      .child(div().w(r.desk.cell_w).h(ROW_H).truncate().when(true, (el) => textMono(el, this.rules.style, 11, colour)).child(word));
   }
 
   // goBackThemes: back to the view that was showing before the Theme button, else Terminals.
@@ -3306,7 +3305,7 @@ export default class Station extends View {
       const word = c.light ? w.skin_light : w.skin_dark;
       const chip = (col) => div().w(SKIN_CHIP_W).h(SKIN_CHIP_H).flex_none().rounded(this.rad(2)).when(!!col, (el) => el.bg(col));
       const swatch = v_flex().w(SKIN_W - 16).h(SKIN_SWATCH_H).flex_none().rounded(this.rad(3)).p(6).gap(4).bg(c.swatch[0] || this.tok("surface_raised"))
-        .child(div().h(ROW_H).flex_none().truncate().text_size(12).text_color(c.swatch[1] || this.tok("text")).child("Aa " + label))
+        .child(div().h(ROW_H).flex_none().truncate().when(true, (el) => textUi(el, this.rules.style, 12, c.swatch[1] || this.tok("text"))).child("Aa " + label))
         .child(h_flex().h(SKIN_CHIP_H).flex_none().gap(3).children(c.swatch.slice(2).map(chip)));
       return v_flex().id(id).w(SKIN_W).h(SKIN_H).flex_none().rounded(this.rad(4)).border_2().p(6).gap(4)
         .border_color(c.current ? this.tok("accent") : this.tok("surface_raised"))
@@ -3325,13 +3324,13 @@ export default class Station extends View {
         })
         .child(swatch)
         .child(h_flex().h(ROW_H + 2).flex_none().items_center().gap(6)
-          .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(this.tok("text")).child(label))
-          .child(div().flex_none().text_size(11).text_color(this.tok("text_muted")).child(word))
-          .when(c.current, (el) => el.child(div().flex_none().text_size(11).text_color(this.tok("accent")).child(w.skin_current))));
+          .child(div().flex_1().min_w(0).truncate().when(true, (el) => textCond(el, this.rules.style, 12, this.tok("text"))).child(label))
+          .child(div().flex_none().when(true, (el) => textMono(el, this.rules.style, 11, this.tok("text_muted"))).child(word))
+          .when(c.current, (el) => el.child(div().flex_none().when(true, (el) => textMono(el, this.rules.style, 11, this.tok("accent"))).child(w.skin_current))));
     });
     return v_flex().flex_none().gap(4)
-      .when(this.skinFollow === "opt_out", (el) => el.child(div().h(ROW_H).flex_none().truncate().text_size(12).text_color(this.tok("text_muted")).tooltip(w.skin_herdr_keeps).child(w.skin_herdr_keeps)))
-      .child(div().h(ROW_H).flex_none().truncate().text_size(12).text_color(this.tok("text_muted")).tooltip(w.skin_light_note).child(w.skin_light_note))
+      .when(this.skinFollow === "opt_out", (el) => el.child(div().h(ROW_H).flex_none().truncate().when(true, (el) => textUi(el, this.rules.style, 12, this.tok("text_muted"))).tooltip(w.skin_herdr_keeps).child(w.skin_herdr_keeps)))
+      .child(div().h(ROW_H).flex_none().truncate().when(true, (el) => textUi(el, this.rules.style, 12, this.tok("text_muted"))).tooltip(w.skin_light_note).child(w.skin_light_note))
       .child(h_flex().flex_wrap().gap(8).children(cards));
   }
 
@@ -3379,9 +3378,9 @@ export default class Station extends View {
           cx.notify();
         }
       });
-    if (!this.partsLoaded) return root.child(div().text_size(12).text_color(this.tok("text_muted")).child(fill(this.rules.words.loading, { source: "the scene parts" })));
+    if (!this.partsLoaded) return root.child(div().when(true, (el) => textUi(el, this.rules.style, 12, this.tok("text_muted"))).child(fill(this.rules.words.loading, { source: "the scene parts" })));
     if (this.partsNone || !this.partsData) {
-      return root.child(div().text_size(13).text_color(this.tok("text_muted")).child(this.rules.words.parts_not_stage));
+      return root.child(div().when(true, (el) => textUi(el, this.rules.style, 13, this.tok("text_muted"))).child(this.rules.words.parts_not_stage));
     }
     const names = Object.keys(this.partsData.parts).sort();
     const gap = 6;
@@ -3406,10 +3405,10 @@ export default class Station extends View {
       return v_flex().id("part-" + name).w(cw).h(ch).flex_none().rounded(4).border_1().border_color(this.tok("line")).overflow_hidden()
         .tooltip(name + ", " + p.w + " by " + p.h + (p.mask ? ", mask" + (tint ? " " + tint : "") : ""))
         .child(div().w("100%").h(ch - labelH).flex().items_center().justify_center().child(pic))
-        .child(div().w("100%").h(labelH).px(4).truncate().text_size(10).text_color(this.tok("text_muted")).child(name));
+        .child(div().w("100%").h(labelH).px(4).truncate().when(true, (el) => textMono(el, this.rules.style, 10, this.tok("text_muted"))).child(name));
     });
     return root
-      .child(div().h(20).flex_none().text_size(12).text_color(this.tok("text")).child(fill(this.rules.words.parts_count, { n: String(names.length) }) + ", " + String(this.partsData.title || this.partsScene)))
+      .child(div().h(20).flex_none().when(true, (el) => textUi(el, this.rules.style, 12, this.tok("text"))).child(fill(this.rules.words.parts_count, { n: String(names.length) }) + ", " + String(this.partsData.title || this.partsScene)))
       .child(h_flex().flex_wrap().gap(gap).children(cells));
   }
 
@@ -3464,7 +3463,7 @@ export default class Station extends View {
     const model = this.themeModel();
     const ts = themeState(this.rules, { partsLoaded: this.themesLoaded, unreadable: this.themesUnreadable, scenes: model.scenes.length });
     const tsLine = ts.state === "full" ? null
-      : div().id("themes-state").h(r.inspector_row_px).flex_none().px(8).flex().items_center().truncate().text_size(12).text_color(this.tok(ts.state === "error" ? "warn" : "text_muted"))
+      : div().id("themes-state").h(r.inspector_row_px).flex_none().px(8).flex().items_center().truncate().when(true, (el) => textUi(el, this.rules.style, 12, this.tok(ts.state === "error" ? "warn" : "text_muted")))
         .tooltip(ts.text + (ts.todo ? " | " + ts.todo : "")).child(ts.text + (ts.todo ? " | " + ts.todo : ""));
     const sel = this.themeSelection();
     const card = (kind, c, title, tip, art) => {
@@ -3483,8 +3482,8 @@ export default class Station extends View {
         })
         .child(art)
         .child(h_flex().h(ROW_H + 2).flex_none().items_center().gap(8)
-          .child(div().flex_1().min_w(0).truncate().text_size(13).text_color(this.tok("text")).child(title))
-          .child(div().flex_none().text_size(11).text_color(this.tok(c.word === "in use" ? "accent" : "text_muted")).child(c.word === "in use" ? w.theme_in_use : w.theme_ready)));
+          .child(div().flex_1().min_w(0).truncate().when(true, (el) => textCond(el, this.rules.style, 13, this.tok("text"))).child(title))
+          .child(div().flex_none().when(true, (el) => textMono(el, this.rules.style, 11, this.tok(c.word === "in use" ? "accent" : "text_muted"))).child(c.word === "in use" ? w.theme_in_use : w.theme_ready)));
     };
     const skinCards = model.skins.map((c) => card("skin", c, c.label, c.label, this.miniCockpit(c.colors, THEME_W - 16, THEME_ART_H)));
     const sceneCards = model.scenes.map((c) => {
@@ -3494,13 +3493,13 @@ export default class Station extends View {
     // The count row under the thin bar: cards still hidden below, counted in card rows (rule: a scrolling section ends with its count).
     const gridRow = (this.base.layout && this.base.layout.grid_row) || 22;
     const more = moreBelow(this.themesScroll, THEME_H + 12);
-    const heading = (text) => div().h(ROW_H + 8).flex_none().flex().items_center().text_size(12).text_color(this.tok("text_muted")).child(text);
+    const heading = (text) => div().h(ROW_H + 8).flex_none().flex().items_center().when(true, (el) => textUi(el, this.rules.style, 12, this.tok("text_muted"))).child(text);
     const selScene = sel.kind === "scene" ? this.themes.find((x) => x.name === sel.name) : null;
     const inUse = sel.kind === "skin" ? sel.name === this.skinCurrent : sel.name === String(shared(SCENE_SLOT) || SCENE_DEFAULT);
     const foot = h_flex().id("themes-foot").h(r.theme_foot_px).flex_none().px(8).gap(8).items_center().bg(this.tok("surface_raised"))
       .child(this.button("theme-use", w.theme_use, (e, cx2) => this.useSelected(cx2), !inUse, w.theme_use_off, true))
       .child(this.button("theme-preview", r.place.words.preview_demo, (e, cx2) => { cx2.stop_propagation(); this.pickPlace(sel.name, cx2); }, !!(selScene && selScene.demo), w.theme_preview_off))
-      .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(this.tok("warn")).tooltip(this.themeNote || this.skinNote).child(this.themeNote || this.skinNote));
+      .child(div().flex_1().min_w(0).truncate().when(true, (el) => textUi(el, this.rules.style, 12, this.tok("warn"))).tooltip(this.themeNote || this.skinNote).child(this.themeNote || this.skinNote));
     return v_flex().id("themes-root").size_full().on_scroll_wheel(zoomWheelHandler(settings, this.base.zoom, run)).bg(this.tok("surface")).track_focus(this.focus)
       .on_key_down((e) => { if (e.keystroke === "escape") this.goBackThemes(); })
       .on_mouse_down("back", () => this.goBackThemes())
@@ -3514,7 +3513,7 @@ export default class Station extends View {
         .child(div().h(8).flex_none())
         .child(heading(w.themes_title))
         .child(h_flex().flex_wrap().gap(12).children(sceneCards)))
-      .when(!!more, (el) => el.child(h_flex().id("themes-more").h(gridRow).flex_none().items_center().px(8).text_size(11).text_color(this.tok("text_muted")).child(more)))
+      .when(!!more, (el) => el.child(h_flex().id("themes-more").h(gridRow).flex_none().items_center().px(8).when(true, (el) => textMono(el, this.rules.style, 11, this.tok("text_muted"))).child(more)))
       .child(foot);
   }
 
@@ -3532,14 +3531,14 @@ export default class Station extends View {
         .tooltip(c.label)
         .on_click((e, cx2) => this.pickSkin(c.name, cx2))
         .on_key_down((e, cx2) => { if (e.keystroke === "enter") { cx2.stop_propagation(); this.pickSkin(c.name, cx2); } })
-        .child(div().w(80).flex_none().truncate().text_size(12).text_color(this.tok("text")).child(c.label))
+        .child(div().w(80).flex_none().truncate().when(true, (el) => textUi(el, this.rules.style, 12, this.tok("text"))).child(c.label))
         .child(h_flex().gap(3).flex_none().children(r.skin_swatch.map(chip)))
-        .child(div().flex_1().min_w(0).truncate().text_size(11).text_color(this.tok(c.word === "in use" ? "accent" : "text_muted")).child(c.word === "in use" ? w.theme_in_use : w.theme_ready));
+        .child(div().flex_1().min_w(0).truncate().when(true, (el) => textMono(el, this.rules.style, 11, this.tok(c.word === "in use" ? "accent" : "text_muted"))).child(c.word === "in use" ? w.theme_in_use : w.theme_ready));
     });
     return v_flex().id("skins-panel").size_full().on_scroll_wheel(zoomWheelHandler(settings, this.base.zoom, run)).p(12).gap(4).bg(this.tok("surface_raised"))
-      .child(div().h(gridRow).flex_none().text_size(11).text_color(this.tok("accent")).child(String(w.skins_title).toUpperCase()))
+      .child(div().h(gridRow).flex_none().when(true, (el) => textMono(el, this.rules.style, 11, this.tok("accent"))).child(String(w.skins_title).toUpperCase()))
       .children(rows)
-      .child(div().h(gridRow).flex_none().truncate().text_size(11).text_color(this.tok("text_muted")).child(w.foot_compact));
+      .child(div().h(gridRow).flex_none().truncate().when(true, (el) => textUi(el, this.rules.style, 11, this.tok("text_muted"))).child(w.foot_compact));
   }
 
   // countLine: the counts, the first line of the count block.
@@ -3643,8 +3642,8 @@ export default class Station extends View {
     const counts = (T.counts_words ? stageCountSegments(T, c).map((g) => g.txt).join("") : fill(T.counts, { working: c.working, needs: c.needs, idle: c.idle })) + (demo ? T.demo_counts : "");
     return v_flex().h(T.h).flex_none()
       .child(h_flex().flex_1().min_h(0).px(12).items_center().gap(12)
-        .child(div().flex_1().min_w(0).truncate().text_size(11).text_color(this.tok("text_muted")).tooltip(title).child(title))
-        .when(!stageFilmHasCounts(this.scene.data, this.stageLight), (el) => el.child(div().flex_none().text_size(12).text_color(this.tok("text_muted")).child(counts)))
+        .child(div().flex_1().min_w(0).truncate().when(true, (el) => textCond(el, this.rules.style, 11, this.tok("text_muted"))).tooltip(title).child(title))
+        .when(!stageFilmHasCounts(this.scene.data, this.stageLight), (el) => el.child(div().flex_none().when(true, (el) => textMono(el, this.rules.style, 12, this.tok("text_muted"))).child(counts)))
         .child(this.button("back", T.back, () => this.goBack())))
       .child(div().w("100%").h(1).flex_none().bg(this.tok("line")));
   }
@@ -3689,7 +3688,7 @@ export default class Station extends View {
       // The view is never blank: say what failed, in the word file's words (rule 20).
       const why = fill(this.rules.place.words.draw_failed, { why: String(e).slice(0, 160) });
       console.log(why);
-      return root.child(div().absolute().left(8).top(8).text_size(12).text_color(this.tok("warn")).child(why));
+      return root.child(div().absolute().left(8).top(8).when(true, (el) => textUi(el, this.rules.style, 12, this.tok("warn"))).child(why));
     }
     return root;
   }
@@ -3727,8 +3726,7 @@ export default class Station extends View {
     // The demo cast shows two rows (the warning, the counts) and no source row: the demo reads no
     // sessions. Otherwise the counts and the source. The block stays two rows high either way.
     const rows = lines.length > 1 ? lines : lines.concat([source]);
-    const counts = rows.reduce((box2, text) => box2.child(div().h(countRow).flex_none().flex().items_center().truncate().text_size(11)
-      .text_color(this.tok("text_dim")).tooltip(text).child(text)), v_flex().h(countRow * 2).flex_none());
+    const counts = rows.reduce((box2, text) => box2.child(div().h(countRow).flex_none().flex().items_center().truncate().when(true, (el) => textMono(el, this.rules.style, 11, this.tok("text_dim"))).tooltip(text).child(text)), v_flex().h(countRow * 2).flex_none());
     const box = v_flex().id("inspector-root").size_full().bg(this.tok("surface_raised")).px(10).py(4)
       .track_focus(this.focus)
       .on_key_down((e, cx) => {
@@ -3742,7 +3740,7 @@ export default class Station extends View {
       const longest = longestWaiting(list);
       if (longest) return this.renderLongest(box, longest, row, counts);
       return box
-        .when(!!sel, (el) => el.child(div().h(row).flex_none().flex().items_center().text_size(13).text_color(this.tok("text")).child(this.rules.words.select_hint)))
+        .when(!!sel, (el) => el.child(div().h(row).flex_none().flex().items_center().when(true, (el) => textUi(el, this.rules.style, 13, this.tok("text"))).child(this.rules.words.select_hint)))
         .child(div().flex_1())
         .child(counts);
     }
@@ -3755,15 +3753,14 @@ export default class Station extends View {
     const sp = (spaces() || []).find((x) => x.id === a.space);
     const burn = shared("znd.burn.state");
     const ctx = unitContext(r, burn && burn.data ? burn.data.meter : null, sp && sp.folder ? sp.folder : a.space_name, Date.now());
-    const text = (value, size, token) => div().h(row).flex_none().flex().items_center().truncate().text_size(size)
-      .text_color(this.tok(token)).tooltip(value).child(value);
+    const text = (value, size, token) => div().h(row).flex_none().flex().items_center().truncate().when(true, (el) => textUi(el, this.rules.style, size, this.tok(token))).tooltip(value).child(value);
     return box
       .child(text(kicker, 12, "text_muted"))
       .child(text(name, 13, "text"))
       .child(h_flex().h(row).flex_none().items_center().gap(8)
-        .child(div().text_size(12).text_color(this.tok(st.colour)).child(st.word))
-        .when(!!age, (el) => el.child(div().text_size(12).text_color(this.tok("text_dim")).child(age)))
-        .when(!!ctx, (el) => el.child(div().flex_1().min_w(0).truncate().text_size(12).text_color(this.tok(ctx.warn ? "warn" : "text_muted")).tooltip(ctx.tip).child(ctx.text))))
+        .child(div().when(true, (el) => textMono(el, this.rules.style, 12, this.tok(st.colour))).child(st.word))
+        .when(!!age, (el) => el.child(div().when(true, (el) => textMono(el, this.rules.style, 12, this.tok("text_dim"))).child(age)))
+        .when(!!ctx, (el) => el.child(div().flex_1().min_w(0).truncate().when(true, (el) => textUi(el, this.rules.style, 12, this.tok(ctx.warn ? "warn" : "text_muted"))).tooltip(ctx.tip).child(ctx.text))))
       .child(text(a.title || "", 12, "text_muted"))
       .child(this.strip.phase !== "empty" ? this.renderStrip(row) : this.renderQuestion(a, row))
       .child(div().flex_1())
@@ -3779,10 +3776,10 @@ export default class Station extends View {
     const st = r.states[a.status] || r.states.idle;
     const age = fmtAge(r, a.since, Date.now());
     return box
-      .child(div().h(row).flex_none().flex().items_center().truncate().text_size(13).text_color(this.tok("text")).tooltip(name).child(name))
+      .child(div().h(row).flex_none().flex().items_center().truncate().when(true, (el) => textCond(el, this.rules.style, 13, this.tok("text"))).tooltip(name).child(name))
       .child(h_flex().h(row).flex_none().items_center().gap(8)
-        .child(div().text_size(12).text_color(this.tok(st.colour)).child(st.word))
-        .when(!!age, (el) => el.child(div().text_size(12).text_color(this.tok("text_dim")).child(age))))
+        .child(div().when(true, (el) => textMono(el, this.rules.style, 12, this.tok(st.colour))).child(st.word))
+        .when(!!age, (el) => el.child(div().when(true, (el) => textMono(el, this.rules.style, 12, this.tok("text_dim"))).child(age))))
       .child(h_flex().h(row).flex_none().items_center().gap(8)
         .child(this.button("btn-open", r.words.open_terminal, () => this.openTerminal(a))))
       .child(div().flex_1())
@@ -3804,8 +3801,7 @@ export default class Station extends View {
       }
     }
     buttons.child(this.button("btn-open", r.words.open_terminal, () => this.openTerminal(a)));
-    const line = (value, size, token) => div().h(row).flex_none().flex().items_center().truncate().text_size(size)
-      .text_color(this.tok(token)).tooltip(value).child(value);
+    const line = (value, size, token) => div().h(row).flex_none().flex().items_center().truncate().when(true, (el) => textUi(el, this.rules.style, size, this.tok(token))).tooltip(value).child(value);
     return v_flex().h(row * 3).flex_none()
       .child(line(title, 13, "text"))
       .child(line(detail, 12, "text_muted"))
@@ -3820,9 +3816,8 @@ export default class Station extends View {
     const busy = s.phase === "dry-running" || s.phase === "running";
     const shown = busy ? r.words.working_text : s.text;
     return v_flex().h(row * 3).flex_none()
-      .child(div().h(row).flex_none().flex().items_center().truncate().text_size(13).text_color(this.tok("text")).tooltip(s.title).child(s.title))
-      .child(div().h(row).flex_none().flex().items_center().truncate().text_size(12)
-        .text_color(s.ok ? this.tok("text_muted") : this.tok("warn")).tooltip(shown).child(shown))
+      .child(div().h(row).flex_none().flex().items_center().truncate().when(true, (el) => textUi(el, this.rules.style, 13, this.tok("text"))).tooltip(s.title).child(s.title))
+      .child(div().h(row).flex_none().flex().items_center().truncate().when(true, (el) => textUi(el, this.rules.style, 12, s.ok ? this.tok("text_muted") : this.tok("warn"))).tooltip(shown).child(shown))
       .child(h_flex().h(row).flex_none().items_center().gap(8)
         .child(this.button("strip-confirm", "Confirm", (e, cx) => this.confirm(cx), s.phase === "dry", "", true))
         .child(this.button("strip-cancel", "Cancel", (e, cx) => this.cancel(cx))));

@@ -505,7 +505,7 @@ export default class ZndSettings extends View {
       .border_1().border_color(other ? this.tok(o.line_colour) : accent)
       .when(!other, (el) => el.bg(fill))
       .when(!on, (el) => el.opacity(this.rules.button_off_opacity))
-      .text_color(other ? this.tok(o.text) : accent).text_size(b.size)
+      .when(true, (el) => textUi(el, this.rules.style, b.size, other ? this.tok(o.text) : accent))
       .focus((s) => s.border_2().border_color(this.tok("text")))
       .when(!on && !!offTip, (el) => el.tooltip(offTip))
       .when(on, (el) => el
@@ -529,7 +529,7 @@ export default class ZndSettings extends View {
     const id = "val-" + setting.key + "-" + v.value;
     return div().id(id).w(width).flex_none().h(this.rules.style.button.h).px(this.rules.style.button.pad_x).flex().items_center().truncate().rounded(this.rules.style.button.radius).track_focus(this.fh(id))
       .bg(isCurrent ? this.tok("accent") : on ? this.tok("button") : this.tok("surface_raised"))
-      .text_color(isCurrent ? this.tok("accent_text") : on ? this.tok("button_text") : this.tok("text_dim")).text_size(12)
+      .when(true, (el) => textUi(el, this.rules.style, 12, isCurrent ? this.tok("accent_text") : on ? this.tok("button_text") : this.tok("text_dim")))
       .tooltip(v.label)
       .focus((s) => s.border_2().border_color(this.tok("text")))
       .when(on, (el) => el
@@ -558,10 +558,10 @@ export default class ZndSettings extends View {
     const vs = settingsState(r, { loaded: this.loaded, err: !!this.err, settings: rep && Array.isArray(rep.settings) ? rep.settings : null, versionsRead: !!(this.ver && this.ver.zndText) });
     if (this.err) {
       const said = vs.text + ": " + this.err.text;
-      rows.push(div().id("err-text").px(10).py(4).text_size(13).text_color(this.tok("warn")).tooltip(said).child(said));
-      rows.push(div().id("err-todo").px(10).text_size(12).text_color(this.tok("text_muted")).tooltip(vs.todo).child(vs.todo));
+      rows.push(div().id("err-text").px(10).py(4).when(true, (el) => textUi(el, this.rules.style, 13, this.tok("warn"))).tooltip(said).child(said));
+      rows.push(div().id("err-todo").px(10).when(true, (el) => textUi(el, this.rules.style, 12, this.tok("text_muted"))).tooltip(vs.todo).child(vs.todo));
       if (this.err.detail) {
-        rows.push(div().id("err-detail").px(10).text_size(12).text_color(this.tok("text_muted")).tooltip(this.err.detail).child(this.err.detail));
+        rows.push(div().id("err-detail").px(10).when(true, (el) => textUi(el, this.rules.style, 12, this.tok("text_muted"))).tooltip(this.err.detail).child(this.err.detail));
       }
     }
     if (rep && Array.isArray(rep.settings)) {
@@ -572,16 +572,16 @@ export default class ZndSettings extends View {
       for (const e of rep.settings) if (groups.indexOf(e.group) < 0) groups.push(e.group);
       if (groups.indexOf(this.tab) < 0) this.tab = groups[0] || "";
       rows.push(this.renderTabs(groups));
-      if (vs.state === "empty") rows.push(div().id("empty-text").px(10).py(4).text_size(13).text_color(this.tok("text_muted")).child(vs.text));
+      if (vs.state === "empty") rows.push(div().id("empty-text").px(10).py(4).when(true, (el) => textUi(el, this.rules.style, 13, this.tok("text_muted"))).child(vs.text));
       for (const e of rep.settings) {
         if (e.group === this.tab) rows.push(this.renderRow(e, enabled, cw));
       }
     } else if (!this.err) {
-      rows.push(div().px(10).py(4).text_size(13).text_color(this.tok("text_muted")).child(vs.text));
+      rows.push(div().px(10).py(4).when(true, (el) => textUi(el, this.rules.style, 13, this.tok("text_muted"))).child(vs.text));
     }
     const vp = versionParts(r, this.ver ? this.ver.zndText : "", this.ver ? this.ver.stamps : {}, String(shared("layout") || ""));
-    rows.unshift(div().id("version-line").h(r.row_px).px(10).flex().items_center().overflow_x_scrollbar().text_size(11).text_color(this.tok(vp.mods.some((x) => x.mark) ? "warn" : "text_muted")).tooltip(vp.text).child(div().flex_none().whitespace_nowrap().child(vp.text)));
-    if (vs.state === "partial") rows.splice(1, 0, div().id("partial-text").px(10).text_size(11).text_color(this.tok("text_muted")).tooltip(vs.text).child(vs.text));
+    rows.unshift(div().id("version-line").h(r.row_px).px(10).flex().items_center().overflow_x_scrollbar().when(true, (el) => textMono(el, this.rules.style, 11, this.tok(vp.mods.some((x) => x.mark) ? "warn" : "text_muted"))).tooltip(vp.text).child(div().flex_none().whitespace_nowrap().child(vp.text)));
+    if (vs.state === "partial") rows.splice(1, 0, div().id("partial-text").px(10).when(true, (el) => textUi(el, this.rules.style, 11, this.tok("text_muted"))).tooltip(vs.text).child(vs.text));
     return v_flex().id("settings-root").size_full().on_scroll_wheel(zoomWheelHandler(settings, this.base.zoom, run)).bg(this.tok("surface")).track_focus(this.focus)
       .on_mouse_down("back", () => this.showCentre("terminals"))
       // Rule 14: the mouse back button acts anywhere in the window while this page shows
@@ -633,11 +633,11 @@ export default class ZndSettings extends View {
     if (rep && rep.second_file) file += "  |  " + fill(r.second_file_line, { path: rep.second_file });
     return h_flex().h(r.row_px).px(8).gap(8).items_center()
       .child(this.button("back", "Back", () => this.showCentre("terminals")))
-      .child(div().text_size(13).text_color(this.tok("text")).child(r.title))
-      .child(div().id("file-path").flex_1().truncate().text_size(12).text_color(this.tok("text_muted")).tooltip(file)
+      .child(div().when(true, (el) => textUi(el, this.rules.style, 13, this.tok("text"))).child(r.title))
+      .child(div().id("file-path").flex_1().truncate().when(true, (el) => textMono(el, this.rules.style, 12, this.tok("text_muted"))).tooltip(file)
         .on_click(() => this.openFile())
         .child(file))
-      .child(div().w(60).text_size(12).text_color(this.tok("text_dim")).tooltip(exact).child(age));
+      .child(div().w(60).when(true, (el) => textMono(el, this.rules.style, 12, this.tok("text_dim"))).tooltip(exact).child(age));
   }
 
   // The key of the setting with a change waiting for Confirm, or "".
@@ -675,9 +675,9 @@ export default class ZndSettings extends View {
     const row = h_flex().id("row-" + e.key).h(r.row_px).px(8).gap(8).items_center();
     if (pending) row.bg(this.tok("surface_raised"));
     return row
-      .child(div().w(220).truncate().text_size(13).text_color(recede ? this.tok("text_dim") : this.tok("text")).tooltip(e.title).child(e.title))
+      .child(div().w(220).truncate().when(true, (el) => textCond(el, this.rules.style, 13, recede ? this.tok("text_dim") : this.tok("text"))).tooltip(e.title).child(e.title))
       .child(buttons)
-      .child(div().flex_1().truncate().text_size(12).text_color(warn ? this.tok("warn") : this.tok("text_dim")).tooltip(help).child(help));
+      .child(div().flex_1().truncate().when(true, (el) => textUi(el, this.rules.style, 12, warn ? this.tok("warn") : this.tok("text_dim"))).tooltip(help).child(help));
   }
 
   // The confirm strip: four rows, the same strip as in Waits on you.
@@ -686,17 +686,17 @@ export default class ZndSettings extends View {
     const s = this.strip;
     const box = v_flex().h(r.row_px * r.strip_rows).px(10).py(4).gap(2).bg(this.tok("surface_raised"));
     if (s.phase === "empty") {
-      return box.child(div().text_size(12).text_color(this.tok("text_dim")).child(r.empty_strip));
+      return box.child(div().when(true, (el) => textUi(el, this.rules.style, 12, this.tok("text_dim"))).child(r.empty_strip));
     }
-    box.child(div().truncate().text_size(13).text_color(this.tok("text")).tooltip(s.title).child(s.title));
+    box.child(div().truncate().when(true, (el) => textUi(el, this.rules.style, 13, this.tok("text"))).tooltip(s.title).child(s.title));
     const color = s.ok ? this.tok("text_muted") : this.tok("warn");
     if (s.phase === "dry-running" || s.phase === "running") {
-      box.child(div().text_size(12).text_color(color).child("Working"));
+      box.child(div().when(true, (el) => textMono(el, this.rules.style, 12, color)).child("Working"));
     } else {
       // A dry-run snippet shows its change lines; any other text is one line. The tooltip holds all of it.
       const lines = s.phase === "dry" ? this.snippetLines(s.text) : [];
       for (const l of lines.length > 0 ? lines : [s.text]) {
-        box.child(div().truncate().text_size(12).text_color(color).tooltip(s.text).child(l));
+        box.child(div().truncate().when(true, (el) => textUi(el, this.rules.style, 12, color)).tooltip(s.text).child(l));
       }
     }
     const w = r.words;

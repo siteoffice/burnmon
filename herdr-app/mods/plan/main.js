@@ -452,7 +452,7 @@ function fullLayout(ui, grid, parts) {
   const detail = ui.v_flex().id(parts.id + "-detail").flex_1().min_w(0).h_full().overflow_y_scrollbar().children(parts.detail);
   if (parts.detailScroll) detail.track_scroll(parts.detailScroll);
   const col = ui.v_flex().id(parts.id + "-listcol").w(parts.listPx).flex_none().h_full().min_h(0).child(list);
-  if (more) col.child(ui.h_flex().id(parts.id + "-more").h(grid.row).flex_none().items_center().px(8).text_size(11).text_color(ui.tok("text_muted")).child(more));
+  if (more) col.child(textMono(ui.h_flex().id(parts.id + "-more").h(grid.row).flex_none().items_center().px(8), ui.style, 11, ui.tok("text_muted")).child(more));
   return ui.v_flex().id(parts.id + "-root").size_full().bg(ui.tok("surface"))
     .on_scroll_wheel((e, cx) => { if (parts.onWheel) parts.onWheel(e, cx); })
     .on_size_change((size, cx) => { if (parts.onWidth) parts.onWidth(size.width, cx); })
@@ -473,7 +473,7 @@ function planLayout(ui, grid, parts) {
   const day = ui.v_flex().id(parts.id + "-day").flex_1().min_h(0).w_full().overflow_y_scrollbar().children(parts.day);
   if (parts.dayScroll) day.track_scroll(parts.dayScroll).on_scroll_wheel((e, cx) => cx.notify());
   const dayBox = ui.v_flex().id(parts.id + "-daybox").flex_none().h((parts.dayRows || 5) * grid.row).w_full().px(grid.gap).child(day);
-  if (more) dayBox.child(ui.h_flex().id(parts.id + "-daymore").h(grid.row).flex_none().items_center().text_size(11).text_color(ui.tok("text_muted")).child(more));
+  if (more) dayBox.child(textMono(ui.h_flex().id(parts.id + "-daymore").h(grid.row).flex_none().items_center(), ui.style, 11, ui.tok("text_muted")).child(more));
   return ui.v_flex().id(parts.id + "-root").size_full().bg(ui.tok("surface"))
     .on_scroll_wheel((e, cx) => { if (parts.onWheel) parts.onWheel(e, cx); })
     .on_size_change((size, cx) => { if (parts.onWidth) parts.onWidth(size.width, cx); })
@@ -810,7 +810,7 @@ export default class Plan extends View {
       .border_1().border_color(other ? this.tok(o.line_colour) : accent)
       .when(!other, (el) => el.bg(fill))
       .when(!on, (el) => el.opacity(this.rules.button_off_opacity))
-      .text_color(other ? this.tok(o.text) : accent).text_size(b.size)
+      .when(true, (el) => textUi(el, this.rules.style, b.size, other ? this.tok(o.text) : accent))
       .focus((s) => s.border_2().border_color(this.tok("text")))
       .when(!on && !!offTip, (el) => el.tooltip(offTip))
       .when(on, (el) => el
@@ -842,7 +842,7 @@ export default class Plan extends View {
       .hover((s) => s.bg(this.tok("surface_hover")))
       .active((s) => s.bg(this.tok("surface_selected")))
       .focus((s) => s.border_1().border_color(this.tok("text")))
-      .text_size(c.size).text_color(this.tok(selected ? "text" : "text_dim"))
+      .when(true, (el) => textUi(el, this.rules.style, c.size, this.tok(selected ? "text" : "text_dim")))
       .on_click(() => pick())
       .on_key_down((e) => {
         if (e.keystroke === "enter") pick();
@@ -939,7 +939,7 @@ export default class Plan extends View {
     const folder = sh.chip ? sh.chip.folder : "";
     const foot = doc && doc.has_plan ? [h_flex().h(r.row_px).flex_none().gap(8).items_center()
       .child(this.button("plan-open", w.open_plan, () => this.openInViewer(planFile(r, folder)), open.on && !!folder, true, open.reason))] : [];
-    const ui = { v_flex: v_flex, h_flex: h_flex, div: div, tok: (n) => this.tok(n) };
+    const ui = { v_flex: v_flex, h_flex: h_flex, div: div, tok: (n) => this.tok(n), style: this.rules.style };
     return planLayout(ui, r.grid, {
       id: "plan", head: head, grid: list, day: this.renderDetail(doc, sh, now), foot: foot, footRows: r.foot_rows, dayRows: r.day_rows, dayScroll: this.dayScroll,
       footEmpty: this.ui(div().h(r.grid.row).flex().items_center().truncate().tooltip(w.foot_empty), 11, "text_muted").child(w.foot_empty),

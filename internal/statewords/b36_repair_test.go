@@ -44,6 +44,7 @@ const chain = () => new Proxy(function () {}, { get: (_t, p) => {
   return (...a) => { log.push(String(p)); return chain(); };
 } });
 const div = () => chain();
+const textUi = (el, st, size, col) => el.text_size(size).font_family("ui").text_color(col);
 const tint = (c, a, f) => "#112233" + a;
 const self = {
   rules: { button_off_opacity: 0.4, style: { button: { h: 24, min_w: 72, pad_x: 12, radius: 5, size: 12, min_h: 24, weight: 400, focus_ring: 2 }, button_other: { line_colour: "line", text: "text" }, button_main: {} } },
