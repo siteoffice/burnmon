@@ -72,7 +72,7 @@ func TestPlanWeeksBindingValueNoteAndSave(t *testing.T) {
 
 // Scope step 4: a Save of the page keeps the old weeks of controlcentre.json as it was, whatever the page
 // sends, so the migration read still has it. The horizon is saved by ccPlanWeeksSet only.
-func TestSettingsSetNoLongerWritesWeeks(t *testing.T) {
+func TestSettingsSetKeepsTheOldWeeks(t *testing.T) {
 	e := weeksEnv(t, "", "")
 	e.settingsPath = filepath.Join(e.dataDir, centre.SettingsFile)
 	cur := centre.DefaultSettings()
@@ -99,6 +99,9 @@ func TestPageWeeksRowUsesZndJSON(t *testing.T) {
 	}
 	if sb := pageFunc(t, "settingBase"); !strings.Contains(sb, "key === 'weeks'") || !strings.Contains(sb, "planWeeksSt.weeks") {
 		t.Errorf("settingBase does not read the horizon from planWeeksSt:\n%s", sb)
+	} else if !strings.Contains(sb, "planWeeksSt.note ? 0") {
+		// A bad plan_weeks must leave no button as the base, so choosing 2 weeks turns Save on.
+		t.Errorf("settingBase gives a base that a button equals while the note is set:\n%s", sb)
 	}
 	hs := pageFunc(t, "heldSave")
 	if !strings.Contains(hs, "k !== 'weeks'") {

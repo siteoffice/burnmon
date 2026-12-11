@@ -113,7 +113,7 @@ func bindAll(e bindEnv) {
 	bind("ccPlanWeeksSet", func(weeks int) error {
 		return planWeeksSet(e, weeks)
 	})
-	bind("ccComment",func(req centre.CommentRequest) (centre.CommentResult, error) {
+	bind("ccComment", func(req centre.CommentRequest) (centre.CommentResult, error) {
 		return commentWrite(e, req)
 	})
 	bind("ccPreview", func(req DecisionRequest) (controls.PreviewResult, error) {

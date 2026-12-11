@@ -1587,7 +1587,7 @@ var api = {
   function settingBase(key) {
     if (key === 'panel') return settings.panel_px ? '' : settings.panel;
     if (key === 'git_read') return gitReadSt;
-    if (key === 'weeks') return planWeeksSt.weeks;
+    if (key === 'weeks') return planWeeksSt.note ? 0 : planWeeksSt.weeks; // a bad plan_weeks: no button is the base, so 2 weeks counts as a change
     if (key === 'skin_follow') return !!skinSt.follow;
     return settings[key];
   }
