@@ -206,6 +206,21 @@ func TestB31WordsAndFiles(t *testing.T) {
 	}
 }
 
+// Morning repair B34.1 (a): the recipe says what the record holds, and no longer says it copies the settings file.
+func TestB34RecipeSaysTheRecordHoldsOnlyTheRemovedGroups(t *testing.T) {
+	recipe := readFile(t, "RECIPE.md")
+	for _, need := range []string{"only the removed hook groups", "sha256 of the settings file after Disable", "an `env` block never reaches it", "already sits in the"} {
+		if !strings.Contains(recipe, need) {
+			t.Errorf("RECIPE.md lacks %q", need)
+		}
+	}
+	for _, gone := range []string{"keeps the whole settings file", "exact bytes"} {
+		if strings.Contains(recipe, gone) {
+			t.Errorf("RECIPE.md still says %q", gone)
+		}
+	}
+}
+
 // Run B31, turn B31.4. Finding 5: a row in state "hook missing" has no hook to switch off, so Disable is off
 // with a reason, and Enable keeps its own reason.
 func TestB31DisableIsOffForAHookMissingRow(t *testing.T) {

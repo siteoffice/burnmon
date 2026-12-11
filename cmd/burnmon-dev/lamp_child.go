@@ -46,6 +46,7 @@ type lampChild struct {
 	enabled   func() bool // lamp_enabled as the file says now; nil means on. A lamp closed from its menu saved false before it ended
 
 	syncMu  sync.Mutex     // one file read plus Sync at a time, so the later read of the file wins
+	fileMu  sync.Mutex     // held while burnmon-dev.json is read by a follow-up or replaced by a save: on Windows a rename over a file that is open for reading fails with "Access is denied"
 	pending sync.WaitGroup // follow-ups started by startLampAsync still running (tests wait on it)
 
 	mu       sync.Mutex
@@ -305,14 +306,19 @@ func previewLampKeys(setDir string, keys map[string]any) error {
 
 // syncLampFromFile starts or stops the child from the saved lamp_enabled. The
 // read and the Sync run under syncMu, so two follow-ups never apply an older
-// read of the file after a newer one.
+// read of the file after a newer one. The file is held (fileMu) only while it
+// is read, never while the child starts, so a save waits for the read and not
+// for a slow start.
 func syncLampFromFile(setDir string, c *lampChild) {
 	if c == nil {
 		return
 	}
 	c.syncMu.Lock()
 	defer c.syncMu.Unlock()
-	c.Sync(readLampSettings(setDir).Enabled)
+	c.fileMu.Lock()
+	on := readLampSettings(setDir).Enabled
+	c.fileMu.Unlock()
+	c.Sync(on)
 }
 
 // startLampAsync runs syncLampFromFile on its own goroutine and returns at
@@ -339,7 +345,16 @@ func setLampKey(setDir, key string, value any, c *lampChild) error {
 	if err := checkLampKey(key, value); err != nil {
 		return err
 	}
-	if err := saveDevConfigKey(setDir, key, value); err != nil {
+	// The save renames over burnmon-dev.json, so it waits for a follow-up of an
+	// earlier save that is still reading the file (two quick saves in a row).
+	if c != nil {
+		c.fileMu.Lock()
+	}
+	err := saveDevConfigKey(setDir, key, value)
+	if c != nil {
+		c.fileMu.Unlock()
+	}
+	if err != nil {
 		return err
 	}
 	startLampAsync(setDir, c)

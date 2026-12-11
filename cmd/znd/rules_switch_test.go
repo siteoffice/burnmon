@@ -2,9 +2,12 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -184,7 +187,22 @@ func TestRulesDisableYesWritesPrevRecordAndAudit(t *testing.T) {
 	}
 }
 
-func TestRulesDisableThenEnableGivesTheSameBytes(t *testing.T) {
+// sameDoc says whether two settings files hold the same JSON, whatever their layout.
+func sameDoc(t *testing.T, a, b string) bool {
+	t.Helper()
+	var x, y interface{}
+	if err := json.Unmarshal([]byte(a), &x); err != nil {
+		t.Fatalf("not JSON: %v\n%s", err, a)
+	}
+	if err := json.Unmarshal([]byte(b), &y); err != nil {
+		t.Fatalf("not JSON: %v\n%s", err, b)
+	}
+	xb, _ := json.Marshal(x)
+	yb, _ := json.Marshal(y)
+	return bytes.Equal(xb, yb)
+}
+
+func TestRulesDisableThenEnableGivesTheSameSettings(t *testing.T) {
 	r := newRuleRig(t, ruleSwitchSettings)
 	if code, _, errs := callRulesSwitch(r.d, "disable", "land", "--yes"); code != exitOK {
 		t.Fatalf("disable: exit %d, %q", code, errs)
@@ -196,8 +214,8 @@ func TestRulesDisableThenEnableGivesTheSameBytes(t *testing.T) {
 	if code, _, errs := callRulesSwitch(r.d, "enable", "land", "--yes"); code != exitOK {
 		t.Fatalf("enable: exit %d, %q", code, errs)
 	}
-	if got := r.settings(t); got != ruleSwitchSettings {
-		t.Errorf("enable must give back the same bytes:\n%s", got)
+	if got := r.settings(t); !sameDoc(t, got, ruleSwitchSettings) {
+		t.Errorf("enable must give back the same settings:\n%s", got)
 	}
 	if land := r.rule(t, "land"); land.Disabled {
 		t.Errorf("land must be on again: %+v", land)
@@ -218,12 +236,12 @@ func TestRulesDisableOfTheOnlyGroupOfAnEventDropsTheEventAndEnableBringsItBack(t
 	if code, _, errs := callRulesSwitch(r.d, "enable", "emdash", "--yes"); code != exitOK {
 		t.Fatalf("exit %d, %q", code, errs)
 	}
-	if r.settings(t) != ruleSwitchSettings {
-		t.Errorf("not the same bytes:\n%s", r.settings(t))
+	if !sameDoc(t, r.settings(t), ruleSwitchSettings) {
+		t.Errorf("not the same settings:\n%s", r.settings(t))
 	}
 }
 
-// When the file changed after Disable, Enable cannot write the old bytes: it puts the hook back at its place.
+// When the file changed after Disable, Enable puts the hook back at its place by event and position.
 func TestRulesEnableAfterTheFileChangedReinsertsAtTheOldPlace(t *testing.T) {
 	r := newRuleRig(t, ruleSwitchSettings)
 	if code, _, errs := callRulesSwitch(r.d, "disable", "land", "--yes"); code != exitOK {
@@ -467,7 +485,113 @@ func TestRulesEnableSaysWhatToDoWhenTheRecordWriteFails(t *testing.T) {
 	if code != exitRefused || !strings.Contains(errs, "take the entry for land out by hand") {
 		t.Errorf("exit %d, stderr %q", code, errs)
 	}
-	if got := r.settings(t); got != ruleSwitchSettings {
-		t.Errorf("the hook must be back, byte for byte:\n%s", got)
+	if got := r.settings(t); !sameDoc(t, got, ruleSwitchSettings) {
+		t.Errorf("the hook must be back:\n%s", got)
+	}
+}
+
+// Wilco's call of 2026-12-11: rules-disabled.json is a record of the removed hook groups, never a copy of the
+// settings file. A key such as env, with a secret in it, must never reach the record.
+const ruleEnvSettings = `{"env":{"MADE_UP_VAR":"made-up-env-value-123"},"model":"opus","hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"pwsh -File C:/x/land_apply_ask.ps1","timeout":5}]},{"matcher":"Edit","hooks":[{"type":"command","command":"other.ps1"}]}]}}`
+
+func TestRulesRecordNeverHoldsAKeyOfTheSettingsFile(t *testing.T) {
+	r := newRuleRig(t, ruleEnvSettings)
+	if code, _, errs := callRulesSwitch(r.d, "disable", "land", "--yes"); code != exitOK {
+		t.Fatalf("disable: exit %d, %q", code, errs)
+	}
+	raw, err := os.ReadFile(filepath.Join(r.data, rules.DisabledFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{"made-up-env-value-123", "MADE_UP_VAR", "env", `"model"`, "opus", "before", "other.ps1"} {
+		if strings.Contains(string(raw), bad) {
+			t.Errorf("the record holds %q:\n%s", bad, raw)
+		}
+	}
+	var doc struct {
+		Schema int                               `json:"schema"`
+		Rules  map[string]map[string]interface{} `json:"rules"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	if len(doc.Rules) != 1 {
+		t.Fatalf("one rule is off: %s", raw)
+	}
+	keys := []string{}
+	for k := range doc.Rules["land"] {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	if strings.Join(keys, ",") != "after_sha256,groups" {
+		t.Errorf("per rule only groups and after_sha256, got %v", keys)
+	}
+	sum := sha256.Sum256([]byte(r.settings(t)))
+	if got := doc.Rules["land"]["after_sha256"]; got != hex.EncodeToString(sum[:]) {
+		t.Errorf("after_sha256 must be the sha256 of the settings file after Disable: %v", got)
+	}
+	groups, _ := doc.Rules["land"]["groups"].([]interface{})
+	if len(groups) != 1 {
+		t.Fatalf("one removed group: %v", groups)
+	}
+	g, _ := groups[0].(map[string]interface{})
+	if g["event"] != "PreToolUse" || g["index"] != float64(0) || !strings.Contains(string(raw), "land_apply_ask.ps1") {
+		t.Errorf("the group keeps its event and position: %v", g)
+	}
+	// Enable gives the env block back to the file untouched, and the record is empty again.
+	if code, _, errs := callRulesSwitch(r.d, "enable", "land", "--yes"); code != exitOK {
+		t.Fatalf("enable: exit %d, %q", code, errs)
+	}
+	if !sameDoc(t, r.settings(t), ruleEnvSettings) {
+		t.Errorf("the settings file must be as before:\n%s", r.settings(t))
+	}
+}
+
+// An old record, written before 2026-12-11, holds a before field with the whole settings file. It is read
+// without that field, and the next write of the record drops it.
+func TestRulesOldRecordWithABeforeFieldIsReadAndDropsItOnTheNextWrite(t *testing.T) {
+	r := newRuleRig(t, ruleSwitchSettings)
+	if code, _, errs := callRulesSwitch(r.d, "disable", "land", "--yes"); code != exitOK {
+		t.Fatalf("disable: exit %d, %q", code, errs)
+	}
+	recFile := filepath.Join(r.data, rules.DisabledFile)
+	b, err := os.ReadFile(recFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := strings.Replace(string(b), `"after_sha256"`, `"before": "c2VjcmV0LWNvcHk=", "after_sha256"`, 1)
+	if err := os.WriteFile(recFile, []byte(old), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, errs := callRulesSwitch(r.d, "disable", "emdash", "--yes"); code != exitOK {
+		t.Fatalf("disable emdash: exit %d, %q", code, errs)
+	}
+	b, _ = os.ReadFile(recFile)
+	if strings.Contains(string(b), "before") || strings.Contains(string(b), "c2VjcmV0") {
+		t.Errorf("the next write must drop the old before field:\n%s", b)
+	}
+}
+
+// Enable refuses, with words, when a group with the rule's match text already sits in the settings file.
+func TestRulesEnableRefusesWhenAGroupWithTheSameMatchTextSitsThere(t *testing.T) {
+	r := newRuleRig(t, ruleSwitchSettings)
+	if code, _, errs := callRulesSwitch(r.d, "disable", "land", "--yes"); code != exitOK {
+		t.Fatalf("disable: exit %d, %q", code, errs)
+	}
+	// Someone put a (different) group with the same script back by hand.
+	r.set(t, strings.Replace(r.settings(t), `"PreToolUse": [`, `"PreToolUse": [{"matcher":"Write","hooks":[{"type":"command","command":"pwsh -File D:/mine/land_apply_ask.ps1"}]},`, 1))
+	before := r.settings(t)
+	recBefore, _ := os.ReadFile(filepath.Join(r.data, rules.DisabledFile))
+	for _, flag := range []string{"--dry-run", "--yes"} {
+		code, _, errs := callRulesSwitch(r.d, "enable", "land", flag)
+		if code != exitUsage || !strings.Contains(errs, "land_apply_ask.ps1") || !strings.Contains(errs, "already") {
+			t.Errorf("%s: exit %d, stderr %q: want a refusal that names the match text", flag, code, errs)
+		}
+	}
+	if r.settings(t) != before {
+		t.Error("a refused enable changed the settings file")
+	}
+	if recAfter, _ := os.ReadFile(filepath.Join(r.data, rules.DisabledFile)); !bytes.Equal(recAfter, recBefore) {
+		t.Error("a refused enable changed the record")
 	}
 }

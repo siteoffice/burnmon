@@ -699,7 +699,7 @@ export default class ZndFiles extends View {
   // back: the view before the full Files view, else Terminals.
   back() {
     const v = String(shared("znd.view.before") || "terminals");
-    const child = v !== "files" && ["terminals", "settings", "burn", "git", "rules", "skills", "machine", "world"].indexOf(v) >= 0 ? v : "terminals";
+    const child = v !== "files" && ["terminals", "settings", "burn", "git", "rules", "skills", "machine", "run", "world"].indexOf(v) >= 0 ? v : "terminals";
     setShared("znd.view", child);
     // The value "world" is the body child; every other value is a centre child of the cockpit.
     if (child === "world") {

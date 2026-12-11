@@ -618,7 +618,7 @@ func TestFullViewSource(t *testing.T) {
 	if !regexp.MustCompile(`openInViewer\([\s\S]{0,500}"znd.view.before"[\s\S]{0,400}pane\.split`).MatchString(src) {
 		t.Error("openInViewer must keep the view in znd.view.before and show Terminals before pane.split")
 	}
-	if !strings.Contains(src, `v !== "files" && ["terminals", "settings", "burn", "git", "rules", "skills", "machine", "world"].indexOf(v)`) {
+	if !strings.Contains(src, `v !== "files" && ["terminals", "settings", "burn", "git", "rules", "skills", "machine", "run", "world"].indexOf(v)`) {
 		t.Error("Back must know the views it can return to, world included, and not files")
 	}
 	for _, need := range []string{`h(r.outputs_px)`, `detailPx: r.detail_px`, `.flex_none()`, `.overflow_hidden()`} {
@@ -729,7 +729,7 @@ func TestWiring(t *testing.T) {
 		}
 	}
 	for _, mod := range []string{"burn", "next-move", "station", "rules", "skills", "machine"} {
-		if !strings.Contains(readFile(t, herdrRoot+"/mods/"+mod+"/main.js"), `"files", "world"]`) {
+		if !strings.Contains(readFile(t, herdrRoot+"/mods/"+mod+"/main.js"), `"files", "run", "world"]`) {
 			t.Errorf("%s keptView does not know the files view", mod)
 		}
 	}

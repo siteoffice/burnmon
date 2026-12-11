@@ -24,13 +24,13 @@ type DisabledGroup struct {
 	Group json.RawMessage `json:"group"`
 }
 
-// DisabledEntry is what Disable recorded for one rule: the moved groups, the sha256 of the settings file
-// just after Disable and the settings bytes just before it. Enable writes Before back exactly while the
-// file still has AfterSHA256, and puts the groups back by event and index otherwise.
+// DisabledEntry is what Disable recorded for one rule: the removed groups with their event and position,
+// and the sha256 of the settings file just after Disable. Nothing else of the settings file is kept here,
+// so a secret in another key (env, for one) never reaches this file. Enable puts the groups back by event
+// and position, and uses AfterSHA256 only to say whether the file changed since Disable.
 type DisabledEntry struct {
 	Groups      []DisabledGroup `json:"groups"`
 	AfterSHA256 string          `json:"after_sha256"`
-	Before      []byte          `json:"before"`
 }
 
 // DisabledDoc is the document of DisabledFile.

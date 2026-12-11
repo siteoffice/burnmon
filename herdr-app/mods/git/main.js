@@ -462,7 +462,7 @@ function viewerSteps(view) {
 // layout holds and not the view itself, else Terminals.
 function backChild(own, before) {
   const v = String(before || "");
-  const known = ["terminals", "settings", "burn", "git", "rules", "skills", "machine", "files", "review"];
+  const known = ["terminals", "settings", "burn", "git", "rules", "skills", "machine", "files", "review", "run"];
   return v !== own && known.indexOf(v) >= 0 ? v : "terminals";
 }
 
@@ -881,7 +881,7 @@ export default class Git extends View {
   // back: the view before the full Git view, else Terminals.
   back() {
     const v = String(shared("znd.view.before") || "terminals");
-    const child = this.kind === "review" ? backChild("review", v) : v !== "git" && ["terminals", "settings", "burn"].indexOf(v) >= 0 ? v : "terminals";
+    const child = this.kind === "review" ? backChild("review", v) : v !== "git" && ["terminals", "settings", "burn", "run"].indexOf(v) >= 0 ? v : "terminals";
     setShared("znd.view", child);
     run("layout.select", { stack: "body", child: "cockpit" });
     run("layout.select", { stack: "centre", child: child });

@@ -29,7 +29,9 @@ type ruleMove struct {
 
 // runRulesSwitch is znd rules disable|enable. It switches one of the user's own hook rules. Claude Code has
 // no key that turns one hook off (row S1 of run B31), so Disable moves the hook entries to rules-disabled.json
-// in the data folder and Enable moves them back. A dry run prints the change as a snippet and writes nothing.
+// in the data folder (only the groups with their event and position, and the sha256 of the settings file after
+// Disable) and Enable moves them back, refusing when a hook entry with the rule's match text already sits in
+// the settings file. A dry run prints the change as a snippet and writes nothing.
 // --yes writes the audit line, keeps the file as settings.json.prev and writes the change. A rule that
 // Herdr may not switch (a plugin or project guard, no guard, a Groundwork rule) is refused with exit 2.
 func runRulesSwitch(verb string, args []string, stdout, stderr io.Writer, d deps) int {
@@ -121,7 +123,7 @@ func runRulesSwitch(verb string, args []string, stdout, stderr io.Writer, d deps
 			fmt.Fprintln(stderr, err)
 			return exitFailed
 		}
-		entry = rules.DisabledEntry{AfterSHA256: sumHex(next), Before: old}
+		entry = rules.DisabledEntry{AfterSHA256: sumHex(next)}
 		for _, m := range moves {
 			entry.Groups = append(entry.Groups, rules.DisabledGroup{Event: m.event, Index: m.index, Group: m.group})
 		}
@@ -129,15 +131,18 @@ func runRulesSwitch(verb string, args []string, stdout, stderr io.Writer, d deps
 		for _, g := range entry.Groups {
 			moves = append(moves, ruleMove{event: g.Event, index: g.Index, group: g.Group})
 		}
-		if existed && len(entry.Before) > 0 && sumHex(old) == entry.AfterSHA256 {
-			next = entry.Before
-			note = "the settings file is as Disable left it: the bytes from before Disable are written back"
+		if there := findRuleHooks(hooks, events, rule.Guards); len(there) > 0 {
+			fmt.Fprintf(stderr, "refused: %s already holds a hook entry with %s (%s entry %d): take it out or switch the rule on by hand, nothing is written\n", file, guardTexts(rule.Guards), there[0].event, there[0].index)
+			return exitUsage
+		}
+		next, err = insertMoves(top, hooks, moves)
+		if err != nil {
+			fmt.Fprintln(stderr, err)
+			return exitFailed
+		}
+		if existed && sumHex(old) == entry.AfterSHA256 {
+			note = "the settings file is as Disable left it: the hook entries go back at their place and the layout of the file may differ"
 		} else {
-			next, err = insertMoves(top, hooks, moves)
-			if err != nil {
-				fmt.Fprintln(stderr, err)
-				return exitFailed
-			}
 			note = "the settings file changed since Disable: the hook entries go back at their place and the layout of the file may differ"
 		}
 	}

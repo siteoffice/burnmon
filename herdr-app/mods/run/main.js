@@ -574,7 +574,7 @@ export default class Run extends View {
   // centre child of the cockpit.
   back() {
     const v = String(shared("znd.view.before") || "terminals");
-    const child = v !== VIEW && ["terminals", "settings", "burn", "git", "rules", "skills", "machine", "files", "review", "plan", "hub-pass", "world"].indexOf(v) >= 0 ? v : "terminals";
+    const child = v !== VIEW && ["terminals", "settings", "burn", "git", "rules", "skills", "machine", "files", "review", "plan", "hub-pass", "waits", "world"].indexOf(v) >= 0 ? v : "terminals";
     setShared("znd.view", child);
     if (child === "world") {
       run("layout.select", { stack: "body", child: "world" });

@@ -83,8 +83,9 @@ settings file only.
 
 Claude Code has no key that turns one hook off (checked in the changelog on disk and in the user settings
 file, run B31). So Disable takes the hook entries of the rule out of the settings file and keeps them in
-`rules-disabled.json` in the BurnMon data folder, beside `znd.json`. Enable puts them back: the exact bytes
-from before Disable while the settings file is as Disable left it, else each entry at its old place.
+`rules-disabled.json` in the BurnMon data folder, beside `znd.json`. Enable puts each entry back at its old
+event and position, and refuses with words when a hook entry with the same match text already sits in the
+settings file.
 
 | File or call | Owner | Limit |
 |---|---|---|
@@ -128,7 +129,8 @@ Row results of the first turn of run B6 (2026-12-09), each from files read:
 - Version 1 reads Claude Code only. Two harnesses guarding one rule are not read, and the detail says so.
 - The mod writes no file, so Herdr never reloads it by itself. `znd` writes the settings file, `settings.json.prev`, `rules-disabled.json` and the audit line, and only on Confirm.
 - A rule that is off has no hook in your settings file until you press Enable. Do not delete `rules-disabled.json` while a rule is off: the file holds the only copy of its hook entries, apart from `settings.json.prev`.
-- `rules-disabled.json` keeps the whole settings file as it was before Disable (field `before`, base64), because Enable must write the exact bytes back. If your settings file has an `env` block, its values now also sit in that file in the BurnMon data folder, one copy per rule that is off. `settings.json.prev` holds the same bytes inside the `.claude` folder. Treat both as private.
+- `rules-disabled.json` keeps, per rule that is off, only the removed hook groups (each with its event and position) and the sha256 of the settings file after Disable. No other key of your settings file is ever written there, so an `env` block never reaches it. A file written by an earlier build may still hold a `before` field with a copy of the whole settings file: the next write of the record drops it, and until then treat the file as private. `settings.json.prev` holds the file as it was before the change, inside the `.claude` folder: treat it as private too.
+- Enable puts the groups back by event and position, so the layout of the settings file may differ from before Disable. It refuses when a hook entry with the rule's match text already sits in the file, and writes nothing then.
 - A rule that is off but is no longer switchable (its guard in `rules.json` changed to a plugin, or its match text changed) is refused on Enable, and the refusal names `rules-disabled.json`. A record whose rule id is gone shows as a note in `znd rules --json`.
 - A rule whose hook is not in the settings file reads "hook missing" and has no Disable button ("No hook to switch off").
 - A matcher group that holds more than one hook moves as one group. The dry run lists every command of it.

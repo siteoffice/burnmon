@@ -460,7 +460,7 @@ func TestFullViewSource(t *testing.T) {
 	if !regexp.MustCompile(`openInViewer\([\s\S]{0,500}"znd.view.before"[\s\S]{0,400}pane\.split`).MatchString(src) {
 		t.Error("openInViewer must keep the view in znd.view.before and show Terminals before pane.split")
 	}
-	if !strings.Contains(src, `v !== "machine" && ["terminals", "settings", "burn", "git", "rules", "skills", "files", "world"].indexOf(v)`) {
+	if !strings.Contains(src, `v !== "machine" && ["terminals", "settings", "burn", "git", "rules", "skills", "files", "run", "world"].indexOf(v)`) {
 		t.Error("Back must know the views it can return to, world included, and not machine")
 	}
 	// Rule 6 (run B27): the detail section keeps its fixed width from rules.json and the foot strip its rows, whatever
