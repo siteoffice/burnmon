@@ -14,8 +14,8 @@
 // Words, limits and the argument list live in rules.json. The mod never reads a wall term: znd prints a
 // private skill with its wall name only, and the mod shows "private skill" in place of a name.
 import { View, div } from "gpui-kit";
-import { v_flex, h_flex } from "gpui-base";
-import { appHome, exec, readTextFile, checking, theme, run, props, shared, setShared, spaces, panes, focused, window } from "herdr";
+import { v_flex, h_flex, ScrollHandle } from "gpui-base";
+import { appHome, exec, readTextFile, checking, theme, run, props, shared, setShared, spaces, panes, focused, window, fonts } from "herdr";
 
 // The shared slot: the last report both views read, with the run bookkeeping.
 const SLOT = "znd.skills.state";
@@ -384,16 +384,66 @@ async function znd(rules) {
 // body with the list left and the detail right, and a foot strip across the whole width at the bottom, footRows
 // grid rows high. The list and the detail each scroll inside themselves, both ways; the page never scrolls
 // (rule 11). parts: id, head (children of the head row), list, detail, foot (children of the foot strip),
-// footEmpty (the one muted line when foot is empty), footRows, detailPx. ui holds the gpui builders and tok.
+// footEmpty (the one muted line when foot is empty), footRows, listPx. ui holds the gpui builders and tok.
 function fullLayout(ui, grid, parts) {
   const foot = parts.foot && parts.foot.length > 0 ? parts.foot : [parts.footEmpty];
+  const more = moreBelow(parts.listScroll, grid.row + grid.gap);
+  const list = ui.v_flex().id(parts.id + "-list").flex_1().min_h(0).w_full().gap(grid.gap).overflow_y_scrollbar().children(parts.list);
+  if (parts.listScroll) list.track_scroll(parts.listScroll).on_scroll_wheel((e, cx) => cx.notify());
+  const detail = ui.v_flex().id(parts.id + "-detail").flex_1().min_w(0).h_full().overflow_y_scrollbar().children(parts.detail);
+  if (parts.detailScroll) detail.track_scroll(parts.detailScroll);
+  const col = ui.v_flex().id(parts.id + "-listcol").w(parts.listPx).flex_none().h_full().min_h(0).child(list);
+  if (more) col.child(ui.h_flex().id(parts.id + "-more").h(grid.row).flex_none().items_center().px(8).text_size(11).text_color(ui.tok("text_muted")).child(more));
   return ui.v_flex().id(parts.id + "-root").size_full().bg(ui.tok("surface"))
+    .on_size_change((size, cx) => { if (parts.onWidth) parts.onWidth(size.width, cx); })
     .child(ui.h_flex().id(parts.id + "-head").h(grid.row + grid.gap).flex_none().px(grid.gap).gap(grid.gap).items_center().children(parts.head))
-    .child(ui.h_flex().id(parts.id + "-body").flex_1().min_h(0).gap(grid.gap).px(grid.gap)
-      .child(ui.v_flex().id(parts.id + "-list").flex_1().min_w(0).h_full().overflow_scrollbar().children(parts.list))
-      .child(ui.v_flex().id(parts.id + "-detail").w(parts.detailPx).flex_none().h_full().overflow_scrollbar().children(parts.detail)))
+    .child(ui.h_flex().id(parts.id + "-body").flex_1().min_h(0).gap(grid.gap).px(grid.gap).child(col).child(detail))
     .child(ui.v_flex().id(parts.id + "-foot").w_full().h((parts.footRows || 6) * grid.row).flex_none().px(grid.gap)
       .bg(ui.tok("surface_raised")).overflow_hidden().children(foot));
+}
+
+// Base helpers of run B36: sizes, fonts and the button colour come from the ZND token file, never from rules.json.
+// One copy per mod; the Go test TestBaseHelpersAreTheSameInEveryMod keeps the copies equal.
+function pickFont(list, known) {
+  const names = Array.isArray(list) ? list : [];
+  const have = Array.isArray(known) ? known : [];
+  for (const n of names) if (have.indexOf(n) >= 0) return n;
+  return names.length ? names[names.length - 1] : "";
+}
+function baseOf(tf) {
+  let known = [];
+  try { known = fonts() || []; } catch (e) { known = []; }
+  const f = (tf && tf.fonts) || {};
+  return { layout: (tf && tf.layout) || {}, ui: pickFont(f.ui, known), condensed: pickFont(f.condensed, known), mono: pickFont(f.mono, known) };
+}
+function applyBase(rules, base) {
+  const L = base.layout;
+  if (!rules || !L.grid_row) return;
+  rules.row_px = L.grid_row;
+  rules.chips_px = L.button_h + L.grid_gap;
+  const form = { h: L.button_h, min_h: L.button_h, min_w: L.button_min_w, radius: L.radius_sm, size: L.button_text };
+  const s = rules.style || (rules.style = {});
+  s.button = Object.assign({}, s.button, form);
+  s.chip = Object.assign({}, s.chip, form);
+  s.font_mono = base.mono;
+  s.font_ui = base.ui;
+  s.font_cond = base.condensed;
+  if (rules.strip) rules.strip.button_px = L.button_h;
+}
+function listColumnPx(layout, width) {
+  const cols = (layout && layout.list_column) || [];
+  for (const c of cols) if (c.below === undefined || width < c.below) return c.px;
+  return cols.length ? cols[cols.length - 1].px : 300;
+}
+function tint(colour, alpha, fallback) {
+  return /^#[0-9a-fA-F]{6}$/.test(colour || "") ? colour + alpha : fallback;
+}
+function moreBelow(handle, pitch) {
+  if (!handle || !(pitch > 0)) return "";
+  let left = 0;
+  try { left = handle.content_size().height - handle.offset().y - handle.viewport_size().height; } catch (e) { return ""; }
+  if (!(left > 1)) return "";
+  return "{n} more below".replace("{n}", String(Math.ceil(left / pitch)));
 }
 
 export default class Skills extends View {
@@ -402,6 +452,10 @@ export default class Skills extends View {
     this.kind = given.view || "skills";
     this.rules = null;
     this.tokens = {};
+    this.base = baseOf(null);
+    this.winW = 1536;
+    this.listScroll = ScrollHandle.new();
+    this.detailScroll = ScrollHandle.new();
     this.tokensOk = false;
     this.tokensRead = false;
     this.missingTokens = {};
@@ -429,6 +483,8 @@ export default class Skills extends View {
     const t = await readText(appHome() + "/tokens/znd.json");
     const tf = t.text ? parseJson(t.text) : null;
     this.tokens = (tf && tf.tokens) || {};
+    this.base = baseOf(tf);
+    applyBase(this.rules, this.base);
     this.tokensOk = !!(tf && tf.tokens);
     this.tokensRead = true;
   }
@@ -646,16 +702,18 @@ export default class Skills extends View {
     const on = enabled !== false;
     const b = this.rules.style.button;
     const o = this.rules.style.button_other;
-    return div().id(id).h(b.h).px(b.pad_x).flex().items_center().flex_none().rounded(b.radius).track_focus(this.fh(id))
-      .when(!other, (el) => el.bg(this.tok("button")))
-      .when(!!other, (el) => el.border_1().border_color(this.tok(o.line_colour)))
+    const accent = this.tok("accent");
+    const fill = tint(accent, "26", this.tok("surface_hover"));
+    return div().id(id).h(b.h).min_w(b.min_w).px(b.pad_x).flex().items_center().justify_center().flex_none().rounded(b.radius).track_focus(this.fh(id))
+      .border_1().border_color(other ? this.tok(o.line_colour) : accent)
+      .when(!other, (el) => el.bg(fill))
       .when(!on, (el) => el.opacity(this.rules.button_off_opacity))
-      .text_color(this.tok(other ? o.text : "button_text")).text_size(b.size)
+      .text_color(other ? this.tok(o.text) : accent).text_size(b.size)
       .focus((s) => s.border_2().border_color(this.tok("text")))
       .when(!on && !!offTip, (el) => el.tooltip(offTip))
       .when(on, (el) => el
-        .hover((s) => s.bg(this.tok(other ? "surface_hover" : "accent")))
-        .active((s) => s.bg(this.tok("surface_selected")))
+        .hover((s) => s.bg(other ? this.tok("surface_hover") : tint(accent, "40", this.tok("surface_hover"))))
+        .active((s) => s.bg(other ? this.tok("surface_selected") : tint(accent, "59", this.tok("surface_selected"))))
         .on_click((e, cx) => onClick(e, cx))
         .on_key_down((e, cx) => {
           if (e.keystroke === "enter" || e.keystroke === "space") {
@@ -738,7 +796,8 @@ export default class Skills extends View {
     return fullLayout(ui, r.grid, {
       id: "skills", head: head, list: rows, detail: this.renderDetail(sel), foot: this.renderFoot(sel, cx), footRows: r.foot_rows,
       footEmpty: this.mono(div().h(r.grid.row).flex().items_center().truncate().tooltip(r.words.foot_empty), 11, "text_muted").child(r.words.foot_empty),
-      detailPx: r.detail_px,
+      listPx: listColumnPx(this.base.layout, this.winW), listScroll: this.listScroll, detailScroll: this.detailScroll,
+      onWidth: (w, cx) => { if (Math.abs(w - this.winW) >= 1) { this.winW = w; cx.notify(); } },
     }).track_focus(this.focus)
       .on_mouse_down("back", () => this.back())
       .on_window_mouse_up("back", () => this.back())

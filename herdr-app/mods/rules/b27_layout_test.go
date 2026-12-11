@@ -59,7 +59,8 @@ func fullLayoutJS(t *testing.T) map[string]interface{} {
 	if err != nil {
 		t.Skip("node is not installed")
 	}
-	fn := fnSource(t, readFile(t, "../next-move/main.js"), "fullLayout")
+	src := readFile(t, "../next-move/main.js")
+	fn := fnSource(t, src, "moreBelow") + "\n" + fnSource(t, src, "fullLayout")
 	js := `
 function mk(kind) {
   const el = { kind: kind, calls: [], kids: [] };
@@ -72,15 +73,15 @@ function mk(kind) {
 const ui = { v_flex: () => mk("v"), h_flex: () => mk("h"), div: () => mk("div"), tok: (n) => "tok:" + n };
 ` + fn + `
 const grid = { row: 22, gap: 8 };
-const full = fullLayout(ui, grid, { id: "x", head: [mk("h")], list: [mk("div")], detail: [mk("div")], foot: [], footEmpty: mk("div"), footRows: 6, detailPx: 380 });
+const full = fullLayout(ui, grid, { id: "x", head: [mk("h")], list: [mk("div")], detail: [mk("div")], foot: [], footEmpty: mk("div"), footRows: 6, listPx: 232 });
 const find = (el, id) => { if (el.calls.some((c) => c[0] === "id" && c[1] === id)) return el; for (const k of el.kids) { const r = find(k, id); if (r) return r; } return null; };
 const names = (el) => el.kids.map((k) => (k.calls.find((c) => c[0] === "id") || [])[1]);
 const call = (el, n) => el.calls.filter((c) => c[0] === n).map((c) => c.slice(1));
 const body = find(full, "x-body"), list = find(full, "x-list"), detail = find(full, "x-detail"), foot = find(full, "x-foot");
 console.log(JSON.stringify({
   order: names(full),
-  listScroll: call(list, "overflow_scrollbar").length, detailScroll: call(detail, "overflow_scrollbar").length,
-  footH: call(foot, "h")[0], footKids: foot.kids.length, detailW: call(detail, "w")[0],
+  listScroll: call(list, "overflow_y_scrollbar").length, detailScroll: call(detail, "overflow_y_scrollbar").length,
+  footH: call(foot, "h")[0], footKids: foot.kids.length, listW: call(find(full, "x-listcol"), "w")[0],
   bodyOrder: names(body), pageScroll: call(full, "overflow_scrollbar").length + call(full, "overflow_y_scrollbar").length,
   headH: call(find(full, "x-head"), "h")[0], headPx: call(find(full, "x-head"), "px")[0], headGap: call(find(full, "x-head"), "gap")[0],
   bodyPx: call(body, "px")[0], bodyGap: call(body, "gap")[0], listGap: call(list, "gap"), detailGap: call(detail, "gap")[0],
@@ -108,7 +109,7 @@ func TestFullLayoutHasHeadBodyFootInThatOrderAndScrollsInside(t *testing.T) {
 		t.Errorf("parts in order %v, want x-head, x-body, x-foot", order)
 	}
 	bo, _ := m["bodyOrder"].([]interface{})
-	if len(bo) != 2 || bo[0] != "x-list" || bo[1] != "x-detail" {
+	if len(bo) != 2 || bo[0] != "x-listcol" || bo[1] != "x-detail" {
 		t.Errorf("body holds %v, want the list left and the detail right", bo)
 	}
 	if m["listScroll"].(float64) != 1 || m["detailScroll"].(float64) != 1 {
@@ -123,8 +124,8 @@ func TestFullLayoutHasHeadBodyFootInThatOrderAndScrollsInside(t *testing.T) {
 	if m["footKids"].(float64) != 1 {
 		t.Errorf("an empty foot strip holds one muted line, got %v children", m["footKids"])
 	}
-	if w, _ := m["detailW"].([]interface{}); len(w) != 1 || w[0].(float64) != 380 {
-		t.Errorf("detail width %v, want 380", m["detailW"])
+	if w, _ := m["listW"].([]interface{}); len(w) != 1 || w[0].(float64) != 232 {
+		t.Errorf("list column width %v, want 232 (the detail takes the rest)", m["listW"])
 	}
 }
 
@@ -189,25 +190,31 @@ func TestFullLayoutIsOnTheGrid(t *testing.T) {
 			t.Errorf("%s = %v, want the grid gap 8", k, m[k])
 		}
 	}
-	for _, k := range []string{"detailGap", "footPy", "footGap", "listGap"} {
+	if got, ok := first(m["listGap"]); !ok || got != 8 {
+		t.Errorf("listGap = %v, want the grid gap 8 (rows of 22 px, pitch 30)", m["listGap"])
+	}
+	for _, k := range []string{"detailGap", "footPy", "footGap"} {
 		if got, ok := first(m[k]); ok && got != 0 {
 			t.Errorf("%s = %v, want none or 0 (rows sit on the grid, no 2 or 4 px gaps)", k, m[k])
 		}
 	}
 }
 
-// Every full-view mod sets row_px to whole grid rows (row plus gap, 30), so its list rows share the grid.
+// Run B36: no rules.json holds row_px any more; the token file holds one grid row (22) and one gap (8), so a list
+// pitch is a whole grid row (30).
 func TestEveryFullViewModRowIsAWholeGridRow(t *testing.T) {
+	var l struct {
+		Layout map[string]interface{} `json:"layout"`
+	}
+	if err := json.Unmarshal([]byte(readFile(t, "../../tokens/znd.json")), &l); err != nil {
+		t.Fatal(err)
+	}
+	if int(l.Layout["grid_row"].(float64))+int(l.Layout["grid_gap"].(float64)) != 30 {
+		t.Errorf("row pitch is not 30: %v", l.Layout)
+	}
 	for _, m := range fullViewMods {
-		var rj struct {
-			RowPx int `json:"row_px"`
-			Grid  struct{ Row, Gap int }
-		}
-		if err := json.Unmarshal([]byte(readFile(t, "../"+m+"/rules.json")), &rj); err != nil {
-			t.Fatalf("%s rules.json: %v", m, err)
-		}
-		if rj.RowPx%30 != 0 || rj.RowPx == 0 {
-			t.Errorf("%s: row_px %d is not a whole grid row (a multiple of 22 + 8 = 30)", m, rj.RowPx)
+		if strings.Contains(readFile(t, "../"+m+"/rules.json"), `"row_px"`) {
+			t.Errorf("%s keeps row_px in rules.json", m)
 		}
 	}
 }

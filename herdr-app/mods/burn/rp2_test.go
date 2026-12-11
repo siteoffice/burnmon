@@ -12,7 +12,7 @@ func TestRP2Rule19FiveLooks(t *testing.T) {
 	lines := strings.Split(readFile(t, "main.js"), "\n")
 	n := 0
 	for i, l := range lines {
-		if !strings.Contains(l, ".h(24)") {
+		if !strings.Contains(l, ".h(24)") && !strings.Contains(l, ".h(b.h)") {
 			continue
 		}
 		n++

@@ -362,7 +362,7 @@ func TestRunsOnlyZndRulesJSON(t *testing.T) {
 			t.Errorf("main.js names %s", bad)
 		}
 	}
-	if !strings.Contains(src, `import { View, div } from "gpui-kit";`) || !strings.Contains(src, `import { v_flex, h_flex } from "gpui-base";`) {
+	if !strings.Contains(src, `import { View, div } from "gpui-kit";`) || !strings.Contains(src, `import { v_flex, h_flex, ScrollHandle } from "gpui-base";`) {
 		t.Error("View and div come from gpui-kit, the flex helpers from gpui-base")
 	}
 }

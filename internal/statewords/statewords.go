@@ -3,11 +3,22 @@
 // a screen shows the word. It imports nothing, so every package can read it.
 package statewords
 
-import "strings"
+import (
+	"strconv"
+	"strings"
+)
 
 // Words maps a state name to the word a person reads. Gate 3 of 2026-12-06: the state the code
 // calls "blocked" reads "needs you", in red. Run B9 adds "ready": a spec in the Run panel that waits to be started.
-var Words = map[string]string{"blocked": "needs you", "ready": "ready"}
+var Words = map[string]string{"blocked": "needs you", "ready": "ready",
+	"not built": "not built", "built": "built", "not measured": "not measured", "unknown": "unknown", "reading": "reading", "in use": "in use"}
+
+// MoreBelowPattern is the count row at the end of a list that does not fit (run B36, rule 15): "{n}" is the
+// number of rows below the visible part. The mods draw it from the scroll position.
+const MoreBelowPattern = "{n} more below"
+
+// MoreBelow is the count row text for n rows below the view.
+func MoreBelow(n int) string { return strings.Replace(MoreBelowPattern, "{n}", strconv.Itoa(n), 1) }
 
 // Word is the word for a state name, or the name itself when it has no entry.
 func Word(state string) string {
@@ -66,3 +77,13 @@ var PlanWords = map[string]string{"fixed": "fixed", "planned": "planned"}
 // the "+N more (k live)" line (rule 15). It is not a state of an agent. The Burn mod's rules.json holds the
 // same word; a test keeps the two files equal.
 var BurnWords = map[string]string{"live": "live"}
+
+// AgentWords are the names of the six vendors a unit or session shows (run B36: the word test reads them from the
+// agent_words block of burn and next-move). They are names, not states.
+var AgentWords = map[string]string{"Claude Code": "Claude Code", "Codex": "Codex", "Copilot CLI": "Copilot CLI",
+	"Copilot in VS Code": "Copilot in VS Code", "Cowork": "Cowork", "Hermes": "Hermes"}
+
+// ViewWords are the words of a Git stage, the Hub pass count line and the units line that the word test found in
+// the mods' rules.json and no other map held (run B36). "{n} needs you" is the count form of "needs you".
+var ViewWords = map[string]string{"to do": "to do", "open": "open", "look": "look", "nothing waits": "nothing waits",
+	"no agents": "no agents", "{n} needs you": "{n} needs you"}

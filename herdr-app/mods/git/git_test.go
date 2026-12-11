@@ -527,7 +527,7 @@ func TestNoWrite(t *testing.T) {
 // "Could not find export 'Input' in module 'gpui-kit'").
 func TestImportsFromTheRightModules(t *testing.T) {
 	src := readFile(t, "main.js")
-	if !strings.Contains(src, `import { v_flex, h_flex, Input, InputState, Checkbox } from "gpui-base";`) {
+	if !strings.Contains(src, `import { v_flex, h_flex, Input, InputState, Checkbox, ScrollHandle } from "gpui-base";`) {
 		t.Error("Input, InputState and Checkbox must come from gpui-base")
 	}
 	if !strings.Contains(src, `import { View, div } from "gpui-kit";`) {

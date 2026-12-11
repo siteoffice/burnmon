@@ -436,7 +436,7 @@ func TestRunsOnlyTheTwoZndMachineCommands(t *testing.T) {
 			t.Errorf("main.js names %s", bad)
 		}
 	}
-	if !strings.Contains(src, `import { View, div } from "gpui-kit";`) || !strings.Contains(src, `import { v_flex, h_flex } from "gpui-base";`) {
+	if !strings.Contains(src, `import { View, div } from "gpui-kit";`) || !strings.Contains(src, `import { v_flex, h_flex, ScrollHandle } from "gpui-base";`) {
 		t.Error("View and div come from gpui-kit, the flex helpers from gpui-base")
 	}
 	for _, bad := range []string{".cmdline", "Cmdline", ".terms"} {
@@ -465,17 +465,16 @@ func TestFullViewSource(t *testing.T) {
 	}
 	// Rule 6 (run B27): the detail section keeps its fixed width from rules.json and the foot strip its rows, whatever
 	// they hold; both come from the shared layout.
-	for _, need := range []string{`detailPx: r.detail_px`, `footRows: r.foot_rows`, `fullLayout(ui, r.grid, {`} {
+	for _, need := range []string{`listPx: listColumnPx(`, `footRows: r.foot_rows`, `fullLayout(ui, r.grid, {`} {
 		if !strings.Contains(src, need) {
 			t.Errorf("main.js lacks the fixed size piece %q", need)
 		}
 	}
 	var fixed struct {
-		DetailPX int `json:"detail_px"`
 		FootRows int `json:"foot_rows"`
 	}
-	if err := json.Unmarshal([]byte(readFile(t, "rules.json")), &fixed); err != nil || fixed.DetailPX <= 0 || fixed.FootRows <= 0 {
-		t.Errorf("rules.json needs detail_px and foot_rows above zero: %+v %v", fixed, err)
+	if err := json.Unmarshal([]byte(readFile(t, "rules.json")), &fixed); err != nil || fixed.FootRows <= 0 {
+		t.Errorf("rules.json needs foot_rows above zero: %+v %v", fixed, err)
 	}
 }
 

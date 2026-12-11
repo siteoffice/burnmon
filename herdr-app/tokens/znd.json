@@ -4,6 +4,31 @@
   "radius_ref": 9,
   "grid_row": 22,
   "grid_gap": 8,
+  "layout": {
+    "grid_row": 22,
+    "grid_gap": 8,
+    "units": 190,
+    "units_folded": 48,
+    "rail": 72,
+    "rail_icons_only": 48,
+    "dock": 400,
+    "banner": 64,
+    "burn_line": 36,
+    "scrollbar": 6,
+    "button_h": 24,
+    "button_min_w": 72,
+    "button_text": 12,
+    "radius_sm": 5,
+    "radius_card": 9,
+    "list_column": [{ "below": 1400, "px": 232 }, { "below": 1728, "px": 300 }, { "px": 360 }]
+  },
+  "zoom": { "min": 80, "max": 150, "step": 10 },
+  "breakpoints": { "fold": 1400 },
+  "fonts": {
+    "ui": ["IBM Plex Sans", "Segoe UI"],
+    "condensed": ["IBM Plex Sans Condensed", "IBM Plex Sans", "Segoe UI"],
+    "mono": ["JetBrains Mono", "Consolas"]
+  },
   "skins": {
     "znd-dark": { "label": "night", "radius": 9 },
     "znd-light": { "label": "paper", "radius": 9 },

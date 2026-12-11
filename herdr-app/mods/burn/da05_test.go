@@ -92,7 +92,7 @@ func TestDA05T9BurnLine(t *testing.T) {
 	if !strings.Contains(line, "settings()") && !strings.Contains(src, "settings()") {
 		t.Error("the skin name is not read from settings()")
 	}
-	if !strings.Contains(src, `import { appHome, home, exec, readTextFile, checking, theme, run, props, shared, setShared, terminals, window, spaces, panes, focused, agents, settings } from "herdr";`) {
+	if !strings.Contains(src, `import { appHome, home, exec, readTextFile, checking, theme, run, props, shared, setShared, terminals, window, spaces, panes, focused, agents, settings, fonts } from "herdr";`) {
 		t.Error("main.js does not import agents and settings from herdr")
 	}
 	// The cost text gives way first, so nothing overlaps at 60 percent width (R12).

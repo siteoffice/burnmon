@@ -594,7 +594,7 @@ func TestRunsOnlyTheThreeZndFilesCommands(t *testing.T) {
 			t.Errorf("main.js names %s", bad)
 		}
 	}
-	if !strings.Contains(src, `import { View, div } from "gpui-kit";`) || !strings.Contains(src, `import { v_flex, h_flex } from "gpui-base";`) {
+	if !strings.Contains(src, `import { View, div } from "gpui-kit";`) || !strings.Contains(src, `import { v_flex, h_flex, ScrollHandle } from "gpui-base";`) {
 		t.Error("View and div come from gpui-kit, the flex helpers from gpui-base")
 	}
 	for _, need := range []string{`"--root"`, `"--dir"`, `"--path"`, `"--lines"`} {
@@ -621,7 +621,7 @@ func TestFullViewSource(t *testing.T) {
 	if !strings.Contains(src, `v !== "files" && ["terminals", "settings", "burn", "git", "rules", "skills", "machine", "run", "world"].indexOf(v)`) {
 		t.Error("Back must know the views it can return to, world included, and not files")
 	}
-	for _, need := range []string{`h(r.outputs_px)`, `detailPx: r.detail_px`, `.flex_none()`, `.overflow_hidden()`} {
+	for _, need := range []string{`h(r.outputs_px)`, `listPx: listColumnPx(`, `.flex_none()`, `.overflow_hidden()`} {
 		if !strings.Contains(src, need) {
 			t.Errorf("main.js lacks the fixed size piece %q", need)
 		}
@@ -630,7 +630,7 @@ func TestFullViewSource(t *testing.T) {
 		OutputsPX int `json:"outputs_px"`
 		DetailPX  int `json:"detail_px"`
 	}
-	if err := json.Unmarshal([]byte(readFile(t, "rules.json")), &fixed); err != nil || fixed.OutputsPX <= 0 || fixed.DetailPX <= 0 {
+	if err := json.Unmarshal([]byte(readFile(t, "rules.json")), &fixed); err != nil || fixed.OutputsPX <= 0 {
 		t.Errorf("rules.json needs outputs_px and detail_px above zero: %+v %v", fixed, err)
 	}
 }

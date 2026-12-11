@@ -56,7 +56,6 @@ func TestEveryFullViewModHasLayoutNumbers(t *testing.T) {
 				Gap int `json:"gap"`
 			} `json:"grid"`
 			FootRows int               `json:"foot_rows"`
-			DetailPx int               `json:"detail_px"`
 			Words    map[string]string `json:"words"`
 			// next-move keeps its words at the top of rules.json: its empty strip line is empty_strip.
 			EmptyStrip string `json:"empty_strip"`
@@ -67,8 +66,8 @@ func TestEveryFullViewModHasLayoutNumbers(t *testing.T) {
 		if rj.FootRows < 6 {
 			t.Errorf("%s: foot_rows %d, want at least 6", v.mod, rj.FootRows)
 		}
-		if rj.Grid.Gap == 0 || rj.DetailPx < 1 || rj.DetailPx%rj.Grid.Gap != 0 {
-			t.Errorf("%s: detail_px %d must be set and a multiple of the grid gap %d", v.mod, rj.DetailPx, rj.Grid.Gap)
+		if rj.Grid.Gap == 0 {
+			t.Errorf("%s: grid gap is missing", v.mod)
 		}
 		if rj.Words["foot_empty"] == "" && rj.EmptyStrip == "" {
 			t.Errorf("%s: words.foot_empty is missing (the one muted line of an empty foot strip)", v.mod)
@@ -86,7 +85,7 @@ func TestEveryFullViewPassesGridAndFootRows(t *testing.T) {
 		v := v
 		t.Run(v.mod+"."+v.method, func(t *testing.T) {
 			body := methodSource(t, readFile(t, "../"+v.mod+"/main.js"), v.method)
-			for _, want := range []string{"r.grid", "footRows:", "detailPx:", "footEmpty:"} {
+			for _, want := range []string{"r.grid", "footRows:", "listPx:", "footEmpty:"} {
 				if !strings.Contains(body, want) {
 					t.Errorf("%s.%s lacks %s in its fullLayout call", v.mod, v.method, want)
 				}
