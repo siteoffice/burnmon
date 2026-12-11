@@ -584,8 +584,8 @@ out.failed = waitLine(rules, { chips: [{ name: "hub", folder: "C:\ZND\hub" }], e
 	if got := j(m, "noFolder"); !strings.Contains(got, "No space has a folder") || strings.Contains(got, "reading") {
 		t.Errorf("folder-less spaces: %s", got)
 	}
-	same(t, m, "reading", `{"text":"reading","token":"text_muted"}`)
-	same(t, m, "failed", `{"text":"znd did not answer in 20 s","token":"warn"}`)
+	same(t, m, "reading", `{"text":"reading znd hub","token":"text_muted"}`)
+	same(t, m, "failed", `{"hover":"Install znd from the catalog, then press Refresh","text":"znd hub not read: znd did not answer in 20 s","token":"warn"}`)
 }
 
 // F3: two briefs of two projects with one file name are two rows with two keys.

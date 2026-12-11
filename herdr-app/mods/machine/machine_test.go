@@ -329,8 +329,7 @@ out.n2 = noticeOf(rules, { quick: { doc: {os:"windows"}, err: "boom" } }).head; 
 	if str(t, m, "a") != "from znd machine, read 8 s ago, slow checks 4 min ago" || str(t, m, "b") != "from znd machine, read 8 s ago, slow checks not read yet" {
 		t.Errorf("source lines %q | %q", m["a"], m["b"])
 	}
-	w := loadRules(t).Words
-	if str(t, m, "n0") != w["reading"] || str(t, m, "n1") != "znd not found" || str(t, m, "n2") != "boom" || m["n3"] != nil {
+	if str(t, m, "n0") != "reading znd machine" || str(t, m, "n1") != "znd machine not read" || str(t, m, "n2") != "znd machine not read" || m["n3"] != nil {
 		t.Errorf("notices %v", m)
 	}
 }
@@ -497,14 +496,13 @@ out.ok = sourceLine(rules, q, { doc: {}, err: "", atMs: 60000 }, 300000);`)
 
 // Blind check B8.3 F9: the PATH sentence shows only when znd was not found.
 func TestPathSentenceOnlyWhenZndIsNotFound(t *testing.T) {
-	w := loadRules(t).Words
 	m := runJS(t, `out.a = noticeOf(rules, { quick: { doc: null, err: rules.words.no_znd + ": cannot find" } }).tail;
 out.b = noticeOf(rules, { quick: { doc: null, err: "znd stopped with exit 1: boom" } }).tail;
 out.c = noticeOf(rules, { quick: { doc: null, err: rules.words.timeout } }).tail;`)
-	if str(t, m, "a") != w["needs"] {
-		t.Errorf("a missing znd keeps the PATH sentence, got %q", m["a"])
+	if !strings.Contains(str(t, m, "a"), "Install znd from the catalog") {
+		t.Errorf("a missing znd keeps its to-do, got %q", m["a"])
 	}
-	if str(t, m, "b") != "" || str(t, m, "c") != "" {
+	if strings.Contains(str(t, m, "b"), "Install znd") || strings.Contains(str(t, m, "c"), "Install znd") {
 		t.Errorf("an exit or a timeout must not say znd is missing from the PATH: %q %q", m["b"], m["c"])
 	}
 }

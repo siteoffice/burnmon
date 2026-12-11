@@ -196,11 +196,11 @@ function chipState(rules, chip, rootDoc) {
 // folder each have their own sentence, else the first read is going. Never "reading" for good.
 function waitLine(rules, ctx) {
   const w = rules.words;
-  if (ctx.err) return { text: ctx.err, token: "warn" };
+  if (ctx.err) return { text: rules.view_words.error + ": " + ctx.err, token: "warn", hover: rules.view_words.error_todo };
   const chips = ctx.chips || [];
   if (!chips.length) return { text: w.no_space, token: "text_muted" };
   if (!chips.some((c) => c.folder)) return { text: w.no_folders, token: "text_muted" };
-  return { text: w.reading, token: "text_muted" };
+  return { text: fill(rules.view_words.loading, { source: "znd hub" }), token: "text_muted" };
 }
 
 // stateView: the word, the shape and the colour token of a pass state. A state is never colour alone.
@@ -315,6 +315,13 @@ function briefRows(rules, root) {
 function listFooter(rules, root, shown) {
   const total = (root.counts.new || 0) + (root.counts.changed || 0);
   return total > shown ? fill(rules.words.footer, { shown: shown, total: total }) : "";
+}
+
+// firstBrief: the selection a hub with briefs starts on: the one kept when set, else the newest brief, else null.
+function firstBrief(rules, root, sel) {
+  if (sel) return sel;
+  const first = firstSelection(briefRows(rules, root).map((b) => b.key), "");
+  return first ? { kind: "brief", key: first } : null;
 }
 
 // detailRows: the fields of the selection, each [label, text, colour token, hover]. Nothing selected shows the
@@ -873,11 +880,7 @@ export default class HubPass extends View {
     const sh = this.shown(chips);
     if (sh.doc) this.sel = keepSelection(this.sel, sh.doc);
     // A first selection: the newest brief, so the detail never says "No brief selected" while briefs wait.
-    if (sh.doc && sh.doc.has_hub && !this.sel) {
-      const keys = briefRows(this.rules, sh.doc).map((b) => b.key);
-      const first = firstSelection(keys, "");
-      if (first) this.sel = { kind: "brief", key: first };
-    }
+    if (sh.doc && sh.doc.has_hub && !this.sel) this.sel = firstBrief(this.rules, sh.doc, this.sel);
     return this.kind === "panel" ? this.renderCompact(cx, chips, sh) : this.renderFull(cx, chips, sh);
   }
 

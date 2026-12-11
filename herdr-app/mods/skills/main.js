@@ -290,8 +290,9 @@ function nextSlot(rules, st, res, endMs) {
 // reading, then no skills. null when the skills show.
 function noticeOf(rules, st) {
   const w = rules.words;
-  if (st && st.err) return { head: st.err, tail: w.needs, token: "warn" };
-  if (!st || !st.doc) return { head: w.reading, tail: w.needs, token: "text_muted" };
+  // An error shows the five-state words: the heading, the reason, and the to-do only when znd was not found.
+  if (st && st.err) return { head: rules.view_words.error, tail: String(st.err).indexOf(w.no_znd) === 0 ? st.err + " | " + rules.view_words.error_todo : st.err, token: "warn" };
+  if (!st || !st.doc) return { head: fill(rules.view_words.loading, { source: "znd skills" }), tail: w.needs, token: "text_muted" };
   if (st.doc.skills.length === 0) return { head: rules.view_words.empty, tail: w.empty_help, token: "text_muted" };
   return null;
 }

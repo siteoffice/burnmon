@@ -208,7 +208,7 @@ function sourceLine(rules, st, nowMs) {
 // (rule 20). A failed newer read keeps the old count and names the error.
 function countLine(rules, st, nowMs) {
   const w = rules.words;
-  if (!st || (!st.doc && !st.err)) return { text: w.reading + " | " + w.source_reading, tone: "text_muted" };
+  if (!st || (!st.doc && !st.err)) return { text: fill(rules.view_words.loading, { source: w.source_reading.replace(/^from /, "") }), tone: "text_muted" };
   if (!st.doc) return { text: st.err, tone: "warn" };
   const d = st.doc;
   if (d.store && d.store !== "read") return { text: d.store, tone: "text_muted" };
@@ -430,6 +430,25 @@ function firstSelection(ids, current) {
   const list = ids || [];
   if (current && list.indexOf(current) >= 0) return current;
   return list.length ? list[0] : "";
+}
+
+// firstListedSelection: the selection a view with rows starts on. The newest output when outputs are listed,
+// else the first entry of the open project folder while the project files show, else null.
+function firstListedSelection(rules, outs, listDoc, root, showFiles, nowMs) {
+  if (outs.length > 0) {
+    const rows = outs.map((o) => outputRow(rules, o, nowMs));
+    const at = rows.findIndex((x) => x.key === firstSelection(rows.map((y) => y.key), ""));
+    return at >= 0 ? selOfOutput(rows[at], outs[at]) : null;
+  }
+  if (!showFiles || !listDoc || !Array.isArray(listDoc.entries) || listDoc.entries.length === 0) return null;
+  const rows = listDoc.entries.map((e) => entryRow(rules, e, nowMs));
+  const at = rows.findIndex((x) => x.key === firstSelection(rows.map((y) => y.key), ""));
+  return at >= 0 ? selOfEntry(rows[at], listDoc.entries[at], root) : null;
+}
+
+// hoverText: the parts of a row hover that are set, joined with " | ".
+function hoverText(parts) {
+  return parts.filter((p) => p).join(" | ");
 }
 
 async function readText(path) {
@@ -857,12 +876,10 @@ export default class ZndFiles extends View {
     // A first selection: the newest output, so the detail never says "No file selected" while outputs exist.
     const od = this.cur().outputs;
     const outs = od && od.doc && Array.isArray(od.doc.outputs) ? od.doc.outputs : [];
-    if (this.kind === "files" && !this.sel && outs.length > 0) {
-      const rows = outs.map((o) => outputRow(this.rules, o, Date.now()));
-      const at = rows.findIndex((x) => x.key === firstSelection(rows.map((y) => y.key), ""));
-      if (at >= 0) {
-        this.sel = selOfOutput(rows[at], outs[at]);
-        const first = this.sel;
+    if (this.kind === "files" && !this.sel) {
+      const first = firstListedSelection(this.rules, outs, this.root && this.list ? this.list.doc : null, this.root, this.showFiles, Date.now());
+      if (first) {
+        this.sel = first;
         cx.spawn(async (cx2) => { await this.loadPeek(first, cx2); cx2.notify(); });
       }
     }
@@ -974,7 +991,7 @@ export default class ZndFiles extends View {
       .child(this.button("files-open-folder", w.open_folder, (e, cx2) => this.openFolder(target, cx2), target.on, true, target.reason))] : [];
     // The outputs of the last 24 h lead; the project files sit behind the filter chip.
     const filter = h_flex().id("files-filter-row").h(r.chips_px).px(8).items_center().flex_none()
-      .child(this.button("files-filter", this.showFiles ? w.hide_files : w.show_files, (e, cx2) => { this.showFiles = !this.showFiles; cx2.notify(); }, true, true));
+      .child(this.button("files-filter", w.show_files, (e, cx2) => { this.showFiles = !this.showFiles; cx2.notify(); }, true, !this.showFiles));
     const body = [this.renderOutputs(st, now), filter].concat(this.showFiles ? [this.renderPath(roots), this.renderFiles(roots, now)] : []);
     const ui = { v_flex: v_flex, h_flex: h_flex, div: div, tok: (n) => this.tok(n) };
     return fullLayout(ui, r.grid, {
@@ -1006,6 +1023,10 @@ export default class ZndFiles extends View {
     const doc = st && st.doc;
     const list = v_flex().flex_1().overflow_y_scrollbar();
     const outs = doc && Array.isArray(doc.outputs) ? doc.outputs.slice(0, MAX_ROWS) : [];
+    if (!doc && st && st.err) {
+      list.child(this.mono(div().px(8).pt(4).tooltip(st.err), 13, "warn").child(r.view_words.error));
+      list.child(this.mono(div().px(8).tooltip(r.view_words.error_todo), 11, "text_muted").child(r.view_words.error_todo));
+    }
     if (doc && outs.length === 0 && (!doc.store || doc.store === "read")) {
       list.child(this.mono(div().px(8).pt(4).tooltip(r.view_words.empty), 13, "text_muted").child(r.view_words.empty));
       list.child(this.mono(div().px(8).tooltip(w.empty_help), 11, "text_muted").child(w.empty_help));
@@ -1022,7 +1043,7 @@ export default class ZndFiles extends View {
           if (e.keystroke === "enter") this.clickOutput(row, o, cx2);
         })
         .child(this.mono(div().w(72).flex_none().tooltip(row.word), 11, row.token).child(row.mark + " " + row.word))
-        .child(div().flex_1().min_w(0).truncate().text_size(12).font_family(r.style.font_cond).text_color(this.tok("text")).tooltip(tip + " | " + row.folder + " | " + row.agent).child(row.name))
+        .child(div().flex_1().min_w(0).truncate().text_size(12).font_family(r.style.font_cond).text_color(this.tok("text")).tooltip(hoverText([tip, row.folder, row.agent])).child(row.name))
         .child(this.mono(div().w(52).flex_none().tooltip(row.ageTitle), 11, "text_muted").child(row.age)));
     });
     return v_flex().id("files-outputs").h(r.outputs_px).w_full().flex_none().overflow_hidden()

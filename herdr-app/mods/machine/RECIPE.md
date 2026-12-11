@@ -136,3 +136,5 @@ Row results of the first turn of run B8 (2026-12-09), each from a test on this l
 - The snippets reach the viewer as text through the viewer prop `text`, because the mod writes no file; the viewer shows `title` as its note.
 - The threshold column of the spec is a hover on the value and a line of the detail, because the checks column is narrow.
 - The snippets exist for W5, W9 and W10, and a stop snippet for every lane.
+- The list row of a check holds its value against its limit as text ("12.7/7"), not a bar, because the list column is 232 px at 1152 px and the state word cell takes 104 px; the bar sits in the detail. The row of a lane holds its cores; the age sits in the hover and the start time in the detail (run B40, finding F1 of B40.3).
+- The foot has Show fix, Copy fix and Show stop; the spec of run B40 names Copy fix only. Show fix and Show stop stay because Show stop is the only way to read the stop snippet of a lane. For the gate.

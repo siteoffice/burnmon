@@ -165,6 +165,14 @@ function barModel(rules, check) {
   return { on: true, fill: pct(value), watch: pct(watch), fail: pct(fail), word: verdictWord(rules, check.verdict), token: verdictToken(rules, check.verdict) };
 }
 
+// shortValue: the value against its limit for the list row ("12.7/7"); the limit is the fail line, or the watch
+// line when lower is worse. A check with no bar reads "-". The bar itself sits in the detail.
+function shortValue(rules, check) {
+  if (!barModel(rules, check).on) return rules.words.no_value;
+  const line = rules.lower_worse.indexOf(check.id) >= 0 ? check.threshold_watch : check.threshold_critical;
+  return numText(check.value) + "/" + numText(line);
+}
+
 // laneBarModel: the pair of bars of a lane, CPU cores and memory, each scaled to the biggest lane of the list
 // (at least 1 core and 100 MB, so a small machine load never fills a bar). chosen by lane A, for the gate: a
 // lane has no line of its own, so its bars compare lanes.
@@ -328,8 +336,9 @@ function noticeOf(rules, state) {
   const w = rules.words;
   const q = state ? state.quick : null;
   // The PATH sentence fits only a znd that was not found; an exit or a timeout has its own words in the head.
-  if (q && q.err) return { head: q.err, tail: String(q.err).indexOf(w.no_znd) === 0 ? w.needs : "", token: "warn" };
-  if (!q || !q.doc) return { head: w.reading, tail: w.needs, token: "text_muted" };
+  // An error shows the five-state words: the heading, the reason, and the to-do only when znd was not found.
+  if (q && q.err) return { head: rules.view_words.error, tail: String(q.err).indexOf(w.no_znd) === 0 ? q.err + " | " + rules.view_words.error_todo : q.err, token: "warn" };
+  if (!q || !q.doc) return { head: fill(rules.view_words.loading, { source: "znd machine" }), tail: w.needs, token: "text_muted" };
   return null;
 }
 
@@ -930,7 +939,6 @@ export default class Machine extends View {
       const key = checkKey(check);
       const selected = sel && checkKey(sel) === key && this.detailOf === "check";
       const value = valueText(r, check);
-      const bm = barModel(r, check);
       return h_flex().id("machine-check-" + check.id).h(r.row_px).px(8).gap(8).items_center().track_focus(this.fh("row-" + key))
         .bg(selected ? this.tok("surface_selected") : this.tok("surface"))
         .hover((s) => s.bg(this.tok("surface_hover")))
@@ -939,11 +947,11 @@ export default class Machine extends View {
           if (e.keystroke === "enter") this.selectRow("check", key, cx2);
         })
         .tooltip(lineText(r, check) ? value + " | " + lineText(r, check) : value)
-        .child(this.mono(div().w(96).flex_none().tooltip(check.verdict), 11, verdictToken(r, check.verdict)).child(verdictMark(r, check.verdict) + " " + verdictWord(r, check.verdict)))
+        .child(this.mono(div().w(104).flex_none().tooltip(check.verdict), 11, verdictToken(r, check.verdict)).child(verdictMark(r, check.verdict) + " " + verdictWord(r, check.verdict)))
         .child(div().flex_1().min_w(0).truncate().text_size(12).font_family(r.style.font_cond).text_color(this.tok("text")).child(check.id + " " + check.name))
-        .child(bm.on ? this.bar(bm, 40, r.bar.h) : div().w(40).h(r.bar.h).flex_none());
+        .child(this.mono(div().w(56).flex_none().tooltip(value), 11, "text_muted").child(shortValue(r, check)));
     });
-    return [this.column(c, [[c[0].toUpperCase(), 96], [c[1].toUpperCase()], ["", 40]])].concat(rows);
+    return [this.column(c, [[c[0].toUpperCase(), 104], [c[1].toUpperCase()], [c[2].toUpperCase(), 56]])].concat(rows);
   }
 
   // renderLanes: one dense row per lane, the most cores first. The list scrolls inside itself.
@@ -951,7 +959,7 @@ export default class Machine extends View {
     const r = this.rules;
     const w = r.words;
     const cols = r.lanes_columns;
-    const head = this.column(cols, [[cols[0].toUpperCase(), 96], [cols[1].toUpperCase()], [cols[2].toUpperCase(), 44]]);
+    const head = this.column(cols, [[cols[0].toUpperCase(), 104], [cols[1].toUpperCase()], [cols[2].toUpperCase(), 44]]);
     const list = [];
     if (m.lanes.length === 0) {
       list.push(this.mono(div().p(10), 13, "text_muted").child(w.no_lanes));
@@ -968,10 +976,10 @@ export default class Machine extends View {
         .on_key_down((e, cx2) => {
           if (e.keystroke === "enter") this.selectRow("lane", key, cx2);
         })
-        .tooltip(l.kind + " | " + l.owner)
-        .child(this.mono(div().w(96).flex_none().tooltip(l.verdict), 11, verdictToken(r, l.verdict)).child(verdictMark(r, l.verdict) + " " + verdictWord(r, l.verdict)))
+        .tooltip(l.kind + " | " + l.owner + " | " + age)
+        .child(this.mono(div().w(104).flex_none().tooltip(l.verdict), 11, verdictToken(r, l.verdict)).child(verdictMark(r, l.verdict) + " " + verdictWord(r, l.verdict)))
         .child(div().flex_1().min_w(0).truncate().text_size(12).font_family(r.style.font_cond).text_color(this.tok("text")).child(name))
-        .child(this.mono(div().w(44).flex_none().tooltip(l.started_at ? fmtExact(Date.parse(l.started_at)) : ""), 11, "text_muted").child(age)));
+        .child(this.mono(div().w(44).flex_none().tooltip(l.started_at ? fmtExact(Date.parse(l.started_at)) : ""), 11, "text_muted").child(coresText(l.cpu_cores))));
     });
     return [head].concat(list);
   }
@@ -987,6 +995,16 @@ export default class Machine extends View {
     const rows = (showLane ? laneDetail(r, lane) : checkDetail(r, check)).map((l) => h_flex().min_h(r.row_px).gap(8).items_start()
       .child(this.mono(div().w(70).flex_none(), 11, "text_muted").child(l[0]))
       .child(this.mono(div().flex_1().tooltip(l[1]), 12, l[2]).child(l[1])));
+    if (!showLane) {
+      // The bar of a check left the list row (the value text took its place); it sits in the detail.
+      const bm = barModel(r, check);
+      if (bm.on) {
+        rows.push(h_flex().min_h(r.row_px).gap(8).items_center()
+          .child(this.mono(div().w(70).flex_none(), 11, "text_muted").child(w.label_value))
+          .child(this.bar(bm, r.bar.w, r.bar.h))
+          .child(this.mono(div().flex_none().tooltip(valueText(r, check)), 12, "text_muted").child(shortValue(r, check))));
+      }
+    }
     if (showLane) {
       // The CPU and memory bars of a lane left the list row (a 232 px column has no room); they sit in its detail.
       const lb = laneBarModel(r, lane, m.lanes);

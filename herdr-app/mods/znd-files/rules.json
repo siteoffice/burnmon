@@ -66,7 +66,6 @@
     "open_folder": "Open folder",
     "off_no_folder": "no folder for this row",
     "show_files": "Project files",
-    "hide_files": "Hide project files",
     "label_folder": "FOLDER",
     "no_project": "No project is open. Open a terminal in a project folder.",
     "pick_folder": "Pick a folder",

@@ -241,8 +241,9 @@ function nextSlot(rules, st, res, endMs) {
 // reading, then no rules. null when the rules show.
 function noticeOf(rules, st) {
   const w = rules.words;
-  if (st && st.err) return { head: st.err, tail: w.needs, token: "warn" };
-  if (!st || !st.doc) return { head: w.reading, tail: w.needs, token: "text_muted" };
+  // An error shows the five-state words: the heading, the reason, and the to-do only when znd was not found.
+  if (st && st.err) return { head: rules.view_words.error, tail: String(st.err).indexOf(w.no_znd) === 0 ? st.err + " | " + rules.view_words.error_todo : st.err, token: "warn" };
+  if (!st || !st.doc) return { head: fill(rules.view_words.loading, { source: "znd rules" }), tail: w.needs, token: "text_muted" };
   if (st.doc.rules.length === 0) return { head: rules.view_words.empty, tail: w.empty_help, token: "text_muted" };
   return null;
 }
@@ -856,7 +857,7 @@ export default class Rules extends View {
       .on_key_down((e, cx2) => {
         if (e.keystroke === "enter") this.selectRule(rule.id, cx2);
       })
-      .child(this.mono(div().w(96).flex_none().tooltip(rule.state), 11, stateToken(r, rule.state)).child(state))
+      .child(this.mono(div().w(104).flex_none().tooltip(rule.state), 11, stateToken(r, rule.state)).child(state))
       .child(div().flex_1().min_w(0).truncate().text_size(12).font_family(r.style.font_cond).text_color(this.tok("text")).tooltip(rule.sentence).child(rule.sentence));
   }
 

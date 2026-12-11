@@ -105,5 +105,5 @@
     "detail_hover": "Click a check or a lane to see its fields"
   },
   "checks_columns": ["verdict", "check", "value"],
-  "lanes_columns": ["verdict", "label", "age"]
+  "lanes_columns": ["verdict", "label", "cores"]
 }

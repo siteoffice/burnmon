@@ -501,13 +501,13 @@ out.n2 = noticeOf(rules, s2).head; out.n1 = noticeOf(rules, s1); out.n0 = notice
 	if j("s4") != `["",70000,70000]` {
 		t.Errorf("a good run clears the error: %s", j("s4"))
 	}
-	if got := str(t, m, "n2"); got != "znd not found; install it from the catalog: program not found" {
+	if got := str(t, m, "n2"); got != "znd rules not read" {
 		t.Errorf("the notice must show the error with a report held: %q", got)
 	}
 	if m["n1"] != nil {
 		t.Errorf("a good report with rules has no notice: %v", m["n1"])
 	}
-	if got := str(t, m, "n0"); got != loadRules(t).Words["reading"] {
+	if got := str(t, m, "n0"); got != "reading znd rules" {
 		t.Errorf("no slot reads %q", got)
 	}
 }

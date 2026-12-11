@@ -86,7 +86,8 @@ func TestInfoEveryViewSelectsAFirstRow(t *testing.T) {
 		"hub-pass":  {"  render(cx) {", "  renderNoTokens"},
 	}
 	for m, span := range want {
-		if !strings.Contains(between(modSource(t, m), span[0], span[1]), "firstSelection(") {
+		body := between(modSource(t, m), span[0], span[1])
+		if !strings.Contains(body, "firstSelection(") && !strings.Contains(body, "firstListedSelection(") && !strings.Contains(body, "firstBrief(") {
 			t.Errorf("%s does not pick a first selection", m)
 		}
 	}
@@ -212,7 +213,7 @@ func TestInfoListRowsHaveWordFirstAndOneShortCell(t *testing.T) {
 		}
 		for i, c := range cells {
 			n, _ := strconv.Atoi(c[1])
-			if i == 0 && (n < 72 || n > 96) {
+			if i == 0 && (n < 72 || n > 104) {
 				t.Errorf("%s: word cell %d px", m, n)
 			}
 			if i > 0 && n > 56 && m != "machine" {
@@ -268,8 +269,8 @@ func TestInfoDetailsCarryWhatLeftTheRow(t *testing.T) {
 func TestMachineListHasTheBarAndCopyFix(t *testing.T) {
 	src := modSource(t, "machine")
 	checks := between(src, "  renderChecks(checks, sel) {", "  // renderLanes")
-	if !strings.Contains(checks, "this.bar(bm,") || !strings.Contains(checks, "bm.on") {
-		t.Error("machine check rows lost the bar")
+	if !strings.Contains(checks, "shortValue(") || strings.Contains(checks, "this.bar(") {
+		t.Error("machine check rows hold the value text and not the bar (the bar sits in the detail)")
 	}
 	full := between(src, "  renderFull(cx) {", "  column(headText")
 	for _, need := range []string{"machine-copy-fix", "w.copy_fix", "write_to_clipboard"} {

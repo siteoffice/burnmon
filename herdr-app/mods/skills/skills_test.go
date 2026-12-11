@@ -345,13 +345,13 @@ out.empty = noticeOf(rules, { doc: { skills: [] }, err: "" }).head;`)
 	if j("s4") != `["",70000,70000]` {
 		t.Errorf("a good run clears the error: %s", j("s4"))
 	}
-	if got := str(t, m, "n2"); got != "znd not found; install it from the catalog: program not found" {
+	if got := str(t, m, "n2"); got != "znd skills not read" {
 		t.Errorf("the notice must show the error with a report held: %q", got)
 	}
 	if m["n1"] != nil {
 		t.Errorf("a good report with skills has no notice: %v", m["n1"])
 	}
-	if got := str(t, m, "n0"); got != loadRules(t).Words["reading"] {
+	if got := str(t, m, "n0"); got != "reading znd skills" {
 		t.Errorf("no slot reads %q", got)
 	}
 	if got := str(t, m, "empty"); got != "No skills found" {
