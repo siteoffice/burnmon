@@ -6,8 +6,8 @@ package statewords
 import "strings"
 
 // Words maps a state name to the word a person reads. Gate 3 of 2026-12-06: the state the code
-// calls "blocked" reads "needs you", in red.
-var Words = map[string]string{"blocked": "needs you"}
+// calls "blocked" reads "needs you", in red. Run B9 adds "ready": a spec in the Run panel that waits to be started.
+var Words = map[string]string{"blocked": "needs you", "ready": "ready"}
 
 // Word is the word for a state name, or the name itself when it has no entry.
 func Word(state string) string {
@@ -26,9 +26,10 @@ func Cap(state string) string {
 	return strings.ToUpper(w[:1]) + w[1:]
 }
 
-// RuleWords are the three states of a rule in the Rules panel (rule 15, one word per meaning). The
-// mod's rules.json holds the same three words; a test keeps the two files equal.
-var RuleWords = map[string]string{"guarded": "guarded", "by hand": "by hand", "hook missing": "hook missing"}
+// RuleWords are the four states of a rule in the Rules panel (rule 15, one word per meaning). "off" is a
+// rule its owner switched off from Herdr (run B31). The mod's rules.json holds the same four words; a test
+// keeps the two files equal.
+var RuleWords = map[string]string{"guarded": "guarded", "by hand": "by hand", "hook missing": "hook missing", "off": "off"}
 
 // SkillWords are the four verdicts of a skill in the Skills panel (rule 15). "needs you" is not one of
 // them: it means a person waits. The mod's rules.json holds the same four words; a test keeps the two
@@ -60,3 +61,8 @@ var HubWords = map[string]string{"new": "new", "changed": "changed", "waiting": 
 // Neither is the state of an agent, so no state word is reused. The mod's rules.json holds the same two words; a
 // test keeps the two files equal.
 var PlanWords = map[string]string{"fixed": "fixed", "planned": "planned"}
+
+// BurnWords is the one word of the Burn foot strip that no other map holds: a session that is live, used in
+// the "+N more (k live)" line (rule 15). It is not a state of an agent. The Burn mod's rules.json holds the
+// same word; a test keeps the two files equal.
+var BurnWords = map[string]string{"live": "live"}

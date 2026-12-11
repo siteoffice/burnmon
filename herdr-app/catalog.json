@@ -111,7 +111,7 @@
     "id": "rules",
     "kind": "mod",
     "title": "Rules",
-    "does": "Lists every rule ZND keeps, who guards it and what it caught; runs znd rules, which only reads.",
+    "does": "Lists the rules ZND keeps and who guards them; switches your own hook rules off and on.",
     "needs": ["groundwork-layout", "znd", "znd-viewer"],
     "recommends": [],
     "source": { "repo": "burnmon", "folder": "herdr-app/mods/rules" },
@@ -182,6 +182,18 @@
     "platforms": ["windows", "macos"],
     "recipe": "herdr-app/mods/hub-pass/RECIPE.md",
     "view": "hub-pass"
+  },
+  {
+    "id": "run",
+    "kind": "mod",
+    "title": "Run",
+    "does": "Lists specs ready to start and flows that run; starts one through Foreman after you confirm.",
+    "needs": ["groundwork-layout", "znd", "znd-viewer"],
+    "recommends": [],
+    "source": { "repo": "burnmon", "folder": "herdr-app/mods/run" },
+    "platforms": ["windows", "macos"],
+    "recipe": "herdr-app/mods/run/RECIPE.md",
+    "view": "run"
   },
   {
     "id": "station",

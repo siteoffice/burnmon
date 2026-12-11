@@ -19,6 +19,7 @@ var fullViews = []struct{ mod, method string }{
 	{"rules", "renderFull"},
 	{"plan", "renderFull"},
 	{"hub-pass", "renderFull"},
+	{"run", "renderFull"},
 	{"skills", "renderFull"},
 	{"machine", "renderFull"},
 	{"next-move", "renderWaits"},
@@ -122,6 +123,7 @@ func TestReviewPlanPassHaveCompactPanels(t *testing.T) {
 		{"git", "review", "panel-review"},
 		{"plan", "plan", "panel-plan"},
 		{"hub-pass", "pass", "panel-pass"},
+		{"run", "run", "panel-run"},
 	}
 	var layout map[string]interface{}
 	if err := json.Unmarshal([]byte(readFile(t, "../../layouts/groundwork.json")), &layout); err != nil {
@@ -142,7 +144,7 @@ func TestReviewPlanPassHaveCompactPanels(t *testing.T) {
 // A mod that calls props() must import it from "herdr": `herdr-app check` fails with "props is not defined"
 // at init otherwise (found at the check of turn B27.2, Plan and Pass).
 func TestEveryModThatCallsPropsImportsIt(t *testing.T) {
-	for _, m := range []string{"git", "burn", "znd-files", "rules", "plan", "hub-pass", "next-move", "skills", "machine"} {
+	for _, m := range []string{"git", "burn", "znd-files", "rules", "plan", "hub-pass", "run", "next-move", "skills", "machine"} {
 		src := readFile(t, "../"+m+"/main.js")
 		if !strings.Contains(src, "props()") {
 			continue

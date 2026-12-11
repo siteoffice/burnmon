@@ -63,6 +63,8 @@ type deps struct {
 	hub func() hubEnv
 	// meter is where znd meter looks; nil means there is nothing to read or change.
 	meter func() meterEnv
+	// run is where znd run looks for Foreman; nil means there is nothing to run.
+	run func() runEnv
 	// stdin is what znd meter write reads; nil means an empty input.
 	stdin io.Reader
 }
@@ -106,6 +108,7 @@ func realDeps() deps {
 		review:    func() reviewEnv { return realReviewEnv(exeDir, dataDir) },
 		hub:       func() hubEnv { return realHubEnv(exeDir, dataDir) },
 		meter:     func() meterEnv { return realMeterEnv(exeDir, dataDir) },
+		run:       func() runEnv { return realRunEnv(exeDir, dataDir) },
 		stdin:     os.Stdin,
 		zndConfig: func() (controlsenv.ZndConfig, error) { return controlsenv.LoadZndConfig(exeDir, dataDir) },
 		env: func(z controlsenv.ZndConfig) controls.Env {
@@ -131,6 +134,7 @@ const usage = "usage: znd answer <gate-wait-id> approve|send-back (--dry-run | -
 	"       znd settings set <key> <value> (--dry-run | --yes)\n" +
 	"       znd skin --json   (read command)\n" +
 	"       znd rules --json   (read command)\n" +
+	"       znd rules disable|enable <id> (--dry-run | --yes)\n" +
 	"       znd skills --json   (read command)\n" +
 	"       znd machine --json [--full]   (read command)\n" +
 	"       znd files outputs --json [--since <hours>] [--limit <n>]   (read command)\n" +
@@ -139,8 +143,12 @@ const usage = "usage: znd answer <gate-wait-id> approve|send-back (--dry-run | -
 	"       znd review show --json --cwd <repo> --pr <n|current>   (read command)\n" +
 	"       znd review diff --json --cwd <repo> --pr <n|current> --file <path> [--lines <n>]   (read command)\n" +
 	"       znd hub show --json --root <folder> [--root <folder> ...]   (read command)\n" +
+	"       znd hub deadlines --json --root <folder>   (read command)\n" +
 	"       znd plan show --json --root <folder> [--root <folder> ...] [--weeks 2|4]   (read command)\n" +
-	"       znd meter write   (status line command: reads JSON on standard input, always exits 0)\n" +
+	"       znd run list --json   (read command)\n" +
+		"       znd run start --spec <path> (--dry-run | --yes)\n" +
+		"       znd run quick --project <name> --text \"<one line>\" (--dry-run | --yes)\n" +
+		"       znd meter write   (status line command: reads JSON on standard input, always exits 0)\n" +
 	"       znd meter install [--claude-settings <file>] (--dry-run | --yes)\n" +
 	"       znd meter uninstall [--claude-settings <file>] (--dry-run | --yes)"
 
@@ -185,6 +193,8 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		return runPlan(args[1:], stdout, stderr, d)
 	case "meter":
 		return runMeter(args[1:], stdout, stderr, d)
+	case "run":
+		return runZnd(args[1:], stdout, stderr, d)
 	case "--version":
 		fmt.Fprintln(stdout, versionLine())
 		return exitOK

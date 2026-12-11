@@ -31,7 +31,7 @@ func readFile(t *testing.T, rel string) string {
 // pureFns are the top-level functions of main.js that the scenarios may call.
 var pureFns = []string{"pad2", "fmtExact", "fmtAge", "fill", "firstLine", "stateWord", "stateMark", "stateToken", "sortRules",
 	"countLine", "sourceLine", "guardText", "catchesText", "lastCatchText", "wallText", "openSource", "parseReport", "reportProblem",
-	"rejectedText", "errorText", "runDue", "gridH", "gridPlan", "compactRows", "pickRule", "logLines", "nextSlot", "noticeOf", "viewOpened", "viewerSteps"}
+	"rejectedText", "errorText", "switchArgv", "switchInfo", "stripShown", "stripLines", "switchResult", "runDue", "gridH", "gridPlan", "compactRows", "pickRule", "logLines", "nextSlot", "noticeOf", "viewOpened", "viewerSteps"}
 
 func fnSource(t *testing.T, src, name string) string {
 	t.Helper()
@@ -129,13 +129,13 @@ func TestStateWordsMarksAndTokens(t *testing.T) {
 			t.Errorf("state %q: mod word %q, word file %q", state, r.StateWords[state], word)
 		}
 	}
-	if len(r.StateWords) != len(statewords.RuleWords) || len(r.StateWords) != 3 {
-		t.Errorf("mod has %d state words, word file %d, want 3", len(r.StateWords), len(statewords.RuleWords))
+	if len(r.StateWords) != len(statewords.RuleWords) || len(r.StateWords) != 4 {
+		t.Errorf("mod has %d state words, word file %d, want 4", len(r.StateWords), len(statewords.RuleWords))
 	}
-	if r.StateMarks["hook missing"] != "square" || r.StateMarks["guarded"] != "round" || r.StateMarks["by hand"] != "round" {
+	if r.StateMarks["hook missing"] != "square" || r.StateMarks["guarded"] != "round" || r.StateMarks["by hand"] != "round" || r.StateMarks["off"] != "round" {
 		t.Errorf("marks %v", r.StateMarks)
 	}
-	want := map[string]string{"guarded": "state_working", "by hand": "state_idle", "hook missing": "state_needs_you"}
+	want := map[string]string{"guarded": "state_working", "by hand": "state_idle", "hook missing": "state_needs_you", "off": "state_idle"}
 	for s, tok := range want {
 		if r.StateTokens[s] != tok {
 			t.Errorf("token of %q = %q, want %q", s, r.StateTokens[s], tok)
@@ -343,18 +343,19 @@ out.row = rules.grid.row; out.gap = rules.grid.gap;`)
 	}
 }
 
-// The mod starts only znd, with the one argument list of rules.json, and writes no file.
+// The mod starts only znd, with the argument lists of rules.json (the read and the switch, run B31), and
+// writes no file.
 func TestRunsOnlyZndRulesJSON(t *testing.T) {
 	r := loadRules(t)
 	if r.Program != "znd" || strings.Join(r.Argv, " ") != "rules --json" {
 		t.Errorf("program %q argv %v", r.Program, r.Argv)
 	}
 	src := readFile(t, "main.js")
-	if n := strings.Count(src, "exec("); n != 1 {
-		t.Errorf("main.js calls exec %d times, want 1", n)
+	if n := strings.Count(src, "exec("); n != 2 {
+		t.Errorf("main.js calls exec %d times, want 2 (the read and the switch)", n)
 	}
-	if !strings.Contains(src, "exec(PROGRAM, rules.argv") {
-		t.Error("exec must run PROGRAM with the argv of rules.json")
+	if !strings.Contains(src, "exec(PROGRAM, rules.argv") || !strings.Contains(src, "exec(PROGRAM, switchArgv(rules, verb, id, flag)") {
+		t.Error("exec must run PROGRAM with an argv of rules.json")
 	}
 	for _, bad := range []string{"writeTextFile", "writeFile", "appendFile", "rmFile", "removeFile", "child_process", "spawn(\"", "shell"} {
 		if strings.Contains(src, bad) {
@@ -376,10 +377,10 @@ func TestFullViewSource(t *testing.T) {
 			t.Errorf("main.js lacks %q", need)
 		}
 	}
-	// No button acts: nothing in the mod asks for a confirm.
-	for _, bad := range []string{"--yes", "--dry-run", "Confirm"} {
-		if strings.Contains(src, bad) {
-			t.Errorf("main.js names %q, but no button of this panel acts", bad)
+	// Rule A5 is lifted for the own rules (run B31): Disable and Enable work like the Skills buttons.
+	for _, need := range []string{`"rules-disable"`, `"rules-enable"`, `"rules-confirm"`, `"rules-cancel"`, `"--dry-run"`, `"--yes"`} {
+		if !strings.Contains(src, need) {
+			t.Errorf("main.js lacks %q", need)
 		}
 	}
 	// The five looks of rule 19 on every button, and the keyboard.
@@ -401,7 +402,7 @@ func TestRecipeParts(t *testing.T) {
 		}
 		last = i
 	}
-	for _, line := range []string{"runs: znd rules --json\n", "acts: no\n"} {
+	for _, line := range []string{"runs: znd rules --json, znd rules disable, znd rules enable\n", "acts: yes\n"} {
 		if !strings.Contains(r, "\n"+line) {
 			t.Errorf("RECIPE.md lacks the line %q", strings.TrimSpace(line))
 		}
@@ -461,12 +462,12 @@ func TestWiring(t *testing.T) {
 		}
 	}
 	for _, mod := range []string{"burn", "next-move", "station"} {
-		if !strings.Contains(readFile(t, herdrRoot+"/mods/"+mod+"/main.js"), `["terminals", "settings", "burn", "git", "rules", "skills", "machine", "files", "world"]`) {
+		if !strings.Contains(readFile(t, herdrRoot+"/mods/"+mod+"/main.js"), `["terminals", "settings", "burn", "git", "rules", "skills", "machine", "files", "run", "world"]`) {
 			t.Errorf("%s keptView does not know the rules view", mod)
 		}
 	}
 	// Back knows the same views as the other mods, the world view included, and never its own (F7).
-	if !strings.Contains(readFile(t, "main.js"), `["terminals", "settings", "burn", "git", "skills", "machine", "files", "world"].indexOf(v)`) {
+	if !strings.Contains(readFile(t, "main.js"), `["terminals", "settings", "burn", "git", "skills", "machine", "files", "run", "world"].indexOf(v)`) {
 		t.Error("Back must know the views it can return to, world included, and not rules")
 	}
 	if !regexp.MustCompile(`child === "world"[\s\S]{0,120}layout\.select", \{ stack: "body", child: "world"`).MatchString(readFile(t, "main.js")) {

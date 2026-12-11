@@ -10,6 +10,10 @@
 // A headline can name a person or a client. It stays in this instance: the mod never puts the document into a
 // shared value, a log line or another mod. The view reads only while it shows (the on-demand rule).
 //
+// A second read command, `znd hub deadlines --json --root <hub>`, lists the open rows of DEADLINES.md of the shown
+// hub. The full view draws them as a Deadlines section under the briefs; the compact card shows the nearest open
+// date with its project. It only reads, as the first one does.
+//
 // The pure rules sit at the top as plain functions (the state, the state line, the rows, the detail, the Open
 // state, the redraw rule, the answer order); the Go tests run them in node. The class below only draws and
 // calls them. Words, limits and the argument list live in rules.json.
@@ -402,6 +406,99 @@ function gridH(rules, n) {
   return n * rules.grid.row + Math.max(0, n - 1) * rules.grid.gap;
 }
 
+// dayOf: the local day of a time as YYYY-MM-DD, the form a deadline date has.
+function dayOf(ms) {
+  const d = new Date(ms);
+  return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
+}
+
+// deadlineRows: the rows of the deadlines document in the order znd returns them (date, nearest first). A row dated
+// today or earlier needs you now: the needs-you colour and the square mark (rule A6). Other rows get the round mark
+// and the text colour. A state is never colour alone: each row shows its state word and its mark.
+function deadlineRows(rules, doc, todayStr) {
+  const w = rules.words;
+  return ((doc && doc.rows) || []).map((r) => {
+    const needs = !!r.date && r.date <= todayStr;
+    const item = r.item === "private row" ? w.private_row : r.item;
+    return {
+      key: "dl|" + r.line, date: r.date || w.no_date, rawDate: r.date || "", state: r.state, word: w["deadline_" + r.state] || r.state,
+      project: r.project || "", item: item, line: r.line, needs: needs,
+      mark: rules.deadline_marks[needs ? "square" : "round"], token: needs ? "state_needs_you" : "text",
+      hover: item + " | " + fill(w.line_hover, { line: r.line }),
+    };
+  });
+}
+
+// nearestDeadline: the one line of the compact card: the nearest open date with its project, or the sentence that
+// says no row has a date. A date of today or earlier takes the needs-you colour.
+function nearestDeadline(rules, doc, todayStr) {
+  const w = rules.words;
+  let best = null;
+  for (const r of (doc && doc.rows) || []) {
+    if (r.date && (!best || r.date < best.date)) best = r;
+  }
+  if (!best) return { text: w.compact_none, token: "text_muted" };
+  return { text: fill(w.next_deadline, { date: best.date, project: best.project || "" }).trim(), token: best.date <= todayStr ? "state_needs_you" : "text" };
+}
+
+// deadlineState: what the Deadlines section shows for the shown hub folder: its rows, one note line and the
+// footer. A list that belongs to another folder is not shown. A failed run keeps the last good list and the note
+// says why, so old data never looks fresh.
+function deadlineState(rules, dl, folder, todayStr) {
+  const w = rules.words;
+  if (!dl || dl.folder !== folder) return { rows: [], note: w.reading, footer: "" };
+  if (!dl.doc) return { rows: [], note: dl.err || w.reading, footer: "" };
+  const rows = deadlineRows(rules, dl.doc, todayStr);
+  const total = dl.doc.total || 0;
+  return {
+    rows: rows,
+    note: dl.err || dl.doc.problem || (rows.length ? "" : w.no_deadlines),
+    footer: total > rows.length ? fill(w.footer, { shown: rows.length, total: total }) : "",
+  };
+}
+
+// nextDeadlines: the slot of the deadlines list after a run for one folder. A good run replaces the list. A failed
+// run keeps the last good list of the same folder and sets the error; a list of another folder is dropped.
+function nextDeadlines(rules, dl, folder, res, endMs) {
+  const old = dl && dl.folder === folder ? dl : { doc: null, atMs: 0 };
+  let err = "";
+  let doc = old.doc;
+  let atMs = old.atMs;
+  if (res.rejected) {
+    err = rejectedText(rules, res.stderr);
+  } else if (res.code !== 0) {
+    const line = firstLine(res.stderr);
+    err = rules.words.deadlines_err + (line ? ": " + line : "");
+  } else {
+    const p = parseDeadlines(rules, res.stdout);
+    err = p.err;
+    if (p.doc) {
+      doc = p.doc;
+      atMs = endMs;
+    }
+  }
+  return { folder: folder, doc: doc, err: err, atMs: atMs, endMs: endMs, running: false };
+}
+
+// deadlinesStale: true when the deadlines slot holds another folder than the shown one, which happens when a run for hub
+// A ends after the chip of hub B was picked. The list of B then has to run once more.
+function deadlinesStale(dl, shownFolder) {
+  return !!(dl && shownFolder && dl.folder !== shownFolder);
+}
+
+// parseDeadlines: the document of znd hub deadlines, or the reason it cannot be read.
+function parseDeadlines(rules, text) {
+  if (!String(text || "").trim()) return { doc: null, err: rules.words.no_output };
+  let doc = null;
+  try {
+    doc = JSON.parse(text);
+  } catch (e) {
+    return { doc: null, err: rules.words.bad_output };
+  }
+  if (!doc || !Array.isArray(doc.rows)) return { doc: null, err: rules.words.bad_output };
+  return { doc: doc, err: "" };
+}
+
 // keepSelection: the selection survives a redraw when its brief or project still exists, else it is cleared.
 function keepSelection(sel, root) {
   if (!sel || !root) return null;
@@ -482,6 +579,8 @@ export default class HubPass extends View {
     this.missingTokens = {};
     this.st = null;
     this.heldStart = 0;
+    this.dl = null;
+    this.dlHeld = 0;
     this.runFolders = [];
     this.chipFolder = "";
     this.sel = null;
@@ -531,6 +630,27 @@ export default class HubPass extends View {
     this.heldStart = now;
     this.runFolders = folders;
     this.st = nextSlot(this.rules, prev, res, Date.now());
+    await this.runDeadlines();
+  }
+
+  // runDeadlines: the second read command, for the hub folder that shows: one run at a time, the answer of a later
+  // run is never overwritten by an earlier one. A shown chip that is no hub has no list to read.
+  async runDeadlines() {
+    if (!this.rules) return;
+    const sh = this.shown(this.chips());
+    const folder = sh.chip && sh.doc && sh.doc.has_hub ? sh.chip.folder : "";
+    if (!folder) return;
+    const now = Date.now();
+    const prev = this.dl;
+    if (isBusy(this.rules, prev, now)) return;
+    this.dl = Object.assign({}, prev || { folder: folder, doc: null, err: "", atMs: 0, endMs: 0 }, { running: true, startMs: now });
+    const res = await znd(this.rules, this.rules.deadlines_argv.concat(["--root", folder]));
+    if (!acceptAnswer(this.dlHeld, now)) return;
+    this.dlHeld = now;
+    this.dl = nextDeadlines(this.rules, prev, folder, res, Date.now());
+    // The chip may have changed while this run went; read the list of the hub that shows now (once per change).
+    const sh2 = this.shown(this.chips());
+    if (deadlinesStale(this.dl, sh2.chip && sh2.doc && sh2.doc.has_hub ? sh2.chip.folder : "")) await this.runDeadlines();
   }
 
   // Redraw: on opening, then 60 s after the last run ended, while the view shows. A 5 s timer only decides
@@ -619,7 +739,7 @@ export default class HubPass extends View {
   // centre child of the cockpit.
   back() {
     const v = String(shared("znd.view.before") || "terminals");
-    const child = v !== VIEW && ["terminals", "settings", "burn", "git", "rules", "skills", "machine", "files", "review", "world"].indexOf(v) >= 0 ? v : "terminals";
+    const child = v !== VIEW && ["terminals", "settings", "burn", "git", "rules", "skills", "machine", "files", "review", "run", "world"].indexOf(v) >= 0 ? v : "terminals";
     setShared("znd.view", child);
     if (child === "world") {
       run("layout.select", { stack: "body", child: "world" });
@@ -703,6 +823,10 @@ export default class HubPass extends View {
     const pick = () => {
       this.chipFolder = chip.folder;
       this.sel = null;
+      cx.spawn(async (cx2) => {
+        await this.runDeadlines();
+        cx2.notify();
+      });
       cx.notify();
     };
     return div().id("hub-chip-" + chip.name + "-" + chip.folder).h(c.h).px(c.pad_x).flex().items_center().flex_none().rounded(c.radius)
@@ -751,6 +875,9 @@ export default class HubPass extends View {
     const inbox = inboxState(r, doc);
     const folder = sh.chip ? sh.chip.folder : "";
     if (doc && doc.has_hub) {
+      const ds = deadlineState(r, this.dl, folder, dayOf(now));
+      const near = ds.rows.length ? nearestDeadline(r, this.dl.doc, dayOf(now)) : { text: ds.note || w.compact_none, token: "text_muted" };
+      card.child(this.mono(div().h(r.grid.row).flex().items_center().truncate().tooltip(near.text), 12, near.token).child(near.text));
       card.child(h_flex().h(r.grid.row).items_center().gap(6)
         .child(this.button("hub-panel-inbox", w.open_inbox, () => this.openInViewer(inboxFile(folder)), inbox.on && !!folder, true, inbox.reason)));
     }
@@ -786,7 +913,7 @@ export default class HubPass extends View {
     });
     const list = [];
     if (extra) list.push(extraRow);
-    list.push(chipRow, this.renderProjects(doc, now), this.renderBriefs(doc, chips, now));
+    list.push(chipRow, this.renderProjects(doc, now), this.renderBriefs(doc, chips, now), this.renderDeadlines(doc, sh, now));
     const open = openState(r, doc || { new: [], changed: [], counts: { new: 0, changed: 0 } }, this.sel);
     const inbox = inboxState(r, doc);
     const folder = sh.chip ? sh.chip.folder : "";
@@ -879,6 +1006,32 @@ export default class HubPass extends View {
       if (foot) list.child(this.mono(div().h(r.row_px).px(8).flex().items_center(), 12, "text_muted").child(foot));
     }
     return v_flex().w_full().child(this.column([[w.col_date, 90], [w.col_state, 80], [w.col_project, 120], [w.col_headline]])).child(list);
+  }
+
+  // renderDeadlines: the open rows of DEADLINES.md of the shown hub, under the briefs, in a section of its own that
+  // keeps its size and scrolls inside itself (rules 6 and 11). A row dated today or earlier uses the needs-you
+  // colour and the square mark. A hub only; a space that is no hub has no list.
+  renderDeadlines(doc, sh, now) {
+    const r = this.rules;
+    const w = r.words;
+    const list = v_flex().flex_1().overflow_y_scrollbar();
+    if (doc && doc.has_hub) {
+      const ds = deadlineState(r, this.dl, sh.chip ? sh.chip.folder : "", dayOf(now));
+      if (ds.note) list.child(this.mono(div().h(r.row_px).px(8).flex().items_center().truncate().tooltip(ds.note), 12, ds.rows.length ? "warn" : "text_muted").child(ds.note));
+      ds.rows.forEach((d) => {
+        list.child(h_flex().id("hub-dl-" + d.key).h(r.row_px).px(8).gap(8).items_center()
+          .child(this.mono(div().w(14).flex_none().tooltip(d.word), 12, d.token).child(String.fromCodePoint(d.mark)))
+          .child(this.mono(div().w(90).flex_none().tooltip(d.rawDate), 12, d.needs ? d.token : "text_muted").child(d.date))
+          .child(this.mono(div().w(80).flex_none().tooltip(d.word), 12, d.state === "partial" ? "state_idle" : "text_muted").child(d.word))
+          .child(this.mono(div().w(120).flex_none().truncate().tooltip(d.project), 12, "text_muted").child(d.project))
+          .child(this.mono(div().flex_1().truncate().tooltip(d.hover), 13, "text").child(d.item)));
+      });
+      if (ds.footer) list.child(this.mono(div().h(r.row_px).px(8).flex().items_center(), 12, "text_muted").child(ds.footer));
+    }
+    return v_flex().id("hub-deadlines").h(r.deadlines_px).w_full().flex_none().overflow_hidden()
+      .child(h_flex().h(r.row_px).px(8).items_center().child(this.label(w.deadlines_label, "accent")))
+      .child(this.column([[w.col_due, 104], [w.col_state, 80], [w.col_project, 120], [w.col_item]]))
+      .child(list);
   }
 
   // renderDetail: the children of the detail section, always shown. For the selected brief or project its fields;

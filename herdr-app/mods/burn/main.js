@@ -242,6 +242,7 @@ function flatten(doc) {
       tokens: Number(s.tokens) || 0,
       eur: live ? s.cost * (fx[folder] || 0) : (s.cost && s.cost.eur) || 0,
       noPrice: !!s.no_price,
+      live: live,
     });
     for (const sub of s.subagents || []) add(sub);
   };
@@ -257,6 +258,7 @@ function detailRows(data, detail) {
   const u = (data.units || []).find((x) => x.project === detail);
   if (u && Array.isArray(u.sessions)) {
     return u.sessions.map((s) => ({
+      id: s.id || "",
       vendor: s.vendor || "",
       agent: s.agent || "",
       model: s.model || "",
@@ -264,11 +266,36 @@ function detailRows(data, detail) {
       tokens: Number(s.tokens) || 0,
       eur: (s.cost && s.cost.eur) || 0,
       noPrice: !!s.no_price,
+      // live: BurnMon marks a session of its live list (run B32); an older one writes no mark.
+      live: !!s.live,
       sinceTokens: s.tokens_since_start === undefined ? null : Number(s.tokens_since_start) || 0,
       sinceEur: s.cost_since_start ? s.cost_since_start.eur || 0 : null,
     }));
   }
   return data.sessions.filter((s) => s.folder === detail).map((s) => Object.assign({ sinceTokens: null, sinceEur: null }, s));
+}
+
+// stripRows: the order and the cut of the foot strip (run B32). Groups: a session that asks for a look
+// (state "waiting"), a live one at work, a live idle one (state "dormant"), the rest (ended, dormant, unknown;
+// a row that is not live counts as the rest, it is not running). Inside a group tokens high first, a tie keeps
+// the order of the input. With more rows than detail_rows the last line takes the place of the last row and
+// names how many of the hidden rows are live. Words come from rules.json.
+function stripRows(rules, all) {
+  const group = (s) => {
+    if (s.state === "waiting") return 0;
+    if (!s.live) return 3;
+    return s.state === "dormant" ? 2 : 1;
+  };
+  const sorted = all.map((s, i) => ({ s: s, i: i, g: group(s) }));
+  sorted.sort((a, b) => a.g - b.g || b.s.tokens - a.s.tokens || a.i - b.i);
+  const rows = sorted.map((x) => x.s);
+  if (rows.length <= rules.detail_rows) return { shown: rows, more: "" };
+  const shown = rows.slice(0, rules.detail_rows - 1);
+  const hidden = rows.slice(shown.length);
+  const liveHidden = hidden.filter((s) => s.live).length;
+  let more = fill(rules.words.more, { n: hidden.length });
+  if (liveHidden > 0) more += fill(rules.words.live_hidden, { k: liveHidden, live: rules.words.live });
+  return { shown: shown, more: more };
 }
 
 // burnReads: whether a view of this mod shows, so the data timer may read. The burn line shows all the
@@ -530,7 +557,7 @@ export default class Burn extends View {
   // Terminals.
   keptView(own) {
     const v = String(shared("znd.view.before") || "terminals");
-    return v !== own && ["terminals", "settings", "burn", "git", "rules", "skills", "machine", "files", "world"].indexOf(v) >= 0 ? v : "terminals";
+    return v !== own && ["terminals", "settings", "burn", "git", "rules", "skills", "machine", "files", "run", "world"].indexOf(v) >= 0 ? v : "terminals";
   }
 
   // backView: show the view kept before an entry's view, else Terminals.
@@ -962,9 +989,8 @@ export default class Burn extends View {
     if (!this.detail || !st.data) {
       return [div().h(r.grid.row).flex().items_center().text_size(12).text_color(this.tok("text_dim")).child(w.detail_empty)];
     }
-    const all = detailRows(st.data, this.detail);
-    const shown = all.length > r.detail_rows ? all.slice(0, r.detail_rows - 1) : all;
-    const rows = shown.map((s) => {
+    const strip = stripRows(r, detailRows(st.data, this.detail));
+    const rows = strip.shown.map((s) => {
       const cost = fmtCost(r, s.eur, s.noPrice);
       // The hover of a figure holds the lifetime total with the words "since start" when BurnMon wrote one.
       const tokTip = s.sinceTokens === null ? String(s.tokens) : String(s.tokens) + " (" + fmtTokens(r, s.sinceTokens) + " " + w.since_start + ")";
@@ -977,8 +1003,8 @@ export default class Burn extends View {
         .child(div().w(80).text_size(12).text_color(this.tok("text")).tooltip(tokTip).child(fmtTokens(r, s.tokens)))
         .child(div().w(90).truncate().text_size(12).text_color(this.tok("text")).tooltip(costTip).child(cost));
     });
-    if (all.length > shown.length) {
-      rows.push(div().h(r.row_px).flex().items_center().text_size(12).text_color(this.tok("text_dim")).child("+" + (all.length - shown.length) + " more"));
+    if (strip.more) {
+      rows.push(div().h(r.row_px).flex().items_center().text_size(12).text_color(this.tok("text_dim")).child(strip.more));
     }
     return rows;
   }

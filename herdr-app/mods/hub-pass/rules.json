@@ -2,6 +2,7 @@
   "schema": 1,
   "program": "znd",
   "argv": ["hub", "show", "--json"],
+  "deadlines_argv": ["hub", "deadlines", "--json"],
   "reads": ["catalog.json", "tokens/znd.json"],
   "herdr_commands": ["pane.split", "pane.close"],
   "timeout_ms": 20000,
@@ -13,10 +14,11 @@
   "state_px": 56,
   "chips_px": 32,
   "project_rows_px": 140,
+  "deadlines_px": 240,
   "detail_px": 384,
   "foot_rows": 6,
   "grid": { "row": 22, "gap": 8 },
-  "compact": { "max_rows": 3, "card_rows": 6 },
+  "compact": { "max_rows": 3, "card_rows": 7 },
   "button_off_opacity": 0.45,
   "style": {
     "font_mono": "JetBrains Mono",
@@ -36,6 +38,7 @@
   "state_shapes": { "done": "check", "waiting": "clock", "late": "exclamation", "empty": "ring", "unknown": "question" },
   "state_tokens": { "done": "state_done", "waiting": "state_idle", "late": "warn", "empty": "text_muted", "unknown": "text_muted" },
   "marks": { "check": 10003, "clock": 9719, "exclamation": 33, "ring": 9675, "question": 63, "chip": 9679 },
+  "deadline_marks": { "round": 9679, "square": 9632 },
   "brief_words": { "new": "new", "changed": "changed" },
   "brief_tokens": { "new": "accent", "changed": "state_idle" },
   "exit_text": {
@@ -106,6 +109,18 @@
     "off_select": "select a brief first",
     "off_outside": "this brief is outside the project tree",
     "off_inbox": "no inbox file in this project",
-    "hidden": "(hidden)"
+    "hidden": "(hidden)",
+    "deadlines_label": "DEADLINES",
+    "col_due": "DUE",
+    "col_item": "ITEM",
+    "private_row": "private row",
+    "no_deadlines": "No open deadlines in DEADLINES.md",
+    "no_date": "no date",
+    "next_deadline": "{date} {project}",
+    "compact_none": "no dated deadline",
+    "line_hover": "DEADLINES.md line {line}",
+    "deadline_partial": "partial",
+    "deadline_open": "open",
+    "deadlines_err": "znd hub deadlines could not read"
   }
 }

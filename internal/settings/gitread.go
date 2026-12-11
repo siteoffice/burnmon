@@ -46,6 +46,12 @@ func SetGitRead(exeDir, dataDir, value string) error {
 	if !s.Allowed(value) {
 		return fmt.Errorf("git_read must be %s", s.AllowedList())
 	}
+	return setKey(exeDir, dataDir, idGitRead, value)
+}
+
+// setKey writes one string key to znd.json (beside the exe first, else in dataDir) through SetRaw, so
+// every other key and its bytes stay. The value must be checked by the caller.
+func setKey(exeDir, dataDir, key, value string) error {
 	file, exists, _ := Locate(exeDir, dataDir)
 	data := []byte("{}\n")
 	if exists {
@@ -55,7 +61,7 @@ func SetGitRead(exeDir, dataDir, value string) error {
 		}
 		data = b
 	}
-	out, err := SetRaw(data, idGitRead, value)
+	out, err := SetRaw(data, key, value)
 	if err != nil {
 		return fmt.Errorf("%s: %w", file, err)
 	}

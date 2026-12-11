@@ -94,7 +94,8 @@ also one with no turn in the last 30 minutes (0 tokens), and every session with 
 (`dormant` for a session that is only a list row or only in the chart), `tokens` and `cost` (the last 30 minutes, from the same
 chart buckets as the row, so the items add up to the row), `tokens_since_start` and `cost_since_start` (the
 lifetime figures of the live session or list row, absent for a session only the chart knows) and `no_price`
-(omitted when false). `vendor`, `agent` and `model` are empty for a session only the chart knows. Items sort by `tokens` descending, then by `id`. `znd live --json` prints it too.
+(omitted when false) and `live` (true for a session of the live list, also a silent one; omitted when false;
+added in run B32, still version 1). `vendor`, `agent` and `model` are empty for a session only the chart knows. Items sort by `tokens` descending, then by `id`. `znd live --json` prints it too.
 
 `burn_units_total` (added in run RP, still version 1) is the sum of every item of `burn_units[]`,
 written by the same function (`BurnUnitsTotal`): `tokens`, `cost` (same shape as below, the label is

@@ -333,7 +333,9 @@ var api = {
   skin: function(){ return ccSkin() },
   skinFollowSet: function(f){ return ccSkinFollowSet(f) },
   gitRead: function(){ return ccGitRead() },
-  gitReadSet: function(v){ return ccGitReadSet(v) }
+  gitReadSet: function(v){ return ccGitReadSet(v) },
+  planWeeks: function(){ return ccPlanWeeks() },
+  planWeeksSet: function(w){ return ccPlanWeeksSet(w) }
 };
 (function(){
   var NS = 'http://www.w3.org/2000/svg';
@@ -533,6 +535,8 @@ var api = {
   var skinSt = {follow: true, applied: false, light: false, line: ''};
   // gitReadSt: the saved value of the setting git_read of znd.json (off, local, github), read with the skin.
   var gitReadSt = 'local';
+  // planWeeksSt: the saved horizon, plan_weeks of znd.json (weeks 2 or 4), and a note when that value is bad.
+  var planWeeksSt = {weeks: 2, note: ''};
 
   function modeAttr() {
     var root = document.documentElement;
@@ -556,6 +560,15 @@ var api = {
     if (document.hidden) return;
     Promise.resolve(api.skin()).then(skinApply, function() {});
     Promise.resolve(api.gitRead()).then(function(v) { if (v !== gitReadSt) { gitReadSt = v; heldRebase(); } }, function() {});
+    Promise.resolve(api.planWeeks()).then(function(v) {
+      if (v.weeks !== planWeeksSt.weeks || v.note !== planWeeksSt.note) { planWeeksSt = v; paintPlanWeeksNote(); heldRebase(); }
+    }, function() {});
+  }
+
+  // paintPlanWeeksNote: the line under the Planning horizon row, the words of znd plan show for a bad plan_weeks.
+  function paintPlanWeeksNote() {
+    var n = document.getElementById('planweeksline');
+    if (n) { n.textContent = planWeeksSt.note; n.title = planWeeksSt.note; n.hidden = planWeeksSt.note === ''; }
   }
 
   // panelWidth: the dragged width while set, else the preset's.
@@ -1574,6 +1587,7 @@ var api = {
   function settingBase(key) {
     if (key === 'panel') return settings.panel_px ? '' : settings.panel;
     if (key === 'git_read') return gitReadSt;
+    if (key === 'weeks') return planWeeksSt.note ? 0 : planWeeksSt.weeks; // a bad plan_weeks: no button is the base, so 2 weeks counts as a change
     if (key === 'skin_follow') return !!skinSt.follow;
     return settings[key];
   }
@@ -1696,7 +1710,7 @@ var api = {
     hd.flash = false;
     lockHeld(true);
     paintHeld();
-    var ownKeys = Object.keys(hd.settings).filter(function(k) { return k !== 'skin_follow' && k !== 'git_read'; });
+    var ownKeys = Object.keys(hd.settings).filter(function(k) { return k !== 'skin_follow' && k !== 'git_read' && k !== 'weeks'; });
     if (ownKeys.length) {
       chain = chain.then(function() {
         var s = {width: settings.width, menu: settings.menu, weeks: settings.weeks, theme: settings.theme, git_prs: !!settings.git_prs,
@@ -1723,6 +1737,15 @@ var api = {
         return Promise.resolve(api.gitReadSet(hd.settings.git_read)).then(function() {
           gitReadSt = hd.settings.git_read;
           delete hd.settings.git_read;
+        });
+      });
+    }
+    // The planning horizon lives in znd.json too, with its own write.
+    if ('weeks' in hd.settings) {
+      chain = chain.then(function() {
+        return Promise.resolve(api.planWeeksSet(hd.settings.weeks)).then(function() {
+          planWeeksSt = {weeks: hd.settings.weeks, note: ''};
+          delete hd.settings.weeks;
         });
       });
     }
@@ -1847,7 +1870,12 @@ var api = {
     }
     row('width', 'Screen use', 'How much of the screen width the app takes.', [[60, '60%'], [80, '80%'], [100, '100%']]);
     row('menu', 'Menu', 'Icons with text, or icons only.', [['text', 'Icons and text'], ['icons', 'Icons only']]);
-    row('weeks', 'Planning horizon', 'Weeks shown on the Planning page.', [[2, '2 weeks'], [4, '4 weeks']]);
+    row('weeks', 'Planning horizon', 'Weeks shown on the Planning page. The same setting as in Herdr.', [[2, '2 weeks'], [4, '4 weeks']]);
+    var weeksLine = h('p', 'rootline', planWeeksSt.note);
+    weeksLine.id = 'planweeksline';
+    weeksLine.hidden = planWeeksSt.note === '';
+    weeksLine.title = planWeeksSt.note;
+    pane.appendChild(weeksLine);
     row('theme', 'Theme', 'Also at the top right of every page.', [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']]);
     row('skin_follow', 'ZND skin', 'Takes the colours of the current skin from Herdr, or keeps this app\'s own look.',
       [[true, 'Follow'], [false, 'Opt out']]);

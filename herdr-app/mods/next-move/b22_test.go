@@ -144,15 +144,15 @@ func TestB22CentreField(t *testing.T) {
 		if e.ID == "pass" {
 			want = "hub-pass"
 		}
-		if (e.ID != "waits" && e.ID != "burn" && e.ID != "git" && e.ID != "rules" && e.ID != "skills" && e.ID != "machine" && e.ID != "files" && e.ID != "review" && e.ID != "plan" && e.ID != "pass") || e.Centre != want {
-			t.Errorf("rail %q sets centre %q: only waits (run B27), burn (run B22), git (run B5), rules (run B6), skills (run B7), machine (run B8), files (run B10), review (run B11), plan (run B12) and pass (run B13) set it", e.ID, e.Centre)
+		if (e.ID != "waits" && e.ID != "burn" && e.ID != "git" && e.ID != "rules" && e.ID != "skills" && e.ID != "machine" && e.ID != "files" && e.ID != "review" && e.ID != "plan" && e.ID != "pass" && e.ID != "run") || e.Centre != want {
+			t.Errorf("rail %q sets centre %q: only waits (run B27), burn (run B22), git (run B5), rules (run B6), skills (run B7), machine (run B8), files (run B10), review (run B11), plan (run B12), pass (run B13) and run (run B9) set it", e.ID, e.Centre)
 		}
 		if !kids[e.Centre] {
 			t.Errorf("rail %q centre %q is not a child of the stack centre", e.ID, e.Centre)
 		}
 	}
-	if set != 10 {
-		t.Errorf("%d rail entries set centre, want 10 (waits, burn, git, rules, skills, machine, files, review, plan and pass)", set)
+	if set != 11 {
+		t.Errorf("%d rail entries set centre, want 11 (waits, burn, git, rules, skills, machine, files, review, plan, pass and run)", set)
 	}
 }
 

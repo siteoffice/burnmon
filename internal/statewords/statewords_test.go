@@ -11,6 +11,25 @@ func TestBlockedReadsNeedsYou(t *testing.T) {
 	}
 }
 
+// Run B9: a spec that waits to be started reads "ready" in the Run panel. It is the one new state word; the
+// other three rows of that panel use words that exist ("working", "needs you", "done").
+func TestReadyIsTheOneNewRunWord(t *testing.T) {
+	if Word("ready") != "ready" || Cap("ready") != "Ready" {
+		t.Fatalf("got %q and %q", Word("ready"), Cap("ready"))
+	}
+	if _, ok := Words["ready"]; !ok {
+		t.Error("ready has no entry in the word file")
+	}
+	for _, other := range []string{"working", "done"} {
+		if Word(other) != other {
+			t.Errorf("%q reads %q", other, Word(other))
+		}
+	}
+	if Word("ready") == Word("blocked") {
+		t.Error("ready reads like a person who waits")
+	}
+}
+
 // Run B7: the four verdicts of the Skills panel have one word each, and "needs you" is not one of them,
 // because that word means a person waits.
 func TestSkillVerdictsHaveOneWordEach(t *testing.T) {
@@ -30,8 +49,8 @@ func TestSkillVerdictsHaveOneWordEach(t *testing.T) {
 }
 
 func TestRuleStatesHaveOneWordEach(t *testing.T) {
-	if len(RuleWords) != 3 {
-		t.Fatalf("%d rule states, want 3", len(RuleWords))
+	if len(RuleWords) != 4 {
+		t.Fatalf("%d rule states, want 4", len(RuleWords))
 	}
 	for state, word := range RuleWords {
 		if word != state || word == "" {

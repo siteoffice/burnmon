@@ -8,13 +8,36 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"time"
 )
 
 // renameFile is os.Rename; a test swaps it to prove a failed save leaves the file alone.
 var renameFile = os.Rename
+
+// A reader outside the lamp file lock (the 2 s tick, the toast poll, the lamp child process) can hold
+// burnmon-dev.json open while a save renames over it; on Windows that fails with "Access is denied". The
+// rename is tried again up to renameRetryMax times, renameRetryPause apart, and only for that error.
+const renameRetryMax = 5
+
+var renameRetryPause = 20 * time.Millisecond
+
+func renameWithRetry(from, to string) error {
+	var err error
+	for i := 0; i < renameRetryMax; i++ {
+		if err = renameFile(from, to); err == nil || !errors.Is(err, fs.ErrPermission) {
+			return err
+		}
+		if i < renameRetryMax-1 {
+			time.Sleep(renameRetryPause)
+		}
+	}
+	return err
+}
 
 func saveStationTheme(dataDir, theme string) error {
 	if theme != "space" && theme != "site" {
@@ -66,7 +89,7 @@ func saveDevConfigKey(dataDir, key string, v any) error {
 		os.Remove(tmpName)
 		return werr
 	}
-	if err := renameFile(tmpName, path); err != nil {
+	if err := renameWithRetry(tmpName, path); err != nil {
 		os.Remove(tmpName)
 		return err
 	}

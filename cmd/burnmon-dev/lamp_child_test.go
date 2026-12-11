@@ -26,6 +26,46 @@ func (p *fakeLampProc) Stop()                 { p.stopped = true; p.end() }
 func (p *fakeLampProc) Done() <-chan struct{} { return p.done }
 func (p *fakeLampProc) end()                  { p.once.Do(func() { close(p.done) }) }
 
+// pendingWaitLimit is at least five times the slowest measured TestSetLampKey
+// pass (0.62 s): a hung follow-up fails the test here instead of at the
+// ten minute go test timeout.
+const pendingWaitLimit = 5 * time.Second
+
+// waitGroupDone reports whether wg finished within limit.
+func waitGroupDone(wg *sync.WaitGroup, limit time.Duration) bool {
+	done := make(chan struct{})
+	go func() { wg.Wait(); close(done) }()
+	select {
+	case <-done:
+		return true
+	case <-time.After(limit):
+		return false
+	}
+}
+
+// waitPending waits for the lamp follow-ups and fails the test after pendingWaitLimit.
+func waitPending(t *testing.T, wg *sync.WaitGroup) {
+	t.Helper()
+	if !waitGroupDone(wg, pendingWaitLimit) {
+		t.Fatalf("lamp follow-up still running after %v", pendingWaitLimit)
+	}
+}
+
+func TestWaitGroupDoneDeadline(t *testing.T) {
+	var wg sync.WaitGroup
+	if !waitGroupDone(&wg, time.Second) {
+		t.Fatal("an empty group did not report done")
+	}
+	wg.Add(1)
+	if waitGroupDone(&wg, 20*time.Millisecond) {
+		t.Fatal("a group still running reported done")
+	}
+	wg.Done()
+	if !waitGroupDone(&wg, time.Second) {
+		t.Fatal("a finished group did not report done")
+	}
+}
+
 // lampRig is a lampChild with a fake starter and a clock the test moves.
 type lampRig struct {
 	child *lampChild
@@ -277,6 +317,10 @@ func TestSetLampKey(t *testing.T) {
 		if err := setLampKey(dir, ok.key, ok.val, r.child); err != nil {
 			t.Fatalf("setLampKey(%q, %v): %v", ok.key, ok.val, err)
 		}
+		// The follow-up goroutine reads burnmon-dev.json; on Windows the next save
+		// cannot rename over the file while that read holds it, so wait for the
+		// follow-up (the event this loop races) before the next save.
+		waitPending(t, &r.child.pending)
 	}
 	b, err := os.ReadFile(filepath.Join(dir, "burnmon-dev.json"))
 	if err != nil {
@@ -294,14 +338,14 @@ func TestSetLampKey(t *testing.T) {
 	if g.TickerRows != 3 || g.Size != 190 || g.Monitor != "" || g.Theme != "dark" || g.Motion != "calm" || g.Quiet != "stay" || g.Backdrop != "card" || g.BurnFloor != 350000 {
 		t.Fatalf("lampGear does not carry the six new settings: %+v", g)
 	}
-	r.child.pending.Wait()
+	waitPending(t, &r.child.pending)
 	if len(r.procs) != 1 {
 		t.Fatalf("lamp_enabled true started %d children, want 1", len(r.procs))
 	}
 	if err := setLampKey(dir, "lamp_enabled", false, r.child); err != nil {
 		t.Fatal(err)
 	}
-	r.child.pending.Wait()
+	waitPending(t, &r.child.pending)
 	if !r.procs[0].stopped {
 		t.Fatal("lamp_enabled false did not stop the child")
 	}

@@ -33,7 +33,8 @@ func readFile(t *testing.T, rel string) string {
 var pureFns = []string{"pad2", "fmtExact", "fmtAge", "fill", "firstLine", "lastPart", "parentOf", "joinPath", "isDriveRoot", "parseDoc",
 	"rejectedText", "errorText", "failText", "pathNote", "isBusy", "runDue", "nextSlot", "acceptAnswer", "rootsOf", "stateView", "lastPassText",
 	"snapshotAgeSec", "stateLine", "projectRows", "briefRows", "listFooter", "detailRows", "openState", "inboxState", "briefFile", "inboxFile",
-	"viewerProps", "viewerSteps", "viewOpened", "keepSelection", "chipState", "emptyText", "ageOfDate", "midnightOf", "exactIso", "countsText", "briefKey", "waitLine", "oldestWaiting", "gridH"}
+	"viewerProps", "viewerSteps", "viewOpened", "keepSelection", "chipState", "emptyText", "ageOfDate", "midnightOf", "exactIso", "countsText", "briefKey", "waitLine", "oldestWaiting", "gridH",
+	"deadlineRows", "nearestDeadline", "deadlineState", "nextDeadlines", "parseDeadlines", "dayOf", "deadlinesStale"}
 
 func fnSource(t *testing.T, src, name string) string {
 	t.Helper()
@@ -495,7 +496,7 @@ func TestRecipeParts(t *testing.T) {
 		}
 		last = i
 	}
-	for _, line := range []string{"runs: znd hub show --json\n", "acts: no\n"} {
+	for _, line := range []string{"runs: znd hub show --json, znd hub deadlines --json\n", "acts: no\n"} {
 		if !strings.Contains(r, "\n"+line) {
 			t.Errorf("RECIPE.md lacks the line %q", strings.TrimSpace(line))
 		}
@@ -701,8 +702,8 @@ out.row = rules.grid.row; out.gap = rules.grid.gap;`)
 	if h := int(m["h"].(float64)); (h+gap)%(row+gap) != 0 {
 		t.Errorf("the card height %d is not whole grid rows (rows of %d, gap %d)", h, row, gap)
 	}
-	if need := int(m["max"].(float64)) + 2; int(m["card"].(float64)) < need {
-		t.Errorf("card_rows %v cannot hold the state line, %v project rows and the button (%d rows)", m["card"], m["max"], need)
+	if need := int(m["max"].(float64)) + 3; int(m["card"].(float64)) < need {
+		t.Errorf("card_rows %v cannot hold the state line, %v project rows, the deadline line and the button (%d rows)", m["card"], m["max"], need)
 	}
 	src := readFile(t, "main.js")
 	body := src[strings.Index(src, "  renderCompact(cx, chips, sh) {"):]

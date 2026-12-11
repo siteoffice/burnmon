@@ -148,6 +148,11 @@
                           "content": { "mod": "hub-pass", "props": { "view": "hub-pass" } }
                         },
                         {
+                          "id": "run",
+                          "type": "block",
+                          "content": { "mod": "run", "props": { "view": "run" } }
+                        },
+                        {
                           "id": "themes",
                           "type": "block",
                           "content": { "mod": "station", "props": { "view": "themes" } }
@@ -226,6 +231,11 @@
                           "id": "panel-pass",
                           "type": "block",
                           "content": { "mod": "hub-pass", "props": { "view": "panel" } }
+                        },
+                        {
+                          "id": "panel-run",
+                          "type": "block",
+                          "content": { "mod": "run", "props": { "view": "panel" } }
                         },
                         {
                           "id": "panel-soon",

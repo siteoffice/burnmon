@@ -557,10 +557,13 @@ export default class Skills extends View {
   pressSwitch(verb, skill, cx) {
     if (!switchOff(this.rules, skill).on) return;
     const title = fill(this.rules.words.switch_title, { verb: verb === "enable" ? this.rules.words.enable : this.rules.words.disable, id: skill.id });
-    this.strip = { phase: "dry-running", verb: verb, id: skill.id, title: title, text: "", ok: true };
+    const mine = { phase: "dry-running", verb: verb, id: skill.id, title: title, text: "", ok: true };
+    this.strip = mine;
     cx.notify();
     cx.spawn(async (cx2) => {
       const res = await zndSwitch(this.rules, verb, skill.id, "--dry-run");
+      // A row picked, Cancel or Escape while the dry run ran replaced the strip: its reply is dropped.
+      if (this.strip !== mine) return;
       const r = switchResult(this.rules, res);
       this.strip = { phase: r.ok ? "dry" : "done", verb: verb, id: skill.id, title: title, text: r.text, ok: r.ok };
       cx2.notify();
@@ -571,12 +574,14 @@ export default class Skills extends View {
   confirmSwitch(cx) {
     const st = this.strip;
     if (st.phase !== "dry") return;
-    this.strip = Object.assign({}, st, { phase: "running" });
+    const mine = Object.assign({}, st, { phase: "running" });
+    this.strip = mine;
     cx.notify();
     cx.spawn(async (cx2) => {
       const res = await zndSwitch(this.rules, st.verb, st.id, "--yes");
       const r = switchResult(this.rules, res);
-      this.strip = { phase: "done", verb: st.verb, id: st.id, title: st.title, text: r.text, ok: r.ok };
+      // The change was written or refused either way. The result shows only while the strip is still this one.
+      if (this.strip === mine) this.strip = { phase: "done", verb: st.verb, id: st.id, title: st.title, text: r.text, ok: r.ok };
       cx2.notify();
       if (r.ok) {
         await this.maybeRun(true);
@@ -594,7 +599,7 @@ export default class Skills extends View {
   // back: the view before the full Skills view, else Terminals.
   back() {
     const v = String(shared("znd.view.before") || "terminals");
-    const child = v !== "skills" && ["terminals", "settings", "burn", "git", "rules", "machine", "files", "world"].indexOf(v) >= 0 ? v : "terminals";
+    const child = v !== "skills" && ["terminals", "settings", "burn", "git", "rules", "machine", "files", "run", "world"].indexOf(v) >= 0 ? v : "terminals";
     setShared("znd.view", child);
     // The value "world" is the body child; every other value is a centre child of the cockpit.
     if (child === "world") {
