@@ -75,10 +75,6 @@ func TestB27FullViewUsesTheSharedLayoutAndTheFootStrip(t *testing.T) {
 	if strings.Contains(full, "Pick a skill") || strings.Contains(full, "w.detail_hover") {
 		t.Error("no hint text outside the foot strip")
 	}
-	// Rules keeps no switch: this file is the Skills mod only, and the Rules mod has no --yes (rule A5 holds there).
-	if strings.Contains(readFile(t, "../rules/main.js"), `"--yes"`) {
-		t.Error("the Rules mod must keep no switch")
-	}
 }
 
 // Run B27, turn B27.4, blind check F1: the buttons follow the state of the selected skill. A skill that is on

@@ -111,7 +111,7 @@
     "id": "rules",
     "kind": "mod",
     "title": "Rules",
-    "does": "Lists every rule ZND keeps, who guards it and what it caught; runs znd rules, which only reads.",
+    "does": "Lists the rules ZND keeps and who guards them; switches your own hook rules off and on.",
     "needs": ["groundwork-layout", "znd", "znd-viewer"],
     "recommends": [],
     "source": { "repo": "burnmon", "folder": "herdr-app/mods/rules" },

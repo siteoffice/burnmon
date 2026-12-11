@@ -3,6 +3,8 @@
   "program": "znd",
   "argv": ["rules", "--json"],
   "timeout_ms": 60000,
+  "switch_argv": ["rules", "{verb}", "{id}", "{flag}"],
+  "switch_timeout_ms": 20000,
   "tick_ms": 5000,
   "rerun_after_ms": 60000,
   "row_px": 30,
@@ -18,9 +20,9 @@
     "button": { "radius": 4, "pad_x": 10, "h": 24, "size": 12 },
     "button_other": { "text": "text", "line_colour": "line" }
   },
-  "state_words": { "guarded": "guarded", "by hand": "by hand", "hook missing": "hook missing" },
-  "state_marks": { "guarded": "round", "by hand": "round", "hook missing": "square" },
-  "state_tokens": { "guarded": "state_working", "by hand": "state_idle", "hook missing": "state_needs_you" },
+  "state_words": { "guarded": "guarded", "by hand": "by hand", "hook missing": "hook missing", "off": "off" },
+  "state_marks": { "guarded": "round", "by hand": "round", "hook missing": "square", "off": "round" },
+  "state_tokens": { "guarded": "state_working", "by hand": "state_idle", "hook missing": "state_needs_you", "off": "state_idle" },
   "marks": { "round": "\u25cf", "square": "\u25a0" },
   "age_units": [
     { "min": 86400, "div": 86400, "unit": "d" },
@@ -33,7 +35,22 @@
     "2": "znd refused the call (usage)",
     "other": "znd stopped with exit {code}"
   },
+  "switch_exit_text": {
+    "1": "znd failed: {stderr}",
+    "2": "Not switched: {stderr}",
+    "5": "Refused: {stderr}",
+    "other": "znd failed with exit {code}: {stderr}"
+  },
   "words": {
+    "disable": "Disable",
+    "enable": "Enable",
+    "confirm": "Confirm",
+    "cancel": "Cancel",
+    "switch_title": "{verb} {id}?",
+    "switch_working": "Working",
+    "already_off": "Already off",
+    "already_on": "Already on",
+    "switch_by_hand": "Not switched here: switch by hand in {file}",
     "panel_label": "RULES",
     "back": "Back",
     "refresh": "Refresh",
@@ -48,7 +65,7 @@
     "no_output": "znd printed nothing",
     "empty": "No rules. Add a rules.json next to znd.json, or update znd.",
     "foot_compact": "Press again: every rule, its source and catches",
-    "foot_empty": "Pick a rule, then Open source",
+    "foot_empty": "Pick a rule, then Open source, Disable or Enable",
     "open_source": "Open source",
     "no_source": "no source file for this rule",
     "no_rule": "Pick a rule",

@@ -26,9 +26,10 @@ func Cap(state string) string {
 	return strings.ToUpper(w[:1]) + w[1:]
 }
 
-// RuleWords are the three states of a rule in the Rules panel (rule 15, one word per meaning). The
-// mod's rules.json holds the same three words; a test keeps the two files equal.
-var RuleWords = map[string]string{"guarded": "guarded", "by hand": "by hand", "hook missing": "hook missing"}
+// RuleWords are the four states of a rule in the Rules panel (rule 15, one word per meaning). "off" is a
+// rule its owner switched off from Herdr (run B31). The mod's rules.json holds the same four words; a test
+// keeps the two files equal.
+var RuleWords = map[string]string{"guarded": "guarded", "by hand": "by hand", "hook missing": "hook missing", "off": "off"}
 
 // SkillWords are the four verdicts of a skill in the Skills panel (rule 15). "needs you" is not one of
 // them: it means a person waits. The mod's rules.json holds the same four words; a test keeps the two

@@ -49,8 +49,8 @@ func TestSkillVerdictsHaveOneWordEach(t *testing.T) {
 }
 
 func TestRuleStatesHaveOneWordEach(t *testing.T) {
-	if len(RuleWords) != 3 {
-		t.Fatalf("%d rule states, want 3", len(RuleWords))
+	if len(RuleWords) != 4 {
+		t.Fatalf("%d rule states, want 4", len(RuleWords))
 	}
 	for state, word := range RuleWords {
 		if word != state || word == "" {

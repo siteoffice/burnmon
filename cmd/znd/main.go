@@ -134,6 +134,7 @@ const usage = "usage: znd answer <gate-wait-id> approve|send-back (--dry-run | -
 	"       znd settings set <key> <value> (--dry-run | --yes)\n" +
 	"       znd skin --json   (read command)\n" +
 	"       znd rules --json   (read command)\n" +
+	"       znd rules disable|enable <id> (--dry-run | --yes)\n" +
 	"       znd skills --json   (read command)\n" +
 	"       znd machine --json [--full]   (read command)\n" +
 	"       znd files outputs --json [--since <hours>] [--limit <n>]   (read command)\n" +

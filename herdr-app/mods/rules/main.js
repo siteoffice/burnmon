@@ -2,9 +2,12 @@
 // panel in the panel column of the cockpit) and rules (the full view in the centre stack).
 //
 // It runs one read command, `znd rules --json`, and draws the document: every rule ZND keeps, its state
-// (guarded, by hand or hook missing), who guards it and what it caught. No button acts, so there is no
-// confirm and no audit line. The mod runs only `znd` and writes no file. Open source opens
-// the source file of the selected rule in the viewer of Herdr through pane.split.
+// (guarded, by hand, hook missing or off), who guards it and what it caught. Disable and Enable (run B31)
+// switch one of the user's own hook rules through `znd rules disable|enable`: the dry run shows the change
+// as a snippet, Confirm runs it with --yes, and znd writes the audit line and the settings.json.prev copy.
+// Only a row that znd marks switchable has the buttons; any other row says "switch by hand" with the file.
+// The mod runs only `znd` and writes no file. Open source opens the source file of the selected rule in the
+// viewer of Herdr through pane.split.
 //
 // The pure rules sit at the top as plain functions (stateWord, sortRules, countLine, runDue, gridPlan,
 // the error words); the Go tests run them in node. The class below only draws and calls them. Words,
@@ -64,19 +67,21 @@ function stateToken(rules, state) {
   return rules.state_tokens[state] || "state_idle";
 }
 
-// sortRules: hook missing first, then by hand, then guarded; the list order stays inside a state. It
-// returns a new list.
+// sortRules: hook missing first, then by hand, then guarded, then off; the list order stays inside a state.
+// It returns a new list.
 function sortRules(list) {
-  const rank = { "hook missing": 0, "by hand": 1, "guarded": 2 };
+  const rank = { "hook missing": 0, "by hand": 1, "guarded": 2, "off": 3 };
   const key = (r) => (r.state in rank ? rank[r.state] : 3);
   return list.map((r, i) => ({ r: r, i: i })).sort((a, b) => (key(a.r) - key(b.r)) || (a.i - b.i)).map((x) => x.r);
 }
 
-// countLine: "12 rules, 4 guarded, 7 by hand, 1 hook missing".
+// countLine: "12 rules, 4 guarded, 7 by hand, 1 hook missing", and ", 2 off" while a rule is switched off.
 function countLine(rules, counts) {
   const w = rules.words;
-  return [fill(w.rules_n, { n: counts.rules }), counts.guarded + " " + stateWord(rules, "guarded"),
-    counts.by_hand + " " + stateWord(rules, "by hand"), counts.hook_missing + " " + stateWord(rules, "hook missing")].join(", ");
+  const parts = [fill(w.rules_n, { n: counts.rules }), counts.guarded + " " + stateWord(rules, "guarded"),
+    counts.by_hand + " " + stateWord(rules, "by hand"), counts.hook_missing + " " + stateWord(rules, "hook missing")];
+  if (counts.off > 0) parts.push(counts.off + " " + stateWord(rules, "off"));
+  return parts.join(", ");
 }
 
 // sourceLine: the source of the data in plain words (rule 20), with the age of the last read.
@@ -150,6 +155,49 @@ function errorText(rules, res) {
   if (res.code === 1) return t["1"] + (line ? ": " + line : "");
   if (res.code === 2) return t["2"] + (line ? ": " + line : "");
   return fill(t.other, { code: res.code }) + (line ? ": " + line : "");
+}
+
+// switchArgv: the argument list of the switch, from the one list of rules.json. flag is --dry-run or --yes.
+function switchArgv(rules, verb, id, flag) {
+  return rules.switch_argv.map((a) => (a === "{verb}" ? verb : a === "{id}" ? id : a === "{flag}" ? flag : a));
+}
+
+// switchInfo: what the foot strip offers for the selected rule. kind "buttons": znd marks the row switchable
+// (every guard is the user's own settings file), so Disable and Enable show; a rule that is on can be disabled,
+// one that is off can be enabled, the other button says why it is off, and while a switch runs both are off.
+// kind "hand": the rule has guards that this panel never switches (a plugin, a project file, Groundwork), so
+// the strip says "switch by hand" with the file and shows no button. kind "none": no rule or no guard.
+function switchInfo(rules, rule, busy) {
+  const w = rules.words;
+  if (!rule) return { kind: "none", text: "" };
+  if (rule.switchable) {
+    const off = { on: false, reason: w.switch_working };
+    const isOff = !!rule.disabled;
+    return {
+      kind: "buttons", text: "",
+      disable: busy ? off : isOff ? { on: false, reason: w.already_off } : { on: true, reason: "" },
+      enable: busy ? off : isOff ? { on: true, reason: "" } : { on: false, reason: w.already_on },
+    };
+  }
+  const guards = rule.guards || [];
+  if (guards.length === 0) return { kind: "none", text: "" };
+  return { kind: "hand", text: fill(w.switch_by_hand, { file: rule.switch_file || guards[0].scope }) };
+}
+
+// stripLines: the lines of a dry run the foot strip shows: the change and the hook entries it moves. The "runs
+// in", "file" and record-file lines that znd prints stay in the hover.
+function stripLines(text) {
+  return String(text || "").split("\n").map((l) => l.trim()).filter((l) => l.length > 0
+    && !l.startsWith("# runs in:") && !l.startsWith("# file:") && !l.startsWith("# they are kept in:") && !l.startsWith("# they come from:"));
+}
+
+// switchResult: the strip text after a znd run. A good run shows its stdout (the snippet of a dry run, the saved
+// line of a real one); a failed run shows the plain words of rules.json and the first error line.
+function switchResult(rules, res) {
+  if (res.rejected) return { ok: false, text: rejectedText(rules, res.stderr) };
+  if (res.code === 0) return { ok: true, text: String(res.stdout || "").trim() };
+  const t = rules.switch_exit_text;
+  return { ok: false, text: fill(t[String(res.code)] || t.other, { code: res.code, stderr: firstLine(res.stderr) }) };
 }
 
 // runDue: znd rules runs when the view opens, then once the last run ended rerun_after_ms ago, and never
@@ -277,6 +325,17 @@ async function znd(rules) {
   }
 }
 
+// zndSwitch: the one switch call, Disable or Enable, with --dry-run or --yes. The change is made by znd, which
+// writes the audit line and keeps the settings file as settings.json.prev; this mod writes no file.
+async function zndSwitch(rules, verb, id, flag) {
+  if (checking()) return { code: -1, stdout: "", stderr: "not run while herdr-app check loads the mod", rejected: true };
+  try {
+    return await exec(PROGRAM, switchArgv(rules, verb, id, flag), { timeout: rules.switch_timeout_ms });
+  } catch (e) {
+    return { code: -1, stdout: "", stderr: String(e), rejected: true };
+  }
+}
+
 // fullLayout: the one layout of every full view (run B27, step 2). Three parts in this order: a head row, a
 // body with the list left and the detail right, and a foot strip across the whole width at the bottom, footRows
 // grid rows high. The list and the detail each scroll inside themselves, both ways; the page never scrolls
@@ -303,6 +362,7 @@ export default class Rules extends View {
     this.tokensRead = false;
     this.missingTokens = {};
     this.selected = "";
+    this.strip = { phase: "empty", verb: "", id: "", title: "", text: "", ok: true };
     this.fhs = {};
     this.fhSeen = {};
     this.fhPool = [];
@@ -393,8 +453,50 @@ export default class Rules extends View {
   }
 
   selectRule(id, cx) {
+    // A change that waits for Confirm belongs to the row it was asked for.
+    if (id !== this.selected && this.strip.phase !== "empty") this.cancelSwitch(cx);
     this.selected = id;
     this.focus.focus();
+    cx.notify();
+  }
+
+  // pressSwitch: Disable or Enable on the selected rule. The dry run shows the change as a snippet; nothing is
+  // written until Confirm.
+  pressSwitch(verb, rule, cx) {
+    const info = switchInfo(this.rules, rule, false);
+    if (info.kind !== "buttons" || !info[verb].on) return;
+    const title = fill(this.rules.words.switch_title, { verb: verb === "enable" ? this.rules.words.enable : this.rules.words.disable, id: rule.id });
+    this.strip = { phase: "dry-running", verb: verb, id: rule.id, title: title, text: "", ok: true };
+    cx.notify();
+    cx.spawn(async (cx2) => {
+      const res = await zndSwitch(this.rules, verb, rule.id, "--dry-run");
+      const r = switchResult(this.rules, res);
+      this.strip = { phase: r.ok ? "dry" : "done", verb: verb, id: rule.id, title: title, text: r.text, ok: r.ok };
+      cx2.notify();
+    });
+  }
+
+  // confirmSwitch: run the shown change with --yes, then read the rules again.
+  confirmSwitch(cx) {
+    const st = this.strip;
+    if (st.phase !== "dry") return;
+    this.strip = Object.assign({}, st, { phase: "running" });
+    cx.notify();
+    cx.spawn(async (cx2) => {
+      const res = await zndSwitch(this.rules, st.verb, st.id, "--yes");
+      const r = switchResult(this.rules, res);
+      this.strip = { phase: "done", verb: st.verb, id: st.id, title: st.title, text: r.text, ok: r.ok };
+      cx2.notify();
+      if (r.ok) {
+        await this.maybeRun(true);
+        cx2.notify();
+      }
+    });
+  }
+
+  // cancelSwitch: drop the shown change. Nothing was written.
+  cancelSwitch(cx) {
+    this.strip = { phase: "empty", verb: "", id: "", title: "", text: "", ok: true };
     cx.notify();
   }
 
@@ -570,15 +672,48 @@ export default class Rules extends View {
     } else {
       rows = rows.concat([this.renderColumns()]).concat(list.map((rule) => this.renderRow(rule, sel)));
     }
-    const s = sel ? openSource(r, sel) : null;
-    const foot = s ? [h_flex().h(r.row_px).flex_none().gap(8).items_center().child(this.button("rules-open-source", w.open_source, () => this.openSource(sel), s.on, false, s.reason))] : [];
     return fullLayout(ui, r.grid, {
-      id: "rules", head: head, list: rows, detail: this.renderDetail(sel), foot: foot, footRows: r.foot_rows,
+      id: "rules", head: head, list: rows, detail: this.renderDetail(sel), foot: this.renderFoot(sel, cx), footRows: r.foot_rows,
       footEmpty: this.mono(div().h(r.grid.row).flex().items_center().truncate().tooltip(w.foot_empty), 11, "text_muted").child(w.foot_empty),
       detailPx: r.detail_px,
     }).track_focus(this.focus)
       .on_mouse_down("back", () => this.back())
-      .on_window_mouse_up("back", () => this.back());
+      .on_window_mouse_up("back", () => this.back())
+      .on_key_down((e) => { if (e.keystroke === "escape" && this.strip.phase !== "empty") this.cancelSwitch(this.rcx); });
+  }
+
+  // renderFoot: the children of the foot strip. Nothing shows while no rule is picked (the layout draws its
+  // muted line). For a rule: the button row (Disable and Enable only for a row znd marks switchable, then Open
+  // source), a "switch by hand" line for a row this panel never switches, and below that the change that waits
+  // for Confirm (the snippet of the dry run) or the result of the last run.
+  renderFoot(sel, cx) {
+    const r = this.rules;
+    const w = r.words;
+    if (!sel) return [];
+    const s = openSource(r, sel);
+    const busy = this.strip.phase === "dry-running" || this.strip.phase === "running";
+    const info = switchInfo(r, sel, busy);
+    let row = h_flex().h(r.row_px).flex_none().gap(8).items_center();
+    if (info.kind === "buttons") {
+      row = row.child(this.button("rules-disable", w.disable, (e, cx2) => this.pressSwitch("disable", sel, cx2), info.disable.on, true, info.disable.reason))
+        .child(this.button("rules-enable", w.enable, (e, cx2) => this.pressSwitch("enable", sel, cx2), info.enable.on, true, info.enable.reason));
+    }
+    row = row.child(this.button("rules-open-source", w.open_source, () => this.openSource(sel), s.on, false, s.reason));
+    const kids = [row];
+    if (info.kind === "hand") kids.push(this.mono(div().h(18).flex_none().truncate().tooltip(info.text), 12, "text_muted").child(info.text));
+    const st = this.strip;
+    if (info.kind !== "buttons" || st.phase === "empty") return kids;
+    kids.push(this.mono(div().h(18).flex_none().truncate().tooltip(st.title), 13, "text").child(st.title));
+    if (busy) return kids.concat([this.mono(div().h(18).flex_none(), 12, "text_muted").child(w.switch_working)]);
+    const text = st.text || "";
+    const lines = st.phase === "dry" ? stripLines(text) : [text];
+    for (const l of lines) kids.push(this.mono(div().h(18).flex_none().truncate().tooltip(text), 12, st.ok ? "text_muted" : "warn").child(l));
+    if (st.phase === "dry") {
+      kids.push(h_flex().h(r.row_px).flex_none().gap(8).items_center()
+        .child(this.button("rules-confirm", w.confirm, (e, cx2) => this.confirmSwitch(cx2), true))
+        .child(this.button("rules-cancel", w.cancel, (e, cx2) => this.cancelSwitch(cx2), true, true)));
+    }
+    return kids;
   }
 
   renderColumns() {

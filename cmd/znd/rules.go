@@ -10,10 +10,13 @@ import (
 
 const rulesUsage = "usage: znd rules --json   (read command)"
 
-// runRules is the read command rules: every rule ZND keeps, who guards it and what it caught. It
-// takes neither --dry-run nor --yes (exit 2), changes nothing and writes no audit line. A rules.json
+// runRules is the read command rules: every rule ZND keeps, who guards it and what it caught. The
+// acting commands rules disable and rules enable are in rules_switch.go. The read command takes neither --dry-run nor --yes (exit 2), changes nothing and writes no audit line. A rules.json
 // that is not valid JSON is named in the report, with exit 0: the default rules still show.
 func runRules(args []string, stdout, stderr io.Writer, d deps) int {
+	if len(args) > 0 && (args[0] == "disable" || args[0] == "enable") {
+		return runRulesSwitch(args[0], args[1:], stdout, stderr, d)
+	}
 	for _, a := range args {
 		switch a {
 		case "--dry-run", "--yes":

@@ -1,0 +1,94 @@
+package rules
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+// DisabledFile is where a switched-off rule keeps the hook entries taken out of the user settings file.
+// Claude Code has no key that turns one hook off (row S1 of run B31), so Disable moves the entries here
+// and Enable moves them back. It sits in the BurnMon data folder, beside znd.json.
+const DisabledFile = "rules-disabled.json"
+
+// DisabledSchema is the schema number of DisabledFile.
+const DisabledSchema = 1
+
+// DisabledGroup is one hook entry (one matcher group of one event) taken out of the settings file, with
+// the place it stood.
+type DisabledGroup struct {
+	Event string          `json:"event"`
+	Index int             `json:"index"`
+	Group json.RawMessage `json:"group"`
+}
+
+// DisabledEntry is what Disable recorded for one rule: the moved groups, the sha256 of the settings file
+// just after Disable and the settings bytes just before it. Enable writes Before back exactly while the
+// file still has AfterSHA256, and puts the groups back by event and index otherwise.
+type DisabledEntry struct {
+	Groups      []DisabledGroup `json:"groups"`
+	AfterSHA256 string          `json:"after_sha256"`
+	Before      []byte          `json:"before"`
+}
+
+// DisabledDoc is the document of DisabledFile.
+type DisabledDoc struct {
+	Schema int                      `json:"schema"`
+	Rules  map[string]DisabledEntry `json:"rules"`
+}
+
+// ReadDisabled reads DisabledFile from the data folder. A file that does not exist is an empty record
+// with no error. A file that cannot be read or parsed is an empty record with the error.
+func ReadDisabled(dataDir string) (DisabledDoc, error) {
+	doc := DisabledDoc{Schema: DisabledSchema, Rules: map[string]DisabledEntry{}}
+	b, err := os.ReadFile(filepath.Join(dataDir, DisabledFile))
+	if err != nil {
+		if os.IsNotExist(err) {
+			return doc, nil
+		}
+		return doc, err
+	}
+	var got DisabledDoc
+	if err := json.Unmarshal(b, &got); err != nil {
+		return doc, err
+	}
+	if got.Rules != nil {
+		doc.Rules = got.Rules
+	}
+	return doc, nil
+}
+
+// IsGroundworkRule says whether id is one of Groundwork's own two rules. They are never switched from
+// here, even when a rules.json overrides them with a user guard.
+func IsGroundworkRule(id string) bool { return id == "raw-git" || id == "delete-and-send" }
+
+// Switchable says whether Herdr may switch the rule: it has at least one guard, every guard has scope
+// "user" and a match text, and it is not one of the two Groundwork rules.
+func Switchable(r Rule) bool {
+	if IsGroundworkRule(r.ID) || len(r.Guards) == 0 {
+		return false
+	}
+	for _, g := range r.Guards {
+		if g.Scope != "user" || g.Match == "" {
+			return false
+		}
+	}
+	return true
+}
+
+// guardFile is the file that holds the guard's hook, or "" when it is not known.
+func (c *cache) guardFile(g Enforcer) string {
+	switch {
+	case g.Scope == "user":
+		return filepath.Join(c.claude, "settings.json")
+	case g.Scope == "":
+		return ""
+	case strings.Contains(g.Scope, "@") && !strings.ContainsAny(g.Scope, `\/`):
+		if dir := c.pluginDir(g.Scope); dir != "" {
+			return filepath.Join(dir, "hooks", "hooks.json")
+		}
+		return ""
+	}
+	return g.Scope
+}

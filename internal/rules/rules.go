@@ -16,11 +16,12 @@ import (
 	"burnmon/internal/settings"
 )
 
-// The three states a rule can have.
+// The states a rule can have. "off" is a rule its owner switched off from Herdr (see switch.go).
 const (
 	StateGuarded     = "guarded"
 	StateByHand      = "by hand"
 	StateHookMissing = "hook missing"
+	StateOff         = "off"
 )
 
 // RulesFile is the user file that adds rules and overrides them by id.
@@ -58,6 +59,11 @@ type Rule struct {
 	GuardedBy  string     `json:"guarded_by"`
 	Catches    Catches    `json:"catches"`
 	Note       string     `json:"note"`
+	// Disabled, Switchable and SwitchFile are computed, never read from rules.json. SwitchFile is the
+	// file of the first guard: the file to edit by hand when the row has no switch.
+	Disabled   bool   `json:"disabled"`
+	Switchable bool   `json:"switchable"`
+	SwitchFile string `json:"switch_file"`
 }
 
 // Catches is what a rule caught in 30 days. State is "no log" while no log of the guards is read.
@@ -81,6 +87,7 @@ type Counts struct {
 	Guarded     int `json:"guarded"`
 	ByHand      int `json:"by_hand"`
 	HookMissing int `json:"hook_missing"`
+	Off         int `json:"off"`
 }
 
 // Looked is one place the catches were looked for.
@@ -177,6 +184,10 @@ func Evaluate(env Env) Report {
 		}
 	}
 	cache := newCache(env.ClaudeDir)
+	off, err := ReadDisabled(env.DataDir)
+	if err != nil {
+		r.Notes = append(r.Notes, DisabledFile+" cannot be read, so no rule shows as off")
+	}
 	for _, rf := range list {
 		x := rf.Rule
 		x.TermCount = len(rf.Terms)
@@ -189,10 +200,21 @@ func Evaluate(env Env) Report {
 		x.Catches = Catches{State: "no log", Recent: []Catch{}}
 		// The guard column comes only from the guards, never from a guarded_by written in rules.json.
 		x.GuardedBy = ""
+		_, x.Disabled = off.Rules[x.ID]
+		x.Switchable = Switchable(x)
+		x.SwitchFile = ""
+		if len(x.Guards) > 0 {
+			x.SwitchFile = cache.guardFile(x.Guards[0])
+		}
 		allFound := true
 		firstMissing := -1
 		for i := range x.Guards {
 			g := &x.Guards[i]
+			if x.Disabled {
+				// A switched-off rule has no live guard to look for: its hook is in rules-disabled.json.
+				g.Where = x.SwitchFile
+				continue
+			}
 			g.Found, g.Where = cache.check(*g)
 			if !g.Found && firstMissing < 0 {
 				firstMissing = i
@@ -200,6 +222,8 @@ func Evaluate(env Env) Report {
 			allFound = allFound && g.Found
 		}
 		switch {
+		case x.Disabled:
+			x.State = StateOff
 		case len(x.Guards) == 0:
 			x.State = StateByHand
 		case allFound:
@@ -211,6 +235,8 @@ func Evaluate(env Env) Report {
 			x.GuardedBy = guardName(x.Guards[firstMissing])
 		}
 		switch x.State {
+		case StateOff:
+			r.Counts.Off++
 		case StateGuarded:
 			r.Counts.Guarded++
 		case StateByHand:
@@ -424,8 +450,8 @@ func lookAt(path string) Looked {
 	return l
 }
 
-// SortForView orders rules as the panel does: hook missing first, then by hand, then guarded.
+// SortForView orders rules as the panel does: hook missing first, then by hand, then guarded, then off.
 func SortForView(rs []Rule) {
-	rank := map[string]int{StateHookMissing: 0, StateByHand: 1, StateGuarded: 2}
+	rank := map[string]int{StateHookMissing: 0, StateByHand: 1, StateGuarded: 2, StateOff: 3}
 	sort.SliceStable(rs, func(i, j int) bool { return rank[rs[i].State] < rank[rs[j].State] })
 }
