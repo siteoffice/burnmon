@@ -445,12 +445,18 @@ function fullLayout(ui, grid, parts) {
 // day (children), foot, footEmpty, footRows, dayRows, onWheel, onWidth.
 function planLayout(ui, grid, parts) {
   const foot = parts.foot && parts.foot.length > 0 ? parts.foot : [parts.footEmpty];
+  // The day items scroll inside their section; the count row under them says how many rows hide below.
+  const more = moreBelow(parts.dayScroll, grid.row);
+  const day = ui.v_flex().id(parts.id + "-day").flex_1().min_h(0).w_full().overflow_y_scrollbar().children(parts.day);
+  if (parts.dayScroll) day.track_scroll(parts.dayScroll).on_scroll_wheel((e, cx) => cx.notify());
+  const dayBox = ui.v_flex().id(parts.id + "-daybox").flex_none().h((parts.dayRows || 5) * grid.row).w_full().px(grid.gap).child(day);
+  if (more) dayBox.child(ui.h_flex().id(parts.id + "-daymore").h(grid.row).flex_none().items_center().text_size(11).text_color(ui.tok("text_muted")).child(more));
   return ui.v_flex().id(parts.id + "-root").size_full().bg(ui.tok("surface"))
     .on_scroll_wheel((e, cx) => { if (parts.onWheel) parts.onWheel(e, cx); })
     .on_size_change((size, cx) => { if (parts.onWidth) parts.onWidth(size.width, cx); })
     .child(ui.h_flex().id(parts.id + "-head").h(grid.row + grid.gap).flex_none().px(grid.gap).gap(grid.gap).items_center().children(parts.head))
     .child(ui.v_flex().id(parts.id + "-grid").flex_1().min_h(0).w_full().px(grid.gap).gap(grid.gap).children(parts.grid))
-    .child(ui.v_flex().id(parts.id + "-day").flex_none().h((parts.dayRows || 5) * grid.row).w_full().px(grid.gap).overflow_y_scrollbar().children(parts.day))
+    .child(dayBox)
     .child(ui.v_flex().id(parts.id + "-foot").w_full().h((parts.footRows || 6) * grid.row).flex_none().px(grid.gap)
       .bg(ui.tok("surface_raised")).overflow_hidden().children(foot));
 }
@@ -546,6 +552,7 @@ export default class Plan extends View {
     this.winW = 1536;
     this.listScroll = ScrollHandle.new();
     this.detailScroll = ScrollHandle.new();
+    this.dayScroll = ScrollHandle.new();
     this.tokensOk = false;
     this.tokensRead = false;
     this.missingTokens = {};
@@ -715,7 +722,7 @@ export default class Plan extends View {
     this.wasShown = vo.shown;
     if (vo.open) cx.spawn(async (cx2) => { await this.maybeRun(true); cx2.notify(); });
     if (!this.tokensOk) return this.renderNoTokens();
-    if (!this.rules) return v_flex().size_full().bg(this.tok("surface")).p(8).child(div().text_size(13).text_color(this.tok("text_dim")).child("Loading"));
+    if (!this.rules) return v_flex().size_full().bg(this.tok("surface")).p(8).child(div().text_size(13).text_color(this.tok("text_dim")).child("reading plan"));
     const chips = this.chips();
     const sh = this.shown(chips);
     if (sh.doc) this.sel = keepSelection(this.sel, sh.doc);
@@ -875,7 +882,7 @@ export default class Plan extends View {
       .child(this.button("plan-open", w.open_plan, () => this.openInViewer(planFile(r, folder)), open.on && !!folder, true, open.reason))] : [];
     const ui = { v_flex: v_flex, h_flex: h_flex, div: div, tok: (n) => this.tok(n) };
     return planLayout(ui, r.grid, {
-      id: "plan", head: head, grid: list, day: this.renderDetail(doc, sh, now), foot: foot, footRows: r.foot_rows, dayRows: r.day_rows,
+      id: "plan", head: head, grid: list, day: this.renderDetail(doc, sh, now), foot: foot, footRows: r.foot_rows, dayRows: r.day_rows, dayScroll: this.dayScroll,
       footEmpty: this.mono(div().h(r.grid.row).flex().items_center().truncate().tooltip(w.foot_empty), 11, "text_muted").child(w.foot_empty),
       onWheel: zoomWheelHandler(settings, this.base.zoom, run),
       onWidth: (w, cx) => { if (Math.abs(w - this.winW) >= 1) { this.winW = w; cx.notify(); } },

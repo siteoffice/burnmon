@@ -1539,8 +1539,15 @@ export default class NextMove extends View {
   // first. The world view is a centre child, so it keeps showing beside the dock.
   showPanel(panel, child) {
     setShared("znd.panel", panel);
+    setShared("znd.panel.child", child);
     run("layout.select", { stack: "body", child: "cockpit" });
     run("layout.select", { stack: "panels", child: child });
+  }
+
+  // restorePanel: the dock shows the panel the rail had before World or Theme took it (znd.panel.child, kept by
+  // showPanel). A copy of the method in the burn and station mods.
+  restorePanel() {
+    run("layout.select", { stack: "panels", child: String(shared("znd.panel.child") || "panel-waits") });
   }
 
   railOn(e) {
@@ -1612,6 +1619,7 @@ export default class NextMove extends View {
     setShared("znd.view", child);
     run("layout.select", { stack: "body", child: "cockpit" });
     run("layout.select", { stack: "centre", child: child });
+    if (own === "world" || own === "themes") this.restorePanel();
     if (child === "terminals") focusTerminal();
   }
 

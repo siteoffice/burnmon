@@ -782,7 +782,14 @@ export default class Burn extends View {
     setShared("znd.view", child);
     run("layout.select", { stack: "body", child: "cockpit" });
     run("layout.select", { stack: "centre", child: child });
+    if (own === "world" || own === "themes") this.restorePanel();
     if (child === "terminals") focusTerminal();
+  }
+
+  // restorePanel: the dock shows the panel the rail had before World or Theme took it (znd.panel.child, kept by the
+  // next-move mod when a panel entry is pressed). A copy of the method in the next-move and station mods.
+  restorePanel() {
+    run("layout.select", { stack: "panels", child: String(shared("znd.panel.child") || "panel-waits") });
   }
 
   // showThemes: the theme picker in the centre stack. Back there returns to the view that showed before it.

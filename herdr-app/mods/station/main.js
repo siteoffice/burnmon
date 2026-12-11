@@ -11,7 +11,7 @@
 // and makes no network call. Sprites are PNG files in sprites/ (CC0, see
 // THIRD-PARTY.md of the repo).
 import { View, div, image, svg } from "gpui-kit";
-import { v_flex, h_flex } from "gpui-base";
+import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { appHome, home, exec, readTextFile, writeTextFile, watchFolder, checking, theme, themes, settings, run, props, shared, setShared, agents, spaces, terminals, panes, focused, fonts } from "herdr";
 
 const SEL_SLOT = "znd.station.selected";
@@ -515,10 +515,23 @@ function sceneZoomStep(zoom, deltaY, lo, hi) {
 }
 
 // scenePan: the scene offset after a drag of delta. rect is the scene body in window pixels and point the pointer;
-// a pointer outside the body changes nothing, so a drag never moves the scene from the banner or the rail.
+// a pointer outside the body changes nothing, so a drag never moves the scene from the banner or the rail. The offset
+// stays within half the body on each axis, so the scene can never be dragged out of sight.
 function scenePan(off, delta, rect, point) {
   const inside = point.x >= rect.x && point.x <= rect.x + rect.w && point.y >= rect.y && point.y <= rect.y + rect.h;
-  return inside ? [off[0] + delta[0], off[1] + delta[1]] : [off[0], off[1]];
+  if (!inside) return [off[0], off[1]];
+  const lim = [rect.w / 2, rect.h / 2];
+  return [0, 1].map((i) => Math.min(lim[i], Math.max(-lim[i], off[i] + delta[i])));
+}
+
+// sceneMoves: only a place or a stage scene has a picture to zoom and pan; the grid floor has none.
+function sceneMoves(scene) {
+  return !!scene && (scene.kind === "place" || scene.kind === "stage");
+}
+
+// worldIsEmpty: no space is open (no room) and no demo cast draws, so the world shows its empty sentence.
+function worldIsEmpty(roomCount, demo) {
+  return roomCount === 0 && !demo;
 }
 
 // themeCards: the gallery model. skins are the Herdr themes, shown in the order of first (the ZND skins), each with
@@ -533,6 +546,9 @@ function themeCards(skins, currentSkin, sceneNames, currentScene, first, labels)
   };
 }
 
+// Kept, not drawn: since run B42 the Theme gallery (renderThemes) and the dock samples (renderSkinPanel) replace the
+// old picker. pickerCards, skinCards, renderSkins and the PICK_ and SKIN_ size constants stay because the tests of the
+// earlier picker and skin runs still pin them; a run that retires those tests removes them with this comment.
 // pickerCards: one card per scene folder of scenes/index.json, the current one marked.
 function pickerCards(names, current) {
   return names.map((n) => ({ name: n, current: n === current }));
@@ -1953,6 +1969,7 @@ export default class Station extends View {
     this.skinNote = "";
     this.sceneZoom = 1;
     this.sceneOff = [0, 0];
+    this.themesScroll = ScrollHandle.new();
     this.dragLast = null;
     this.themeSel = null;
     this.focus = cx.focus_handle();
@@ -2387,7 +2404,20 @@ export default class Station extends View {
   // for Terminals, puts the keyboard in a terminal. It never touches the selection, so Back keeps the desk.
   // The button, Escape and the mouse back button all come here.
   goBack() {
+    this.resetScene();
     this.backView("world");
+  }
+
+  // resetScene: zoom 1 and no pan, as at the first open. Back and a new scene pick come here.
+  resetScene() {
+    this.sceneZoom = 1;
+    this.sceneOff = [0, 0];
+  }
+
+  // restorePanel: the dock shows the panel the rail had before World or Theme took it (znd.panel.child, kept by the
+  // next-move mod when a panel entry is pressed). A copy of the method in the next-move mod and in the burn mod.
+  restorePanel() {
+    run("layout.select", { stack: "panels", child: String(shared("znd.panel.child") || "panel-waits") });
   }
 
   // keptView and backView are copies of the methods of the same names in the next-move mod, kept the same
@@ -2406,6 +2436,7 @@ export default class Station extends View {
     setShared("znd.view", child);
     run("layout.select", { stack: "body", child: "cockpit" });
     run("layout.select", { stack: "centre", child: child });
+    if (own === "world" || own === "themes") this.restorePanel();
     if (child === "terminals") focusTerminal();
   }
 
@@ -2561,6 +2592,8 @@ export default class Station extends View {
     let back = h_flex().h(r.inspector_row_px + 4).flex_none().px(8).items_center()
       .child(this.button("back", r.words.back, () => this.goBack()));
     let body;
+    // No space open and no demo cast: every scene kind says the room is still there (the check follows the branches).
+    const empty = worldIsEmpty(this.floorModel().length, this.demoOn());
     if (this.scene && this.scene.kind === "stage") {
       // A stage scene has its own top bar (title, counts, Back) in place of the Back row.
       body = this.renderStage();
@@ -2583,8 +2616,8 @@ export default class Station extends View {
         rows.push(h_flex().w("100%").h(100 / rowCount + "%").flex_none().items_start().children(cells));
       }
       body = v_flex().flex_1().min_h(0).overflow_hidden().p(gap / 2).items_start().children(rows);
-      if (rooms.length === 0) body = this.renderEmptyRoom();
     }
+    if (empty) body = this.renderEmptyRoom();
     return v_flex().id("station-root").size_full().on_scroll_wheel(this.sceneWheel(zoomWheelHandler(settings, this.base.zoom, run))).bg(this.tok("surface")).track_focus(this.focus)
       // Ctrl plus wheel zooms the cockpit; the wheel alone zooms the scene, a drag pans it, both only inside the scene body (D6).
       .on_mouse_down("left", (e) => {
@@ -2623,6 +2656,7 @@ export default class Station extends View {
   sceneWheel(ctrlZoom) {
     return (e, cx2) => {
       if (e.modifiers && e.modifiers.control) { ctrlZoom(e, cx2); return; }
+      if (!sceneMoves(this.scene)) return;
       const rect = this.sceneRect(e);
       if (!rect || !e.position) return;
       const moved = scenePan([0, 0], [1, 0], rect, e.position);
@@ -2655,7 +2689,7 @@ export default class Station extends View {
   renderScenePicker() {
     const r = this.rules;
     const current = String(shared(SCENE_SLOT) || SCENE_DEFAULT);
-    const buttons = this.themes.map((t) => this.button("pick-" + t.name, t.title, (e, cx2) => { this.sceneOff = [0, 0]; this.sceneZoom = 1; this.pickScene(t.name, cx2); }, true, "", t.name === current));
+    const buttons = this.themes.map((t) => this.button("pick-" + t.name, t.title, (e, cx2) => { this.resetScene(); this.pickScene(t.name, cx2); }, true, "", t.name === current));
     return h_flex().id("scene-picker").h(r.scene_picker_px).flex_none().px(8).gap(8).items_center().overflow_hidden().bg(this.tok("surface_raised"))
       .child(div().flex_none().text_size(11).text_color(this.tok("text_muted")).child(r.words.scene_picker_label))
       .children(buttons);
@@ -3139,8 +3173,10 @@ export default class Station extends View {
     let child = String(shared("znd.view.before") || "terminals");
     if (child === "themes") child = "terminals";
     setShared(VIEW_SLOT, child);
+    this.resetScene();
     this.showCockpit();
     run("layout.select", { stack: "centre", child: child });
+    this.restorePanel();
     if (child === "terminals") focusTerminal();
   }
 
@@ -3393,6 +3429,9 @@ export default class Station extends View {
       const t = this.themes.find((x) => x.name === c.name);
       return card("scene", c, t.title, t.blurb || t.title, image(c.image).w(THEME_W - 16).h(THEME_ART_H));
     });
+    // The count row under the thin bar: cards still hidden below, counted in card rows (rule: a scrolling section ends with its count).
+    const gridRow = (this.base.layout && this.base.layout.grid_row) || 22;
+    const more = moreBelow(this.themesScroll, THEME_H + 12);
     const heading = (text) => div().h(ROW_H + 8).flex_none().flex().items_center().text_size(12).text_color(this.tok("text_muted")).child(text);
     const selScene = sel.kind === "scene" ? this.themes.find((x) => x.name === sel.name) : null;
     const inUse = sel.kind === "skin" ? sel.name === this.skinCurrent : sel.name === String(shared(SCENE_SLOT) || SCENE_DEFAULT);
@@ -3406,12 +3445,13 @@ export default class Station extends View {
       // Rule 14: the mouse back button acts anywhere in the window while this view shows.
       .on_window_mouse_up("back", () => this.goBackThemes())
       .child(back)
-      .child(v_flex().id("themes-body").flex_1().min_h(0).px(8).gap(4).overflow_y_scrollbar()
+      .child(v_flex().id("themes-body").flex_1().min_h(0).px(8).gap(4).overflow_y_scrollbar().track_scroll(this.themesScroll).on_scroll_wheel((e, cx2) => cx2.notify())
         .child(heading(w.skins_title))
         .child(h_flex().flex_wrap().gap(12).children(skinCards))
         .child(div().h(8).flex_none())
         .child(heading(w.themes_title))
         .child(h_flex().flex_wrap().gap(12).children(sceneCards)))
+      .when(!!more, (el) => el.child(h_flex().id("themes-more").h(gridRow).flex_none().items_center().px(8).text_size(11).text_color(this.tok("text_muted")).child(more)))
       .child(foot);
   }
 

@@ -192,7 +192,7 @@ func TestPlanGridCountsDayCellsByWeeks(t *testing.T) {
 	src := modSource(t, "plan")
 	fn := src[strings.Index(src, "function planLayout("):]
 	fn = fn[:strings.Index(fn, "\n}\n")]
-	for _, need := range []string{`"-grid").flex_1().min_h(0)`, `"-day").flex_none()`, `"-foot")`} {
+	for _, need := range []string{`"-grid").flex_1().min_h(0)`, `"-daybox").flex_none()`, `"-foot")`} {
 		if !strings.Contains(fn, need) {
 			t.Errorf("planLayout lacks %s", need)
 		}

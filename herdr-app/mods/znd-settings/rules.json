@@ -64,6 +64,7 @@
   "words": {
     "save_tab": "Save {tab}",
     "discard": "Discard",
+    "loading": "reading settings",
     "save_off": "Nothing has changed in this tab",
     "tab_pending": "A change waits for Save"
   }

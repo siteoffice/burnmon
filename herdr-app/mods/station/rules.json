@@ -203,7 +203,7 @@
     "theme_preview_off": "Select a scene card with demo agents to preview it",
     "world_empty": "The room is always there",
     "scene_picker_label": "Scene",
-    "foot_compact": "Press again: full view",
+    "foot_compact": "Press Theme again: back",
     "scene_not_saved": "The scene changed, but znd could not save it (is znd older than this mod?)",
     "nofar_hover": "No.Far, the cleaning robot",
     "door_since": "since {time}"

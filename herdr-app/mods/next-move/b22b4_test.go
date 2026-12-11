@@ -29,7 +29,7 @@ func runRail(t *testing.T, scenario string) (calls []string, state map[string]st
 	src := readFile(t, "main.js")
 	var methods strings.Builder
 	for _, sig := range []string{"showCentre(child) {", "showPanel(panel, child) {", "pressRail(e, cx) {",
-		"toggleView(own, open) {", "backView(own) {", "keptView(own) {"} {
+		"toggleView(own, open) {", "backView(own) {", "keptView(own) {", "restorePanel() {"} {
 		methods.WriteString(method(t, src, sig))
 	}
 	js := `const store = {}; const calls = [];
@@ -120,7 +120,8 @@ func TestB22b4ThemeSettingsTwoPresses(t *testing.T) {
 // World: first press the world view, second press back to the cockpit and the view before it.
 func TestB22b4WorldTwoPresses(t *testing.T) {
 	calls, st := runRail(t, `press(SETTINGS); press(WORLD); press(WORLD);`)
-	if st["znd.view"] != "settings" || lastCall(calls) != "layout.select centre=settings" {
+	// Back ends with the dock panel put back (run B42, finding F1).
+	if st["znd.view"] != "settings" || lastCall(calls) != "layout.select panels=panel-waits" {
 		t.Errorf("view=%q last=%q, want back to settings", st["znd.view"], lastCall(calls))
 	}
 }
@@ -133,7 +134,7 @@ func TestB22b4BannerPanelBesideWorldView(t *testing.T) {
 		t.Errorf("after the banner press view=%q, want the world view to keep showing", st["znd.view"])
 	}
 	calls, st := runRail(t, `press(SETTINGS); press(WORLD); t.showPanel("waits", "panel-waits"); press(WORLD);`)
-	if st["znd.view"] != "settings" || lastCall(calls) != "layout.select centre=settings" {
+	if st["znd.view"] != "settings" || lastCall(calls) != "layout.select panels=panel-waits" {
 		t.Errorf("view=%q last=%q, want back to settings", st["znd.view"], lastCall(calls))
 	}
 }

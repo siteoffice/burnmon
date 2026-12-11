@@ -64,6 +64,11 @@ function saveLabel(template, tab) {
   return fill(template, { tab: tab });
 }
 
+// saveTabName: the tab Save writes: the tab that holds the waiting change, else the selected tab.
+function saveTabName(pending, tab) {
+  return pending || tab;
+}
+
 function firstLine(text) {
   return String(text || "").split("\n").map((l) => l.trim()).filter((l) => l.length > 0)[0] || "";
 }
@@ -507,7 +512,7 @@ export default class ZndSettings extends View {
     this.rcx = cx;
     this.fhRelease();
     if (!this.rules) {
-      return v_flex().size_full().bg(this.tok("surface")).p(8).child(div().text_size(13).text_color(this.tok("text_dim")).child("Loading"));
+      return v_flex().size_full().bg(this.tok("surface")).p(8).child(div().text_size(13).text_color(this.tok("text_dim")).child("reading settings"));
     }
     this.takeOpen(cx);
     if (!this.tokensOk) return this.renderNoTokens();
@@ -532,7 +537,7 @@ export default class ZndSettings extends View {
         if (e.group === this.tab) rows.push(this.renderRow(e, enabled, cw));
       }
     } else if (!this.err) {
-      rows.push(div().px(10).py(4).text_size(13).text_color(this.tok("text_muted")).child(this.loaded ? "No settings" : "Loading"));
+      rows.push(div().px(10).py(4).text_size(13).text_color(this.tok("text_muted")).child(this.loaded ? "No settings" : r.words.loading));
     }
     const vp = versionParts(r, this.ver ? this.ver.zndText : "", this.ver ? this.ver.stamps : {}, String(shared("layout") || ""));
     rows.unshift(div().id("version-line").h(r.row_px).px(10).flex().items_center().overflow_x_scrollbar().text_size(11).text_color(this.tok(vp.mods.some((x) => x.mark) ? "warn" : "text_muted")).tooltip(vp.text).child(div().flex_none().whitespace_nowrap().child(vp.text)));
@@ -656,7 +661,7 @@ export default class ZndSettings extends View {
     const w = r.words;
     const changed = s.phase === "dry";
     const buttons = h_flex().gap(8)
-      .child(this.button("strip-confirm", saveLabel(w.save_tab, this.tab), (e, cx2) => this.confirm(cx2), changed, undefined, w.save_off, true))
+      .child(this.button("strip-confirm", saveLabel(w.save_tab, saveTabName(this.pendingTab(), this.tab)), (e, cx2) => this.confirm(cx2), changed, undefined, w.save_off, true))
       .child(this.button("strip-cancel", w.discard, (e, cx2) => this.cancel(cx2), changed, undefined, w.save_off));
     return box.child(buttons);
   }

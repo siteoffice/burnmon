@@ -38,7 +38,7 @@ func runWorld(t *testing.T, scenario string) (calls []string, state map[string]s
 	}
 	src := readFile(t, "main.js")
 	var methods strings.Builder
-	for _, sig := range []string{"showWorld() {", "pressWorld() {", "toggleView(own, open) {", "keptView(own) {", "backView(own) {"} {
+	for _, sig := range []string{"showWorld() {", "pressWorld() {", "toggleView(own, open) {", "keptView(own) {", "backView(own) {", "restorePanel() {"} {
 		methods.WriteString(worldMethod(t, src, sig))
 	}
 	js := `const store = {}; const calls = [];
@@ -92,7 +92,7 @@ func TestWorldButtonFirstPressOpens(t *testing.T) {
 // From Terminals: World twice returns to Terminals and puts the keyboard in a terminal.
 func TestWorldButtonTwiceFromTerminals(t *testing.T) {
 	calls, st := runWorld(t, `t.pressWorld(); t.pressWorld();`)
-	want := "layout.select body=cockpit;layout.select centre=world;layout.select panels=panel-world;layout.select body=cockpit;layout.select centre=terminals;focus"
+	want := "layout.select body=cockpit;layout.select centre=world;layout.select panels=panel-world;layout.select body=cockpit;layout.select centre=terminals;layout.select panels=panel-waits;focus"
 	if st["znd.view"] != "terminals" || strings.Join(calls, ";") != want {
 		t.Errorf("view=%q calls=%v, want terminals and %s", st["znd.view"], calls, want)
 	}
@@ -101,7 +101,8 @@ func TestWorldButtonTwiceFromTerminals(t *testing.T) {
 // From the full Burn view: World twice returns to the full Burn view.
 func TestWorldButtonTwiceFromFullBurnView(t *testing.T) {
 	calls, st := runWorld(t, `setShared("znd.view", "burn"); t.pressWorld(); t.pressWorld();`)
-	if st["znd.view"] != "burn" || lastWorldCall(calls) != "layout.select centre=burn" {
+	// Back puts the dock panel back after the centre child (run B42, repair of finding F1).
+	if st["znd.view"] != "burn" || lastWorldCall(calls) != "layout.select panels=panel-waits" || !strings.Contains(strings.Join(calls, ";"), "layout.select centre=burn") {
 		t.Errorf("view=%q last=%q, want burn", st["znd.view"], lastWorldCall(calls))
 	}
 	if st["znd.view.before"] != "burn" {
@@ -144,7 +145,7 @@ func TestWorldButtonLabelAndPressedLook(t *testing.T) {
 func TestWorldButtonUsesTheRailRule(t *testing.T) {
 	mine := readFile(t, "main.js")
 	rail := readFile(t, "../next-move/main.js")
-	for _, sig := range []string{"toggleView(own, open) {", "keptView(own) {", "backView(own) {"} {
+	for _, sig := range []string{"toggleView(own, open) {", "keptView(own) {", "backView(own) {", "restorePanel() {"} {
 		if a, b := worldMethod(t, mine, sig), worldMethod(t, rail, sig); a != b {
 			t.Errorf("%s differs from next-move\nburn:\n%s\nnext-move:\n%s", sig, a, b)
 		}
