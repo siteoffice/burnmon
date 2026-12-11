@@ -45,6 +45,9 @@ type BurnSession struct {
 	TokensSinceStart int64  `json:"tokens_since_start,omitempty"`
 	CostSinceStart   *Cost  `json:"cost_since_start,omitempty"`
 	NoPrice          bool   `json:"no_price,omitempty"`
+	// Live is true for a session of the live list, also one silent for a while (state "dormant"). A list row or a
+	// session only the chart knows has no mark, so the foot strip can tell live idle from ended. Additive.
+	Live bool `json:"live,omitempty"`
 }
 
 // attentionRank orders the Station stages for a unit's state: a waiting
@@ -204,6 +207,7 @@ func BurnUnitsFromChart(units []BurnUnit, sessions []Session, rows []live.ListRo
 		unitOf(p)
 		it := itemOf(p, s.ID)
 		it.Vendor, it.Agent, it.Model, it.State, it.NoPrice = s.Vendor, s.Agent, s.Model, s.State, s.NoPrice
+		it.Live = true
 		c := s.Cost
 		it.TokensSinceStart, it.CostSinceStart = s.Tokens, &c
 	}

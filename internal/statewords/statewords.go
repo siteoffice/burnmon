@@ -60,3 +60,8 @@ var HubWords = map[string]string{"new": "new", "changed": "changed", "waiting": 
 // Neither is the state of an agent, so no state word is reused. The mod's rules.json holds the same two words; a
 // test keeps the two files equal.
 var PlanWords = map[string]string{"fixed": "fixed", "planned": "planned"}
+
+// BurnWords is the one word of the Burn foot strip that no other map holds: a session that is live, used in
+// the "+N more (k live)" line (rule 15). It is not a state of an agent. The Burn mod's rules.json holds the
+// same word; a test keeps the two files equal.
+var BurnWords = map[string]string{"live": "live"}

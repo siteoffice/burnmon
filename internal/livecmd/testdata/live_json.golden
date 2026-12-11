@@ -326,7 +326,8 @@
       "usd": 0.0054255,
       "eur": 0.00499146,
       "label": "API price equivalent"
-     }
+     },
+     "live": true
     },
     {
      "id": "s2",
@@ -345,7 +346,8 @@
       "usd": 0.0032553,
       "eur": 0.002994876,
       "label": "API price equivalent"
-     }
+     },
+     "live": true
     }
    ]
   },
@@ -380,7 +382,8 @@
       "usd": 0.00256,
       "eur": 0.0023552000000000004,
       "label": "API price equivalent"
-     }
+     },
+     "live": true
     }
    ]
   }
