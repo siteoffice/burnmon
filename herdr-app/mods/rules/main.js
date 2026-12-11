@@ -175,13 +175,18 @@ function switchInfo(rules, rule, busy) {
     const isOff = !!rule.disabled;
     return {
       kind: "buttons", text: "",
-      disable: busy ? off : isOff ? { on: false, reason: w.already_off } : { on: true, reason: "" },
+      disable: busy ? off : isOff ? { on: false, reason: w.already_off } : rule.state === "hook missing" ? { on: false, reason: w.no_hook } : { on: true, reason: "" },
       enable: busy ? off : isOff ? { on: true, reason: "" } : { on: false, reason: w.already_on },
     };
   }
   const guards = rule.guards || [];
   if (guards.length === 0) return { kind: "none", text: "" };
   return { kind: "hand", text: fill(w.switch_by_hand, { file: rule.switch_file || guards[0].scope }) };
+}
+
+// stripShown: the strip belongs to the row it was asked for. For any other row, or no row, nothing shows.
+function stripShown(strip, rule) {
+  return rule && strip && strip.id === rule.id ? strip : null;
 }
 
 // stripLines: the lines of a dry run the foot strip shows: the change and the hook entries it moves. The "runs
@@ -466,10 +471,13 @@ export default class Rules extends View {
     const info = switchInfo(this.rules, rule, false);
     if (info.kind !== "buttons" || !info[verb].on) return;
     const title = fill(this.rules.words.switch_title, { verb: verb === "enable" ? this.rules.words.enable : this.rules.words.disable, id: rule.id });
-    this.strip = { phase: "dry-running", verb: verb, id: rule.id, title: title, text: "", ok: true };
+    const mine = { phase: "dry-running", verb: verb, id: rule.id, title: title, text: "", ok: true };
+    this.strip = mine;
     cx.notify();
     cx.spawn(async (cx2) => {
       const res = await zndSwitch(this.rules, verb, rule.id, "--dry-run");
+      // A row picked, Cancel or Escape while the dry run ran replaced the strip: its reply is dropped.
+      if (this.strip !== mine) return;
       const r = switchResult(this.rules, res);
       this.strip = { phase: r.ok ? "dry" : "done", verb: verb, id: rule.id, title: title, text: r.text, ok: r.ok };
       cx2.notify();
@@ -480,12 +488,14 @@ export default class Rules extends View {
   confirmSwitch(cx) {
     const st = this.strip;
     if (st.phase !== "dry") return;
-    this.strip = Object.assign({}, st, { phase: "running" });
+    const mine = Object.assign({}, st, { phase: "running" });
+    this.strip = mine;
     cx.notify();
     cx.spawn(async (cx2) => {
       const res = await zndSwitch(this.rules, st.verb, st.id, "--yes");
       const r = switchResult(this.rules, res);
-      this.strip = { phase: "done", verb: st.verb, id: st.id, title: st.title, text: r.text, ok: r.ok };
+      // The change was written or refused either way. The result shows only while the strip is still this one.
+      if (this.strip === mine) this.strip = { phase: "done", verb: st.verb, id: st.id, title: st.title, text: r.text, ok: r.ok };
       cx2.notify();
       if (r.ok) {
         await this.maybeRun(true);
@@ -691,7 +701,8 @@ export default class Rules extends View {
     const w = r.words;
     if (!sel) return [];
     const s = openSource(r, sel);
-    const busy = this.strip.phase === "dry-running" || this.strip.phase === "running";
+    const shown = stripShown(this.strip, sel);
+    const busy = !!shown && (shown.phase === "dry-running" || shown.phase === "running");
     const info = switchInfo(r, sel, busy);
     let row = h_flex().h(r.row_px).flex_none().gap(8).items_center();
     if (info.kind === "buttons") {
@@ -701,8 +712,8 @@ export default class Rules extends View {
     row = row.child(this.button("rules-open-source", w.open_source, () => this.openSource(sel), s.on, false, s.reason));
     const kids = [row];
     if (info.kind === "hand") kids.push(this.mono(div().h(18).flex_none().truncate().tooltip(info.text), 12, "text_muted").child(info.text));
-    const st = this.strip;
-    if (info.kind !== "buttons" || st.phase === "empty") return kids;
+    const st = stripShown(this.strip, sel);
+    if (info.kind !== "buttons" || !st || st.phase === "empty") return kids;
     kids.push(this.mono(div().h(18).flex_none().truncate().tooltip(st.title), 13, "text").child(st.title));
     if (busy) return kids.concat([this.mono(div().h(18).flex_none(), 12, "text_muted").child(w.switch_working)]);
     const text = st.text || "";

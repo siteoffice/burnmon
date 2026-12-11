@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -75,6 +76,28 @@ func Switchable(r Rule) bool {
 		}
 	}
 	return true
+}
+
+// orphanNote names the records of DisabledFile whose id has no rule in list, or "" when there is none. Their
+// hook entries are out of the settings file and no row shows them, so the report says so.
+func orphanNote(off DisabledDoc, list []ruleFile) string {
+	known := map[string]bool{}
+	for _, rf := range list {
+		known[rf.ID] = true
+	}
+	n := 0
+	for id := range off.Rules {
+		if !known[id] {
+			n++
+		}
+	}
+	switch n {
+	case 0:
+		return ""
+	case 1:
+		return "1 switched-off hook in " + DisabledFile + " belongs to no rule: put it back by hand or restore the rule in rules.json"
+	}
+	return strconv.Itoa(n) + " switched-off hooks in " + DisabledFile + " belong to no rule: put them back by hand or restore the rules in rules.json"
 }
 
 // guardFile is the file that holds the guard's hook, or "" when it is not known.

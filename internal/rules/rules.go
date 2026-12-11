@@ -251,6 +251,10 @@ func Evaluate(env Env) Report {
 			r.Truncated = true
 		}
 	}
+	// A record whose id has no rule any more still holds hook entries that nothing shows. Say so.
+	if note := orphanNote(off, list); note != "" {
+		r.Notes = append(r.Notes, note)
+	}
 	for _, p := range env.LogPaths {
 		r.Log.Looked = append(r.Log.Looked, lookAt(p))
 	}

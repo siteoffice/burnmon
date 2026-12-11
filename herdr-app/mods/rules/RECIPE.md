@@ -128,6 +128,10 @@ Row results of the first turn of run B6 (2026-12-09), each from files read:
 - Version 1 reads Claude Code only. Two harnesses guarding one rule are not read, and the detail says so.
 - The mod writes no file, so Herdr never reloads it by itself. `znd` writes the settings file, `settings.json.prev`, `rules-disabled.json` and the audit line, and only on Confirm.
 - A rule that is off has no hook in your settings file until you press Enable. Do not delete `rules-disabled.json` while a rule is off: the file holds the only copy of its hook entries, apart from `settings.json.prev`.
+- `rules-disabled.json` keeps the whole settings file as it was before Disable (field `before`, base64), because Enable must write the exact bytes back. If your settings file has an `env` block, its values now also sit in that file in the BurnMon data folder, one copy per rule that is off. `settings.json.prev` holds the same bytes inside the `.claude` folder. Treat both as private.
+- A rule that is off but is no longer switchable (its guard in `rules.json` changed to a plugin, or its match text changed) is refused on Enable, and the refusal names `rules-disabled.json`. A record whose rule id is gone shows as a note in `znd rules --json`.
+- A rule whose hook is not in the settings file reads "hook missing" and has no Disable button ("No hook to switch off").
+- A matcher group that holds more than one hook moves as one group. The dry run lists every command of it.
 - Switch by hand: a rule guarded by a plugin or a project file, and Groundwork's `raw-git` and `delete-and-send`, are never switched from this panel.
 - The two logs of groundwork-mods that were read stopped near 4 MiB (inferred cause: a Groundwork plugin defect). Until a log is read, catches show "no log".
 

@@ -50,6 +50,7 @@
     "switch_working": "Working",
     "already_off": "Already off",
     "already_on": "Already on",
+    "no_hook": "No hook to switch off",
     "switch_by_hand": "Not switched here: switch by hand in {file}",
     "panel_label": "RULES",
     "back": "Back",

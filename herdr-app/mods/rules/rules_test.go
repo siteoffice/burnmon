@@ -31,7 +31,7 @@ func readFile(t *testing.T, rel string) string {
 // pureFns are the top-level functions of main.js that the scenarios may call.
 var pureFns = []string{"pad2", "fmtExact", "fmtAge", "fill", "firstLine", "stateWord", "stateMark", "stateToken", "sortRules",
 	"countLine", "sourceLine", "guardText", "catchesText", "lastCatchText", "wallText", "openSource", "parseReport", "reportProblem",
-	"rejectedText", "errorText", "switchArgv", "switchInfo", "stripLines", "switchResult", "runDue", "gridH", "gridPlan", "compactRows", "pickRule", "logLines", "nextSlot", "noticeOf", "viewOpened", "viewerSteps"}
+	"rejectedText", "errorText", "switchArgv", "switchInfo", "stripShown", "stripLines", "switchResult", "runDue", "gridH", "gridPlan", "compactRows", "pickRule", "logLines", "nextSlot", "noticeOf", "viewOpened", "viewerSteps"}
 
 func fnSource(t *testing.T, src, name string) string {
 	t.Helper()

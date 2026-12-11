@@ -184,7 +184,7 @@ func TestB31WordsAndFiles(t *testing.T) {
 	if strings.Join(r.SwitchArgv, " ") != "rules {verb} {id} {flag}" || r.SwitchTimeout <= 0 {
 		t.Errorf("switch argv %v timeout %d", r.SwitchArgv, r.SwitchTimeout)
 	}
-	for _, k := range []string{"disable", "enable", "confirm", "cancel", "switch_title", "switch_working", "already_off", "already_on", "switch_by_hand"} {
+	for _, k := range []string{"disable", "enable", "confirm", "cancel", "switch_title", "switch_working", "already_off", "already_on", "no_hook", "switch_by_hand"} {
 		if r.Words[k] == "" {
 			t.Errorf("rules.json words lacks %q", k)
 		}
@@ -203,5 +203,52 @@ func TestB31WordsAndFiles(t *testing.T) {
 		if !strings.Contains(recipe, need) {
 			t.Errorf("RECIPE.md lacks %q", need)
 		}
+	}
+}
+
+// Run B31, turn B31.4. Finding 5: a row in state "hook missing" has no hook to switch off, so Disable is off
+// with a reason, and Enable keeps its own reason.
+func TestB31DisableIsOffForAHookMissingRow(t *testing.T) {
+	m := runJS(t, `out.miss = JSON.stringify(switchInfo(rules, rule({ id: "emdash", switchable: true, switch_file: "C:/u/s.json", guards: [{ scope: "user", match: "a.ps1" }], state: "hook missing" }), false));
+out.ok = JSON.stringify(switchInfo(rules, rule({ id: "land", switchable: true, switch_file: "C:/u/s.json", guards: [{ scope: "user", match: "a.ps1" }], state: "guarded" }), false));`)
+	miss, ok := b31Read(t, m, "miss"), b31Read(t, m, "ok")
+	if miss.Kind != "buttons" || miss.Disable.On || miss.Disable.Reason != "No hook to switch off" {
+		t.Errorf("hook missing row: %+v", miss)
+	}
+	if !ok.Disable.On {
+		t.Errorf("a guarded row can be disabled: %+v", ok)
+	}
+}
+
+// Finding 1: the strip belongs to the row it was asked for. stripShown gives the strip only for that row.
+func TestB31StripIsShownOnlyUnderItsOwnRow(t *testing.T) {
+	m := runJS(t, `const st = { phase: "dry", id: "a" };
+out.same = String(stripShown(st, rule({ id: "a" })) === st);
+out.other = String(stripShown(st, rule({ id: "b" })));
+out.none = String(stripShown(st, null));`)
+	if str(t, m, "same") != "true" || str(t, m, "other") != "null" || str(t, m, "none") != "null" {
+		t.Errorf("stripShown: %v", m)
+	}
+	src := readFile(t, "main.js")
+	foot := src[strings.Index(src, "  renderFoot("):strings.Index(src, "  renderColumns(")]
+	if !strings.Contains(foot, "stripShown(this.strip, sel)") {
+		t.Error("renderFoot must draw the strip through stripShown")
+	}
+}
+
+// Finding 1: a reply of a dry run or a confirm that comes after the strip was dropped or replaced does not
+// bring the strip back. The reply is applied only when this.strip is still the object the run started with.
+func TestB31LateReplyDoesNotRevive(t *testing.T) {
+	src := readFile(t, "main.js")
+	press := src[strings.Index(src, "  pressSwitch("):strings.Index(src, "  // confirmSwitch:")]
+	if !strings.Contains(press, "this.strip !== mine") {
+		t.Error("pressSwitch must drop a dry-run reply when the strip is no longer the one it started")
+	}
+	confirm := src[strings.Index(src, "  confirmSwitch("):strings.Index(src, "  // cancelSwitch:")]
+	if !strings.Contains(confirm, "this.strip === mine") {
+		t.Error("confirmSwitch must set the result only while the strip is still the one it started")
+	}
+	if !strings.Contains(confirm, "maybeRun(true)") {
+		t.Error("confirmSwitch must read the rules again after a good run, also when the row changed")
 	}
 }

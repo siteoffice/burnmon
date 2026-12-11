@@ -68,12 +68,16 @@ func runRulesSwitch(verb string, args []string, stdout, stderr io.Writer, d deps
 		fmt.Fprintf(stderr, "no rule named %s\n", id)
 		return exitFailed
 	}
+	recFile := filepath.Join(env.DataDir, rules.DisabledFile)
 	if !rule.Switchable {
 		fmt.Fprintln(stderr, byHandText(*rule))
+		if rule.Disabled {
+			// Its hook entries are in the record, not in the settings file: say where.
+			fmt.Fprintf(stderr, "rule %s is off and its hook entries are kept in %s: put them back by hand, or make the rule switchable again in rules.json\n", id, recFile)
+		}
 		return exitUsage
 	}
 	rec, err := rules.ReadDisabled(env.DataDir)
-	recFile := filepath.Join(env.DataDir, rules.DisabledFile)
 	if err != nil {
 		fmt.Fprintf(stderr, "refused: %s cannot be read as JSON: fix it by hand, nothing is written\n", recFile)
 		return exitRefused

@@ -357,3 +357,117 @@ func TestUsageNamesRulesSwitch(t *testing.T) {
 		t.Error("usage lacks the rules switch line")
 	}
 }
+
+// Run B31, turn B31.4: repairs of the blind check.
+
+// Finding 3: an off rule whose rules.json entry changed so that it is no longer switchable is refused on
+// Enable, and the refusal names rules-disabled.json, where its hook entries now live.
+func TestRulesEnableOfAnOffRuleThatIsNoLongerSwitchableNamesTheRecord(t *testing.T) {
+	r := newRuleRig(t, ruleSwitchSettings)
+	if code, _, errs := callRulesSwitch(r.d, "disable", "land", "--yes"); code != exitOK {
+		t.Fatalf("disable: exit %d, %q", code, errs)
+	}
+	changed := strings.Replace(ruleSwitchRules, `{"scope":"user","event":"PreToolUse","match":"land_apply_ask.ps1"}`, `{"scope":"groundwork@groundwork","match":"land_apply_ask.ps1"}`, 1)
+	if err := os.WriteFile(filepath.Join(r.data, "rules.json"), []byte(changed), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, _, errs := callRulesSwitch(r.d, "enable", "land", "--yes")
+	if code != exitUsage || !strings.Contains(errs, rules.DisabledFile) || !strings.Contains(errs, "switch by hand") {
+		t.Errorf("exit %d, stderr %q: want exit 2 naming %s", code, errs, rules.DisabledFile)
+	}
+}
+
+// Finding 3: a record whose id has no rule any more is named in a note, so its hook entries are not forgotten.
+func TestReportNotesARecordThatBelongsToNoRule(t *testing.T) {
+	r := newRuleRig(t, ruleSwitchSettings)
+	if code, _, errs := callRulesSwitch(r.d, "disable", "land", "--yes"); code != exitOK {
+		t.Fatalf("disable: exit %d, %q", code, errs)
+	}
+	changed := strings.Replace(ruleSwitchRules, `{"id":"land","sentence":"Land asks.","guards":[{"scope":"user","event":"PreToolUse","match":"land_apply_ask.ps1"}]},`, "", 1)
+	if err := os.WriteFile(filepath.Join(r.data, "rules.json"), []byte(changed), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, n := range r.report(t).Notes {
+		if strings.Contains(n, rules.DisabledFile) && strings.Contains(n, "1 switched-off hook") {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("want a note that 1 switched-off hook belongs to no rule: %v", r.report(t).Notes)
+	}
+}
+
+// Finding 4: a matcher group with two hooks moves as one group, and the dry run names both commands.
+func TestRulesDisableDryRunNamesEveryCommandOfAGroupWithTwoHooks(t *testing.T) {
+	two := `{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"pwsh -File C:/x/land_apply_ask.ps1"},{"type":"command","command":"pwsh -File C:/x/second_hook.ps1"}]}]}}`
+	r := newRuleRig(t, two)
+	code, out, errs := callRulesSwitch(r.d, "disable", "land", "--dry-run")
+	if code != exitOK || errs != "" {
+		t.Fatalf("exit %d, stderr %q", code, errs)
+	}
+	for _, want := range []string{"land_apply_ask.ps1", "second_hook.ps1"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the dry run lacks %q:\n%s", want, out)
+		}
+	}
+	r.nothingWritten(t, two)
+}
+
+// Finding 8: a settings write that fails after the record was written takes the record entry out again, and
+// the settings file keeps its bytes.
+func TestRulesDisableRollsTheRecordBackWhenTheSettingsWriteFails(t *testing.T) {
+	r := newRuleRig(t, ruleSwitchSettings)
+	// A folder named settings.json.prev makes the .prev write fail, after the record write.
+	if err := os.Mkdir(filepath.Join(r.claude, "settings.json.prev"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	code, _, errs := callRulesSwitch(r.d, "disable", "land", "--yes")
+	if code != exitRefused || !strings.Contains(errs, "refused") {
+		t.Errorf("exit %d, stderr %q: want exit 5", code, errs)
+	}
+	if got := r.settings(t); got != ruleSwitchSettings {
+		t.Errorf("the settings file changed:\n%s", got)
+	}
+	rec, err := rules.ReadDisabled(r.data)
+	if err != nil || len(rec.Rules) != 0 {
+		t.Errorf("the record must hold no entry after the refusal: %v %+v", err, rec)
+	}
+	if land := r.rule(t, "land"); land.Disabled {
+		t.Error("land must not read as off")
+	}
+}
+
+// Finding 8: Disable whose record write fails writes nothing to the settings file.
+func TestRulesDisableWritesNoSettingsWhenTheRecordWriteFails(t *testing.T) {
+	r := newRuleRig(t, ruleSwitchSettings)
+	if err := os.Mkdir(filepath.Join(r.data, rules.DisabledFile+".tmp"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	code, _, errs := callRulesSwitch(r.d, "disable", "land", "--yes")
+	if code != exitRefused || !strings.Contains(errs, "refused") {
+		t.Errorf("exit %d, stderr %q: want exit 5", code, errs)
+	}
+	if got := r.settings(t); got != ruleSwitchSettings {
+		t.Errorf("the settings file changed:\n%s", got)
+	}
+}
+
+// Finding 8: Enable whose record write fails has already put the hook back, and the refusal says which entry
+// to take out of the record by hand.
+func TestRulesEnableSaysWhatToDoWhenTheRecordWriteFails(t *testing.T) {
+	r := newRuleRig(t, ruleSwitchSettings)
+	if code, _, errs := callRulesSwitch(r.d, "disable", "land", "--yes"); code != exitOK {
+		t.Fatalf("disable: exit %d, %q", code, errs)
+	}
+	if err := os.Mkdir(filepath.Join(r.data, rules.DisabledFile+".tmp"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	code, _, errs := callRulesSwitch(r.d, "enable", "land", "--yes")
+	if code != exitRefused || !strings.Contains(errs, "take the entry for land out by hand") {
+		t.Errorf("exit %d, stderr %q", code, errs)
+	}
+	if got := r.settings(t); got != ruleSwitchSettings {
+		t.Errorf("the hook must be back, byte for byte:\n%s", got)
+	}
+}
