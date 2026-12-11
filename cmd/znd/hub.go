@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-const hubUsage = "usage: znd hub show --json --root <folder> [--root <folder> ...]   (read command, at most 12 roots)"
+const hubUsage = "usage: znd hub show --json --root <folder> [--root <folder> ...]   (read command, at most 12 roots)\n       znd hub deadlines --json --root <folder>   (read command, one root)"
 
 const (
 	hubMaxRoots    = 12
@@ -80,6 +80,9 @@ type hubDoc struct {
 // runHub is the read command hub: show reads the inbox snapshot and the ledger of each root. It takes neither
 // --dry-run nor --yes, changes nothing, writes no audit line and prints no full path of a root.
 func runHub(args []string, stdout, stderr io.Writer, d deps) int {
+	if len(args) > 0 && args[0] == "deadlines" {
+		return runHubDeadlines(args[1:], stdout, stderr, d)
+	}
 	if len(args) == 0 || args[0] != "show" {
 		fmt.Fprintln(stderr, hubUsage)
 		return exitUsage
