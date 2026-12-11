@@ -359,3 +359,72 @@ func TestCompactCellsOfTheFourViewsAreNotCut(t *testing.T) {
 		t.Error("run compact cuts the state word")
 	}
 }
+
+// Run B39.4 repairs of the blind check findings.
+
+// With every spec built and no flow, the list still draws the Built chip, so the built rows can be shown.
+func TestRunEmptySentenceDoesNotHideTheBuiltFilter(t *testing.T) {
+	full := between(modSource(t, "run"), "  renderFull(cx, lists) {", "  // footRows")
+	if !strings.Contains(full, "else if (note && !lists.built.length)") {
+		t.Error("the empty sentence still comes before the Built chip when built rows exist")
+	}
+}
+
+// A list row keeps the state word and the age whole in a 232 px column: only the title gives way.
+func TestListRowsKeepStateWordAndTimeInTheNarrowColumn(t *testing.T) {
+	run := between(modSource(t, "run"), "  listRow(row, cx) {", "  // renderFull")
+	if strings.Contains(run, "row.project") || strings.Contains(run, ".w(110)") {
+		t.Error("run list row still carries the project cell (the detail names the project)")
+	}
+	if !strings.Contains(run, ".w(72).flex_none()") || !strings.Contains(run, ".w(52).flex_none()") {
+		t.Error("run list row word and age are not fixed")
+	}
+	nm := between(modSource(t, "next-move"), "  renderWaits(cx) {", "    let list;")
+	for _, bad := range []string{".w(120)", ".w(140)", ".w(60)", ".truncate().text_size(12).text_color(this.tok(\"text_muted\")).tooltip(this.wordFor(item))"} {
+		if strings.Contains(nm, bad) {
+			t.Errorf("waits row still has %s", bad)
+		}
+	}
+	if !strings.Contains(nm, "div().flex_none().text_size(12).text_color(this.tok(\"text_muted\")).tooltip(this.wordFor(item))") {
+		t.Error("waits kind word is not flex_none")
+	}
+	if !strings.Contains(nm, "item.project") || !strings.Contains(nm, "font_cond") {
+		t.Error("waits row lost the unit or the condensed title")
+	}
+	git := between(modSource(t, "git"), "  renderRow(repo) {", "  // renderDetail")
+	for _, bad := range []string{".w(150)", ".w(110)", "repo.next", "branch"} {
+		if strings.Contains(git, bad) {
+			t.Errorf("git row still has %s", bad)
+		}
+	}
+	for _, need := range []string{".flex_1().min_w(0).truncate()", "ab", "flex_none()"} {
+		if !strings.Contains(git, need) {
+			t.Errorf("git row lacks %s", need)
+		}
+	}
+	if strings.Contains(between(modSource(t, "git"), "  renderColumns() {", "  // renderRow"), "cell(c[1], 110)") {
+		t.Error("git column head still has the branch column")
+	}
+}
+
+// The Waits head carries the age of the last read next to the source.
+func TestWaitsCountLineCarriesTheAgeOfTheRead(t *testing.T) {
+	src := modSource(t, "next-move")
+	body := between(src, "  countLine() {", "  // renderWaits:")
+	if !strings.Contains(body, "readAtMs") || !strings.Contains(body, "fmtAge(") {
+		t.Error("countLine has no age of the last read")
+	}
+	if !strings.Contains(src, "loaded: true, readAtMs:") && !strings.Contains(src, "readAtMs = now") {
+		t.Error("the read never records its time")
+	}
+}
+
+// The error state is drawn with its words, not only loading.
+func TestViewsDrawTheErrorWords(t *testing.T) {
+	if !strings.Contains(between(modSource(t, "run"), "  renderFull(cx, lists) {", "  // footRows"), "view_words.error") {
+		t.Error("run full view never draws view_words.error")
+	}
+	if !strings.Contains(between(modSource(t, "next-move"), "  renderWaits(cx) {", "    const ui ="), "view_words.error") {
+		t.Error("waits never draws view_words.error")
+	}
+}

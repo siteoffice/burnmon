@@ -698,7 +698,7 @@ export default class NextMove extends View {
     try {
       const snap = await readJson(home() + "/.burnmon/snapshot.json");
       const now = Date.now();
-      const st = { items: [], counts: null, nextMove: null, source: "", staleNote: "", slowNote: "", err: null, loaded: true };
+      const st = { items: [], counts: null, nextMove: null, source: "", staleNote: "", slowNote: "", err: null, loaded: true, readAtMs: now };
       let failed = false;
       let runId = now;
       if (pickSource(this.rules, snap, now) === "snapshot") {
@@ -1671,7 +1671,8 @@ export default class NextMove extends View {
     const parts = c ? [cw.blocked + " " + c.blocked, cw.your_turn + " " + c.your_turn, cw.done + " " + c.done] : ["no counts"];
     if (this.state.staleNote) parts.push(this.state.staleNote);
     if (this.state.slowNote) parts.push(this.state.slowNote);
-    parts.push(src);
+    // The source and the age of the last read (run B39).
+    parts.push(this.state.readAtMs ? src + ", " + fmtAge(this.rules, Math.max(0, (Date.now() - this.state.readAtMs) / 1000)) : src);
     return parts.join("  |  ");
   }
 
@@ -1696,14 +1697,15 @@ export default class NextMove extends View {
           this.focus.focus();
         })
         .child(this.groupMark(item))
-        .child(div().w(120).truncate().text_size(12).text_color(this.tok("text_muted")).tooltip(this.wordFor(item)).child(this.wordFor(item)))
-        .child(div().flex_1().min_w(0).truncate().text_size(13).font_family(r.style.font_cond).text_color(this.tok("text")).tooltip(item.title + " | " + (item.detail || "")).child(item.title))
-        .child(div().w(140).truncate().text_size(12).text_color(this.tok("text_muted")).tooltip(item.project || "").child(item.project || ""))
-        .child(div().w(60).flex_none().text_size(12).text_color(this.tok("text_dim")).tooltip(item.since || "").child(fmtAge(r, item.age_seconds)));
+        // The kind word and the age are never cut: only the title gives way. The unit leads the title.
+        .child(div().flex_none().text_size(12).text_color(this.tok("text_muted")).tooltip(this.wordFor(item)).child(this.wordFor(item)))
+        .child(div().flex_1().min_w(0).truncate().text_size(13).font_family(r.style.font_cond).text_color(this.tok("text")).tooltip((item.project ? item.project + " | " : "") + item.title + " | " + (item.detail || "")).child((item.project ? item.project + "  " : "") + item.title))
+        .child(div().flex_none().text_size(12).text_color(this.tok("text_dim")).tooltip(item.since || "").child(fmtAge(r, item.age_seconds)));
     });
     let list;
     if (st.err) {
-      list = [div().p(10).text_size(13).text_color(this.tok("warn")).child(st.err.text),
+      list = [div().p(10).text_size(13).text_color(this.tok("warn")).child(r.view_words.error + ": " + st.err.text),
+        div().px(10).text_size(12).text_color(this.tok("text_muted")).child(r.view_words.error_todo),
         div().px(10).text_size(12).text_color(this.tok("text_muted")).child("znd waits --json: " + (st.err.detail || ""))];
     } else if (rows.length === 0) {
       list = [div().p(10).text_size(13).text_color(this.tok("text_muted")).child(st.loaded ? r.empty_banner : fill(r.view_words.loading, { source: "Foreman" }))];

@@ -1660,7 +1660,7 @@ export default class Git extends View {
     };
     const c = r.columns;
     return h_flex().h(r.row_px).px(8).gap(8).items_center().bg(this.tok("surface_raised"))
-      .child(cell(c[0], 150)).child(cell(c[1], 110)).child(cell(c[2], 150)).child(cell(c[3])).child(cell(c[4], 90));
+      .child(cell(c[0])).child(cell(c[2], 72)).child(cell(c[4], 48));
   }
 
   // renderRow: one dense row. The six stage marks use the token of their state; the stop stage is also a
@@ -1669,17 +1669,16 @@ export default class Git extends View {
     const r = this.rules;
     const w = r.words;
     const ab = repo.ahead + "/" + repo.behind;
-    const branch = repo.detached ? w.detached : repo.branch;
     return h_flex().id("git-row-" + repo.id).h(r.row_px).px(8).gap(8).items_center()
       .bg(this.selected === repo.id ? this.tok("surface_selected") : this.tok("surface"))
       .hover((s) => s.bg(this.tok("surface_hover")))
       .on_click((e, cx2) => this.selectRepo(repo.id, cx2))
-      .child(div().w(150).truncate().text_size(13).font_family(r.style.font_cond).text_color(this.tok("text")).tooltip(repo.path).child(repo.name))
-      .child(this.mono(div().w(110).truncate().tooltip(branch), 12, "text_muted").child(branch))
-      .child(h_flex().w(150).gap(3).items_center().tooltip(this.stopWord(repo)).children((repo.lane || []).map((s) =>
+      // The name gives way first; the stage marks and the ahead and behind count keep a fixed width. The rest is
+      // in the detail, and the stop word is on the hover of the marks.
+      .child(div().flex_1().min_w(0).truncate().text_size(13).font_family(r.style.font_cond).text_color(this.tok("text")).tooltip(repo.path).child(repo.name))
+      .child(h_flex().w(72).flex_none().gap(3).items_center().tooltip(this.stopWord(repo)).children((repo.lane || []).map((s) =>
         this.mono(div().flex_none().tooltip(s.stage + ": " + (r.state_words[s.state] || s.state) + (s.note ? ", " + s.note : "")), 11, r.state_tokens[s.state] || "stage_off").child(this.stateMark(s.state)))))
-      .child(this.mono(div().flex_1().truncate().tooltip(repo.next), 12, "text").child(this.stopWord(repo) + ": " + repo.next))
-      .child(this.mono(div().w(90).tooltip(fill(w.ahead_behind, { a: repo.ahead, b: repo.behind })), 12, "text_muted").child(ab));
+      .child(this.mono(div().w(48).flex_none().tooltip(fill(w.ahead_behind, { a: repo.ahead, b: repo.behind })), 12, "text_muted").child(ab));
   }
 
   // renderDetail: the children of the detail section: the selected repo, its six stages with notes, the five
@@ -1693,6 +1692,9 @@ export default class Git extends View {
       .child(this.mono(div().w(70).flex_none(), 11, "text_muted").child(a))
       .child(this.mono(div().flex_1().truncate().tooltip(b), 12, c || "text").child(b));
     box.push(line(w.path_label, repo.path, "text_muted").tooltip(w.folder_hover));
+    // The branch and the next step left the list row (it is 232 px wide at the narrowest): they are named here.
+    box.push(line(r.columns[1], repo.detached ? w.detached : repo.branch, "text_muted"));
+    box.push(line(r.columns[3], this.stopWord(repo) + ": " + repo.next));
     for (const s of (repo.lane || [])) {
       box.push(h_flex().h(r.row_px).gap(8).items_center()
         .child(this.mono(div().w(r.stage_col_px).flex_none().truncate().tooltip(s.stage + ": " + (r.state_words[s.state] || s.state)), 12, r.state_tokens[s.state] || "stage_off").child(this.stateMark(s.state) + " " + s.stage))

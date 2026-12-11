@@ -933,7 +933,6 @@ export default class Run extends View {
       })
       .child(this.mono(div().w(72).flex_none(), 11, row.token).child(row.word))
       .child(div().flex_1().min_w(0).truncate().text_size(12).font_family(r.style.font_cond).text_color(this.tok("text")).child(row.title))
-      .child(this.mono(div().w(110).flex_none().truncate(), 11, "text_muted").child(row.project))
       .child(this.mono(div().w(52).flex_none().tooltip(fmtExact(Date.now() - row.age * 1000)), 11, "text_muted").child(fmtAge(r, row.age)));
   }
 
@@ -960,8 +959,9 @@ export default class Run extends View {
     if (err && doc) list.push(this.mono(div().h(r.row_px).px(8).flex().items_center().truncate().tooltip(err), 12, "warn").child(err));
     const note = emptyText(r, doc, lists);
     if (setup && err) list.push(this.mono(div().p(10).tooltip(err), 13, "warn").child(err));
-    else if (note) list.push(this.mono(div().p(10).tooltip(note), 13, "text_muted").child(note));
-    else if (!doc && err) list.push(this.mono(div().p(10).tooltip(err), 13, "warn").child(err));
+    // With every spec built and no flow, the list still draws its head and the Built chip, so the built rows can be shown.
+    else if (note && !lists.built.length) list.push(this.mono(div().p(10).tooltip(note), 13, "text_muted").child(note));
+    else if (!doc && err) list.push(this.mono(div().p(10).tooltip(err), 13, "warn").child(r.view_words.error), this.mono(div().px(10).tooltip(err), 12, "warn").child(err));
     else if (doc) {
       const specs = visibleSpecs(lists, this.showBuilt);
       // The head of the spec list and the Built filter: the filter switches the list between the specs not built and the built ones.
