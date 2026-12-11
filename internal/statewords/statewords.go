@@ -83,6 +83,16 @@ var BurnWords = map[string]string{"live": "live"}
 var AgentWords = map[string]string{"Claude Code": "Claude Code", "Codex": "Codex", "Copilot CLI": "Copilot CLI",
 	"Copilot in VS Code": "Copilot in VS Code", "Cowork": "Cowork", "Hermes": "Hermes"}
 
+// ActivityWords are the words a mod shows for what an agent or a unit is doing (run B43: the word test has no
+// allow-list, so these live in the word file). The code names the states; the vendor trail names the activity.
+var ActivityWords = map[string]string{"waiting": "waiting", "arriving": "arriving", "fetching": "fetching", "planning": "planning",
+	"coding": "coding", "running": "running", "thinking": "thinking", "delegating": "delegating", "compacting": "compacting",
+	"dormant": "dormant", "working": "working", "done": "done", "idle": "idle"}
+
+// FiveHourWeek is the one sentence for a missing plan meter, in the burn line, the Burn view and the Station
+// (run B43, rule 15: one word per meaning). The inventory spells the hour "5 h".
+const FiveHourWeek = "5 h and week: not measured"
+
 // ViewWords are the words of a Git stage, the Hub pass count line and the units line that the word test found in
 // the mods' rules.json and no other map held (run B36). "{n} needs you" is the count form of "needs you".
 var ViewWords = map[string]string{"to do": "to do", "open": "open", "look": "look", "nothing waits": "nothing waits",

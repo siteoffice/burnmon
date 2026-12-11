@@ -30,7 +30,7 @@ func herdrApp(t *testing.T) string {
 // allWords is every word the word file holds, from every map.
 func allWords() map[string]bool {
 	out := map[string]bool{}
-	for _, m := range []map[string]string{Words, RuleWords, SkillWords, MachineWords, FileWords, LayerWords, HubWords, PlanWords, BurnWords, AgentWords, ViewWords} {
+	for _, m := range []map[string]string{Words, RuleWords, SkillWords, MachineWords, FileWords, LayerWords, HubWords, PlanWords, BurnWords, AgentWords, ViewWords, ActivityWords} {
 		for k, v := range m {
 			out[k] = true
 			out[v] = true
@@ -87,21 +87,12 @@ func TestEveryStateWordInRulesJSONIsInTheWordFile(t *testing.T) {
 		collectBlocks(doc, found)
 		for block, words := range found {
 			for _, w := range words {
-				if !have[w] && !stateNamesOfMods[w] {
+				if !have[w] {
 					t.Errorf("%s: %s holds %q, which is not in the word file", f, block, w)
 				}
 			}
 		}
 	}
-}
-
-// stateNamesOfMods are the words the mods show for the states of an agent or a unit that the code names itself
-// (the snapshot names). The word file holds the words of a person waiting and the new run words; the activity
-// words of an agent come from the vendor trail. They are not renamed in run B36.
-var stateNamesOfMods = map[string]bool{
-	"waiting": true, "arriving": true, "fetching": true, "planning": true, "coding": true, "running": true,
-	"thinking": true, "delegating": true, "compacting": true, "dormant": true, "working": true, "done": true,
-	"idle": true, "needs you": true, "blocked": true,
 }
 
 type tokenFile struct {

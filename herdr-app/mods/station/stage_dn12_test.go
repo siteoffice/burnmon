@@ -387,7 +387,7 @@ func dn12Waits(s dn3Stage, cast string) (agents, waits int) {
 func TestDN12Meter(t *testing.T) {
 	_, x := dn12Load(t)
 	PM := x.Style["day"].Meter
-	if x.Meter.Label != "YARD METER" || x.Meter.None != "not measured" || x.Meter.SubWords != "5h and week: not measured" {
+	if x.Meter.Label != "YARD METER" || x.Meter.None != "not measured" || x.Meter.SubWords != "5 h and week: not measured" {
 		t.Errorf("meter words = %+v", x.Meter)
 	}
 	lineH := func(px float64) float64 { return math.Max(9, math.Floor(px)) * 1.3 }

@@ -44,6 +44,13 @@
     "2": "znd refused the call",
     "other": "znd stopped with exit {code}"
   },
+  "view_words": {
+    "loading": "reading {source}",
+    "partial": "Plan read, some of it not measured",
+    "error": "znd plan not read",
+    "error_todo": "Install znd from the catalog, then press Refresh",
+    "empty": "No plan file in this project"
+  },
   "words": {
     "back": "Back",
     "reading": "reading",

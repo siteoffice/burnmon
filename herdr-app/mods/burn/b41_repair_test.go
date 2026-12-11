@@ -49,7 +49,7 @@ func TestB41RepairUnitNameIsCondensed(t *testing.T) {
 		t.Fatal("the unit name cell is not found in main.js")
 	}
 	line := src[strings.LastIndex(src[:i], "\n"):i]
-	if !strings.Contains(line, "font_family(this.rules.style.font_cond)") {
+	if !strings.Contains(line, "textCond(") {
 		t.Errorf("the unit name cell has no condensed font: %s", line)
 	}
 }

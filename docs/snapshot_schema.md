@@ -54,6 +54,7 @@ of the graph edge they come from) and its `age_seconds`. `agent_sessions[]` item
 | `next_move` | the `id` of the next move, or null when nothing waits (added in run B2, still version 1). See "The wait contract" |
 | `burn_units[]` | `sessions[]` rolled up per project folder (added in run B4, still version 1). See "burn_units[]" |
 | `burn_units_total` | the sum of `burn_units[]`: `tokens`, `cost`, `no_price` (added in run RP, still version 1). See "burn_units[]" |
+| `burn_spark` | the 5 hour token series per session, for the Burn sparklines; left out when the writer read no events for it (added in run B43, still version 1). See "Burn sparkline data" |
 | `meter` | plan limits and context fill from `znd meter write`; left out without a file (added in run B24, still version 1). See "Session meter" |
 | `git_repos[]` | removed in run B26. The repo list is `znd git list --json`. See "Git repos" |
 | `agent_sessions[]` | the last agent view poll (added in R10, still version 1). See "Agent sessions" |
@@ -339,6 +340,18 @@ One object added under the compatibility rule above: a new top-level field only,
 The Herdr burn line draws its 30 minute strip from it. `znd live --json` carries the same object.
 It is absent in files written before N3, and a reader must then say that history needs a newer
 BurnMon, not that it is collecting.
+
+## Burn sparkline data: burn_spark (run B43, still version 1)
+
+One optional object added under the compatibility rule above: a new top-level field only, so `schema_version`
+stays 1. `burn_spark` is the token total per session over the last 5 hours: `bucket_seconds` (600),
+`window_start` (the start of the first bucket) and `sessions`, an object from the session id to 30 numbers,
+oldest bucket first, the four token classes summed. A session is listed only when it has a turn in the window, so
+a reader treats a missing id as "no data", never as zero. The key is the session id alone, not vendor plus id.
+`omitempty`: the writer leaves the object out when it could not read the events, and files written before B43
+never have it. A reader that does not know the field ignores it; a reader that needs it and finds it missing says
+"not measured". `znd live --json` carries the same object (always present there). The Herdr Burn full view draws
+its sparklines from it.
 
 ## Session meter: meter (run B24, still version 1)
 

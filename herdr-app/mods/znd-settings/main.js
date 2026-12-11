@@ -73,6 +73,18 @@ function firstLine(text) {
   return String(text || "").split("\n").map((l) => l.trim()).filter((l) => l.length > 0)[0] || "";
 }
 
+// settingsState: which of the five states the Settings view is in (run B43, rule 20) and its sentence. loaded: the first
+// read of znd settings ended; err: it failed; settings: the list of the report or null; versionsRead: znd --version
+// answered. A failed read is an error with its what-to-do; a report whose versions are not read is partial.
+function settingsState(rules, ctx) {
+  const v = rules.view_words;
+  if (ctx.err) return { state: "error", text: v.error, todo: v.error_todo };
+  if (!ctx.loaded) return { state: "loading", text: fill(v.loading, { source: "znd settings" }), todo: "" };
+  if (Array.isArray(ctx.settings) && ctx.settings.length === 0) return { state: "empty", text: v.empty, todo: "" };
+  if (!ctx.versionsRead) return { state: "partial", text: v.partial, todo: "" };
+  return { state: "full", text: "", todo: "" };
+}
+
 // rejectWords picks the plain words of a run that Herdr rejected: a timeout, a
 // program that is not there, or any other failure to start. The reason of the host
 // is not documented, so the choice reads its text (inferred, not measured).
@@ -167,6 +179,12 @@ function applyBase(rules, base) {
   s.font_cond = base.condensed;
   if (rules.strip) rules.strip.button_px = L.button_h;
 }
+// Text kinds of the design (run B43, DESIGN.md Type): ui for what people read (sentences, labels, empty sentences),
+// condensed for list titles, mono for numbers, ages, counts, state words and region labels. A mod draws text through
+// one of these three and never names a font itself. style is rules.style, colour a resolved colour.
+function textUi(el, style, size, colour) { return el.text_size(size).font_family(style.font_ui).text_color(colour); }
+function textCond(el, style, size, colour) { return el.text_size(size).font_family(style.font_cond).text_color(colour); }
+function textMono(el, style, size, colour) { return el.text_size(size).font_family(style.font_mono).text_color(colour); }
 function listColumnPx(layout, width) {
   const cols = (layout && layout.list_column) || [];
   for (const c of cols) if (c.below === undefined || width < c.below) return c.px;
@@ -192,13 +210,32 @@ function zoomStepCommand(deltaY, ctrl, zoom, range) {
   return zoom > lo + 0.001 ? "app.zoom_out" : "";
 }
 // zoomWheelHandler: the wheel handler every root of the cockpit carries, so Ctrl plus wheel zooms the whole cockpit.
-function zoomWheelHandler(getSettings, range, runCmd) {
+// The deltas are gathered (run B43): one step per notch (a line delta of 1) or per 120 px of pixel delta, at most one
+// step per 100 ms, and a turn of the wheel the other way starts a new count. The count lives outside the handler, keyed
+// by getSettings, because a render makes a new handler. nowFn is the clock; a test passes its own.
+const zoomGathers = new Map();
+function zoomWheelHandler(getSettings, range, runCmd, nowFn) {
+  const clock = nowFn || (() => Date.now());
+  let g = zoomGathers.get(getSettings);
+  if (!g) { g = { sum: 0, lastMs: -1e9 }; zoomGathers.set(getSettings, g); }
   return (e, cx) => {
+    if (!(e.modifiers && e.modifiers.control)) return;
+    const lines = e.delta_lines ? Number(e.delta_lines.y) : 0;
+    const dy = lines ? lines * 120 : (e.delta ? Number(e.delta.y) || 0 : 0);
+    if (!dy) return;
+    cx.stop_propagation();
+    if (g.sum !== 0 && (g.sum > 0) !== (dy > 0)) g.sum = 0;
+    g.sum += dy;
+    if (Math.abs(g.sum) < 120) return;
+    const dir = g.sum > 0 ? 1 : -1;
+    g.sum = 0;
+    const now = clock();
+    if (now - g.lastMs < 100) return;
     let z = 1;
     try { z = Number((getSettings() || {}).zoom); } catch (err) { z = 1; }
-    const c = zoomStepCommand(e.delta ? e.delta.y : 0, !!(e.modifiers && e.modifiers.control), z > 0 ? z : 1, range);
+    const c = zoomStepCommand(dir, true, z > 0 ? z : 1, range);
     if (c) {
-      cx.stop_propagation();
+      g.lastMs = now;
       runCmd(c);
     }
   };
@@ -511,16 +548,18 @@ export default class ZndSettings extends View {
   render(cx) {
     this.rcx = cx;
     this.fhRelease();
-    if (!this.rules) {
-      return v_flex().size_full().bg(this.tok("surface")).p(8).child(div().text_size(13).text_color(this.tok("text_dim")).child("reading settings"));
-    }
+    // Before the word file is read there is no word to draw; the surface waits empty, as the other mods do.
+    if (!this.rules) return v_flex().size_full().bg(this.tok("surface"));
     this.takeOpen(cx);
     if (!this.tokensOk) return this.renderNoTokens();
     const r = this.rules;
     const rep = this.report;
     const rows = [];
+    const vs = settingsState(r, { loaded: this.loaded, err: !!this.err, settings: rep && Array.isArray(rep.settings) ? rep.settings : null, versionsRead: !!(this.ver && this.ver.zndText) });
     if (this.err) {
-      rows.push(div().id("err-text").px(10).py(4).text_size(13).text_color(this.tok("warn")).tooltip(this.err.text).child(this.err.text));
+      const said = vs.text + ": " + this.err.text;
+      rows.push(div().id("err-text").px(10).py(4).text_size(13).text_color(this.tok("warn")).tooltip(said).child(said));
+      rows.push(div().id("err-todo").px(10).text_size(12).text_color(this.tok("text_muted")).tooltip(vs.todo).child(vs.todo));
       if (this.err.detail) {
         rows.push(div().id("err-detail").px(10).text_size(12).text_color(this.tok("text_muted")).tooltip(this.err.detail).child(this.err.detail));
       }
@@ -533,14 +572,16 @@ export default class ZndSettings extends View {
       for (const e of rep.settings) if (groups.indexOf(e.group) < 0) groups.push(e.group);
       if (groups.indexOf(this.tab) < 0) this.tab = groups[0] || "";
       rows.push(this.renderTabs(groups));
+      if (vs.state === "empty") rows.push(div().id("empty-text").px(10).py(4).text_size(13).text_color(this.tok("text_muted")).child(vs.text));
       for (const e of rep.settings) {
         if (e.group === this.tab) rows.push(this.renderRow(e, enabled, cw));
       }
     } else if (!this.err) {
-      rows.push(div().px(10).py(4).text_size(13).text_color(this.tok("text_muted")).child(this.loaded ? "No settings" : r.words.loading));
+      rows.push(div().px(10).py(4).text_size(13).text_color(this.tok("text_muted")).child(vs.text));
     }
     const vp = versionParts(r, this.ver ? this.ver.zndText : "", this.ver ? this.ver.stamps : {}, String(shared("layout") || ""));
     rows.unshift(div().id("version-line").h(r.row_px).px(10).flex().items_center().overflow_x_scrollbar().text_size(11).text_color(this.tok(vp.mods.some((x) => x.mark) ? "warn" : "text_muted")).tooltip(vp.text).child(div().flex_none().whitespace_nowrap().child(vp.text)));
+    if (vs.state === "partial") rows.splice(1, 0, div().id("partial-text").px(10).text_size(11).text_color(this.tok("text_muted")).tooltip(vs.text).child(vs.text));
     return v_flex().id("settings-root").size_full().on_scroll_wheel(zoomWheelHandler(settings, this.base.zoom, run)).bg(this.tok("surface")).track_focus(this.focus)
       .on_mouse_down("back", () => this.showCentre("terminals"))
       // Rule 14: the mouse back button acts anywhere in the window while this page shows

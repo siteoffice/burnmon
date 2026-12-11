@@ -83,6 +83,12 @@ function rejectedText(rules, stderr) {
   return words + (line ? ": " + line : "");
 }
 
+// refusalReason: Foreman's own refusal line (the first line of its stderr) without its leading "refused:", which the
+// words in front already say (run B43). "" when Foreman printed nothing.
+function refusalReason(stderr) {
+  return firstLine(stderr).replace(/^refused:\s*/i, "").trim();
+}
+
 // errorText: the one line for a non-zero exit of znd run. Exit 5 is znd's own refusal (no foreman_root, no
 // Python, no quick_job.py); its first line already holds the words, and the missing foreman_root has the words
 // of the error state of the spec.
@@ -91,7 +97,8 @@ function errorText(rules, res) {
   const line = firstLine(res.stderr);
   if (res.code === 5 && /foreman_root/i.test(line)) return rules.words.no_foreman;
   if (res.code === 5) return line || t["5"];
-  if (res.code === 1 || res.code === 4) return t[String(res.code)] + (line ? ": " + line : "");
+  if (res.code === 1) return t["1"] + (refusalReason(res.stderr) ? ": " + refusalReason(res.stderr) : "");
+  if (res.code === 4) return t[String(res.code)] + (line ? ": " + line : "");
   return fill(t.other, { code: res.code }) + (line ? ": " + line : "");
 }
 
@@ -302,6 +309,13 @@ function projectsOf(rules, spaceName, doc) {
   return out.slice(0, rules.max_chips);
 }
 
+// noProjectText: the one sentence that replaces an empty chip row (run B43). Foreman names its projects and allows
+// none of them: it says so. Foreman names none, or the list is not read yet: the old sentence about the terminal.
+function noProjectText(rules, doc) {
+  const w = rules.words;
+  return doc && Array.isArray(doc.projects) ? w.no_allowed_project : w.no_project;
+}
+
 // defaultProject: the chip chosen at first: Foreman's last_project when it is one of the chips, else the first chip.
 function defaultProject(rules, names, doc) {
   const last = doc && doc.last_project ? String(doc.last_project) : "";
@@ -485,6 +499,12 @@ function applyBase(rules, base) {
   s.font_cond = base.condensed;
   if (rules.strip) rules.strip.button_px = L.button_h;
 }
+// Text kinds of the design (run B43, DESIGN.md Type): ui for what people read (sentences, labels, empty sentences),
+// condensed for list titles, mono for numbers, ages, counts, state words and region labels. A mod draws text through
+// one of these three and never names a font itself. style is rules.style, colour a resolved colour.
+function textUi(el, style, size, colour) { return el.text_size(size).font_family(style.font_ui).text_color(colour); }
+function textCond(el, style, size, colour) { return el.text_size(size).font_family(style.font_cond).text_color(colour); }
+function textMono(el, style, size, colour) { return el.text_size(size).font_family(style.font_mono).text_color(colour); }
 function listColumnPx(layout, width) {
   const cols = (layout && layout.list_column) || [];
   for (const c of cols) if (c.below === undefined || width < c.below) return c.px;
@@ -510,13 +530,32 @@ function zoomStepCommand(deltaY, ctrl, zoom, range) {
   return zoom > lo + 0.001 ? "app.zoom_out" : "";
 }
 // zoomWheelHandler: the wheel handler every root of the cockpit carries, so Ctrl plus wheel zooms the whole cockpit.
-function zoomWheelHandler(getSettings, range, runCmd) {
+// The deltas are gathered (run B43): one step per notch (a line delta of 1) or per 120 px of pixel delta, at most one
+// step per 100 ms, and a turn of the wheel the other way starts a new count. The count lives outside the handler, keyed
+// by getSettings, because a render makes a new handler. nowFn is the clock; a test passes its own.
+const zoomGathers = new Map();
+function zoomWheelHandler(getSettings, range, runCmd, nowFn) {
+  const clock = nowFn || (() => Date.now());
+  let g = zoomGathers.get(getSettings);
+  if (!g) { g = { sum: 0, lastMs: -1e9 }; zoomGathers.set(getSettings, g); }
   return (e, cx) => {
+    if (!(e.modifiers && e.modifiers.control)) return;
+    const lines = e.delta_lines ? Number(e.delta_lines.y) : 0;
+    const dy = lines ? lines * 120 : (e.delta ? Number(e.delta.y) || 0 : 0);
+    if (!dy) return;
+    cx.stop_propagation();
+    if (g.sum !== 0 && (g.sum > 0) !== (dy > 0)) g.sum = 0;
+    g.sum += dy;
+    if (Math.abs(g.sum) < 120) return;
+    const dir = g.sum > 0 ? 1 : -1;
+    g.sum = 0;
+    const now = clock();
+    if (now - g.lastMs < 100) return;
     let z = 1;
     try { z = Number((getSettings() || {}).zoom); } catch (err) { z = 1; }
-    const c = zoomStepCommand(e.delta ? e.delta.y : 0, !!(e.modifiers && e.modifiers.control), z > 0 ? z : 1, range);
+    const c = zoomStepCommand(dir, true, z > 0 ? z : 1, range);
     if (c) {
-      cx.stop_propagation();
+      g.lastMs = now;
       runCmd(c);
     }
   };
@@ -793,8 +832,17 @@ export default class Run extends View {
       .child(div().flex_1().truncate().text_size(12).text_color(t.blocked).tooltip(path).child("The ZND token file is missing: " + path));
   }
 
+  // ui: what people read, cond: a list title, mono: a number, an age, a count or a state word (run B43).
+  ui(el, size, colour) {
+    return textUi(el, this.rules.style, size, this.tok(colour));
+  }
+
+  cond(el, size, colour) {
+    return textCond(el, this.rules.style, size, this.tok(colour));
+  }
+
   mono(el, size, colour) {
-    return el.text_size(size).font_family(this.rules.style.font_mono).text_color(this.tok(colour));
+    return textMono(el, this.rules.style, size, this.tok(colour));
   }
 
   // button: the five looks of UI rule 19 (default, hover, pressed, focus ring, off). An off button shows its
@@ -827,7 +875,7 @@ export default class Run extends View {
 
   label(text, colour) {
     const s = this.rules.style;
-    return div().flex_none().text_size(s.label.size).font_family(s.font_mono).text_color(this.tok(colour || s.label.colour)).child(String(text).toUpperCase());
+    return textMono(div().flex_none(), s, s.label.size, this.tok(colour || s.label.colour)).child(String(text).toUpperCase());
   }
 
   // projectChip: one project of the quick job bar. The chosen project has the selected look. A single click chooses
@@ -889,24 +937,24 @@ export default class Run extends View {
     const note = emptyText(r, doc, lists);
     const head = h_flex().h(r.grid.row).items_center().gap(8)
       .child(this.label(w.panel_label, "accent")).child(div().flex_1())
-      .child(this.mono(div().flex_none().truncate().tooltip(line.text + (line.hover ? " | " + line.hover : "")), 11, err ? "warn" : "text_muted").child(line.text));
+      .child(this.ui(div().flex_none().truncate().tooltip(line.text + (line.hover ? " | " + line.hover : "")), 11, err ? "warn" : "text_muted").child(line.text));
     const card = v_flex().id("run-card").h(gridH(r, r.compact.card_rows)).w_full().flex_none().px(s.card.pad_x).rounded(s.card.radius)
       .bg(this.tok(s.card.bg)).border_1().border_color(this.tok(s.card.line_colour)).overflow_hidden();
     if (note) {
-      card.child(this.mono(div().h(r.grid.row * 2).tooltip(note), 12, "text_muted").child(note));
+      card.child(this.ui(div().h(r.grid.row * 2).tooltip(note), 12, "text_muted").child(note));
     } else if (!doc && err) {
-      card.child(this.mono(div().h(r.grid.row * 2).tooltip(err), 12, "warn").child(err));
+      card.child(this.ui(div().h(r.grid.row * 2).tooltip(err), 12, "warn").child(err));
     } else {
       compactRows(r, lists).forEach((row) => {
         card.child(h_flex().h(r.grid.row).gap(8).items_center()
           .child(this.mono(div().w(72).flex_none(), 11, row.token).child(row.word))
-          .child(this.mono(div().flex_1().min_w(0).truncate().tooltip(row.title), 12, "text").child(row.title))
+          .child(this.cond(div().flex_1().min_w(0).truncate().tooltip(row.title), 12, "text").child(row.title))
           .child(this.mono(div().flex_none(), 11, "text_muted").child(fmtAge(r, row.age))));
       });
-      if (runner) card.child(this.mono(div().h(r.grid.row).flex().items_center().truncate().tooltip(runner), 11, "warn").child(runner));
+      if (runner) card.child(this.ui(div().h(r.grid.row).flex().items_center().truncate().tooltip(runner), 11, "warn").child(runner));
     }
     return v_flex().id("run-panel").size_full().on_scroll_wheel(zoomWheelHandler(settings, this.base.zoom, run)).p(12).gap(r.grid.gap).overflow_y_scrollbar().child(head).child(card)
-      .child(this.mono(div().h(r.grid.row).flex().items_center().truncate().tooltip(w.foot_compact), 11, "text_muted").child(w.foot_compact));
+      .child(this.ui(div().h(r.grid.row).flex().items_center().truncate().tooltip(w.foot_compact), 11, "text_muted").child(w.foot_compact));
   }
 
   // listRow: one dense row of the list: the state word with its colour, the title, the project and the age. A
@@ -927,7 +975,7 @@ export default class Run extends View {
         if (e.keystroke === "enter") pick(cx2);
       })
       .child(this.mono(div().w(72).flex_none(), 11, row.token).child(row.word))
-      .child(div().flex_1().min_w(0).truncate().text_size(12).font_family(r.style.font_cond).text_color(this.tok("text")).child(row.title))
+      .child(this.cond(div().flex_1().min_w(0).truncate(), 12, "text").child(row.title))
       .child(this.mono(div().w(52).flex_none().tooltip(fmtExact(Date.now() - row.age * 1000)), 11, "text_muted").child(fmtAge(r, row.age)));
   }
 
@@ -946,17 +994,17 @@ export default class Run extends View {
     const row = this.selectedRow(lists);
     const head = [
       this.button("run-back", w.back, () => this.back(), true, true),
-      this.mono(div().flex_none(), 13, "text").child(w.title),
-      this.mono(div().flex_1().truncate().tooltip(line.text + (line.hover ? " | " + line.hover : "")), 12, err && !doc ? "warn" : "text").child(line.text),
+      this.ui(div().flex_none(), 13, "text").child(w.title),
+      this.ui(div().flex_1().truncate().tooltip(line.text + (line.hover ? " | " + line.hover : "")), 12, err && !doc ? "warn" : "text").child(line.text),
       this.button("run-refresh", w.refresh, (e, cx2) => this.refresh(cx2), !busy, true, busy ? w.reading : ""),
     ];
     const list = [];
-    if (err && doc) list.push(this.mono(div().h(r.row_px).px(8).flex().items_center().truncate().tooltip(err), 12, "warn").child(err));
+    if (err && doc) list.push(this.ui(div().h(r.row_px).px(8).flex().items_center().truncate().tooltip(err), 12, "warn").child(err));
     const note = emptyText(r, doc, lists);
-    if (setup && err) list.push(this.mono(div().p(10).tooltip(err), 13, "warn").child(err));
+    if (setup && err) list.push(this.ui(div().p(10).tooltip(err), 13, "warn").child(err));
     // With every spec built and no flow, the list still draws its head and the Built chip, so the built rows can be shown.
-    else if (note && !lists.built.length) list.push(this.mono(div().p(10).tooltip(note), 13, "text_muted").child(note));
-    else if (!doc && err) list.push(this.mono(div().p(10).tooltip(err), 13, "warn").child(r.view_words.error), this.mono(div().px(10).tooltip(err), 12, "warn").child(err));
+    else if (note && !lists.built.length) list.push(this.ui(div().p(10).tooltip(note), 13, "text_muted").child(note));
+    else if (!doc && err) list.push(this.ui(div().p(10).tooltip(err), 13, "warn").child(r.view_words.error), this.ui(div().px(10).tooltip(err), 12, "warn").child(err));
     else if (doc) {
       const specs = visibleSpecs(lists, this.showBuilt);
       // The head of the spec list and the Built filter: the filter switches the list between the specs not built and the built ones.
@@ -964,19 +1012,19 @@ export default class Run extends View {
         .child(this.label((this.showBuilt ? w.head_built : w.head_ready) + " (" + specs.length + ")", "text_muted"))
         .child(div().flex_1())
         .child(this.projectChipLike("run-built-chip", w.built_chip, this.showBuilt, w.built_tip, cx)));
-      if (!specs.length) list.push(this.mono(div().h(r.row_px).px(8).flex().items_center(), 12, "text_dim").child(this.showBuilt ? w.none_built : w.none_ready));
+      if (!specs.length) list.push(this.ui(div().h(r.row_px).px(8).flex().items_center(), 12, "text_dim").child(this.showBuilt ? w.none_built : w.none_ready));
       specs.forEach((x) => list.push(this.listRow(x, cx)));
       list.push(div().h(r.row_px).px(8).flex().items_center().child(this.label(w.head_flows + " (" + lists.flows.length + ")", "text_muted")));
-      if (!lists.flows.length) list.push(this.mono(div().h(r.row_px).px(8).flex().items_center(), 12, "text_dim").child(w.none_flows));
+      if (!lists.flows.length) list.push(this.ui(div().h(r.row_px).px(8).flex().items_center(), 12, "text_dim").child(w.none_flows));
       lists.flows.forEach((x) => list.push(this.listRow(x, cx)));
     }
     const detail = detailRows(r, row, doc, this.stop, now).map((l) => h_flex().min_h(r.row_px).gap(8).items_start()
-      .child(this.mono(div().w(64).flex_none(), 11, "text_muted").child(l[0]))
-      .child(this.mono(div().flex_1().min_w(0).tooltip(l[3] || l[1]), 12, l[2]).child(l[1])));
+      .child(this.ui(div().w(64).flex_none(), 11, "text_muted").child(l[0]))
+      .child(this.ui(div().flex_1().min_w(0).tooltip(l[3] || l[1]), 12, l[2]).child(l[1])));
     const ui = { v_flex: v_flex, h_flex: h_flex, div: div, tok: (n) => this.tok(n) };
     return fullLayout(ui, r.grid, {
       id: "run", head: head, list: list, detail: detail, foot: this.footRows(cx, lists, row, setup, busy, doc), footRows: r.foot_rows,
-      footEmpty: this.mono(div().h(r.grid.row).flex().items_center().truncate().tooltip(w.foot_empty), 11, "text_muted").child(w.foot_empty),
+      footEmpty: this.ui(div().h(r.grid.row).flex().items_center().truncate().tooltip(w.foot_empty), 11, "text_muted").child(w.foot_empty),
       listPx: listColumnPx(this.base.layout, logicalWidth(window, settings, this.winW)), onWheel: zoomWheelHandler(settings, this.base.zoom, run), listScroll: this.listScroll, detailScroll: this.detailScroll,
       onWidth: (w, cx) => { if (Math.abs(w - this.winW) >= 1) { this.winW = w; cx.notify(); } },
     }).track_focus(this.focus)
@@ -1009,7 +1057,7 @@ export default class Run extends View {
     const rowOf = (id) => h_flex().id("run-foot-" + id).h(g).w_full().flex_none().gap(8).items_center().overflow_hidden();
     const chips = rowOf("project").child(this.label(w.label_project_bar, "text_muted").w(64));
     names.forEach((n) => chips.child(this.projectChip(n, n === this.project, cx)));
-    if (!names.length) chips.child(this.mono(div().flex_1().truncate().tooltip(w.no_project), 11, "text_muted").child(w.no_project));
+    if (!names.length) chips.child(this.ui(div().flex_1().truncate().tooltip(noProjectText(r, doc)), 11, "text_muted").child(noProjectText(r, doc)));
     const field = rowOf("field").child(this.label(w.label_text_bar, "text_muted").w(64));
     if (this.field) field.child(div().flex_1().min_w(0).h(g).overflow_hidden().child(Input.new(this.field)));
     field.child(this.mono(div().flex_none().w(84).tooltip(ts.reason), 11, ts.left < 0 ? "warn" : "text_muted")
@@ -1022,16 +1070,15 @@ export default class Run extends View {
     const c = this.confirm;
     if (c) {
       const t = confirmText(r, c.kind, c.p.project || "", c.out);
-      rows.push(this.mono(rowOf("question").tooltip(t.question), 12, "warn").child(t.question));
-      rows.push(this.mono(rowOf("steps").tooltip(t.hover || t.steps), 11, "text").child(t.steps + (t.spec ? " | " + t.spec : "")));
+      rows.push(this.ui(rowOf("question").tooltip(t.question), 12, "warn").child(t.question));
+      rows.push(this.ui(rowOf("steps").tooltip(t.hover || t.steps), 11, "text").child(t.steps + (t.spec ? " | " + t.spec : "")));
       rows.push(rowOf("confirm")
         .child(this.button("run-confirm", w.confirm, (e, cx2) => this.confirmAct(cx2), !this.acting, false, w.off_busy))
         .child(this.button("run-cancel", w.cancel, (e, cx2) => { this.confirm = null; cx2.notify(); }, true, true)));
     } else {
       const n = this.notice;
-      rows.push(this.mono(rowOf("notice").tooltip(n ? n.text : w.foot_empty), 11, n ? n.token : "text_muted").child(n ? n.text : w.foot_empty));
-      rows.push(rowOf("spare1"));
-      rows.push(rowOf("spare2"));
+      // The notice takes the three rows of the confirm strip, wrapped, so a refusal of Foreman is read in full.
+      rows.push(this.ui(rowOf("notice").h(g * 3).items_start().whitespace_normal().tooltip(n ? n.text : w.foot_empty), 11, n ? n.token : "text_muted").child(n ? n.text : w.foot_empty));
     }
     return rows;
   }

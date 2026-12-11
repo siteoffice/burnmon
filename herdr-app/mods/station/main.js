@@ -1384,6 +1384,29 @@ function stageSplit(text) {
   return at < 0 ? [t] : [t.slice(0, at), t.slice(at + 1)];
 }
 
+// worldState: which of the five states the World view is in (run B43, rule 20) and its sentence. loaded: the first read of
+// the waits ended; reject: the words of a refused read; slow: the words of a slow read; spaces: how many rooms the floor
+// holds. A refused read is an error with its what-to-do; a slow one is partial; no room is the empty sentence.
+function worldState(rules, ctx) {
+  const w = rules.words;
+  if (!ctx.loaded) return { state: "loading", text: fill(w.loading, { source: "Foreman" }), todo: "" };
+  if (ctx.reject) return { state: "error", text: w.world_error, todo: w.world_error_todo };
+  if (ctx.slow) return { state: "partial", text: w.world_partial, todo: "" };
+  if (!(ctx.spaces > 0)) return { state: "empty", text: w.world_empty, todo: "" };
+  return { state: "full", text: "", todo: "" };
+}
+
+// themeState: the same for the Theme gallery. partsLoaded: the scene list was read; unreadable: scenes named in the
+// index that could not be read; scenes: cards that were. Nothing readable is an error, some unreadable is partial.
+function themeState(rules, ctx) {
+  const w = rules.words;
+  if (!ctx.partsLoaded) return { state: "loading", text: fill(w.loading, { source: "the scene files" }), todo: "" };
+  if (ctx.unreadable > 0 && !(ctx.scenes > 0)) return { state: "error", text: w.theme_error, todo: w.theme_error_todo };
+  if (ctx.unreadable > 0) return { state: "partial", text: w.theme_partial, todo: "" };
+  if (!(ctx.scenes > 0)) return { state: "empty", text: w.theme_empty, todo: "" };
+  return { state: "full", text: "", todo: "" };
+}
+
 // stageBuild: the whole picture as a list of items in the design's pixels, in drawing order: the wing
 // strips, the layers, the floors and huts, then the live things (labels, figures, bubbles, signal, meter,
 // No.Far, legend). An item is an img, a mask (tinted by a token), a text, a rect, a bubble, a say or a hit.
@@ -1723,7 +1746,7 @@ function stageBuild(S, cast, zoneW, zoneH, ctx) {
   // the value then carries all the words as hover text (meterTip). A look with ST.meter sets the places and
   // the colours of the three texts itself (a board of its own); else they follow the stage file's keys.
   // a measured cost carries the window of its figure in front of the second line, as the burn line does
-  const subText = (cast.meter && cast.meter.sub) || (cast.meter && cast.meter.value && M.window ? M.window + ", " : "") + M.sub_words;
+  const subText = (cast.meter && cast.meter.sub) || (cast.meter && cast.meter.value && M.window ? M.window + ", " : "") + ctx.words.five_hour_week;
   const valueText = (cast.meter && cast.meter.value) || M.none;
   const meterTip = valueText + ", " + subText;
   const lineH = (px) => (Math.max(STAGE_MIN_PX, Math.floor(px * s)) * 1.3) / s;
@@ -1845,6 +1868,12 @@ function applyBase(rules, base) {
   s.font_cond = base.condensed;
   if (rules.strip) rules.strip.button_px = L.button_h;
 }
+// Text kinds of the design (run B43, DESIGN.md Type): ui for what people read (sentences, labels, empty sentences),
+// condensed for list titles, mono for numbers, ages, counts, state words and region labels. A mod draws text through
+// one of these three and never names a font itself. style is rules.style, colour a resolved colour.
+function textUi(el, style, size, colour) { return el.text_size(size).font_family(style.font_ui).text_color(colour); }
+function textCond(el, style, size, colour) { return el.text_size(size).font_family(style.font_cond).text_color(colour); }
+function textMono(el, style, size, colour) { return el.text_size(size).font_family(style.font_mono).text_color(colour); }
 function listColumnPx(layout, width) {
   const cols = (layout && layout.list_column) || [];
   for (const c of cols) if (c.below === undefined || width < c.below) return c.px;
@@ -1870,13 +1899,32 @@ function zoomStepCommand(deltaY, ctrl, zoom, range) {
   return zoom > lo + 0.001 ? "app.zoom_out" : "";
 }
 // zoomWheelHandler: the wheel handler every root of the cockpit carries, so Ctrl plus wheel zooms the whole cockpit.
-function zoomWheelHandler(getSettings, range, runCmd) {
+// The deltas are gathered (run B43): one step per notch (a line delta of 1) or per 120 px of pixel delta, at most one
+// step per 100 ms, and a turn of the wheel the other way starts a new count. The count lives outside the handler, keyed
+// by getSettings, because a render makes a new handler. nowFn is the clock; a test passes its own.
+const zoomGathers = new Map();
+function zoomWheelHandler(getSettings, range, runCmd, nowFn) {
+  const clock = nowFn || (() => Date.now());
+  let g = zoomGathers.get(getSettings);
+  if (!g) { g = { sum: 0, lastMs: -1e9 }; zoomGathers.set(getSettings, g); }
   return (e, cx) => {
+    if (!(e.modifiers && e.modifiers.control)) return;
+    const lines = e.delta_lines ? Number(e.delta_lines.y) : 0;
+    const dy = lines ? lines * 120 : (e.delta ? Number(e.delta.y) || 0 : 0);
+    if (!dy) return;
+    cx.stop_propagation();
+    if (g.sum !== 0 && (g.sum > 0) !== (dy > 0)) g.sum = 0;
+    g.sum += dy;
+    if (Math.abs(g.sum) < 120) return;
+    const dir = g.sum > 0 ? 1 : -1;
+    g.sum = 0;
+    const now = clock();
+    if (now - g.lastMs < 100) return;
     let z = 1;
     try { z = Number((getSettings() || {}).zoom); } catch (err) { z = 1; }
-    const c = zoomStepCommand(e.delta ? e.delta.y : 0, !!(e.modifiers && e.modifiers.control), z > 0 ? z : 1, range);
+    const c = zoomStepCommand(dir, true, z > 0 ? z : 1, range);
     if (c) {
-      cx.stop_propagation();
+      g.lastMs = now;
       runCmd(c);
     }
   };
@@ -1962,6 +2010,8 @@ export default class Station extends View {
     this.lastAgentMs = 0;
     this.stateKeys = [];
     this.themes = [];
+    this.themesLoaded = false;
+    this.themesUnreadable = 0;
     this.themeNote = "";
     this.skinList = [];
     this.skinCurrent = "";
@@ -2155,6 +2205,8 @@ export default class Station extends View {
       out.push({ name: name, title: String(sc.title || name), blurb: String(sc.blurb || ""), credit: credit.join("; "), kind: sc.kind === "place" ? "place" : "rooms", demo: demo });
     }
     this.themes = out;
+    this.themesUnreadable = names.length - out.length;
+    this.themesLoaded = true;
   }
 
   // readSkinSettings: the saved skin and the follow switch of Herdr, from znd settings show.
@@ -2564,7 +2616,7 @@ export default class Station extends View {
     this.fhRelease();
     const t = theme();
     if (!this.tokensRead || !this.rules) {
-      return v_flex().size_full().bg(t.surface).p(8).child(div().text_size(13).text_color(t.dim).child("Loading"));
+      return v_flex().size_full().bg(t.surface);
     }
     if (!this.tokensOk) {
       const word = this.rules.words.no_colour_file;
@@ -2594,6 +2646,11 @@ export default class Station extends View {
     let body;
     // No space open and no demo cast: every scene kind says the room is still there (the check follows the branches).
     const empty = worldIsEmpty(this.floorModel().length, this.demoOn());
+    const ws = worldState(this.rules, { loaded: this.state.loaded, reject: this.state.reject, slow: this.state.slow, spaces: empty ? 0 : 1 });
+    const wsLine = ws.state === "loading" || ws.state === "error" || ws.state === "partial"
+      ? div().id("world-state").h(r.inspector_row_px).flex_none().px(8).flex().items_center().truncate().text_size(12).text_color(this.tok(ws.state === "error" ? "warn" : "text_muted"))
+        .tooltip(ws.text + (ws.todo ? " | " + ws.todo : "")).child(ws.text + (ws.todo ? " | " + ws.todo : ""))
+      : null;
     if (this.scene && this.scene.kind === "stage") {
       // A stage scene has its own top bar (title, counts, Back) in place of the Back row.
       body = this.renderStage();
@@ -2647,6 +2704,7 @@ export default class Station extends View {
       // Rule 14: the mouse back button acts anywhere in the window while this view shows.
       .on_window_mouse_up("back", () => this.goBack())
       .child(back)
+      .when(!!wsLine, (el) => el.child(wsLine))
       .child(body)
       .child(this.renderScenePicker());
   }
@@ -3321,7 +3379,7 @@ export default class Station extends View {
           cx.notify();
         }
       });
-    if (!this.partsLoaded) return root.child(div().text_size(12).text_color(this.tok("text_muted")).child("Loading"));
+    if (!this.partsLoaded) return root.child(div().text_size(12).text_color(this.tok("text_muted")).child(fill(this.rules.words.loading, { source: "the scene parts" })));
     if (this.partsNone || !this.partsData) {
       return root.child(div().text_size(13).text_color(this.tok("text_muted")).child(this.rules.words.parts_not_stage));
     }
@@ -3404,6 +3462,10 @@ export default class Station extends View {
     const back = h_flex().h(r.inspector_row_px + 4).flex_none().px(8).items_center()
       .child(this.button("back", w.back, () => this.goBackThemes()));
     const model = this.themeModel();
+    const ts = themeState(this.rules, { partsLoaded: this.themesLoaded, unreadable: this.themesUnreadable, scenes: model.scenes.length });
+    const tsLine = ts.state === "full" ? null
+      : div().id("themes-state").h(r.inspector_row_px).flex_none().px(8).flex().items_center().truncate().text_size(12).text_color(this.tok(ts.state === "error" ? "warn" : "text_muted"))
+        .tooltip(ts.text + (ts.todo ? " | " + ts.todo : "")).child(ts.text + (ts.todo ? " | " + ts.todo : ""));
     const sel = this.themeSelection();
     const card = (kind, c, title, tip, art) => {
       const on = sel.kind === kind && sel.name === c.name;
@@ -3445,6 +3507,7 @@ export default class Station extends View {
       // Rule 14: the mouse back button acts anywhere in the window while this view shows.
       .on_window_mouse_up("back", () => this.goBackThemes())
       .child(back)
+      .when(!!tsLine, (el) => el.child(tsLine))
       .child(v_flex().id("themes-body").flex_1().min_h(0).px(8).gap(4).overflow_y_scrollbar().track_scroll(this.themesScroll).on_scroll_wheel((e, cx2) => cx2.notify())
         .child(heading(w.skins_title))
         .child(h_flex().flex_wrap().gap(12).children(skinCards))

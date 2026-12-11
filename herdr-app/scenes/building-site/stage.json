@@ -568,7 +568,7 @@
   "y": 430,
   "label": "SITE METER",
   "label_box": { "dy": 6, "h": 12, "px": 10 },
-  "sub_words": "5h and week: not measured",
+  "sub_words": "5 h and week: not measured",
   "value": {
    "dx": 0,
    "dy": 26,

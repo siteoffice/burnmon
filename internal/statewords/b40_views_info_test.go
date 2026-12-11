@@ -195,7 +195,7 @@ func TestInfoListRowsHaveWordFirstAndOneShortCell(t *testing.T) {
 		if !strings.Contains(body, ".flex_1().min_w(0)") || !strings.Contains(body, "truncate()") {
 			t.Errorf("%s: the title is not flex_1 min_w(0) truncate", m)
 		}
-		if !strings.Contains(body, "font_cond") {
+		if !strings.Contains(body, "this.cond(") {
 			t.Errorf("%s: the title is not in the condensed font", m)
 		}
 		// The first fixed cell is the word cell: it comes before the title and does not shrink.

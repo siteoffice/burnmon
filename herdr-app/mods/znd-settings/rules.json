@@ -61,10 +61,16 @@
   "version_mods": ["next-move", "znd-viewer", "znd-settings", "burn", "git", "rules", "skills", "machine", "znd-files", "hub-pass", "plan", "run", "station"],
   "version_words": { "nostamp": "no stamp", "older": "older", "newer": "newer", "differs": "differs", "unknown": "znd version not known", "layout": "layout" },
   "strip_rows": 4,
+  "view_words": {
+    "loading": "reading {source}",
+    "partial": "Settings read, the versions not measured",
+    "error": "znd settings not read",
+    "error_todo": "Install znd from the catalog, or put it on the PATH of Herdr, then reopen Settings",
+    "empty": "No settings to show"
+  },
   "words": {
     "save_tab": "Save {tab}",
     "discard": "Discard",
-    "loading": "reading settings",
     "save_off": "Nothing has changed in this tab",
     "tab_pending": "A change waits for Save"
   }

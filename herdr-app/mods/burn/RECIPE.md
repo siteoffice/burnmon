@@ -26,12 +26,13 @@ The cockpit demo (a split pane of the next-move mod with the prop `cockpit_demo`
   high first, a tie by tokens). Cells: state mark and word, unit, cost; the session count from a 300 px list column,
   the tokens per minute from 360 px. Terminals and last activity are on the hover. The top unit is selected on open.
 - **Detail** (right section, run B41): first the 5 h bar and the week bar over the full detail width, each with its
-  value against its limit ("5h 49% of limit, resets 14:00"; no meter file: "5h and week: not measured" with the hover
+  value against its limit ("5h 49% of limit, resets 14:00"; no meter file: "5 h and week: not measured" with the hover
   that says how to switch the meter on). Under them the sessions of the selected unit, one row each: state word,
   a sparkline of its tokens over the last 5 h, tokens, cost; vendor, agent and model on the hover. The sparkline
-  reads `burn_spark` of `znd live --json` (read only, `sessions` is an id to 30 buckets of 600 s, oldest first,
+  reads `burn_spark`, from the snapshot file or from `znd live --json` (read only, `sessions` is an id to 30 buckets of 600 s, oldest first,
   the four token classes summed, a session only when it has a turn in the last 5 h; schema_version stays 1). The
-  snapshot file does not hold it, so while a fresh file is the source the sparkline says "not measured". `burn_spark` is keyed by the session id alone, not by vendor and id; two
+  snapshot file carries it as an optional field since run B43, so a fresh file draws the sparkline; a file written
+  before that has no field and the sparkline says "not measured". `burn_spark` is keyed by the session id alone, not by vendor and id; two
   vendors with the same session id would share one series (ids are UUIDs, so this is not expected).
   The section ends with "{n} more below" when rows are hidden. With no unit it says "No sessions in the last
   5 h" when the 5 h series holds no session either, else "No sessions in the last 30 minutes".
@@ -47,7 +48,9 @@ The cockpit demo (a split pane of the next-move mod with the prop `cockpit_demo`
   `burn_units[].sessions[]`. The strip then reads the flat `sessions[]`: a row of the collector shape counts as
   live, a row of the file shape does not. Of the not live rows only a waiting one goes first; a working one
   sorts with the ended ones, by tokens.
-- **Foot**: the button "Open BurnMon Dev", off with a hover (no mod starts a program besides the collector).
+- **Foot**: no button (run B43). The old off button "Open BurnMon Dev" did nothing, because no mod starts a program
+  besides the collector; a closed BurnMon Dev is said by the burn line and the Burn empty sentence. The strip shows the
+  one muted line "Click a unit to see its sessions".
 
 The column "terminals" counts Herdr panes whose folder name equals the unit. A unit with no pane
 shows 0. A unit with two or more panes shows the count and the mark "shared" (see Watch out).

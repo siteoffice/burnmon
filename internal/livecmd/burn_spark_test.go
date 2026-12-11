@@ -8,7 +8,7 @@ import (
 // burn_spark in the collector document: tokens per session over the last 5 h,
 // 30 buckets of 600 s, oldest first, for the sparkline of the Burn full view.
 // A session appears only when it has a turn in the window. The snapshot file
-// does not hold it (the Groundwork Fleet contract stays as it is).
+// holds the same object as an optional field (run B43).
 func TestLiveHoldsBurnSpark(t *testing.T) {
 	doc, _ := runJSON(t, fixtureStore(t), "--json")
 	raw, ok := doc["burn_spark"]

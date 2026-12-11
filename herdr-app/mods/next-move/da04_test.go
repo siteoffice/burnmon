@@ -268,8 +268,8 @@ func TestDA04AnswerGoesToPanel(t *testing.T) {
 func TestDA04BurnPanel(t *testing.T) {
 	src := readFile(t, "../burn/main.js")
 	rules := readFile(t, "../burn/rules.json")
-	if !strings.Contains(rules, `"five_hour_week": "5h and week: not measured"`) {
-		t.Error("burn rules.json lacks the words 5h and week: not measured")
+	if !strings.Contains(rules, `"five_hour_week": "5 h and week: not measured"`) {
+		t.Error("burn rules.json lacks the words 5 h and week: not measured")
 	}
 	body := fnBody(t, src, "  renderPanel(cx) {", "\n  // renderNoTokens")
 	for _, need := range []string{

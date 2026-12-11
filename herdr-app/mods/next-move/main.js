@@ -416,6 +416,12 @@ function applyBase(rules, base) {
   s.font_cond = base.condensed;
   if (rules.strip) rules.strip.button_px = L.button_h;
 }
+// Text kinds of the design (run B43, DESIGN.md Type): ui for what people read (sentences, labels, empty sentences),
+// condensed for list titles, mono for numbers, ages, counts, state words and region labels. A mod draws text through
+// one of these three and never names a font itself. style is rules.style, colour a resolved colour.
+function textUi(el, style, size, colour) { return el.text_size(size).font_family(style.font_ui).text_color(colour); }
+function textCond(el, style, size, colour) { return el.text_size(size).font_family(style.font_cond).text_color(colour); }
+function textMono(el, style, size, colour) { return el.text_size(size).font_family(style.font_mono).text_color(colour); }
 function listColumnPx(layout, width) {
   const cols = (layout && layout.list_column) || [];
   for (const c of cols) if (c.below === undefined || width < c.below) return c.px;
@@ -441,13 +447,32 @@ function zoomStepCommand(deltaY, ctrl, zoom, range) {
   return zoom > lo + 0.001 ? "app.zoom_out" : "";
 }
 // zoomWheelHandler: the wheel handler every root of the cockpit carries, so Ctrl plus wheel zooms the whole cockpit.
-function zoomWheelHandler(getSettings, range, runCmd) {
+// The deltas are gathered (run B43): one step per notch (a line delta of 1) or per 120 px of pixel delta, at most one
+// step per 100 ms, and a turn of the wheel the other way starts a new count. The count lives outside the handler, keyed
+// by getSettings, because a render makes a new handler. nowFn is the clock; a test passes its own.
+const zoomGathers = new Map();
+function zoomWheelHandler(getSettings, range, runCmd, nowFn) {
+  const clock = nowFn || (() => Date.now());
+  let g = zoomGathers.get(getSettings);
+  if (!g) { g = { sum: 0, lastMs: -1e9 }; zoomGathers.set(getSettings, g); }
   return (e, cx) => {
+    if (!(e.modifiers && e.modifiers.control)) return;
+    const lines = e.delta_lines ? Number(e.delta_lines.y) : 0;
+    const dy = lines ? lines * 120 : (e.delta ? Number(e.delta.y) || 0 : 0);
+    if (!dy) return;
+    cx.stop_propagation();
+    if (g.sum !== 0 && (g.sum > 0) !== (dy > 0)) g.sum = 0;
+    g.sum += dy;
+    if (Math.abs(g.sum) < 120) return;
+    const dir = g.sum > 0 ? 1 : -1;
+    g.sum = 0;
+    const now = clock();
+    if (now - g.lastMs < 100) return;
     let z = 1;
     try { z = Number((getSettings() || {}).zoom); } catch (err) { z = 1; }
-    const c = zoomStepCommand(e.delta ? e.delta.y : 0, !!(e.modifiers && e.modifiers.control), z > 0 ? z : 1, range);
+    const c = zoomStepCommand(dir, true, z > 0 ? z : 1, range);
     if (c) {
-      cx.stop_propagation();
+      g.lastMs = now;
       runCmd(c);
     }
   };
@@ -1449,7 +1474,8 @@ export default class NextMove extends View {
           .when(demo, (el) => el.child(this.demoTag()))
           .child(this.styled(div().flex_none(), s.meta).child(String(st.items.length))))
         .child(this.styled(div().truncate().tooltip(this.countLine()), Object.assign({}, s.meta, { colour: "text_dim" })).child(this.countLine()))
-        .children(body))
+        .children(body)
+        .child(this.styled(div().truncate().tooltip(r.words.press_again), Object.assign({}, s.meta, { colour: "text_muted" })).child(r.words.press_again)))
       .child(this.renderStrip(cx, st.items));
   }
 

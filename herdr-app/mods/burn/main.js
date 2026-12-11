@@ -445,8 +445,9 @@ function normDoc(doc) {
     meter: doc.meter || null,
     // burn_chart: BurnMon's token total per 60 s slot of the last 30 minutes; the strip draws it as it is.
     chart: (doc.burn_chart && Array.isArray(doc.burn_chart.tokens)) ? doc.burn_chart.tokens : null,
-    // burn_spark: tokens per session over the last 5 h in 10 minute buckets, only in the document of "znd live --json";
-    // null without it (the snapshot file, or an older znd). The Burn detail draws one sparkline per session from it.
+    // burn_spark: tokens per session over the last 5 h in 10 minute buckets, in the snapshot file (run B43) and in the
+    // document of "znd live --json"; null without it (an older file or znd). The Burn detail draws one sparkline per
+    // session from it.
     spark: (doc.burn_spark && doc.burn_spark.sessions) ? doc.burn_spark : null,
     sessions: flatten(doc),
   };
@@ -509,6 +510,12 @@ function applyBase(rules, base) {
   s.font_cond = base.condensed;
   if (rules.strip) rules.strip.button_px = L.button_h;
 }
+// Text kinds of the design (run B43, DESIGN.md Type): ui for what people read (sentences, labels, empty sentences),
+// condensed for list titles, mono for numbers, ages, counts, state words and region labels. A mod draws text through
+// one of these three and never names a font itself. style is rules.style, colour a resolved colour.
+function textUi(el, style, size, colour) { return el.text_size(size).font_family(style.font_ui).text_color(colour); }
+function textCond(el, style, size, colour) { return el.text_size(size).font_family(style.font_cond).text_color(colour); }
+function textMono(el, style, size, colour) { return el.text_size(size).font_family(style.font_mono).text_color(colour); }
 function listColumnPx(layout, width) {
   const cols = (layout && layout.list_column) || [];
   for (const c of cols) if (c.below === undefined || width < c.below) return c.px;
@@ -534,13 +541,32 @@ function zoomStepCommand(deltaY, ctrl, zoom, range) {
   return zoom > lo + 0.001 ? "app.zoom_out" : "";
 }
 // zoomWheelHandler: the wheel handler every root of the cockpit carries, so Ctrl plus wheel zooms the whole cockpit.
-function zoomWheelHandler(getSettings, range, runCmd) {
+// The deltas are gathered (run B43): one step per notch (a line delta of 1) or per 120 px of pixel delta, at most one
+// step per 100 ms, and a turn of the wheel the other way starts a new count. The count lives outside the handler, keyed
+// by getSettings, because a render makes a new handler. nowFn is the clock; a test passes its own.
+const zoomGathers = new Map();
+function zoomWheelHandler(getSettings, range, runCmd, nowFn) {
+  const clock = nowFn || (() => Date.now());
+  let g = zoomGathers.get(getSettings);
+  if (!g) { g = { sum: 0, lastMs: -1e9 }; zoomGathers.set(getSettings, g); }
   return (e, cx) => {
+    if (!(e.modifiers && e.modifiers.control)) return;
+    const lines = e.delta_lines ? Number(e.delta_lines.y) : 0;
+    const dy = lines ? lines * 120 : (e.delta ? Number(e.delta.y) || 0 : 0);
+    if (!dy) return;
+    cx.stop_propagation();
+    if (g.sum !== 0 && (g.sum > 0) !== (dy > 0)) g.sum = 0;
+    g.sum += dy;
+    if (Math.abs(g.sum) < 120) return;
+    const dir = g.sum > 0 ? 1 : -1;
+    g.sum = 0;
+    const now = clock();
+    if (now - g.lastMs < 100) return;
     let z = 1;
     try { z = Number((getSettings() || {}).zoom); } catch (err) { z = 1; }
-    const c = zoomStepCommand(e.delta ? e.delta.y : 0, !!(e.modifiers && e.modifiers.control), z > 0 ? z : 1, range);
+    const c = zoomStepCommand(dir, true, z > 0 ? z : 1, range);
     if (c) {
-      cx.stop_propagation();
+      g.lastMs = now;
       runCmd(c);
     }
   };
@@ -864,12 +890,12 @@ export default class Burn extends View {
   // label: a group label in the shared "label" style (rules.json style): mono capitals, 11 px.
   label(text, colour) {
     const s = this.rules.style;
-    return div().flex_none().text_size(s.label.size).font_family(s.font_mono).text_color(this.tok(colour || s.label.colour)).child(String(text).toUpperCase());
+    return textMono(div().flex_none(), s, s.label.size, this.tok(colour || s.label.colour)).child(String(text).toUpperCase());
   }
 
   // renderPanel: the compact Burn panel of the cockpit (cockpit plan 4.6). Head "BURN" with the source
   // word and age of the data. Card 1: one row per unit with its cost, at most panel_rows rows then
-  // "+N more". Card 2: "5h and week: not measured" (BurnMon has no such field) and the 30 minute strip,
+  // "+N more". Card 2: "5 h and week: not measured" (BurnMon has no such field) and the 30 minute strip,
   // which opens the full Burn view. It reads the same shared slot as the burn line; it never scrolls.
   renderPanel(cx) {
     const r = this.rules;
@@ -879,7 +905,9 @@ export default class Burn extends View {
     const now = Date.now();
     const card = () => v_flex().w_full().flex_none().px(s.card.pad_x).py(s.card.pad_y).gap(s.card.gap).rounded(this.rad(s.card.radius))
       .bg(this.tok(s.card.bg)).border_1().border_color(this.tok(s.card.line_colour));
-    const mono = (el, size, colour) => el.text_size(size).font_family(s.font_mono).text_color(this.tok(colour));
+    const mono = (el, size, colour) => textMono(el, s, size, this.tok(colour));
+    const ui = (el, size, colour) => textUi(el, s, size, this.tok(colour));
+    const cond = (el, size, colour) => textCond(el, s, size, this.tok(colour));
     const units = st.data ? st.data.units : [];
     const shown = units.slice(0, r.panel_rows);
     const rows = shown.map((u) => {
@@ -891,14 +919,14 @@ export default class Burn extends View {
       return h_flex().id("unit-row-" + u.project).h(r.row_px).gap(8).items_center()
         .child(div().w(8).h(8).flex_none().rounded(2).bg(this.tok(this.stateToken(u.state))))
         .child(mono(div().w(r.state_cell_px).flex_none().truncate().tooltip(stateWord(r, u.state)), 11, "text_muted").child(stateWord(r, u.state)))
-        .child(mono(div().flex_1().truncate().tooltip(name), 12, "text").child(name))
+        .child(cond(div().flex_1().truncate().tooltip(name), 12, "text").child(name))
         .child(mono(div().flex_none().tooltip(cost + " (" + costLabel(r, u.cost) + ")"), 12, "text").child(cost));
     });
     let unitsBody;
     if (!st.data) {
-      unitsBody = [mono(div().tooltip(st.err || ""), 12, "text_muted").child(isCollecting(r, st, now) ? w.collecting : w.no_burn_data)];
+      unitsBody = [ui(div().tooltip(st.err || ""), 12, "text_muted").child(isCollecting(r, st, now) ? w.collecting : w.no_burn_data)];
     } else if (units.length === 0) {
-      unitsBody = [mono(div(), 12, "text_muted").child(w.no_sessions)];
+      unitsBody = [ui(div(), 12, "text_muted").child(w.no_sessions)];
     } else {
       unitsBody = rows;
       if (units.length > shown.length) {
@@ -913,12 +941,12 @@ export default class Burn extends View {
         .child(mono(div().flex_none().truncate().tooltip(hoverText(st, st.data ? fmtExact(st.data.atMs) : "")), 11, "text_muted").child(word)))
       .child(card().children(unitsBody))
       .child(card()
-        .child(mono(div().truncate().tooltip(w.five_hour_week), 12, "text_muted").child(w.five_hour_week))
+        .child(ui(div().truncate().tooltip(w.five_hour_week), 12, "text_muted").child(w.five_hour_week))
         .child(mono(div().truncate().tooltip(st.data && st.data.burn ? fmtTokens(r, burnFigures(st.data.burn, w).perMin) + " " + w.tokens_per_minute + ", " + burnFigures(st.data.burn, w).word : ""), 12, "text").child(st.data && st.data.burn ? fmtTokens(r, burnFigures(st.data.burn, w).perMin) + " " + w.tokens_per_minute + ", " + burnFigures(st.data.burn, w).word : ""))
         // The strip has its own row, so the longer 30 minute words never push it past the card (Wilco, 2026-12-10).
         .child(this.renderStrip(st.data ? st.data.chart : null)))
       // The hint that the strip above opens the full view, on one line (run B41).
-      .child(mono(div().flex_none().truncate().tooltip(w.press_again), 11, "text_muted").child(w.press_again));
+      .child(ui(div().flex_none().truncate().tooltip(w.press_again), 11, "text_muted").child(w.press_again));
   }
 
   // renderNoTokens: without the token file every tok() is the theme foreground,
@@ -973,7 +1001,9 @@ export default class Burn extends View {
     const demo = this.demoOn();
     const dm = r.cockpit_demo;
     const now = Date.now();
-    const mono = (el, size, colour) => el.text_size(size).font_family(r.style.font_mono).text_color(this.tok(colour));
+    const mono = (el, size, colour) => textMono(el, r.style, size, this.tok(colour));
+    const ui = (el, size, colour) => textUi(el, r.style, size, this.tok(colour));
+    const cond = (el, size, colour) => textCond(el, r.style, size, this.tok(colour));
     // The window width gives the room the slots share; a change redraws (run B38).
     const bar = h_flex().size_full().items_center().gap(r.line.gap).px(r.line.pad).bg(this.tok("surface"))
       .on_size_change((size, cx2) => { if (Math.abs(size.width - this.lineW) >= 1) { this.lineW = size.width; cx2.notify(); } })
@@ -994,17 +1024,17 @@ export default class Burn extends View {
     const view = demo ? { state: "full", text: "", todo: "", parts: "" } : lineState(r, st, n, now);
     if (view.state === "error" || view.state === "loading") {
       const said = view.state === "error" ? view.text + ": " + view.todo + (view.cause ? " (" + view.cause + ")" : "") : view.text;
-      return bar.child(mono(div().flex_1().min_w(0).truncate().tooltip(st.err || said), 12, view.state === "error" ? "warn" : "text_muted").child(said)).children(buttons.slice(1));
+      return bar.child(ui(div().flex_1().min_w(0).truncate().tooltip(st.err || said), 12, view.state === "error" ? "warn" : "text_muted").child(said)).children(buttons.slice(1));
     }
     // The 5h and week figure: the bars of the `meter` block (meterView), and for a part that is not measured the
     // words of lineState with the hover that says how to switch the meter on. The cockpit demo draws the two
     // fixed bars of Main.png in the accent colour.
     const pct = (name, value, note) => h_flex().flex_none().items_center().gap(8)
-      .child(mono(div(), 12, "text_muted").child(name))
+      .child(ui(div(), 12, "text_muted").child(name))
       .child(h_flex().w(r.bar.w).h(r.bar.h).flex_none().rounded(r.bar.h / 2).bg(this.tok("line"))
         .child(div().h(r.bar.h).w(Math.round((r.bar.w * value) / 100)).rounded(r.bar.h / 2).bg(this.tok("accent"))))
       .child(mono(div(), 12, "text").child(value + "%"))
-      .when(!!note, (el) => el.child(mono(div().flex_none().tooltip(note), 12, "text_dim").child(note)));
+      .when(!!note, (el) => el.child(ui(div().flex_none().tooltip(note), 12, "text_dim").child(note)));
     if (demo) {
       bar.child(pct(w.five_hour_short, dm.five_hour_pct)).child(pct(w.week_short, dm.week_pct));
     } else {
@@ -1012,7 +1042,7 @@ export default class Burn extends View {
       for (const b of mv.bars) {
         bar.child(pct(b.name, b.pct, [b.resets, b.as_of].filter((x) => x).join(", ")));
       }
-      if (view.parts) bar.child(mono(div().flex_none().tooltip(mv.tip), 12, "text_muted").child(view.parts));
+      if (view.parts) bar.child(ui(div().flex_none().tooltip(mv.tip), 12, "text_muted").child(view.parts));
     }
     // The cost with its label. With no data the line says so, in the warn colour.
     let costText;
@@ -1043,14 +1073,14 @@ export default class Burn extends View {
         bar.child(mono(div().min_w(0).truncate().tooltip(costText), 12, "text_muted").child(costText));
       } else {
         const text = isCollecting(r, st, now) ? w.collecting : w.no_burn_data;
-        bar.child(mono(div().min_w(0).truncate().tooltip(st.err || text), 12, "warn").child(text));
+        bar.child(ui(div().min_w(0).truncate().tooltip(st.err || text), 12, "warn").child(text));
       }
     }
     bar.child(h_flex().flex_none().items_center().tooltip(hiddenTip)
       .child(mono(div(), 12, "text_muted").child(sessionsText))
       .child(mono(div(), 12, m > 0 ? "state_needs_you" : "text_muted").child(needsText)));
     // BurnMon Dev closed and what to do: never cut, next to the needs-you count.
-    if (view.closed) bar.child(mono(div().flex_none().tooltip(view.closed), 12, "warn").child(view.closed));
+    if (view.closed) bar.child(ui(div().flex_none().tooltip(view.closed), 12, "warn").child(view.closed));
     if (fit.shown.indexOf("source") >= 0) {
       bar.child(mono(div().flex_none().tooltip(hoverText(st, st.data ? fmtExact(st.data.atMs) : "")), 12, "text_dim").child(word));
     }
@@ -1220,18 +1250,17 @@ export default class Burn extends View {
       })
       .child(div().w(8).h(8).flex_none().rounded(2).bg(this.tok(this.stateToken(u.state))))
       .child(div().w(r.state_cell_px).flex_none().text_size(11).text_color(this.tok("text_muted")).child(stateWord(r, u.state)))
-      .child(div().flex_1().min_w(0).truncate().text_size(13).text_color(this.tok("text")).font_family(this.rules.style.font_cond).tooltip(u.project).child(u.project))
+      .child(textCond(div().flex_1().min_w(0).truncate(), this.rules.style, 13, this.tok("text")).tooltip(u.project).child(u.project))
       .when(cells.tpm, (el) => el.child(div().w(r.tpm_cell_px).flex_none().truncate().text_size(12).text_color(this.tok("text_muted")).tooltip(perMin).child(perMinShort)))
       .when(cells.sessions, (el) => el.child(div().w(r.sessions_cell_px).flex_none().text_size(12).text_color(this.tok("text_muted")).child(String(u.session_count))))
       .child(div().w(r.cost_cell_px).flex_none().truncate().text_size(12).text_color(this.tok("text")).tooltip(costText).child(costShort(r, u.cost && u.cost.eur, u.no_price)));
   }
 
-  // renderFoot: the children of the foot strip (run B41), the one button of the inventory row, "Open BurnMon Dev".
-  // No mod starts a program besides the collector, so the button is off and its hover names the program
-  // (chosen by lane A, for the gate).
+  // renderFoot: the children of the foot strip (run B41). Empty since run B43: no mod starts a program besides the
+  // collector, so the old "Open BurnMon Dev" button did nothing and left. A closed BurnMon Dev is said by the burn
+  // line and the Burn empty sentence; the strip shows its one muted line (footEmpty).
   renderFoot() {
-    const w = this.rules.words;
-    return [h_flex().h(this.rules.grid.row + this.rules.grid.gap).items_center().child(this.button("burn-open-dev", w.open_dev, () => {}, false, true, w.open_dev_off))];
+    return [];
   }
 
   // The session rows of the detail (run B41): the sessions of the selected unit in the B32 order, each as one row:

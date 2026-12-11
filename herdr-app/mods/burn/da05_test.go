@@ -54,7 +54,7 @@ func loadDA05(t *testing.T) da05Rules {
 // moved to the Burn panel. It has no tokens-per-minute text of its own.
 func TestDA05T9BurnLine(t *testing.T) {
 	r := loadDA05(t)
-	if r.Words.FiveHourWeek != "5h and week: not measured" {
+	if r.Words.FiveHourWeek != "5 h and week: not measured" {
 		t.Errorf("five_hour_week = %q", r.Words.FiveHourWeek)
 	}
 	if r.Words.WorldView != "World" {

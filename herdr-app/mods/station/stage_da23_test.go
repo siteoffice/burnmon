@@ -174,7 +174,7 @@ func TestStageMeterWordsAndLampText(t *testing.T) {
 		Words map[string]string `json:"words"`
 	}
 	_ = json.Unmarshal([]byte(burn), &b)
-	want := "5h and week: not measured"
+	want := "5 h and week: not measured"
 	if !strings.Contains(burn, `"`+want+`"`) {
 		t.Fatalf("the burn mod no longer says %q", want)
 	}

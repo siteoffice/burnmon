@@ -127,13 +127,14 @@ func TestCompactThemeFootIsTrue(t *testing.T) {
 // F3 (words): Settings and Plan say what they read while they wait.
 func TestLoadingWordsNameTheSource(t *testing.T) {
 	var s struct {
-		Words map[string]string `json:"words"`
+		ViewWords map[string]string `json:"view_words"`
 	}
 	if err := json.Unmarshal(appFile(t, "mods/znd-settings/rules.json"), &s); err != nil {
 		t.Fatal(err)
 	}
-	if s.Words["loading"] != "reading settings" {
-		t.Errorf("settings loading: %q", s.Words["loading"])
+	// Run B43: the word is the chrome pattern "reading {source}", the source is filled in by settingsState.
+	if s.ViewWords["loading"] != "reading {source}" {
+		t.Errorf("settings loading: %q", s.ViewWords["loading"])
 	}
 	if strings.Contains(fnBody(modSource(t, "znd-settings"), "  render(cx) {"), `"Loading"`) {
 		t.Error("settings still draws the bare word Loading")

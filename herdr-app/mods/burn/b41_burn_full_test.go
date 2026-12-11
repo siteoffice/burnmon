@@ -185,7 +185,7 @@ func TestB41DrawCode(t *testing.T) {
 		t.Error("renderBurn does not order the units and pick the top one")
 	}
 	r := loadRules(t)
-	for _, k := range []string{"press_again", "open_dev", "open_dev_off", "spark_none", "no_sessions_5h", "bar_text"} {
+	for _, k := range []string{"press_again", "spark_none", "no_sessions_5h", "bar_text"} {
 		if r.Words[k] == "" {
 			t.Errorf("words.%s is missing in rules.json", k)
 		}
@@ -200,8 +200,13 @@ func TestB41DrawCode(t *testing.T) {
 	}
 	foot := src[strings.Index(src, "  renderFoot() {"):]
 	foot = foot[:strings.Index(foot, "\n  }\n")]
-	if !strings.Contains(foot, "w.open_dev") || !strings.Contains(foot, "false") {
-		t.Error("the foot strip has no off button Open BurnMon Dev")
+	// Run B43, item (g): the dead "Open BurnMon Dev" button left the foot; a closed BurnMon Dev is said by the burn
+	// line and the Burn empty sentence. The foot holds no button with an empty handler.
+	if strings.Contains(foot, "this.button(") || strings.Contains(foot, "() => {}") || strings.Contains(src, "open_dev") {
+		t.Error("the foot strip still has a dead button or the Open BurnMon Dev words")
+	}
+	if _, ok := r.Words["open_dev"]; ok {
+		t.Error("rules.json still holds words.open_dev")
 	}
 }
 

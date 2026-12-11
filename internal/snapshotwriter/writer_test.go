@@ -395,3 +395,23 @@ func TestWriterReadsMeterDir(t *testing.T) {
 		}
 	}
 }
+
+// Run B43, item (b): the writer reads the last 5 h of events and the file carries burn_spark for the session.
+func TestSnapshotOnceWritesBurnSpark(t *testing.T) {
+	st := snapshotTestStore(t)
+	path := filepath.Join(t.TempDir(), "snapshot.json")
+	if err := newWriter(st, path, noProcesses, nil).Once(); err != nil {
+		t.Fatal(err)
+	}
+	s, err := snapshot.Read(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.BurnSpark == nil {
+		t.Fatal("the file has no burn_spark")
+	}
+	series := s.BurnSpark.BySession["s1"]
+	if len(series) != 30 || series[29] != 1200 {
+		t.Errorf("s1 series = %v, want 30 buckets with 1200 in the newest", series)
+	}
+}

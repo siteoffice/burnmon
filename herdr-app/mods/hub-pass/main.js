@@ -324,16 +324,46 @@ function firstBrief(rules, root, sel) {
   return first ? { kind: "brief", key: first } : null;
 }
 
+// previewLines: the first lines of a brief for the detail (run B43): at most brief_preview.max_lines lines and
+// brief_preview.max_bytes bytes (UTF-8), the text cut at the byte limit, trailing empty lines dropped. A missing text is [].
+function previewLines(rules, text) {
+  const cap = rules.brief_preview;
+  let t = text == null ? "" : String(text);
+  let bytes = 0;
+  let end = 0;
+  for (; end < t.length; end++) {
+    const c = t.charCodeAt(end);
+    bytes += c < 0x80 ? 1 : c < 0x800 ? 2 : c >= 0xd800 && c < 0xdc00 ? 4 : c >= 0xdc00 && c < 0xe000 ? 0 : 3;
+    if (bytes > cap.max_bytes) break;
+  }
+  t = t.slice(0, end);
+  const lines = t.split(/\r?\n/);
+  while (lines.length && lines[lines.length - 1] === "") lines.pop();
+  return lines.slice(0, cap.max_lines);
+}
+
+// previewRows: the detail rows of the preview for the brief with this key: the lines, the reading sentence while the
+// read runs, or the error sentence. [] for another brief or no preview (run B43). pv is { key, state, lines, err }.
+function previewRows(rules, pv, key) {
+  const w = rules.words;
+  if (!pv || pv.key !== key) return [];
+  if (pv.state === "reading") return [["", w.preview_reading, "text_dim"]];
+  if (pv.state === "error") return [["", w.preview_error + ": " + pv.err, "warn"]];
+  return pv.lines.map((l) => ["", l, "text_muted"]);
+}
+
 // detailRows: the fields of the selection, each [label, text, colour token, hover]. Nothing selected shows the
-// counts, the last pass date, the oldest waiting age and "No brief selected".
-function detailRows(rules, root, sel, nowMs) {
+// counts, the last pass date, the oldest waiting age and "No brief selected". A brief shows its preview under the
+// headline (run B43); pv is the preview slot of the view.
+function detailRows(rules, root, sel, nowMs, pv) {
   const w = rules.words;
   const rows = briefRows(rules, root);
   if (sel && sel.kind === "brief") {
     const b = rows.find((r) => r.key === sel.key);
     if (b) {
-      return [[w.label_date, b.date, "text"], [w.label_project, b.project, "text"], [w.label_headline, b.headline, "text"],
-        [w.label_file, b.file, "text_muted"], [w.label_state, b.word, b.token]];
+      return [[w.label_date, b.date, "text"], [w.label_project, b.project, "text"], [w.label_headline, b.headline, "text"]]
+        .concat(previewRows(rules, pv, b.key))
+        .concat([[w.label_file, b.file, "text_muted"], [w.label_state, b.word, b.token]]);
     }
   }
   if (sel && sel.kind === "project") {
@@ -624,6 +654,12 @@ function applyBase(rules, base) {
   s.font_cond = base.condensed;
   if (rules.strip) rules.strip.button_px = L.button_h;
 }
+// Text kinds of the design (run B43, DESIGN.md Type): ui for what people read (sentences, labels, empty sentences),
+// condensed for list titles, mono for numbers, ages, counts, state words and region labels. A mod draws text through
+// one of these three and never names a font itself. style is rules.style, colour a resolved colour.
+function textUi(el, style, size, colour) { return el.text_size(size).font_family(style.font_ui).text_color(colour); }
+function textCond(el, style, size, colour) { return el.text_size(size).font_family(style.font_cond).text_color(colour); }
+function textMono(el, style, size, colour) { return el.text_size(size).font_family(style.font_mono).text_color(colour); }
 function listColumnPx(layout, width) {
   const cols = (layout && layout.list_column) || [];
   for (const c of cols) if (c.below === undefined || width < c.below) return c.px;
@@ -649,13 +685,32 @@ function zoomStepCommand(deltaY, ctrl, zoom, range) {
   return zoom > lo + 0.001 ? "app.zoom_out" : "";
 }
 // zoomWheelHandler: the wheel handler every root of the cockpit carries, so Ctrl plus wheel zooms the whole cockpit.
-function zoomWheelHandler(getSettings, range, runCmd) {
+// The deltas are gathered (run B43): one step per notch (a line delta of 1) or per 120 px of pixel delta, at most one
+// step per 100 ms, and a turn of the wheel the other way starts a new count. The count lives outside the handler, keyed
+// by getSettings, because a render makes a new handler. nowFn is the clock; a test passes its own.
+const zoomGathers = new Map();
+function zoomWheelHandler(getSettings, range, runCmd, nowFn) {
+  const clock = nowFn || (() => Date.now());
+  let g = zoomGathers.get(getSettings);
+  if (!g) { g = { sum: 0, lastMs: -1e9 }; zoomGathers.set(getSettings, g); }
   return (e, cx) => {
+    if (!(e.modifiers && e.modifiers.control)) return;
+    const lines = e.delta_lines ? Number(e.delta_lines.y) : 0;
+    const dy = lines ? lines * 120 : (e.delta ? Number(e.delta.y) || 0 : 0);
+    if (!dy) return;
+    cx.stop_propagation();
+    if (g.sum !== 0 && (g.sum > 0) !== (dy > 0)) g.sum = 0;
+    g.sum += dy;
+    if (Math.abs(g.sum) < 120) return;
+    const dir = g.sum > 0 ? 1 : -1;
+    g.sum = 0;
+    const now = clock();
+    if (now - g.lastMs < 100) return;
     let z = 1;
     try { z = Number((getSettings() || {}).zoom); } catch (err) { z = 1; }
-    const c = zoomStepCommand(e.delta ? e.delta.y : 0, !!(e.modifiers && e.modifiers.control), z > 0 ? z : 1, range);
+    const c = zoomStepCommand(dir, true, z > 0 ? z : 1, range);
     if (c) {
-      cx.stop_propagation();
+      g.lastMs = now;
       runCmd(c);
     }
   };
@@ -691,6 +746,7 @@ export default class HubPass extends View {
     this.runFolders = [];
     this.chipFolder = "";
     this.sel = null;
+    this.preview = null;
     this.wasShown = false;
     this.fhs = {};
     this.fhSeen = {};
@@ -876,7 +932,29 @@ export default class HubPass extends View {
     if (sh.doc) this.sel = keepSelection(this.sel, sh.doc);
     // A first selection: the newest brief, so the detail never says "No brief selected" while briefs wait.
     if (sh.doc && sh.doc.has_hub && !this.sel) this.sel = firstBrief(this.rules, sh.doc, this.sel);
+    if (this.kind !== "panel") this.wantPreview(cx, sh);
     return this.kind === "panel" ? this.renderCompact(cx, chips, sh) : this.renderFull(cx, chips, sh);
+  }
+
+  // wantPreview: reads the selected brief once, read only, through readTextFile (run B43). The read starts when the
+  // selection changes; an answer for a brief that is no longer selected is dropped.
+  wantPreview(cx, sh) {
+    const sel = this.sel;
+    if (!sel || sel.kind !== "brief" || !sh.doc || !sh.doc.has_hub || !sh.chip || !sh.chip.folder || checking()) return;
+    if (this.preview && this.preview.key === sel.key && this.preview.folder === sh.chip.folder) return;
+    const b = briefRows(this.rules, sh.doc).find((x) => x.key === sel.key);
+    if (!b || !b.rel) return;
+    const folder = sh.chip.folder;
+    this.preview = { key: sel.key, folder: folder, state: "reading", lines: [], err: "" };
+    cx.spawn(async (cx2) => {
+      const res = await readText(briefFile(folder, b.rel));
+      if (this.preview && this.preview.key === sel.key && this.preview.folder === folder) {
+        this.preview = res.text == null
+          ? { key: sel.key, folder: folder, state: "error", lines: [], err: res.err }
+          : { key: sel.key, folder: folder, state: "ok", lines: previewLines(this.rules, res.text), err: "" };
+      }
+      cx2.notify();
+    });
   }
 
   renderNoTokens() {
@@ -887,13 +965,22 @@ export default class HubPass extends View {
       .child(div().flex_1().truncate().text_size(12).text_color(t.blocked).tooltip(path).child("The ZND token file is missing: " + path));
   }
 
+  // ui: what people read, cond: a list title, mono: a number, an age, a count or a state word (run B43).
+  ui(el, size, colour) {
+    return textUi(el, this.rules.style, size, this.tok(colour));
+  }
+
+  cond(el, size, colour) {
+    return textCond(el, this.rules.style, size, this.tok(colour));
+  }
+
   mono(el, size, colour) {
-    return el.text_size(size).font_family(this.rules.style.font_mono).text_color(this.tok(colour));
+    return textMono(el, this.rules.style, size, this.tok(colour));
   }
 
   label(text, colour) {
     const s = this.rules.style;
-    return div().flex_none().text_size(s.label.size).font_family(s.font_mono).text_color(this.tok(colour || s.label.colour)).child(String(text).toUpperCase());
+    return textMono(div().flex_none(), s, s.label.size, this.tok(colour || s.label.colour)).child(String(text).toUpperCase());
   }
 
   // button: the five looks of UI rule 19 (default, hover, pressed, focus ring, off). An off button shows its
@@ -970,13 +1057,13 @@ export default class HubPass extends View {
       .child(this.label(w.panel_label, "accent")).child(div().flex_1());
     const card = v_flex().id("hub-card").h(gridH(r, r.compact.card_rows)).w_full().flex_none().px(s.card.pad_x).rounded(s.card.radius)
       .bg(this.tok(s.card.bg)).border_1().border_color(this.tok(s.card.line_colour)).overflow_hidden();
-    card.child(this.mono(div().h(r.grid.row).flex().items_center().truncate().tooltip(line.text + (line.hover ? " | " + line.hover : "")), 12, line.token).child(line.text));
+    card.child(this.ui(div().h(r.grid.row).flex().items_center().truncate().tooltip(line.text + (line.hover ? " | " + line.hover : "")), 12, line.token).child(line.text));
     if (note) {
-      card.child(this.mono(div().h(r.grid.row * 2).tooltip(note), 12, "text_muted").child(note));
+      card.child(this.ui(div().h(r.grid.row * 2).tooltip(note), 12, "text_muted").child(note));
     } else {
       rows.forEach((p) => {
         card.child(h_flex().id("hub-panel-" + p.key).h(r.grid.row).items_center().gap(8)
-          .child(this.mono(div().flex_1().truncate().tooltip(p.project), 12, "text").child(p.project))
+          .child(this.cond(div().flex_1().truncate().tooltip(p.project), 12, "text").child(p.project))
           .child(this.mono(div().flex_none().tooltip(p.ageTitle), 12, "text_muted").child(p.new + " " + w.new_word)));
       });
     }
@@ -985,12 +1072,12 @@ export default class HubPass extends View {
     if (doc && doc.has_hub) {
       const ds = deadlineState(r, this.dl, folder, dayOf(now));
       const near = ds.rows.length ? nearestDeadline(r, this.dl.doc, dayOf(now)) : { text: ds.note || w.compact_none, token: "text_muted" };
-      card.child(this.mono(div().h(r.grid.row).flex().items_center().truncate().tooltip(near.text), 12, near.token).child(near.text));
+      card.child(this.ui(div().h(r.grid.row).flex().items_center().truncate().tooltip(near.text), 12, near.token).child(near.text));
       card.child(h_flex().h(r.grid.row).items_center().gap(6)
         .child(this.button("hub-panel-inbox", w.open_inbox, () => this.openInViewer(inboxFile(folder)), inbox.on && !!folder, true, inbox.reason)));
     }
     return v_flex().id("hub-panel").size_full().on_scroll_wheel(zoomWheelHandler(settings, this.base.zoom, run)).p(12).gap(r.grid.gap).overflow_y_scrollbar().child(head).child(card)
-      .child(this.mono(div().h(r.grid.row).flex().items_center().truncate().tooltip(w.foot_compact), 11, "text_muted").child(w.foot_compact));
+      .child(this.ui(div().h(r.grid.row).flex().items_center().truncate().tooltip(w.foot_compact), 11, "text_muted").child(w.foot_compact));
   }
 
   // renderFull: the full view, the shared layout of run B27: the head row (Back, the state line, Refresh), the
@@ -1009,11 +1096,11 @@ export default class HubPass extends View {
     const refreshTip = busy ? w.reading : "";
     const head = [
       this.button("hub-back", this.rules.words.back, () => this.back(), true, true),
-      this.mono(div().flex_1().truncate().tooltip(line.text + (line.hover ? " | " + line.hover : "") + (tail ? " | " + tail : "")), 12, line.token).child(line.text),
+      this.ui(div().flex_1().truncate().tooltip(line.text + (line.hover ? " | " + line.hover : "") + (tail ? " | " + tail : "")), 12, line.token).child(line.text),
       this.button("hub-refresh", w.refresh, (e, cx2) => this.refresh(cx2), !busy, true, refreshTip),
     ];
     const extra = [line.extra, tail].filter((x) => x).join(" ");
-    const extraRow = this.mono(div().h(r.row_px).px(8).flex().items_center().truncate().tooltip(extra), 12, "warn").child(extra);
+    const extraRow = this.ui(div().h(r.row_px).px(8).flex().items_center().truncate().tooltip(extra), 12, "warn").child(extra);
     const chipRow = h_flex().id("hub-chips").h(r.chips_px).px(8).gap(6).items_center().flex_none().overflow_hidden().bg(this.tok("surface_raised"));
     chips.slice(0, MAX_ROOTS).forEach((c) => {
       const d = sh.docOf(c);
@@ -1032,7 +1119,7 @@ export default class HubPass extends View {
     const ui = { v_flex: v_flex, h_flex: h_flex, div: div, tok: (n) => this.tok(n) };
     return fullLayout(ui, r.grid, {
       id: "hub", head: head, list: list, detail: this.renderDetail(doc, sh, now), foot: foot, footRows: r.foot_rows,
-      footEmpty: this.mono(div().h(r.grid.row).flex().items_center().truncate().tooltip(w.foot_empty), 11, "text_muted").child(w.foot_empty),
+      footEmpty: this.ui(div().h(r.grid.row).flex().items_center().truncate().tooltip(w.foot_empty), 11, "text_muted").child(w.foot_empty),
       listPx: listColumnPx(this.base.layout, logicalWidth(window, settings, this.winW)), onWheel: zoomWheelHandler(settings, this.base.zoom, run), listScroll: this.listScroll, detailScroll: this.detailScroll,
       onWidth: (w, cx) => { if (Math.abs(w - this.winW) >= 1) { this.winW = w; cx.notify(); } },
     }).track_focus(this.focus)
@@ -1073,7 +1160,7 @@ export default class HubPass extends View {
           .on_key_down((e, cx2) => {
             if (e.keystroke === "enter") pick(cx2);
           })
-          .child(this.mono(div().flex_1().truncate().tooltip(p.project), 13, "text").child(p.project))
+          .child(this.cond(div().flex_1().truncate().tooltip(p.project), 13, "text").child(p.project))
           .tooltip(p.age ? p.project + " | " + p.age : p.project)
           .child(this.mono(div().w(52).flex_none(), 12, "accent").child(String(p.new)))
           .child(this.mono(div().w(52).flex_none(), 12, "state_idle").child(String(p.changed))));
@@ -1091,7 +1178,7 @@ export default class HubPass extends View {
     const w = r.words;
     const list = v_flex().w_full();
     const note = emptyText(r, { spaces: chips.length, root: doc });
-    if (note) list.child(this.mono(div().p(10).tooltip(note), 13, "text_muted").child(note));
+    if (note) list.child(this.ui(div().p(10).tooltip(note), 13, "text_muted").child(note));
     let shownRows = 0;
     if (doc && doc.has_hub) {
       const rows = briefRows(r, doc);
@@ -1107,11 +1194,11 @@ export default class HubPass extends View {
             if (e.keystroke === "enter") pick(cx2);
           })
           .child(this.mono(div().w(72).flex_none().tooltip(b.word), 11, b.token).child(b.word))
-          .child(div().flex_1().min_w(0).truncate().text_size(12).font_family(r.style.font_cond).text_color(this.tok("text")).tooltip(b.project + " | " + b.headline).child(b.project))
+          .child(this.cond(div().flex_1().min_w(0).truncate(), 12, "text").tooltip(b.project + " | " + b.headline).child(b.project))
           .child(this.mono(div().w(52).flex_none().tooltip(b.date), 11, "text_muted").child(ageOfDate(r, b.date, now))));
       });
       const foot = listFooter(r, doc, shownRows);
-      if (foot) list.child(this.mono(div().h(r.row_px).px(8).flex().items_center(), 12, "text_muted").child(foot));
+      if (foot) list.child(this.ui(div().h(r.row_px).px(8).flex().items_center(), 12, "text_muted").child(foot));
     }
     return v_flex().w_full().child(this.column([[w.col_state, 72], [w.col_project], [w.col_age, 52]])).child(list);
   }
@@ -1125,16 +1212,16 @@ export default class HubPass extends View {
     const list = v_flex().flex_1().overflow_y_scrollbar();
     if (doc && doc.has_hub) {
       const ds = deadlineState(r, this.dl, sh.chip ? sh.chip.folder : "", dayOf(now));
-      if (ds.note) list.child(this.mono(div().h(r.row_px).px(8).flex().items_center().truncate().tooltip(ds.note), 12, ds.rows.length ? "warn" : "text_muted").child(ds.note));
+      if (ds.note) list.child(this.ui(div().h(r.row_px).px(8).flex().items_center().truncate().tooltip(ds.note), 12, ds.rows.length ? "warn" : "text_muted").child(ds.note));
       ds.rows.forEach((d) => {
         list.child(h_flex().id("hub-dl-" + d.key).h(r.row_px).px(8).gap(8).items_center()
           .child(this.mono(div().w(14).flex_none().tooltip(d.word), 12, d.token).child(String.fromCodePoint(d.mark)))
           .child(this.mono(div().w(90).flex_none().tooltip(d.rawDate), 12, d.needs ? d.token : "text_muted").child(d.date))
           .child(this.mono(div().w(80).flex_none().tooltip(d.word), 12, d.state === "partial" ? "state_idle" : "text_muted").child(d.word))
-          .child(this.mono(div().w(120).flex_none().truncate().tooltip(d.project), 12, "text_muted").child(d.project))
-          .child(this.mono(div().flex_1().truncate().tooltip(d.hover), 13, "text").child(d.item)));
+          .child(this.cond(div().w(120).flex_none().truncate().tooltip(d.project), 12, "text_muted").child(d.project))
+          .child(this.ui(div().flex_1().truncate().tooltip(d.hover), 13, "text").child(d.item)));
       });
-      if (ds.footer) list.child(this.mono(div().h(r.row_px).px(8).flex().items_center(), 12, "text_muted").child(ds.footer));
+      if (ds.footer) list.child(this.ui(div().h(r.row_px).px(8).flex().items_center(), 12, "text_muted").child(ds.footer));
     }
     return v_flex().id("hub-deadlines").h(r.deadlines_px).w_full().flex_none().overflow_hidden()
       .child(h_flex().h(r.row_px).px(8).items_center().child(this.label(w.deadlines_label, "accent")))
@@ -1150,12 +1237,12 @@ export default class HubPass extends View {
     const w = r.words;
     const box = [];
     if (!doc || !doc.has_hub) {
-      box.push(this.mono(div().tooltip(w.detail_hover), 12, "text_dim").child(w.select_brief));
+      box.push(this.ui(div().tooltip(w.detail_hover), 12, "text_dim").child(w.select_brief));
     } else {
-      for (const l of detailRows(r, doc, this.sel, now)) {
+      for (const l of detailRows(r, doc, this.sel, now, this.preview)) {
         box.push(h_flex().min_h(r.row_px).gap(8).items_start()
-          .child(this.mono(div().w(110).flex_none(), 11, "text_muted").child(l[0]))
-          .child(this.mono(div().flex_1().tooltip(l[3] || l[1]), 12, l[2]).child(l[1])));
+          .child(this.ui(div().w(110).flex_none(), 11, "text_muted").child(l[0]))
+          .child(this.ui(div().flex_1().tooltip(l[3] || l[1]), 12, l[2]).child(l[1])));
       }
     }
     return box;

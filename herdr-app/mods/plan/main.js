@@ -375,6 +375,29 @@ function keepSelection(sel, root) {
   return null;
 }
 
+// planState: which of the five states the Plan view is in (run B43, rule 20) and its sentence. waiting: the first read is
+// going; err: the words of a failed run; doc: an earlier document is still held; root: the shown folder's plan answer;
+// weeksNote: the plan weeks setting could not be used. A held document with a failed run is partial: what was read
+// stays, the rest is not measured. todo is the what-to-do part of an error.
+function planState(rules, ctx) {
+  const v = rules.view_words;
+  if (ctx.err && !ctx.doc) return { state: "error", text: v.error, todo: v.error_todo };
+  if (ctx.err) return { state: "partial", text: v.partial, todo: "" };
+  if (ctx.waiting) return { state: "loading", text: fill(v.loading, { source: "znd plan" }), todo: "" };
+  if (ctx.root && ctx.root.has_plan === false) return { state: "empty", text: v.empty, todo: "" };
+  if (ctx.weeksNote) return { state: "partial", text: v.partial, todo: "" };
+  return { state: "full", text: "", todo: "" };
+}
+
+// planLine: the head line of a view under the state of planState: the first read and a failed first run say their
+// sentence; a partial one adds it to the figures that were read.
+function planLine(rules, line, vs) {
+  if (vs.state === "loading") return Object.assign({}, line, { text: vs.text, token: "text_muted" });
+  if (vs.state === "error") return Object.assign({}, line, { text: vs.text + (vs.todo ? " | " + vs.todo : ""), hover: line.text, token: "warn" });
+  if (vs.state === "partial") return Object.assign({}, line, { text: line.text + " | " + vs.text });
+  return line;
+}
+
 // emptyText: the sentence of an empty view: no project, no plan file, or a refused file. "" means the grid shows
 // or the first read is still going.
 function emptyText(rules, ctx) {
@@ -495,6 +518,12 @@ function applyBase(rules, base) {
   s.font_cond = base.condensed;
   if (rules.strip) rules.strip.button_px = L.button_h;
 }
+// Text kinds of the design (run B43, DESIGN.md Type): ui for what people read (sentences, labels, empty sentences),
+// condensed for list titles, mono for numbers, ages, counts, state words and region labels. A mod draws text through
+// one of these three and never names a font itself. style is rules.style, colour a resolved colour.
+function textUi(el, style, size, colour) { return el.text_size(size).font_family(style.font_ui).text_color(colour); }
+function textCond(el, style, size, colour) { return el.text_size(size).font_family(style.font_cond).text_color(colour); }
+function textMono(el, style, size, colour) { return el.text_size(size).font_family(style.font_mono).text_color(colour); }
 function listColumnPx(layout, width) {
   const cols = (layout && layout.list_column) || [];
   for (const c of cols) if (c.below === undefined || width < c.below) return c.px;
@@ -520,13 +549,32 @@ function zoomStepCommand(deltaY, ctrl, zoom, range) {
   return zoom > lo + 0.001 ? "app.zoom_out" : "";
 }
 // zoomWheelHandler: the wheel handler every root of the cockpit carries, so Ctrl plus wheel zooms the whole cockpit.
-function zoomWheelHandler(getSettings, range, runCmd) {
+// The deltas are gathered (run B43): one step per notch (a line delta of 1) or per 120 px of pixel delta, at most one
+// step per 100 ms, and a turn of the wheel the other way starts a new count. The count lives outside the handler, keyed
+// by getSettings, because a render makes a new handler. nowFn is the clock; a test passes its own.
+const zoomGathers = new Map();
+function zoomWheelHandler(getSettings, range, runCmd, nowFn) {
+  const clock = nowFn || (() => Date.now());
+  let g = zoomGathers.get(getSettings);
+  if (!g) { g = { sum: 0, lastMs: -1e9 }; zoomGathers.set(getSettings, g); }
   return (e, cx) => {
+    if (!(e.modifiers && e.modifiers.control)) return;
+    const lines = e.delta_lines ? Number(e.delta_lines.y) : 0;
+    const dy = lines ? lines * 120 : (e.delta ? Number(e.delta.y) || 0 : 0);
+    if (!dy) return;
+    cx.stop_propagation();
+    if (g.sum !== 0 && (g.sum > 0) !== (dy > 0)) g.sum = 0;
+    g.sum += dy;
+    if (Math.abs(g.sum) < 120) return;
+    const dir = g.sum > 0 ? 1 : -1;
+    g.sum = 0;
+    const now = clock();
+    if (now - g.lastMs < 100) return;
     let z = 1;
     try { z = Number((getSettings() || {}).zoom); } catch (err) { z = 1; }
-    const c = zoomStepCommand(e.delta ? e.delta.y : 0, !!(e.modifiers && e.modifiers.control), z > 0 ? z : 1, range);
+    const c = zoomStepCommand(dir, true, z > 0 ? z : 1, range);
     if (c) {
-      cx.stop_propagation();
+      g.lastMs = now;
       runCmd(c);
     }
   };
@@ -737,8 +785,17 @@ export default class Plan extends View {
       .child(div().flex_1().truncate().text_size(12).text_color(t.blocked).tooltip(path).child("The ZND token file is missing: " + path));
   }
 
+  // ui: what people read, cond: a list title, mono: a number, an age, a count or a state word (run B43).
+  ui(el, size, colour) {
+    return textUi(el, this.rules.style, size, this.tok(colour));
+  }
+
+  cond(el, size, colour) {
+    return textCond(el, this.rules.style, size, this.tok(colour));
+  }
+
   mono(el, size, colour) {
-    return el.text_size(size).font_family(this.rules.style.font_mono).text_color(this.tok(colour));
+    return textMono(el, this.rules.style, size, this.tok(colour));
   }
 
   // button: the five looks of UI rule 19 (default, hover, pressed, focus ring, off). An off button shows its
@@ -795,7 +852,7 @@ export default class Plan extends View {
 
   label(text, colour) {
     const s = this.rules.style;
-    return div().flex_none().text_size(s.label.size).font_family(s.font_mono).text_color(this.tok(colour || s.label.colour)).child(String(text).toUpperCase());
+    return textMono(div().flex_none(), s, s.label.size, this.tok(colour || s.label.colour)).child(String(text).toUpperCase());
   }
 
   // renderCompact: the compact panel of the cockpit, as the picture shows it. Three children of whole grid rows:
@@ -812,24 +869,25 @@ export default class Plan extends View {
     const weeks = this.st && this.st.doc ? this.st.doc.weeks : 2;
     if (doc && doc.has_plan) line = countLine(r, sh.chip.name, doc, weeks, this.st.atMs, now);
     else if (doc && !doc.has_plan) line = { text: w.no_plan, token: "text_muted", hover: "" };
+    line = planLine(r, line, planState(r, { waiting: line.text === w.reading, err: this.st ? this.st.err : "", doc: !!(this.st && this.st.doc), root: doc, weeksNote: this.st && this.st.doc ? this.st.doc.weeks_note : "" }));
     const rows = doc && doc.has_plan ? detailRows(r, doc, null, now).slice(0, r.compact.max_rows) : [];
     const cardRows = r.compact.card_rows;
     const head = h_flex().h(r.grid.row).items_center().gap(8)
       .child(this.label(w.panel_label, "accent")).child(div().flex_1())
-      .child(this.mono(div().flex_none().truncate().tooltip(line.text + (line.hover ? " | " + line.hover : "")), 11, "text_muted").child(line.text));
+      .child(this.ui(div().flex_none().truncate().tooltip(line.text + (line.hover ? " | " + line.hover : "")), 11, "text_muted").child(line.text));
     const card = v_flex().id("plan-card").h(gridH(r, cardRows)).w_full().flex_none().px(s.card.pad_x).rounded(s.card.radius)
       .bg(this.tok(s.card.bg)).border_1().border_color(this.tok(s.card.line_colour)).overflow_hidden();
     if (note) {
-      card.child(this.mono(div().h(r.grid.row * 2).tooltip(note), 12, "text_muted").child(note));
+      card.child(this.ui(div().h(r.grid.row * 2).tooltip(note), 12, "text_muted").child(note));
     } else {
       rows.forEach((l) => {
         card.child(h_flex().h(r.grid.row).gap(8).items_center()
-          .child(this.mono(div().w(80).flex_none(), 11, "text_muted").child(l[0]))
-          .child(this.mono(div().flex_1().truncate().tooltip(l[3] || l[1]), 12, l[2]).child(l[1])));
+          .child(this.ui(div().w(80).flex_none(), 11, "text_muted").child(l[0]))
+          .child(this.ui(div().flex_1().truncate().tooltip(l[3] || l[1]), 12, l[2]).child(l[1])));
       });
     }
     return v_flex().id("plan-panel").size_full().on_scroll_wheel(zoomWheelHandler(settings, this.base.zoom, run)).p(12).gap(r.grid.gap).overflow_y_scrollbar().child(head).child(card)
-      .child(this.mono(div().h(r.grid.row).flex().items_center().truncate().tooltip(w.foot_compact), 11, "text_muted").child(w.foot_compact));
+      .child(this.ui(div().h(r.grid.row).flex().items_center().truncate().tooltip(w.foot_compact), 11, "text_muted").child(w.foot_compact));
   }
 
   // renderFull: the full view, the shared layout of run B27: the head row (Back, the count line, Refresh), the
@@ -845,17 +903,18 @@ export default class Plan extends View {
     const weeks = this.st && this.st.doc ? this.st.doc.weeks : 2;
     if (doc && doc.has_plan) line = countLine(r, sh.chip.name, doc, weeks, this.st.atMs, now);
     else if (doc && !doc.has_plan) line = { text: w.no_plan, token: "text_muted", hover: "" };
+    line = planLine(r, line, planState(r, { waiting: line.text === w.reading, err: this.st ? this.st.err : "", doc: !!(this.st && this.st.doc), root: doc, weeksNote: this.st && this.st.doc ? this.st.doc.weeks_note : "" }));
     const tail = this.st && this.st.err ? pathNote(r, this.st.err) : "";
     const weeksNote = this.st && this.st.doc && this.st.doc.weeks_note ? this.st.doc.weeks_note + ". " + w.weeks_note_tail : "";
     const refreshTip = busy ? w.reading : "";
     const head = [
       this.button("plan-back", w.back, () => this.back(), true, true),
-      this.mono(div().flex_1().truncate().tooltip(line.text + (line.hover ? " | " + line.hover : "") + (tail ? " | " + tail : "")), 12, line.token).child(line.text),
+      this.ui(div().flex_1().truncate().tooltip(line.text + (line.hover ? " | " + line.hover : "") + (tail ? " | " + tail : "")), 12, line.token).child(line.text),
       this.button("plan-refresh", w.refresh, (e, cx2) => this.refresh(cx2), !busy, true, refreshTip),
     ];
     const held = errorTail(r, this.st ? this.st.err : "", !!(this.st && this.st.doc));
     const extra = [weeksNote, held, tail].filter((x) => x).join(" ");
-    const extraRow = this.mono(div().h(r.row_px).px(8).flex().items_center().truncate().tooltip(extra), 12, "warn").child(extra);
+    const extraRow = this.ui(div().h(r.row_px).px(8).flex().items_center().truncate().tooltip(extra), 12, "warn").child(extra);
     const chipRow = h_flex().id("plan-chips").h(r.chips_px).px(8).gap(6).items_center().flex_none().overflow_hidden().bg(this.tok("surface_raised"));
     chips.slice(0, MAX_ROOTS).forEach((c) => {
       chipRow.child(this.chipButton(c, !!sh.chip && c.folder === sh.chip.folder && c.name === sh.chip.name, chipState(r, c, sh.docOf(c)), cx));
@@ -874,7 +933,7 @@ export default class Plan extends View {
     const list = [];
     if (extra) list.push(extraRow);
     list.push(chipRow);
-    if (note) list.push(this.mono(div().p(10).tooltip(note), 13, "text_muted").child(note));
+    if (note) list.push(this.ui(div().p(10).tooltip(note), 13, "text_muted").child(note));
     else if (doc && doc.has_plan) list.push(this.renderGrid(doc));
     const open = openState(r, doc);
     const folder = sh.chip ? sh.chip.folder : "";
@@ -883,7 +942,7 @@ export default class Plan extends View {
     const ui = { v_flex: v_flex, h_flex: h_flex, div: div, tok: (n) => this.tok(n) };
     return planLayout(ui, r.grid, {
       id: "plan", head: head, grid: list, day: this.renderDetail(doc, sh, now), foot: foot, footRows: r.foot_rows, dayRows: r.day_rows, dayScroll: this.dayScroll,
-      footEmpty: this.mono(div().h(r.grid.row).flex().items_center().truncate().tooltip(w.foot_empty), 11, "text_muted").child(w.foot_empty),
+      footEmpty: this.ui(div().h(r.grid.row).flex().items_center().truncate().tooltip(w.foot_empty), 11, "text_muted").child(w.foot_empty),
       onWheel: zoomWheelHandler(settings, this.base.zoom, run),
       onWidth: (w, cx) => { if (Math.abs(w - this.winW) >= 1) { this.winW = w; cx.notify(); } },
     }).track_focus(this.focus)
@@ -969,7 +1028,7 @@ export default class Plan extends View {
         this.sel = { kind: "chip", date: d.date, title: d.title };
         cx2.notify();
       };
-      cell.child(this.mono(div().id("plan-chip-" + day.date + "-" + i).h(r.chip_px).flex_none().px(3).rounded(3).truncate().track_focus(this.fh("dchip-" + day.date + "-" + i))
+      cell.child(this.ui(div().id("plan-chip-" + day.date + "-" + i).h(r.chip_px).flex_none().px(3).rounded(3).truncate().track_focus(this.fh("dchip-" + day.date + "-" + i))
         .bg(picked ? this.tok("surface_raised") : this.tok("surface"))
         .hover((s) => s.bg(this.tok("surface_hover")))
         .tooltip(v.hover)
@@ -989,12 +1048,12 @@ export default class Plan extends View {
     const w = r.words;
     const box = [];
     if (!doc || !doc.has_plan) {
-      box.push(this.mono(div().tooltip(w.detail_hover), 12, "text_dim").child(w.select_date));
+      box.push(this.ui(div().tooltip(w.detail_hover), 12, "text_dim").child(w.select_date));
     } else {
       for (const l of detailRows(r, doc, this.sel, now)) {
         box.push(h_flex().min_h(r.row_px).gap(8).items_start()
-          .child(this.mono(div().w(80).flex_none(), 11, "text_muted").child(l[0]))
-          .child(this.mono(div().flex_1().min_w(0).tooltip(l[3] || l[1]), 12, l[2]).child(l[1])));
+          .child(this.ui(div().w(80).flex_none(), 11, "text_muted").child(l[0]))
+          .child(this.ui(div().flex_1().min_w(0).tooltip(l[3] || l[1]), 12, l[2]).child(l[1])));
       }
     }
     return box;

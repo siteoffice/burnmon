@@ -313,6 +313,7 @@ func (w *Writer) Once() error {
 
 	var snap live.Snapshot
 	var list []live.ListRow
+	var sparkEvents []schema.Event // run B43: the last 5 h for burn_spark; nil leaves the field out
 	events, err := st.EventsSince(now.Add(-live.ChartWindow))
 	if err != nil {
 		storeSrc.OK, storeSrc.Error = false, err.Error()
@@ -326,6 +327,9 @@ func (w *Writer) Once() error {
 		}
 		if list, err = live.BuildSessionsList(events, snap, st, &cfg, now); err != nil {
 			storeSrc.OK, storeSrc.Error = false, err.Error()
+		}
+		if more, serr := st.EventsSince(now.Add(-snapshot.SparkWindow)); serr == nil {
+			sparkEvents = append([]schema.Event{}, more...)
 		}
 	}
 
@@ -365,7 +369,8 @@ func (w *Writer) Once() error {
 		SessionsList:  list,
 		SessionCounts: live.CountSessions(list, now, cfg.RunningWindowSeconds()),
 
-		Meter: readMeter(w.MeterDir, now),
+		Meter:       readMeter(w.MeterDir, now),
+		SparkEvents: sparkEvents,
 	}))
 }
 

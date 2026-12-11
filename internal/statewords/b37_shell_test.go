@@ -254,15 +254,21 @@ func TestRailStructureAndIcons(t *testing.T) {
 
 // Task 9: every compact panel hint is the one word-file line.
 func TestPanelHintIsOneLine(t *testing.T) {
-	for _, m := range []string{"git", "hub-pass", "machine", "plan", "rules", "run", "skills", "znd-files"} {
+	// Run B43: all ten mods that draw a compact panel; Burn and the Waits panel call the key press_again.
+	keys := map[string]string{"git": "foot_compact", "hub-pass": "foot_compact", "machine": "foot_compact", "plan": "foot_compact",
+		"rules": "foot_compact", "run": "foot_compact", "skills": "foot_compact", "znd-files": "foot_compact", "burn": "press_again", "next-move": "press_again"}
+	if len(keys) != 10 {
+		t.Fatalf("want ten mods, have %d", len(keys))
+	}
+	for m, k := range keys {
 		var r struct {
 			Words map[string]string `json:"words"`
 		}
 		if err := json.Unmarshal(appFile(t, "mods/"+m+"/rules.json"), &r); err != nil {
 			t.Fatal(err)
 		}
-		if r.Words["foot_compact"] != PressAgain {
-			t.Errorf("%s foot_compact = %q", m, r.Words["foot_compact"])
+		if r.Words[k] != PressAgain {
+			t.Errorf("%s %s = %q", m, k, r.Words[k])
 		}
 	}
 }

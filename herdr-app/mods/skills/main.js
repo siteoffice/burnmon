@@ -446,6 +446,12 @@ function applyBase(rules, base) {
   s.font_cond = base.condensed;
   if (rules.strip) rules.strip.button_px = L.button_h;
 }
+// Text kinds of the design (run B43, DESIGN.md Type): ui for what people read (sentences, labels, empty sentences),
+// condensed for list titles, mono for numbers, ages, counts, state words and region labels. A mod draws text through
+// one of these three and never names a font itself. style is rules.style, colour a resolved colour.
+function textUi(el, style, size, colour) { return el.text_size(size).font_family(style.font_ui).text_color(colour); }
+function textCond(el, style, size, colour) { return el.text_size(size).font_family(style.font_cond).text_color(colour); }
+function textMono(el, style, size, colour) { return el.text_size(size).font_family(style.font_mono).text_color(colour); }
 function listColumnPx(layout, width) {
   const cols = (layout && layout.list_column) || [];
   for (const c of cols) if (c.below === undefined || width < c.below) return c.px;
@@ -471,13 +477,32 @@ function zoomStepCommand(deltaY, ctrl, zoom, range) {
   return zoom > lo + 0.001 ? "app.zoom_out" : "";
 }
 // zoomWheelHandler: the wheel handler every root of the cockpit carries, so Ctrl plus wheel zooms the whole cockpit.
-function zoomWheelHandler(getSettings, range, runCmd) {
+// The deltas are gathered (run B43): one step per notch (a line delta of 1) or per 120 px of pixel delta, at most one
+// step per 100 ms, and a turn of the wheel the other way starts a new count. The count lives outside the handler, keyed
+// by getSettings, because a render makes a new handler. nowFn is the clock; a test passes its own.
+const zoomGathers = new Map();
+function zoomWheelHandler(getSettings, range, runCmd, nowFn) {
+  const clock = nowFn || (() => Date.now());
+  let g = zoomGathers.get(getSettings);
+  if (!g) { g = { sum: 0, lastMs: -1e9 }; zoomGathers.set(getSettings, g); }
   return (e, cx) => {
+    if (!(e.modifiers && e.modifiers.control)) return;
+    const lines = e.delta_lines ? Number(e.delta_lines.y) : 0;
+    const dy = lines ? lines * 120 : (e.delta ? Number(e.delta.y) || 0 : 0);
+    if (!dy) return;
+    cx.stop_propagation();
+    if (g.sum !== 0 && (g.sum > 0) !== (dy > 0)) g.sum = 0;
+    g.sum += dy;
+    if (Math.abs(g.sum) < 120) return;
+    const dir = g.sum > 0 ? 1 : -1;
+    g.sum = 0;
+    const now = clock();
+    if (now - g.lastMs < 100) return;
     let z = 1;
     try { z = Number((getSettings() || {}).zoom); } catch (err) { z = 1; }
-    const c = zoomStepCommand(e.delta ? e.delta.y : 0, !!(e.modifiers && e.modifiers.control), z > 0 ? z : 1, range);
+    const c = zoomStepCommand(dir, true, z > 0 ? z : 1, range);
     if (c) {
-      cx.stop_propagation();
+      g.lastMs = now;
       runCmd(c);
     }
   };
@@ -729,13 +754,22 @@ export default class Skills extends View {
       .child(div().flex_1().truncate().text_size(12).text_color(t.blocked).tooltip(path).child("The ZND token file is missing: " + path));
   }
 
+  // ui: what people read, cond: a list title, mono: a number, an age, a count or a state word (run B43).
+  ui(el, size, colour) {
+    return textUi(el, this.rules.style, size, this.tok(colour));
+  }
+
+  cond(el, size, colour) {
+    return textCond(el, this.rules.style, size, this.tok(colour));
+  }
+
   mono(el, size, colour) {
-    return el.text_size(size).font_family(this.rules.style.font_mono).text_color(this.tok(colour));
+    return textMono(el, this.rules.style, size, this.tok(colour));
   }
 
   label(text, colour) {
     const s = this.rules.style;
-    return div().flex_none().text_size(s.label.size).font_family(s.font_mono).text_color(this.tok(colour || s.label.colour)).child(String(text).toUpperCase());
+    return textMono(div().flex_none(), s, s.label.size, this.tok(colour || s.label.colour)).child(String(text).toUpperCase());
   }
 
   // button: the five looks of UI rule 19 (default, hover, pressed, focus ring, off). An off button shows
@@ -788,23 +822,23 @@ export default class Skills extends View {
       .bg(this.tok(s.card.bg)).border_1().border_color(this.tok(s.card.line_colour)).overflow_hidden();
     const note = this.notice();
     if (note) {
-      card.child(this.mono(div().h(r.grid.row).flex().items_center().truncate().tooltip(note.head), 13, note.token).child(note.head));
-      if (note.tail) card.child(this.mono(div().h(r.grid.row * 2).tooltip(note.tail), 11, "text_muted").child(note.tail));
+      card.child(this.ui(div().h(r.grid.row).flex().items_center().truncate().tooltip(note.head), 13, note.token).child(note.head));
+      if (note.tail) card.child(this.ui(div().h(r.grid.row * 2).tooltip(note.tail), 11, "text_muted").child(note.tail));
     } else {
       const line = countLine(r, st.doc);
-      card.child(this.mono(div().h(r.grid.row).flex().items_center().truncate().tooltip(line), 13, "text").child(line));
+      card.child(this.ui(div().h(r.grid.row).flex().items_center().truncate().tooltip(line), 13, "text").child(line));
       sortSkills(st.doc.skills).slice(0, r.compact.max_skills).forEach((skill) => {
         const name = displayName(r, skill);
         const sub = compactSub(r, skill, st.doc);
         card.child(h_flex().h(r.grid.row).items_center().gap(8)
-          .child(this.mono(div().flex_1().truncate().tooltip(name), 13, "text").child(name))
+          .child(this.cond(div().flex_1().truncate().tooltip(name), 13, "text").child(name))
           .child(this.mono(div().flex_none().tooltip(skill.verdict), 12, verdictToken(r, skill.verdict)).child(verdictMark(r, skill.verdict) + " " + verdictWord(r, skill.verdict))));
         card.child(h_flex().h(r.grid.row).items_center()
-          .child(this.mono(div().flex_1().truncate().tooltip(sub), 11, "text_muted").child(sub)));
+          .child(this.ui(div().flex_1().truncate().tooltip(sub), 11, "text_muted").child(sub)));
       });
     }
     return v_flex().id("skills-panel").size_full().on_scroll_wheel(zoomWheelHandler(settings, this.base.zoom, run)).p(12).gap(r.grid.gap).overflow_y_scrollbar().child(head).child(card)
-      .child(this.mono(div().h(plan[2].height).flex().items_center().truncate().tooltip(w.foot_compact), 11, "text_muted").child(w.foot_compact));
+      .child(this.ui(div().h(plan[2].height).flex().items_center().truncate().tooltip(w.foot_compact), 11, "text_muted").child(w.foot_compact));
   }
 
   // renderFull: the full view, the shared layout of run B27: the head row (Back, the count line, the source and
@@ -832,14 +866,14 @@ export default class Skills extends View {
     ];
     let rows;
     if (note) {
-      rows = [this.mono(div().p(10).tooltip(note.head), 13, note.token).child(note.head),
-        this.mono(div().px(10).tooltip(note.tail), 12, "text_muted").child(note.tail)];
+      rows = [this.ui(div().p(10).tooltip(note.head), 13, note.token).child(note.head),
+        this.ui(div().px(10).tooltip(note.tail), 12, "text_muted").child(note.tail)];
     } else {
       rows = [this.renderColumns()].concat(list.map((skill, i) => this.renderRow(skill, i, selIndex)));
     }
     return fullLayout(ui, r.grid, {
       id: "skills", head: head, list: rows, detail: this.renderDetail(sel), foot: this.renderFoot(sel, cx), footRows: r.foot_rows,
-      footEmpty: this.mono(div().h(r.grid.row).flex().items_center().truncate().tooltip(r.words.foot_empty), 11, "text_muted").child(r.words.foot_empty),
+      footEmpty: this.ui(div().h(r.grid.row).flex().items_center().truncate().tooltip(r.words.foot_empty), 11, "text_muted").child(r.words.foot_empty),
       listPx: listColumnPx(this.base.layout, logicalWidth(window, settings, this.winW)), onWheel: zoomWheelHandler(settings, this.base.zoom, run), listScroll: this.listScroll, detailScroll: this.detailScroll,
       onWidth: (w, cx) => { if (Math.abs(w - this.winW) >= 1) { this.winW = w; cx.notify(); } },
     }).track_focus(this.focus)
@@ -863,11 +897,11 @@ export default class Skills extends View {
       .child(this.button("skills-open-skill", w.open_skill, () => this.openSkill(sel), s.on, true, s.reason))];
     const st = this.strip;
     if (st.phase === "empty") return kids;
-    kids.push(this.mono(div().h(18).flex_none().truncate().tooltip(st.title), 13, "text").child(st.title));
-    if (busy) return kids.concat([this.mono(div().h(18).flex_none(), 12, "text_muted").child(w.switch_working)]);
+    kids.push(this.ui(div().h(18).flex_none().truncate().tooltip(st.title), 13, "text").child(st.title));
+    if (busy) return kids.concat([this.ui(div().h(18).flex_none(), 12, "text_muted").child(w.switch_working)]);
     const text = st.text || "";
     const lines = st.phase === "dry" ? stripLines(text) : [text];
-    for (const l of lines) kids.push(this.mono(div().h(18).flex_none().truncate().tooltip(text), 12, st.ok ? "text_muted" : "warn").child(l));
+    for (const l of lines) kids.push(this.ui(div().h(18).flex_none().truncate().tooltip(text), 12, st.ok ? "text_muted" : "warn").child(l));
     if (st.phase === "dry") {
       kids.push(h_flex().h(r.row_px).flex_none().gap(8).items_center()
         .child(this.button("skills-confirm", w.confirm, (e, cx2) => this.confirmSwitch(cx2), true))
@@ -879,7 +913,7 @@ export default class Skills extends View {
   renderColumns() {
     const r = this.rules;
     const cell = (text, width) => {
-      const d = this.mono(div(), 12, "text_dim").child(text);
+      const d = this.ui(div(), 12, "text_dim").child(text);
       return width ? d.w(width) : d.flex_1();
     };
     const c = r.columns;
@@ -903,7 +937,7 @@ export default class Skills extends View {
         if (e.keystroke === "enter") this.selectSkill(key, cx2);
       })
       .child(this.mono(div().w(72).flex_none().tooltip(skill.verdict), 11, verdictToken(r, skill.verdict)).child(verdict))
-      .child(div().flex_1().min_w(0).truncate().text_size(12).font_family(r.style.font_cond).text_color(this.tok(skill.off ? "text_muted" : "text"))
+      .child(this.cond(div().flex_1().min_w(0).truncate(), 12, skill.off ? "text_muted" : "text")
         .tooltip(skill.desc ? name + ": " + skill.desc : name).child(rowName(r, skill)))
       .child(this.mono(div().w(52).flex_none().tooltip(tokensText(r, skill)), 11, "text_muted").child(tokens));
   }
@@ -914,11 +948,11 @@ export default class Skills extends View {
     const r = this.rules;
     const w = r.words;
     const doc = this.cur().doc;
-    if (!skill) return [this.mono(div().tooltip(w.detail_hover), 12, "text_dim").child(w.no_skill)];
+    if (!skill) return [this.ui(div().tooltip(w.detail_hover), 12, "text_dim").child(w.no_skill)];
     const analysed = this.analysed !== "" && this.analysed === rowKey(skill, this.list().indexOf(skill));
     const lines = analysed ? analyseLines(r, skill, doc) : detailLines(r, skill, doc);
     return lines.map((l) => h_flex().min_h(r.row_px).gap(8).items_start()
-      .child(this.mono(div().w(70).flex_none(), 11, "text_muted").child(l[0]))
-      .child(this.mono(div().flex_1().tooltip(l[1]), 12, l[2]).child(l[1])));
+      .child(this.ui(div().w(70).flex_none(), 11, "text_muted").child(l[0]))
+      .child(this.ui(div().flex_1().tooltip(l[1]), 12, l[2]).child(l[1])));
   }
 }

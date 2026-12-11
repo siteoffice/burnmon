@@ -93,6 +93,7 @@
     "chars_left": "{n} left",
     "chars_over": "{n} too many",
     "no_project": "No project: open a terminal in a project folder",
+    "no_allowed_project": "Foreman allows no project for a quick job",
     "project_bad": "the project name holds a character Foreman refuses",
     "text_empty": "write one line first",
     "text_long": "the line is over {max} characters",

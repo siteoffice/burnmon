@@ -33,7 +33,7 @@ func readFile(t *testing.T, rel string) string {
 var pureFns = []string{"pad2", "fmtExact", "fmtAge", "fill", "firstLine", "lastPart", "parseDoc", "rejectedText", "errorText", "failText",
 	"isSetup", "isBusy", "runDue", "nextSlot", "acceptAnswer", "rowState", "rowsOf", "countsOf", "countLine", "runnerLine", "compactRows",
 	"emptyText", "detailRows", "textState", "projectsOf", "quickState", "startState", "openState", "argvOf", "confirmText", "actNotice",
-	"viewerSteps", "viewOpened", "gridH", "keepSelection"}
+	"viewerSteps", "viewOpened", "gridH", "keepSelection", "refusalReason", "noProjectText"}
 
 func fnSource(t *testing.T, src, name string) string {
 	t.Helper()
@@ -323,7 +323,7 @@ out.setup = [isSetup({ code: 5 }), isSetup({ code: 1 }), isSetup({ code: -1, rej
 	if !strings.Contains(j(m, "okStart"), "Flow started") || !strings.Contains(j(m, "okPaused"), "runner is paused") {
 		t.Errorf("okStart %s okPaused %s", j(m, "okStart"), j(m, "okPaused"))
 	}
-	if r := j(m, "refused"); !strings.Contains(r, "Foreman refused: refused: the project x has an active sprint (s)") || strings.Contains(r, "more") || !strings.Contains(r, `"refresh":false`) {
+	if r := j(m, "refused"); !strings.Contains(r, "Foreman refused: the project x has an active sprint (s)") || strings.Contains(r, "more") || !strings.Contains(r, `"refresh":false`) {
 		t.Errorf("refused = %s", r)
 	}
 	if r := j(m, "stopped"); !strings.Contains(r, "Foreman stopped the chain") || !strings.Contains(r, `"refresh":true`) || !strings.Contains(r, `"stop":"stopped: the chain stopped at gate"`) {
@@ -533,8 +533,9 @@ func TestFullViewHasHeadBodyAndAFootStripOfSixRowsWithTheQuickJobBar(t *testing.
 	if n := strings.Count(confirm, "rows.push("); n != 3 {
 		t.Errorf("the confirm strip pushes %d rows, want 3", n)
 	}
-	if n := strings.Count(rest, "rows.push("); n != 3 {
-		t.Errorf("the idle strip pushes %d rows, want 3", n)
+	// Run B43: the idle strip is one notice row three grid rows high, so a refusal of Foreman is read in full.
+	if n := strings.Count(rest, "rows.push("); n != 1 || !strings.Contains(rest, "h(g * 3)") {
+		t.Errorf("the idle strip pushes %d rows, want one notice row of three grid rows", n)
 	}
 	if !strings.Contains(foot, "h(g)") || !strings.Contains(foot, "const g = r.grid.row") {
 		t.Error("every foot row is one grid row high")

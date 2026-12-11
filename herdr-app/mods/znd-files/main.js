@@ -537,6 +537,12 @@ function applyBase(rules, base) {
   s.font_cond = base.condensed;
   if (rules.strip) rules.strip.button_px = L.button_h;
 }
+// Text kinds of the design (run B43, DESIGN.md Type): ui for what people read (sentences, labels, empty sentences),
+// condensed for list titles, mono for numbers, ages, counts, state words and region labels. A mod draws text through
+// one of these three and never names a font itself. style is rules.style, colour a resolved colour.
+function textUi(el, style, size, colour) { return el.text_size(size).font_family(style.font_ui).text_color(colour); }
+function textCond(el, style, size, colour) { return el.text_size(size).font_family(style.font_cond).text_color(colour); }
+function textMono(el, style, size, colour) { return el.text_size(size).font_family(style.font_mono).text_color(colour); }
 function listColumnPx(layout, width) {
   const cols = (layout && layout.list_column) || [];
   for (const c of cols) if (c.below === undefined || width < c.below) return c.px;
@@ -562,13 +568,32 @@ function zoomStepCommand(deltaY, ctrl, zoom, range) {
   return zoom > lo + 0.001 ? "app.zoom_out" : "";
 }
 // zoomWheelHandler: the wheel handler every root of the cockpit carries, so Ctrl plus wheel zooms the whole cockpit.
-function zoomWheelHandler(getSettings, range, runCmd) {
+// The deltas are gathered (run B43): one step per notch (a line delta of 1) or per 120 px of pixel delta, at most one
+// step per 100 ms, and a turn of the wheel the other way starts a new count. The count lives outside the handler, keyed
+// by getSettings, because a render makes a new handler. nowFn is the clock; a test passes its own.
+const zoomGathers = new Map();
+function zoomWheelHandler(getSettings, range, runCmd, nowFn) {
+  const clock = nowFn || (() => Date.now());
+  let g = zoomGathers.get(getSettings);
+  if (!g) { g = { sum: 0, lastMs: -1e9 }; zoomGathers.set(getSettings, g); }
   return (e, cx) => {
+    if (!(e.modifiers && e.modifiers.control)) return;
+    const lines = e.delta_lines ? Number(e.delta_lines.y) : 0;
+    const dy = lines ? lines * 120 : (e.delta ? Number(e.delta.y) || 0 : 0);
+    if (!dy) return;
+    cx.stop_propagation();
+    if (g.sum !== 0 && (g.sum > 0) !== (dy > 0)) g.sum = 0;
+    g.sum += dy;
+    if (Math.abs(g.sum) < 120) return;
+    const dir = g.sum > 0 ? 1 : -1;
+    g.sum = 0;
+    const now = clock();
+    if (now - g.lastMs < 100) return;
     let z = 1;
     try { z = Number((getSettings() || {}).zoom); } catch (err) { z = 1; }
-    const c = zoomStepCommand(e.delta ? e.delta.y : 0, !!(e.modifiers && e.modifiers.control), z > 0 ? z : 1, range);
+    const c = zoomStepCommand(dir, true, z > 0 ? z : 1, range);
     if (c) {
-      cx.stop_propagation();
+      g.lastMs = now;
       runCmd(c);
     }
   };
@@ -889,13 +914,22 @@ export default class ZndFiles extends View {
       .child(div().flex_1().truncate().text_size(12).text_color(t.blocked).tooltip(path).child("The ZND token file is missing: " + path));
   }
 
+  // ui: what people read, cond: a list title, mono: a number, an age, a count or a state word (run B43).
+  ui(el, size, colour) {
+    return textUi(el, this.rules.style, size, this.tok(colour));
+  }
+
+  cond(el, size, colour) {
+    return textCond(el, this.rules.style, size, this.tok(colour));
+  }
+
   mono(el, size, colour) {
-    return el.text_size(size).font_family(this.rules.style.font_mono).text_color(this.tok(colour));
+    return textMono(el, this.rules.style, size, this.tok(colour));
   }
 
   label(text, colour) {
     const s = this.rules.style;
-    return div().flex_none().text_size(s.label.size).font_family(s.font_mono).text_color(this.tok(colour || s.label.colour)).child(String(text).toUpperCase());
+    return textMono(div().flex_none(), s, s.label.size, this.tok(colour || s.label.colour)).child(String(text).toUpperCase());
   }
 
   // button: the five looks of UI rule 19 (default, hover, pressed, focus ring, off). An off button shows its
@@ -939,14 +973,14 @@ export default class ZndFiles extends View {
     const src = st && st.doc ? sourceLine(r, st, now) : "";
     const head = h_flex().h(plan[0].height).items_center().gap(8)
       .child(this.label(w.panel_label, "accent")).child(div().flex_1())
-      .child(this.mono(div().flex_none().truncate().tooltip(src), 11, "text_muted").child(src));
+      .child(this.ui(div().flex_none().truncate().tooltip(src), 11, "text_muted").child(src));
     const card = v_flex().id("files-card").h(plan[1].height).w_full().flex_none().px(s.card.pad_x).rounded(s.card.radius)
       .bg(this.tok(s.card.bg)).border_1().border_color(this.tok(s.card.line_colour)).overflow_hidden();
     const doc = st && st.doc;
     if (!doc || (doc.store && doc.store !== "read")) {
       card.child(this.mono(div().h(r.grid.row).flex().items_center().truncate().tooltip(count.text), 13, count.tone).child(count.text));
       const tail = st && st.err ? pathNote(r, st.err) : "";
-      if (tail) card.child(this.mono(div().h(r.grid.row * 2).tooltip(tail), 11, "text_muted").child(tail));
+      if (tail) card.child(this.ui(div().h(r.grid.row * 2).tooltip(tail), 11, "text_muted").child(tail));
     } else {
       const counts = compactCounts(r, doc);
       card.child(this.mono(div().h(r.grid.row).flex().items_center().truncate().tooltip(counts), 12, "text").child(counts));
@@ -955,11 +989,11 @@ export default class ZndFiles extends View {
         const text = compactLine(r, o, now);
         card.child(h_flex().h(r.grid.row).items_center().gap(8)
           .child(this.mono(div().flex_none(), 12, row.token).child(row.mark))
-          .child(this.mono(div().flex_1().truncate().tooltip(text), 12, "text").child(text)));
+          .child(this.ui(div().flex_1().truncate().tooltip(text), 12, "text").child(text)));
       });
     }
     return v_flex().id("files-panel").size_full().on_scroll_wheel(zoomWheelHandler(settings, this.base.zoom, run)).p(12).gap(r.grid.gap).child(head).child(card)
-      .child(this.mono(div().h(plan[2].height).flex().items_center().truncate().tooltip(w.foot_compact), 11, "text_muted").child(w.foot_compact));
+      .child(this.ui(div().h(plan[2].height).flex().items_center().truncate().tooltip(w.foot_compact), 11, "text_muted").child(w.foot_compact));
   }
 
   // renderFull: the full view, the shared layout of run B27: the head row (Back, the count line, Refresh), the
@@ -992,7 +1026,7 @@ export default class ZndFiles extends View {
     return fullLayout(ui, r.grid, {
       id: "files", head: head, list: body, detail: this.renderOverview(now),
       foot: foot, footRows: r.foot_rows,
-      footEmpty: this.mono(div().h(r.grid.row).flex().items_center().truncate().tooltip(w.foot_empty), 11, "text_muted").child(w.foot_empty),
+      footEmpty: this.ui(div().h(r.grid.row).flex().items_center().truncate().tooltip(w.foot_empty), 11, "text_muted").child(w.foot_empty),
       listPx: listColumnPx(this.base.layout, logicalWidth(window, settings, this.winW)), onWheel: zoomWheelHandler(settings, this.base.zoom, run), listScroll: this.listScroll, detailScroll: this.detailScroll,
       onWidth: (w, cx) => { if (Math.abs(w - this.winW) >= 1) { this.winW = w; cx.notify(); } },
     }).track_focus(this.focus)
@@ -1019,12 +1053,12 @@ export default class ZndFiles extends View {
     const list = v_flex().flex_1().overflow_y_scrollbar();
     const outs = doc && Array.isArray(doc.outputs) ? doc.outputs.slice(0, MAX_ROWS) : [];
     if (!doc && st && st.err) {
-      list.child(this.mono(div().px(8).pt(4).tooltip(st.err), 13, "warn").child(r.view_words.error));
-      list.child(this.mono(div().px(8).tooltip(r.view_words.error_todo), 11, "text_muted").child(r.view_words.error_todo));
+      list.child(this.ui(div().px(8).pt(4).tooltip(st.err), 13, "warn").child(r.view_words.error));
+      list.child(this.ui(div().px(8).tooltip(r.view_words.error_todo), 11, "text_muted").child(r.view_words.error_todo));
     }
     if (doc && outs.length === 0 && (!doc.store || doc.store === "read")) {
-      list.child(this.mono(div().px(8).pt(4).tooltip(r.view_words.empty), 13, "text_muted").child(r.view_words.empty));
-      list.child(this.mono(div().px(8).tooltip(w.empty_help), 11, "text_muted").child(w.empty_help));
+      list.child(this.ui(div().px(8).pt(4).tooltip(r.view_words.empty), 13, "text_muted").child(r.view_words.empty));
+      list.child(this.ui(div().px(8).tooltip(w.empty_help), 11, "text_muted").child(w.empty_help));
     }
     outs.forEach((o) => {
       const row = outputRow(r, o, now);
@@ -1038,7 +1072,7 @@ export default class ZndFiles extends View {
           if (e.keystroke === "enter") this.clickOutput(row, o, cx2);
         })
         .child(this.mono(div().w(72).flex_none().tooltip(row.word), 11, row.token).child(row.mark + " " + row.word))
-        .child(div().flex_1().min_w(0).truncate().text_size(12).font_family(r.style.font_cond).text_color(this.tok("text")).tooltip(hoverText([tip, row.folder, row.agent])).child(row.name))
+        .child(this.cond(div().flex_1().min_w(0).truncate(), 12, "text").tooltip(hoverText([tip, row.folder, row.agent])).child(row.name))
         .child(this.mono(div().w(52).flex_none().tooltip(row.ageTitle), 11, "text_muted").child(row.age)));
     });
     return v_flex().id("files-outputs").h(r.outputs_px).w_full().flex_none().overflow_hidden()
@@ -1054,7 +1088,7 @@ export default class ZndFiles extends View {
     const w = r.words;
     const row = h_flex().h(r.row_px).px(8).gap(6).items_center().flex_none().overflow_hidden().bg(this.tok("surface_raised"));
     row.child(this.label(w.files_label, "accent"));
-    const part = (id, text, onClick) => this.mono(div().id(id).flex_none().truncate().track_focus(this.fh(id))
+    const part = (id, text, onClick) => this.ui(div().id(id).flex_none().truncate().track_focus(this.fh(id))
       .hover((s) => s.text_color(this.tok("accent")))
       .focus((s) => s.border_1().border_color(this.tok("text")))
       .tooltip(text)
@@ -1067,7 +1101,7 @@ export default class ZndFiles extends View {
     }
     if (this.root) {
       pathParts(this.root, this.dir).forEach((p, i) => {
-        row.child(this.mono(div().flex_none(), 12, "text_muted").child("/"));
+        row.child(this.ui(div().flex_none(), 12, "text_muted").child("/"));
         row.child(part("files-path-" + i, p.label, (cx2) => {
           this.sel = null;
           this.peek = null;
@@ -1087,7 +1121,7 @@ export default class ZndFiles extends View {
     const c = r.files_columns;
     const list = v_flex().w_full();
     if (roots.length === 0) {
-      list.child(this.mono(div().p(10), 13, "text_muted").child(w.no_project));
+      list.child(this.ui(div().p(10), 13, "text_muted").child(w.no_project));
       list.child(h_flex().px(10).gap(8).items_center()
         .child(this.button("files-pick", w.pick_folder, (e, cx2) => {
           cx2.spawn(async (cx3) => {
@@ -1096,7 +1130,7 @@ export default class ZndFiles extends View {
             cx3.notify();
           });
         }, true, true))
-        .child(this.mono(div().flex_1().truncate().tooltip(w.pick_hint), 11, "text_muted").child(w.pick_hint)));
+        .child(this.ui(div().flex_1().truncate().tooltip(w.pick_hint), 11, "text_muted").child(w.pick_hint)));
     } else if (!this.root) {
       roots.slice(0, MAX_ROWS).forEach((p) => {
         list.child(h_flex().id("files-root-" + p.folder).h(r.row_px).px(8).gap(8).items_center().track_focus(this.fh("root-" + p.folder))
@@ -1106,12 +1140,12 @@ export default class ZndFiles extends View {
             if (e.keystroke === "enter") this.enterRoot(p.folder, cx2);
           })
           .child(this.mono(div().flex_none(), 12, "text_muted").child(String.fromCodePoint(r.marks.dir)))
-          .child(this.mono(div().flex_1().truncate().tooltip(p.folder), 13, "text").child(p.name)));
+          .child(this.cond(div().flex_1().truncate().tooltip(p.folder), 13, "text").child(p.name)));
       });
     } else if (this.list && this.list.err) {
-      list.child(this.mono(div().p(10).tooltip(this.list.err), 13, "warn").child(this.list.err));
+      list.child(this.ui(div().p(10).tooltip(this.list.err), 13, "warn").child(this.list.err));
     } else if (!this.list || !this.list.doc) {
-      list.child(this.mono(div().p(10), 13, "text_muted").child(w.reading));
+      list.child(this.ui(div().p(10), 13, "text_muted").child(w.reading));
     } else {
       const entries = this.list.doc.entries.slice(0, MAX_ROWS);
       entries.forEach((ent) => {
@@ -1126,7 +1160,7 @@ export default class ZndFiles extends View {
             if (e.keystroke === "enter") this.clickEntry(row, ent, cx2);
           })
           .child(this.mono(div().flex_none(), 12, "text_muted").child(row.mark))
-          .child(this.mono(div().flex_1().truncate().tooltip(tip), 13, "text").child(row.name))
+          .child(this.cond(div().flex_1().truncate().tooltip(tip), 13, "text").child(row.name))
           .child(this.mono(div().w(70).flex_none(), 12, "text_muted").child(row.size))
           .child(this.mono(div().w(60).flex_none().tooltip(row.ageTitle), 12, "text_muted").child(row.age)));
       });
@@ -1146,16 +1180,16 @@ export default class ZndFiles extends View {
     const box = [];
     const sel = this.sel;
     if (!sel) {
-      for (const l of overviewEmpty(r, this.cur().outputs, now)) box.push(this.mono(div().tooltip(l[0] === w.select_file ? w.detail_hover : l[0]), 12, l[1]).child(l[0]));
+      for (const l of overviewEmpty(r, this.cur().outputs, now)) box.push(this.ui(div().tooltip(l[0] === w.select_file ? w.detail_hover : l[0]), 12, l[1]).child(l[0]));
       return box;
     }
     for (const l of overviewRows(r, sel, now)) {
       box.push(h_flex().min_h(r.row_px).gap(8).items_start()
-        .child(this.mono(div().w(70).flex_none(), 11, "text_muted").child(l[0]))
-        .child(this.mono(div().flex_1().tooltip(l[3] || l[1]), 12, l[2]).child(l[1])));
+        .child(this.ui(div().w(70).flex_none(), 11, "text_muted").child(l[0]))
+        .child(this.ui(div().flex_1().tooltip(l[3] || l[1]), 12, l[2]).child(l[1])));
     }
     const text = previewText(r, this.peek);
-    box.push(this.mono(div().id("files-preview").tooltip(text), 12, this.peek && this.peek.reason ? "text_muted" : "text").child(text));
+    box.push(this.ui(div().id("files-preview").tooltip(text), 12, this.peek && this.peek.reason ? "text_muted" : "text").child(text));
     return box;
   }
 }

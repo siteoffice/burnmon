@@ -279,10 +279,10 @@ func TestListTitlesUseTheCondensedFont(t *testing.T) {
 			t.Errorf("%s never draws font_cond", m)
 		}
 	}
-	if !strings.Contains(between(modSource(t, "run"), "  listRow(row, cx) {", "  // renderFull"), "font_cond") {
+	if !strings.Contains(between(modSource(t, "run"), "  listRow(row, cx) {", "  // renderFull"), "this.cond(") {
 		t.Error("run list titles are not condensed")
 	}
-	if !strings.Contains(between(modSource(t, "git"), "  renderRow(repo) {", "  // renderDetail"), "font_cond") {
+	if !strings.Contains(between(modSource(t, "git"), "  renderRow(repo) {", "  // renderDetail"), "this.cond(") {
 		t.Error("git list titles are not condensed")
 	}
 	if !strings.Contains(between(modSource(t, "next-move"), "  renderWaits(cx) {", "  renderWaitDetail"), "font_cond") {

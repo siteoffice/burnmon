@@ -523,6 +523,12 @@ function applyBase(rules, base) {
   s.font_cond = base.condensed;
   if (rules.strip) rules.strip.button_px = L.button_h;
 }
+// Text kinds of the design (run B43, DESIGN.md Type): ui for what people read (sentences, labels, empty sentences),
+// condensed for list titles, mono for numbers, ages, counts, state words and region labels. A mod draws text through
+// one of these three and never names a font itself. style is rules.style, colour a resolved colour.
+function textUi(el, style, size, colour) { return el.text_size(size).font_family(style.font_ui).text_color(colour); }
+function textCond(el, style, size, colour) { return el.text_size(size).font_family(style.font_cond).text_color(colour); }
+function textMono(el, style, size, colour) { return el.text_size(size).font_family(style.font_mono).text_color(colour); }
 function listColumnPx(layout, width) {
   const cols = (layout && layout.list_column) || [];
   for (const c of cols) if (c.below === undefined || width < c.below) return c.px;
@@ -548,13 +554,32 @@ function zoomStepCommand(deltaY, ctrl, zoom, range) {
   return zoom > lo + 0.001 ? "app.zoom_out" : "";
 }
 // zoomWheelHandler: the wheel handler every root of the cockpit carries, so Ctrl plus wheel zooms the whole cockpit.
-function zoomWheelHandler(getSettings, range, runCmd) {
+// The deltas are gathered (run B43): one step per notch (a line delta of 1) or per 120 px of pixel delta, at most one
+// step per 100 ms, and a turn of the wheel the other way starts a new count. The count lives outside the handler, keyed
+// by getSettings, because a render makes a new handler. nowFn is the clock; a test passes its own.
+const zoomGathers = new Map();
+function zoomWheelHandler(getSettings, range, runCmd, nowFn) {
+  const clock = nowFn || (() => Date.now());
+  let g = zoomGathers.get(getSettings);
+  if (!g) { g = { sum: 0, lastMs: -1e9 }; zoomGathers.set(getSettings, g); }
   return (e, cx) => {
+    if (!(e.modifiers && e.modifiers.control)) return;
+    const lines = e.delta_lines ? Number(e.delta_lines.y) : 0;
+    const dy = lines ? lines * 120 : (e.delta ? Number(e.delta.y) || 0 : 0);
+    if (!dy) return;
+    cx.stop_propagation();
+    if (g.sum !== 0 && (g.sum > 0) !== (dy > 0)) g.sum = 0;
+    g.sum += dy;
+    if (Math.abs(g.sum) < 120) return;
+    const dir = g.sum > 0 ? 1 : -1;
+    g.sum = 0;
+    const now = clock();
+    if (now - g.lastMs < 100) return;
     let z = 1;
     try { z = Number((getSettings() || {}).zoom); } catch (err) { z = 1; }
-    const c = zoomStepCommand(e.delta ? e.delta.y : 0, !!(e.modifiers && e.modifiers.control), z > 0 ? z : 1, range);
+    const c = zoomStepCommand(dir, true, z > 0 ? z : 1, range);
     if (c) {
-      cx.stop_propagation();
+      g.lastMs = now;
       runCmd(c);
     }
   };
@@ -767,13 +792,22 @@ export default class Machine extends View {
       .child(div().flex_1().truncate().text_size(12).text_color(t.blocked).tooltip(path).child("The ZND token file is missing: " + path));
   }
 
+  // ui: what people read, cond: a list title, mono: a number, an age, a count or a state word (run B43).
+  ui(el, size, colour) {
+    return textUi(el, this.rules.style, size, this.tok(colour));
+  }
+
+  cond(el, size, colour) {
+    return textCond(el, this.rules.style, size, this.tok(colour));
+  }
+
   mono(el, size, colour) {
-    return el.text_size(size).font_family(this.rules.style.font_mono).text_color(this.tok(colour));
+    return textMono(el, this.rules.style, size, this.tok(colour));
   }
 
   label(text, colour) {
     const s = this.rules.style;
-    return div().flex_none().text_size(s.label.size).font_family(s.font_mono).text_color(this.tok(colour || s.label.colour)).child(String(text).toUpperCase());
+    return textMono(div().flex_none(), s, s.label.size, this.tok(colour || s.label.colour)).child(String(text).toUpperCase());
   }
 
   // button: the five looks of UI rule 19 (default, hover, pressed, focus ring, off). An off button shows its
@@ -838,29 +872,29 @@ export default class Machine extends View {
       .bg(this.tok(s.card.bg)).border_1().border_color(this.tok(s.card.line_colour)).overflow_hidden();
     const note = noticeOf(r, st);
     if (note) {
-      card.child(this.mono(div().h(r.grid.row).flex().items_center().truncate().tooltip(note.head), 13, note.token).child(note.head));
-      if (note.tail) card.child(this.mono(div().h(r.grid.row * 2).tooltip(note.tail), 11, "text_muted").child(note.tail));
+      card.child(this.ui(div().h(r.grid.row).flex().items_center().truncate().tooltip(note.head), 13, note.token).child(note.head));
+      if (note.tail) card.child(this.ui(div().h(r.grid.row * 2).tooltip(note.tail), 11, "text_muted").child(note.tail));
     } else {
       const line = headline(r, m.checks, m.wv);
       card.child(h_flex().h(r.grid.row).items_center().gap(8)
         .child(this.verdictCell(m.wv.verdict))
-        .child(this.mono(div().flex_1().truncate().tooltip(line), 12, "text").child(line)));
+        .child(this.ui(div().flex_1().truncate().tooltip(line), 12, "text").child(line)));
       worstBars(r, m.checks, r.compact.max_checks).forEach((c) => {
         const bm = barModel(r, c);
         card.child(h_flex().h(r.grid.row).items_center().gap(8)
-          .child(this.mono(div().w(r.compact.name_px).flex_none().truncate().tooltip(compactCheck(r, c)), 12, "text").child(c.id + " " + c.name))
+          .child(this.cond(div().w(r.compact.name_px).flex_none().truncate().tooltip(compactCheck(r, c)), 12, "text").child(c.id + " " + c.name))
           .child(this.bar(bm, r.bar.w, r.bar.h))
           .child(this.mono(div().flex_none().tooltip(compactCheck(r, c)), 12, bm.token).child(bm.word)));
       });
       const count = laneCount(r, m.laneDoc);
-      card.child(this.mono(div().h(r.grid.row).flex().items_center().truncate().tooltip(count), 12, "text_muted").child(w.lanes_label + " | " + count));
+      card.child(this.ui(div().h(r.grid.row).flex().items_center().truncate().tooltip(count), 12, "text_muted").child(w.lanes_label + " | " + count));
       m.lanes.slice(0, r.compact.max_lanes).forEach((l) => {
         const text = compactLane(r, l);
-        card.child(this.mono(div().h(r.grid.row).flex().items_center().truncate().tooltip(text), 12, "text").child(text));
+        card.child(this.ui(div().h(r.grid.row).flex().items_center().truncate().tooltip(text), 12, "text").child(text));
       });
     }
     return v_flex().id("machine-panel").size_full().on_scroll_wheel(zoomWheelHandler(settings, this.base.zoom, run)).p(12).gap(r.grid.gap).overflow_y_scrollbar().child(head).child(card)
-      .child(this.mono(div().h(plan[2].height).flex().items_center().truncate().tooltip(w.foot_compact), 11, "text_muted").child(w.foot_compact));
+      .child(this.ui(div().h(plan[2].height).flex().items_center().truncate().tooltip(w.foot_compact), 11, "text_muted").child(w.foot_compact));
   }
 
   // renderFull: the full view, the shared layout of run B27: the head row (Back, the verdict with the counts, the
@@ -890,13 +924,13 @@ export default class Machine extends View {
     ];
     let list;
     if (note) {
-      list = [this.mono(div().p(10).truncate().tooltip(note.head), 13, note.token).child(note.head),
-        this.mono(div().px(10).truncate().tooltip(note.tail), 12, "text_muted").child(note.tail)];
+      list = [this.ui(div().p(10).truncate().tooltip(note.head), 13, note.token).child(note.head),
+        this.ui(div().px(10).truncate().tooltip(note.tail), 12, "text_muted").child(note.tail)];
     } else {
       const line = allOk(m.checks, m.lanes) ? r.view_words.empty : headline(r, m.checks, m.wv);
       list = [h_flex().h(r.row_px).px(8).gap(8).items_center().flex_none()
         .child(this.mono(div().flex_none(), 12, verdictToken(r, m.wv.verdict)).child(verdictMark(r, m.wv.verdict) + " " + verdictWord(r, m.wv.verdict)))
-        .child(this.mono(div().flex_1().min_w(0).truncate().tooltip(line), 12, "text").child(line))]
+        .child(this.ui(div().flex_1().min_w(0).truncate().tooltip(line), 12, "text").child(line))]
         .concat(this.renderChecks(m.checks, check), this.renderLanes(m, lane));
     }
     return fullLayout(ui, r.grid, {
@@ -906,7 +940,7 @@ export default class Machine extends View {
         .child(this.button("machine-copy-fix", w.copy_fix, (e, cx2) => this.copyFix(fix, cx2), fix.on, false, fix.reason))
         .child(this.button("machine-show-stop", w.show_stop, () => this.openSnippet(stop), stop.on, true, stop.reason))],
       footRows: r.foot_rows,
-      footEmpty: this.mono(div().h(r.grid.row).flex().items_center().truncate().tooltip(w.foot_empty), 11, "text_muted").child(w.foot_empty),
+      footEmpty: this.ui(div().h(r.grid.row).flex().items_center().truncate().tooltip(w.foot_empty), 11, "text_muted").child(w.foot_empty),
       listPx: listColumnPx(this.base.layout, logicalWidth(window, settings, this.winW)), onWheel: zoomWheelHandler(settings, this.base.zoom, run), listScroll: this.listScroll, detailScroll: this.detailScroll,
       onWidth: (w, cx) => { if (Math.abs(w - this.winW) >= 1) { this.winW = w; cx.notify(); } },
     }).track_focus(this.focus)
@@ -917,7 +951,7 @@ export default class Machine extends View {
   column(headText, cols) {
     const r = this.rules;
     const cell = (text, width) => {
-      const d = this.mono(div(), 12, "text_dim").child(text);
+      const d = this.ui(div(), 12, "text_dim").child(text);
       return width ? d.w(width) : d.flex_1();
     };
     const row = h_flex().h(r.row_px).px(8).gap(8).items_center().bg(this.tok("surface_raised"));
@@ -943,7 +977,7 @@ export default class Machine extends View {
         })
         .tooltip(lineText(r, check) ? value + " | " + lineText(r, check) : value)
         .child(this.mono(div().w(104).flex_none().tooltip(check.verdict), 11, verdictToken(r, check.verdict)).child(verdictMark(r, check.verdict) + " " + verdictWord(r, check.verdict)))
-        .child(div().flex_1().min_w(0).truncate().text_size(12).font_family(r.style.font_cond).text_color(this.tok("text")).child(check.id + " " + check.name))
+        .child(this.cond(div().flex_1().min_w(0).truncate(), 12, "text").child(check.id + " " + check.name))
         .child(this.mono(div().w(56).flex_none().tooltip(value), 11, "text_muted").child(shortValue(r, check)));
     });
     return [this.column(c, [[c[0].toUpperCase(), 104], [c[1].toUpperCase()], [c[2].toUpperCase(), 56]])].concat(rows);
@@ -957,7 +991,7 @@ export default class Machine extends View {
     const head = this.column(cols, [[cols[0].toUpperCase(), 104], [cols[1].toUpperCase()], [cols[2].toUpperCase(), 44]]);
     const list = [];
     if (m.lanes.length === 0) {
-      list.push(this.mono(div().p(10), 13, "text_muted").child(w.no_lanes));
+      list.push(this.ui(div().p(10), 13, "text_muted").child(w.no_lanes));
     }
     m.lanes.forEach((l) => {
       const key = laneKey(l);
@@ -973,7 +1007,7 @@ export default class Machine extends View {
         })
         .tooltip(l.kind + " | " + l.owner + " | " + age)
         .child(this.mono(div().w(104).flex_none().tooltip(l.verdict), 11, verdictToken(r, l.verdict)).child(verdictMark(r, l.verdict) + " " + verdictWord(r, l.verdict)))
-        .child(div().flex_1().min_w(0).truncate().text_size(12).font_family(r.style.font_cond).text_color(this.tok("text")).child(name))
+        .child(this.cond(div().flex_1().min_w(0).truncate(), 12, "text").child(name))
         .child(this.mono(div().w(44).flex_none().tooltip(l.started_at ? fmtExact(Date.parse(l.started_at)) : ""), 11, "text_muted").child(coresText(l.cpu_cores))));
     });
     return [head].concat(list);
@@ -986,16 +1020,16 @@ export default class Machine extends View {
     const w = r.words;
     const showLane = this.detailOf === "lane" && lane;
     const item = showLane ? lane : check;
-    if (!item) return [this.mono(div().tooltip(w.detail_hover), 12, "text_dim").child(w.no_pick)];
+    if (!item) return [this.ui(div().tooltip(w.detail_hover), 12, "text_dim").child(w.no_pick)];
     const rows = (showLane ? laneDetail(r, lane) : checkDetail(r, check)).map((l) => h_flex().min_h(r.row_px).gap(8).items_start()
-      .child(this.mono(div().w(70).flex_none(), 11, "text_muted").child(l[0]))
-      .child(this.mono(div().flex_1().tooltip(l[1]), 12, l[2]).child(l[1])));
+      .child(this.ui(div().w(70).flex_none(), 11, "text_muted").child(l[0]))
+      .child(this.ui(div().flex_1().tooltip(l[1]), 12, l[2]).child(l[1])));
     if (!showLane) {
       // The bar of a check left the list row (the value text took its place); it sits in the detail.
       const bm = barModel(r, check);
       if (bm.on) {
         rows.push(h_flex().min_h(r.row_px).gap(8).items_center()
-          .child(this.mono(div().w(70).flex_none(), 11, "text_muted").child(w.label_value))
+          .child(this.ui(div().w(70).flex_none(), 11, "text_muted").child(w.label_value))
           .child(this.bar(bm, r.bar.w, r.bar.h))
           .child(this.mono(div().flex_none().tooltip(valueText(r, check)), 12, "text_muted").child(shortValue(r, check))));
       }
@@ -1005,7 +1039,7 @@ export default class Machine extends View {
       const lb = laneBarModel(r, lane, m.lanes);
       for (const [label, part, shown] of [[w.label_cpu, lb.cpu, coresText(lane.cpu_cores)], [w.label_mem, lb.mem, numText(lane.mem_mb)]]) {
         rows.push(h_flex().min_h(r.row_px).gap(8).items_center()
-          .child(this.mono(div().w(70).flex_none(), 11, "text_muted").child(label))
+          .child(this.ui(div().w(70).flex_none(), 11, "text_muted").child(label))
           .child(this.bar({ fill: part.pct, watch: 100, fail: 100, token: LANE_BAR_COLOUR }, r.bar.w, r.bar.h))
           .child(this.mono(div().flex_none().tooltip(part.text), 12, "text_muted").child(shown)));
       }
