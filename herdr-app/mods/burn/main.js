@@ -142,15 +142,38 @@ function lineSlots(rules, room, widths) {
 function lineState(rules, st, n, nowMs) {
   const w = rules.chrome_words;
   if (!st.data) {
-    if (st.err && !isCollecting(rules, st, nowMs)) return { state: "error", text: w.burn_error, todo: w.burn_error_todo, parts: "" };
-    return { state: "loading", text: w.burn_loading, todo: "", parts: "" };
+    // The cause is the collector's own words (znd missing, timed out), so the line never names the wrong program.
+    if (st.err && !isCollecting(rules, st, nowMs)) return { state: "error", text: w.burn_error, todo: w.burn_error_todo, cause: String(st.err), closed: "", parts: "" };
+    return { state: "loading", text: w.burn_loading, todo: "", cause: "", closed: "", parts: "" };
   }
+  // Data that is not from a fresh BurnMon Dev snapshot (the collector gave it): BurnMon Dev is closed. The sentence
+  // is a part of the line that is never cut, whatever state the figures are in.
+  const closed = st.source === "file" ? "" : w.burn_error + ": " + w.burn_closed_todo;
   const meter = st.data.meter;
   const missing = Object.keys(rules.line_parts).filter((k) => !(meter && meter[k] && isFinite(Number(meter[k].pct))));
   const parts = missing.length === 0 ? "" : missing.length === Object.keys(rules.line_parts).length ? w.burn_partial : fill(rules.line_part_one, { part: rules.line_parts[missing[0]] });
-  if (n === 0) return { state: "empty", text: w.burn_empty, todo: "", parts: parts };
-  if (parts) return { state: "partial", text: parts, todo: "", parts: parts };
-  return { state: "full", text: "", todo: "", parts: "" };
+  if (n === 0) return { state: "empty", text: w.burn_empty, todo: "", cause: "", closed: closed, parts: parts };
+  if (parts) return { state: "partial", text: parts, todo: "", cause: "", closed: closed, parts: parts };
+  return { state: "full", text: "", todo: "", cause: "", closed: closed, parts: "" };
+}
+
+// hostScale: the zoom factor of the host settings (1 when unreadable), the factor logicalWidth divides by.
+function hostScale(getSettings) {
+  try { return Number((getSettings() || {}).zoom) > 0 ? Number(getSettings().zoom) : 1; } catch (e) { return 1; }
+}
+
+// lineRoom: the px the slots of the burn line share. The window width is divided by the zoom factor (run B37 reads
+// the same logical width), then the padding and the gaps are taken off.
+function lineRoom(rules, winW, zoom) {
+  const z = Number(zoom) > 0 ? Number(zoom) : 1;
+  return winW / z - 2 * rules.line.pad - 8 * rules.line.gap;
+}
+
+// lineFixedPx: the estimated px of the parts that never give way: the two buttons and gaps, the BURN label, the text
+// of a missing 5 h or week figure and the closed sentence (estimate from the text length, line_char_px a character).
+function lineFixedPx(rules, label, parts, closed) {
+  const cp = rules.line_char_px;
+  return 2 * 80 + 2 * rules.line.gap + (String(label).length + String(parts).length + String(closed).length) * cp;
 }
 
 // stateWord is the word of a stage, from rules.json (UI rule 15); a stage the
@@ -898,7 +921,7 @@ export default class Burn extends View {
     const m = demo ? dm.needs_you : list.filter((a) => a.status === "blocked").length;
     const view = demo ? { state: "full", text: "", todo: "", parts: "" } : lineState(r, st, n, now);
     if (view.state === "error" || view.state === "loading") {
-      const said = view.state === "error" ? view.text + ": " + view.todo : view.text;
+      const said = view.state === "error" ? view.text + ": " + view.todo + (view.cause ? " (" + view.cause + ")" : "") : view.text;
       return bar.child(mono(div().flex_1().min_w(0).truncate().tooltip(st.err || said), 12, view.state === "error" ? "warn" : "text_muted").child(said)).children(buttons.slice(1));
     }
     // The 5h and week figure: the bars of the `meter` block (meterView), and for a part that is not measured the
@@ -937,9 +960,10 @@ export default class Burn extends View {
     const widths = {
       bar5: bars >= 1 ? r.bar.w + 60 : 0, barWeek: bars >= 2 ? r.bar.w + 60 : 0,
       eur: String(costText || "").length * cp, sessions: (sessionsText.length + needsText.length) * cp, source: String(word).length * cp,
-      fixed: 2 * 80 + 2 * r.line.gap,
+      fixed: lineFixedPx(r, w.line_label, view.parts, view.closed),
     };
-    const room = (this.lineW || 1536) - 2 * r.line.pad - 8 * r.line.gap;
+    // The width from the host is in window px; the host scale makes the text wider than the estimate (run B37).
+    const room = lineRoom(r, this.lineW || 1536, hostScale(settings));
     const fit = lineSlots(r, room, widths);
     const hiddenTip = fit.hidden.map((k) => (k === "source" ? word : costText)).filter((x) => x).join(" | ");
     if (fit.shown.indexOf("eur") >= 0) {
@@ -953,6 +977,8 @@ export default class Burn extends View {
     bar.child(h_flex().flex_none().items_center().tooltip(hiddenTip)
       .child(mono(div(), 12, "text_muted").child(sessionsText))
       .child(mono(div(), 12, m > 0 ? "state_needs_you" : "text_muted").child(needsText)));
+    // BurnMon Dev closed and what to do: never cut, next to the needs-you count.
+    if (view.closed) bar.child(mono(div().flex_none().tooltip(view.closed), 12, "warn").child(view.closed));
     if (fit.shown.indexOf("source") >= 0) {
       bar.child(mono(div().flex_none().tooltip(hoverText(st, st.data ? fmtExact(st.data.atMs) : "")), 12, "text_dim").child(word));
     }

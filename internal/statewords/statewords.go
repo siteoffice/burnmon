@@ -100,4 +100,5 @@ var ChromeWords = map[string]string{
 	"agents_empty": "No agents in this unit", "agents_unknown": "unknown", "agents_loading": "reading",
 	"burn_empty": "No sessions", "burn_loading": "reading BurnMon", "burn_partial": "5 h and week: not measured",
 	"burn_error": "BurnMon Dev closed", "burn_error_todo": "Start BurnMon Dev, or put znd on the PATH",
+	"burn_closed_todo": "Start BurnMon Dev for live figures",
 }

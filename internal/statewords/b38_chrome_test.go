@@ -229,7 +229,7 @@ func TestOrderUnitsNeedsYouWorkingDoneIdleOldestFirst(t *testing.T) {
 func TestFoldedStripUsesTheSameOrder(t *testing.T) {
 	src := modSource(t, "next-move")
 	i := strings.Index(src, "renderUnits(cx) {")
-	j := strings.Index(src, "renderUnitsFolded(shown, demo, rowOf) {")
+	j := strings.Index(src, "renderUnitsFolded(shown, demo, rowOf, view) {")
 	if i < 0 || j < i {
 		t.Fatal("renderUnits not found")
 	}

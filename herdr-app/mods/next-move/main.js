@@ -59,7 +59,7 @@ function longestWaiting(list) {
 }
 
 // unitLine: the state line of one unit and the token of its colour, from the statuses of its
-// agents (cockpit plan 4.2). Parts in the order working, "<n> needs you", done, each only above 0;
+// agents (cockpit plan 4.2). Parts in the order "<n> needs you", working, done, each only above 0;
 // all idle reads idle, no agent reads no agents. The colour is the strongest state: needs you
 // (Herdr's blocked), then working, then done, then idle. Words and tokens come from rules.json.
 function unitLine(rules, statuses) {
@@ -69,8 +69,8 @@ function unitLine(rules, statuses) {
   const n = { working: 0, blocked: 0, done: 0, idle: 0 };
   for (const s of statuses) n[s] = (n[s] || 0) + 1;
   const parts = [];
-  if (n.working > 0) parts.push(w.working);
   if (n.blocked > 0) parts.push(fill(w.blocked, { n: n.blocked }));
+  if (n.working > 0) parts.push(w.working);
   if (n.done > 0) parts.push(w.done);
   const token = n.blocked > 0 ? k.blocked : n.working > 0 ? k.working : n.done > 0 ? k.done : k.idle;
   return { text: parts.length ? parts.join(", ") : w.idle, token: token };
@@ -85,7 +85,8 @@ function unitLine(rules, statuses) {
 function bannerState(rules, st, item, last) {
   const w = rules.chrome_words;
   const sentence = (m) => (m.project ? fill(rules.sentence_form, { project: m.project, title: m.title }) : m.title);
-  if (st.err) return { state: "error", text: w.banner_error, todo: w.banner_error_todo, secondary: "", off: true, tip: st.err.text || "", buttons: [] };
+  // The head stays "Foreman not reached"; what to do comes from the cause (znd missing, timed out), the fixed words only when there is none.
+  if (st.err) return { state: "error", text: w.banner_error, todo: st.err.text || w.banner_error_todo, secondary: "", off: true, tip: st.err.text || "", buttons: [] };
   if (!st.loaded) return { state: "loading", text: last ? sentence(last) : "", todo: "", secondary: w.banner_loading, off: true, tip: "", buttons: [] };
   if (!item) return { state: "empty", text: w.banner_empty, todo: "", secondary: st.nextLine || "", off: false, tip: "", buttons: [] };
   const spec = new RegExp(rules.gate_id_pattern).test(String(item.id));
@@ -1159,7 +1160,7 @@ export default class NextMove extends View {
     // Under the fold line the column is 48 px and draws initials with the state mark (run B37, D7), in the same order.
     const fold = this.foldNow();
     if (fold) this.syncFold(fold, cx);
-    if (fold && fold.folded) return this.renderUnitsFolded(shown, demo, rowOf);
+    if (fold && fold.folded) return this.renderUnitsFolded(shown, demo, rowOf, view);
     // Two units with one name get a second mark after the name (U1); the demo cast has unique names.
     const marks = demo ? {} : unitMarks(all);
     // The meter block the Burn mod keeps in its slot: the context fill per unit (run B24). The demo has none.
@@ -1190,7 +1191,7 @@ export default class NextMove extends View {
           .when(!!ctx, (el) => el.child(this.styled(div().flex_none().tooltip(ctx.tip), { size: 11, mono: true, colour: ctx.warn ? "warn" : "text_muted" }).child(ctx.text))))
         .child(h_flex().w_full().items_center().gap(6)
           .child(this.mark(line.token))
-          .child(this.styled(div().flex_1().truncate().tooltip(line.text), { size: 11, mono: true, colour: line.token }).child(line.text)));
+          .child(this.styled(div().flex_1().min_w(0).tooltip(line.text), { size: 11, mono: true, colour: line.token }).child(line.text)));
     });
     // Empty and error: the sentence of the word file in place of the rows, with what to do (rule 20).
     const note = view && (view.state === "empty" || view.state === "error")
@@ -1211,8 +1212,13 @@ export default class NextMove extends View {
 
   // renderUnitsFolded: the 48 px strip of the units view. One cell per unit: its initials and the state mark in the
   // colour of its strongest state; the name and the state word are the hover. A click selects the unit.
-  renderUnitsFolded(shown, demo, rowOf) {
+  renderUnitsFolded(shown, demo, rowOf, view) {
     const r = this.rules;
+    // Empty and error: one cell with the mark and the sentence (with what to do) on hover; 48 px has no room for the words.
+    const said = view && (view.state === "empty" || view.state === "error") ? view.text + (view.todo ? ": " + view.todo : "") : "";
+    const note = said
+      ? [h_flex().w_full().min_h(40).flex_none().items_center().justify_center().tooltip(said).child(this.mark(view.state === "error" ? "warn" : "text_muted"))]
+      : [];
     const cells = shown.map((sp) => {
       const line = demo ? unitLine(r, sp.statuses) : rowOf[sp.id];
       const id = "unit-fold-" + (demo ? "demo-" + sp.name : sp.id);
@@ -1235,6 +1241,7 @@ export default class NextMove extends View {
         .child(this.mark(line.token));
     });
     return v_flex().size_full().px(4).py(10).gap(4)
+      .children(note)
       .children(cells)
       .child(div().flex_1())
       .child(div().id("units-new-fold").w_full().h(32).flex_none().flex().items_center().justify_center().rounded(this.rad(r.style.card.radius))
