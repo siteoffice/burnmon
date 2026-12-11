@@ -77,7 +77,7 @@ func bindAll(e bindEnv) {
 		}
 	}
 	bind("ccState", func(req StateRequest) centre.State {
-		return centre.Build(e.rootNow(), centre.Options{Now: e.clock(), Weeks: e.settings.get().Weeks, Rows: req.Rows})
+		return stateNow(e, req)
 	})
 	bind("ccFile", func(path string) (centre.FileText, error) {
 		return filePage(e, path)
@@ -106,7 +106,14 @@ func bindAll(e bindEnv) {
 	bind("ccGitReadSet", func(v string) error {
 		return gitReadSet(e, v)
 	})
-	bind("ccComment", func(req centre.CommentRequest) (centre.CommentResult, error) {
+	// ccPlanWeeks and ccPlanWeeksSet: the Settings row "Planning horizon", plan_weeks in znd.json.
+	bind("ccPlanWeeks", func() PlanWeeksView {
+		return planWeeksNow(e)
+	})
+	bind("ccPlanWeeksSet", func(weeks int) error {
+		return planWeeksSet(e, weeks)
+	})
+	bind("ccComment",func(req centre.CommentRequest) (centre.CommentResult, error) {
 		return commentWrite(e, req)
 	})
 	bind("ccPreview", func(req DecisionRequest) (controls.PreviewResult, error) {
@@ -158,7 +165,11 @@ func bindAll(e bindEnv) {
 // settingsSet is the ccSettingsSet handler: it keeps the current Root,
 // normalizes, saves to e.settingsPath and returns the saved value.
 func settingsSet(e bindEnv, s centre.Settings) (centre.Settings, error) {
-	s.Root = e.settings.get().Root
+	cur := e.settings.get()
+	s.Root = cur.Root
+	// The horizon lives in znd.json now (ccPlanWeeksSet). The old weeks stays as it was, so the
+	// migration read still finds it while znd.json has no plan_weeks.
+	s.Weeks = cur.Weeks
 	s = s.Normalized()
 	if err := centre.SaveSettings(e.settingsPath, s); err != nil {
 		return e.settings.get(), err

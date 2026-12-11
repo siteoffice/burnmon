@@ -14,6 +14,8 @@ var ccBindingNames = []string{
 	"ccSkinFollowSet",
 	"ccGitRead",
 	"ccGitReadSet",
+	"ccPlanWeeks",
+	"ccPlanWeeksSet",
 	"ccComment",
 	"ccPreview",
 	"ccRun",

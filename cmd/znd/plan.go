@@ -139,11 +139,11 @@ func planHorizon(d deps) (int, string) {
 	env := d.settings()
 	rep, err := settings.Show(env.ExeDir, env.DataDir, "")
 	if err != nil {
-		return 2, "znd.json cannot be read, showing 2 weeks"
+		return 2, settings.PlanWeeksUnreadable
 	}
 	e := rep.Entry("plan_weeks")
 	if !e.Valid {
-		return 2, fmt.Sprintf("plan_weeks is %q, it must be 2 or 4, showing 2 weeks", e.Raw)
+		return 2, settings.PlanWeeksBadNote(e.Raw)
 	}
 	w, _ := strconv.Atoi(e.Current)
 	return w, ""
