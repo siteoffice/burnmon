@@ -36,6 +36,10 @@ const SKIN_CHIP_W = 20;
 const SKIN_CHIP_H = 12;
 const SKIN_SWATCH_H = 6 * 2 + ROW_H + 4 + SKIN_CHIP_H;
 const SKIN_H = SKIN_SWATCH_H + ROW_H + 2 + 4 + 6 * 2 + 4;
+// One card of the Theme gallery: a picture (miniature cockpit or scene preview) and the title row.
+const THEME_W = 224;
+const THEME_ART_H = 112;
+const THEME_H = THEME_ART_H + ROW_H + 2 + 4 + 6 * 2 + 4;
 
 // floorReads: whether the floor shows, so its data tick may read. The floor is the world view; while another
 // view covers the body the tick reads nothing (run B26, step 6).
@@ -501,6 +505,32 @@ function normGags(raw) {
       motion: String(g.show.motion || ""), text: String(g.show.text || ""), swap: String(g.show.swap || ""), at: String(g.show.at || ""),
       w: Number(g.show.w) || 0, h: Number(g.show.h) || 0, dx: Number(g.show.dx) || 0, dy: Number(g.show.dy) || 0 }))
     .filter((g) => g.sprite || g.line || g.motion);
+}
+
+// sceneZoomStep: the scene zoom after one wheel step (a positive deltaY zooms in), kept between lo and hi.
+function sceneZoomStep(zoom, deltaY, lo, hi) {
+  const step = 0.25;
+  const next = deltaY > 0 ? zoom + step : deltaY < 0 ? zoom - step : zoom;
+  return Math.min(hi, Math.max(lo, next));
+}
+
+// scenePan: the scene offset after a drag of delta. rect is the scene body in window pixels and point the pointer;
+// a pointer outside the body changes nothing, so a drag never moves the scene from the banner or the rail.
+function scenePan(off, delta, rect, point) {
+  const inside = point.x >= rect.x && point.x <= rect.x + rect.w && point.y >= rect.y && point.y <= rect.y + rect.h;
+  return inside ? [off[0] + delta[0], off[1] + delta[1]] : [off[0], off[1]];
+}
+
+// themeCards: the gallery model. skins are the Herdr themes, shown in the order of first (the ZND skins), each with
+// its label from labels and the word "in use" or "ready"; scenes are the scene names, each with its preview picture.
+function themeCards(skins, currentSkin, sceneNames, currentScene, first, labels) {
+  const rank = {};
+  (first || []).forEach((n, i) => { rank[n] = i + 1; });
+  const list = skins.filter((t) => rank[t.name]).sort((a, b) => rank[a.name] - rank[b.name]);
+  return {
+    skins: list.map((t) => ({ name: t.name, label: String((labels || {})[t.name] || t.name), word: t.name === currentSkin ? "in use" : "ready", light: !!t.light, colors: t.colors || {} })),
+    scenes: sceneNames.map((n) => ({ name: n, word: n === currentScene ? "in use" : "ready", image: "scenes/" + n + "/preview.png" })),
+  };
 }
 
 // pickerCards: one card per scene folder of scenes/index.json, the current one marked.
@@ -1921,6 +1951,10 @@ export default class Station extends View {
     this.skinCurrent = "";
     this.skinFollow = "follow";
     this.skinNote = "";
+    this.sceneZoom = 1;
+    this.sceneOff = [0, 0];
+    this.dragLast = null;
+    this.themeSel = null;
     this.focus = cx.focus_handle();
     this.fhs = {};
     this.fhSeen = {};
@@ -1931,10 +1965,11 @@ export default class Station extends View {
       await this.syncScene();
       if (this.kind === "inspector") await this.refresh(false);
       if (this.kind === "parts") await this.loadParts();
-      if (this.kind === "themes") {
+      if (this.kind === "themes" || this.kind === "skins") {
         await this.loadThemes();
         await this.loadSkins();
       }
+      if (this.kind === "floor") await this.loadThemes();
       cx2.notify();
       if (this.kind === "floor") await this.reapplySkin();
       if (checking()) return;
@@ -2369,11 +2404,6 @@ export default class Station extends View {
   backView(own) {
     const child = this.keptView(own);
     setShared("znd.view", child);
-    // The value "world" is the body child; every other value is a centre child of the cockpit.
-    if (child === "world") {
-      run("layout.select", { stack: "body", child: "world" });
-      return;
-    }
     run("layout.select", { stack: "body", child: "cockpit" });
     run("layout.select", { stack: "centre", child: child });
     if (child === "terminals") focusTerminal();
@@ -2514,6 +2544,7 @@ export default class Station extends View {
     switch (this.kind) {
       case "inspector": return this.renderInspector(cx);
       case "themes": return this.renderThemes(cx);
+      case "skins": return this.renderSkinPanel(cx);
       case "parts": return this.renderParts(cx);
       default: return this.renderFloor(cx);
     }
@@ -2552,8 +2583,24 @@ export default class Station extends View {
         rows.push(h_flex().w("100%").h(100 / rowCount + "%").flex_none().items_start().children(cells));
       }
       body = v_flex().flex_1().min_h(0).overflow_hidden().p(gap / 2).items_start().children(rows);
+      if (rooms.length === 0) body = this.renderEmptyRoom();
     }
-    return v_flex().id("station-root").size_full().on_scroll_wheel(zoomWheelHandler(settings, this.base.zoom, run)).bg(this.tok("surface")).track_focus(this.focus)
+    return v_flex().id("station-root").size_full().on_scroll_wheel(this.sceneWheel(zoomWheelHandler(settings, this.base.zoom, run))).bg(this.tok("surface")).track_focus(this.focus)
+      // Ctrl plus wheel zooms the cockpit; the wheel alone zooms the scene, a drag pans it, both only inside the scene body (D6).
+      .on_mouse_down("left", (e) => {
+        const rect = this.sceneRect(e);
+        const inside = rect && e.position && e.position.x >= rect.x && e.position.x <= rect.x + rect.w && e.position.y >= rect.y && e.position.y <= rect.y + rect.h;
+        this.dragLast = inside ? { x: e.position.x, y: e.position.y } : null;
+      })
+      .on_mouse_move((e, cx2) => {
+        if (!this.dragLast || e.pressed_button !== "left") { this.dragLast = null; return; }
+        const rect = this.sceneRect(e);
+        if (!rect) return;
+        const next = scenePan(this.sceneOff, [e.position.x - this.dragLast.x, e.position.y - this.dragLast.y], rect, e.position);
+        this.dragLast = { x: e.position.x, y: e.position.y };
+        if (next[0] !== this.sceneOff[0] || next[1] !== this.sceneOff[1]) { this.sceneOff = next; cx2.notify(); }
+      })
+      .on_mouse_up("left", () => { this.dragLast = null; })
       // The zone's width tells a room how many wall props fit (fitProps).
       .on_size_change((size, cx) => {
         if (Math.abs(size.width - this.zoneW) >= 1 || Math.abs(size.height - this.zoneH) >= 1) {
@@ -2567,7 +2614,51 @@ export default class Station extends View {
       // Rule 14: the mouse back button acts anywhere in the window while this view shows.
       .on_window_mouse_up("back", () => this.goBack())
       .child(back)
-      .child(body);
+      .child(body)
+      .child(this.renderScenePicker());
+  }
+
+  // sceneWheel: the wheel handler of the world view. Ctrl plus wheel goes to the cockpit zoom (ctrlZoom); the wheel
+  // alone zooms the scene, only while the pointer is inside the scene body.
+  sceneWheel(ctrlZoom) {
+    return (e, cx2) => {
+      if (e.modifiers && e.modifiers.control) { ctrlZoom(e, cx2); return; }
+      const rect = this.sceneRect(e);
+      if (!rect || !e.position) return;
+      const moved = scenePan([0, 0], [1, 0], rect, e.position);
+      if (moved[0] === 0) return;
+      this.sceneZoom = sceneZoomStep(this.sceneZoom, e.delta ? e.delta.y : 0, this.rules.scene_zoom.min, this.rules.scene_zoom.max);
+      cx2.notify();
+    };
+  }
+
+  // sceneRect: the scene body in window pixels from a mouse or wheel event of the root: the root less the Back row
+  // (or the top bar of a stage scene). null while the event has no bounds.
+  sceneRect(e) {
+    const b = e.bounds;
+    if (!b) return null;
+    const top = this.scene && this.scene.kind === "stage" ? this.scene.data.topbar.h : this.rules.inspector_row_px + 4;
+    return { x: b.x, y: b.y + top, w: b.width, h: b.height - top - this.rules.scene_picker_px };
+  }
+
+  // renderEmptyRoom: no space is open. The sentence says the room is still there, with empty desks under it.
+  renderEmptyRoom() {
+    const r = this.rules;
+    const desks = [0, 1, 2, 3].map((i) => div().id("empty-desk-" + i).w(DESK_W).h(DESK_H).flex_none().rounded(this.rad(4)).border_1().border_color(this.tok("surface_raised")).bg(this.tok("surface")));
+    return v_flex().flex_1().min_h(0).items_center().justify_center().gap(12)
+      .child(div().h(ROW_H + 4).flex_none().text_size(13).text_color(this.tok("text_muted")).child(r.words.world_empty))
+      .child(h_flex().flex_none().gap(8).children(desks));
+  }
+
+  // renderScenePicker: the foot of the world view, one button per scene of scenes/index.json; the scene in use is
+  // the main button. A click applies it at once, as the Theme gallery does.
+  renderScenePicker() {
+    const r = this.rules;
+    const current = String(shared(SCENE_SLOT) || SCENE_DEFAULT);
+    const buttons = this.themes.map((t) => this.button("pick-" + t.name, t.title, (e, cx2) => { this.sceneOff = [0, 0]; this.sceneZoom = 1; this.pickScene(t.name, cx2); }, true, "", t.name === current));
+    return h_flex().id("scene-picker").h(r.scene_picker_px).flex_none().px(8).gap(8).items_center().overflow_hidden().bg(this.tok("surface_raised"))
+      .child(div().flex_none().text_size(11).text_color(this.tok("text_muted")).child(r.words.scene_picker_label))
+      .children(buttons);
   }
 
   // demoOn: the demo cast draws in place of the real one, only for a place scene. It is a shared
@@ -2607,7 +2698,9 @@ export default class Station extends View {
     setShared(SCENE_SLOT, name);
     this.toggleDemo(true);
     setShared(VIEW_SLOT, "world");
-    run("layout.select", { stack: "body", child: "world" });
+    run("layout.select", { stack: "body", child: "cockpit" });
+    run("layout.select", { stack: "centre", child: "world" });
+    run("layout.select", { stack: "panels", child: "panel-world" });
     cx.notify();
   }
 
@@ -2655,6 +2748,10 @@ export default class Station extends View {
     const bodyH = Math.max(0, this.zoneH - (r.inspector_row_px + 4));
     if (!(this.zoneW > 0) || !(bodyH > 0)) return root;
     const demo = this.demoOn();
+    const zw = this.zoneW * this.sceneZoom;
+    const zh = bodyH * this.sceneZoom;
+    const layer = div().absolute().left(this.sceneOff[0] + (this.zoneW - zw) / 2).top(this.sceneOff[1] + (bodyH - zh) / 2).w(zw).h(zh);
+    root.child(layer);
     try {
       // The demo sets the keys of place.json (demo.keys); night follows the real clock in both.
       const real = this.readStateKeys();
@@ -2662,13 +2759,13 @@ export default class Station extends View {
       const t = new Date(this.lastAgentMs > 0 ? this.lastAgentMs : Date.now());
       const hhmm = String(t.getHours()).padStart(2, "0") + ":" + String(t.getMinutes()).padStart(2, "0");
       const t0 = Date.now();
-      const built = placeBuild(this.scene.data, pr, this.placeRooms(), this.zoneW, bodyH, { keys: this.stateKeys, demo: demo, hhmm: hhmm,
+      const built = placeBuild(this.scene.data, pr, this.placeRooms(), zw, zh, { keys: this.stateKeys, demo: demo, hhmm: hhmm,
         backLabel: pr.words.back_to_agents, words: Object.assign({ no_terminal: r.words.no_terminal, nofar_hover: r.words.nofar_hover }, pr.words), gags: r.gags, drop: pr.drop_order, budget: this.flipLite ? Math.floor(pr.image_budget / 2) : pr.image_budget,
         tick: this.tick, nofar: r.nofar });
       this.noteBuild(this.sceneName, Date.now() - t0, built.images);
       for (const it of built.items) {
         const el = this.placeItem(it, built.scale);
-        if (el) root.child(el);
+        if (el) layer.child(el);
       }
     } catch (e) {
       // The view is never blank: say what failed, in the word file's words (rule 20).
@@ -3042,11 +3139,6 @@ export default class Station extends View {
     let child = String(shared("znd.view.before") || "terminals");
     if (child === "themes") child = "terminals";
     setShared(VIEW_SLOT, child);
-    // The value "world" is the body child; every other value is a centre child of the cockpit.
-    if (child === "world") {
-      run("layout.select", { stack: "body", child: "world" });
-      return;
-    }
     this.showCockpit();
     run("layout.select", { stack: "centre", child: child });
     if (child === "terminals") focusTerminal();
@@ -3227,57 +3319,124 @@ export default class Station extends View {
       .child(h_flex().flex_wrap().gap(gap).children(cells));
   }
 
-  // renderThemes: the view "themes", the picker. One card per scene (preview picture, title,
-  // credit line), the current one marked, then the section Skins with its one line. Every card
-  // has one fixed size (rule 6); a long credit line is cut with a hover (rule 12).
+  // themeModel: the gallery model of the Theme view and the Skins panel: the four ZND skins and the scenes.
+  themeModel() {
+    const r = this.rules;
+    const labels = {};
+    Object.keys(this.skins || {}).forEach((k) => { labels[k] = this.skins[k].label || k; });
+    const current = String(shared(SCENE_SLOT) || SCENE_DEFAULT);
+    return themeCards(this.skinList, this.skinCurrent, this.themes.map((t) => t.name), current, r.skin_znd_first, labels);
+  }
+
+  // miniCockpit: a small drawing of the cockpit in one skin's own colours: banner, units strip, centre rows, rail,
+  // dock and burn line. c holds the colours of the theme file; a missing one falls back to the shown skin's token.
+  miniCockpit(c, w, h) {
+    const col = (k, fb) => (c && c[k]) || this.tok(fb);
+    const canvas = col("canvas", "surface");
+    const chrome = col("chrome", "surface_raised");
+    const raised = col("raised", "surface_raised");
+    const accent = col("accent", "accent");
+    const blocks = (n, bg, ww) => Array.from({ length: n }, (_, i) => div().h(5).w(ww).flex_none().rounded(1).bg(i === 0 ? accent : bg));
+    return v_flex().w(w).h(h).flex_none().rounded(this.rad(3)).overflow_hidden().bg(canvas)
+      .child(div().h(9).flex_none().bg(chrome).child(div().w(30).h(3).mt(3).ml(4).rounded(1).bg(accent)))
+      .child(h_flex().flex_1().min_h(0)
+        .child(v_flex().w(34).flex_none().p(3).gap(3).bg(chrome).children(blocks(3, raised, 26)))
+        .child(v_flex().flex_1().min_w(0).p(4).gap(3).children(blocks(5, col("surface", "surface"), w - 100)))
+        .child(div().w(12).flex_none().bg(chrome))
+        .child(div().w(30).flex_none().bg(raised)))
+      .child(div().h(7).flex_none().bg(chrome).child(div().w(46).h(3).mt(2).ml(4).rounded(1).bg(col("working", "accent"))));
+  }
+
+  // themeSelection: the card the gallery has selected; the skin in use until a card is clicked.
+  themeSelection() {
+    return this.themeSel || { kind: "skin", name: this.skinCurrent };
+  }
+
+  // useSelected: the foot button Use applies the selected card at once, as before.
+  useSelected(cx) {
+    const sel = this.themeSelection();
+    if (sel.kind === "skin") this.pickSkin(sel.name, cx);
+    else this.pickScene(sel.name, cx);
+  }
+
+  // renderThemes: the view "themes", the gallery (D12). One card per skin with a miniature cockpit in that skin's
+  // colours, one card per scene with its preview picture, each with the word "in use" or "ready"; the selected
+  // card has an accent outline. Every card has one fixed size (rule 6). The foot holds Use and the demo preview button.
   renderThemes(cx) {
     const r = this.rules;
     const w = r.words;
     const back = h_flex().h(r.inspector_row_px + 4).flex_none().px(8).items_center()
       .child(this.button("back", w.back, () => this.goBackThemes()));
-    const current = String(shared(SCENE_SLOT) || SCENE_DEFAULT);
-    const cards = pickerCards(this.themes.map((t) => t.name), current).map((c) => {
-      const t = this.themes.find((x) => x.name === c.name);
-      const id = "scene-" + c.name;
-      return v_flex().id(id).w(PICK_W).h(PICK_H).flex_none().rounded(4).border_2().p(6).gap(4)
-        .border_color(c.current ? this.tok("accent") : this.tok("surface_raised"))
-        .bg(c.current ? this.tok("surface_selected") : this.tok("surface_raised"))
+    const model = this.themeModel();
+    const sel = this.themeSelection();
+    const card = (kind, c, title, tip, art) => {
+      const on = sel.kind === kind && sel.name === c.name;
+      const id = kind + "-" + c.name;
+      return v_flex().id(id).w(THEME_W).h(THEME_H).flex_none().rounded(this.rad(4)).border_2().p(6).gap(4)
+        .border_color(on ? this.tok("accent") : this.tok("surface_raised")).bg(this.tok("surface_raised"))
         .track_focus(this.fh(id)).tab_index(0)
-        .focus((s) => s.border_color(this.tok("text")))
-        .hover((s) => s.bg(this.tok("surface_hover")))
-        .active((s) => s.bg(this.tok("surface_selected")))
-        .tooltip(t.title)
-        .on_click((e, cx2) => this.pickScene(c.name, cx2))
+        .focus((s2) => s2.border_color(this.tok("text")))
+        .hover((s2) => s2.bg(this.tok("surface_hover")))
+        .active((s2) => s2.bg(this.tok("surface_selected")))
+        .tooltip(tip)
+        .on_click((e, cx2) => { this.themeSel = { kind: kind, name: c.name }; cx2.notify(); })
         .on_key_down((e, cx2) => {
-          if (e.keystroke === "enter") {
-            cx2.stop_propagation();
-            this.pickScene(c.name, cx2);
-          }
+          if (e.keystroke === "enter") { cx2.stop_propagation(); this.themeSel = { kind: kind, name: c.name }; cx2.notify(); }
         })
-        .child(image("scenes/" + c.name + "/preview.png").w(PICK_W - 16).h(PICK_IMG_H))
+        .child(art)
         .child(h_flex().h(ROW_H + 2).flex_none().items_center().gap(8)
-          .child(div().flex_1().min_w(0).truncate().text_size(13).text_color(this.tok("text")).child(t.title))
-          .when(c.current, (el) => el.child(div().flex_none().text_size(11).text_color(this.tok("accent")).child(w.scene_current))))
-        .child(div().h(ROW_H).flex_none().truncate().text_size(11).text_color(this.tok("text")).tooltip(t.blurb).child(t.blurb))
-        .child(div().h(ROW_H).flex_none().truncate().text_size(11).text_color(this.tok("text_muted")).tooltip(t.credit).child(t.credit))
-        .child(h_flex().h(24).flex_none().items_center()
-          .when(t.demo, (el) => el.child(this.button("demo-" + c.name, r.place.words.preview_demo, (e2, cx2) => { cx2.stop_propagation(); this.pickPlace(c.name, cx2); }))));
+          .child(div().flex_1().min_w(0).truncate().text_size(13).text_color(this.tok("text")).child(title))
+          .child(div().flex_none().text_size(11).text_color(this.tok(c.word === "in use" ? "accent" : "text_muted")).child(c.word === "in use" ? w.theme_in_use : w.theme_ready)));
+    };
+    const skinCards = model.skins.map((c) => card("skin", c, c.label, c.label, this.miniCockpit(c.colors, THEME_W - 16, THEME_ART_H)));
+    const sceneCards = model.scenes.map((c) => {
+      const t = this.themes.find((x) => x.name === c.name);
+      return card("scene", c, t.title, t.blurb || t.title, image(c.image).w(THEME_W - 16).h(THEME_ART_H));
     });
     const heading = (text) => div().h(ROW_H + 8).flex_none().flex().items_center().text_size(12).text_color(this.tok("text_muted")).child(text);
+    const selScene = sel.kind === "scene" ? this.themes.find((x) => x.name === sel.name) : null;
+    const inUse = sel.kind === "skin" ? sel.name === this.skinCurrent : sel.name === String(shared(SCENE_SLOT) || SCENE_DEFAULT);
+    const foot = h_flex().id("themes-foot").h(r.theme_foot_px).flex_none().px(8).gap(8).items_center().bg(this.tok("surface_raised"))
+      .child(this.button("theme-use", w.theme_use, (e, cx2) => this.useSelected(cx2), !inUse, w.theme_use_off, true))
+      .child(this.button("theme-preview", r.place.words.preview_demo, (e, cx2) => { cx2.stop_propagation(); this.pickPlace(sel.name, cx2); }, !!(selScene && selScene.demo), w.theme_preview_off))
+      .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(this.tok("warn")).tooltip(this.themeNote || this.skinNote).child(this.themeNote || this.skinNote));
     return v_flex().id("themes-root").size_full().on_scroll_wheel(zoomWheelHandler(settings, this.base.zoom, run)).bg(this.tok("surface")).track_focus(this.focus)
       .on_key_down((e) => { if (e.keystroke === "escape") this.goBackThemes(); })
       .on_mouse_down("back", () => this.goBackThemes())
       // Rule 14: the mouse back button acts anywhere in the window while this view shows.
       .on_window_mouse_up("back", () => this.goBackThemes())
       .child(back)
-      .child(v_flex().flex_1().min_h(0).overflow_hidden().px(8).gap(4)
-        .child(heading(w.themes_title))
-        .child(h_flex().flex_wrap().gap(12).children(cards))
-        .child(div().h(8).flex_none())
+      .child(v_flex().id("themes-body").flex_1().min_h(0).px(8).gap(4).overflow_y_scrollbar()
         .child(heading(w.skins_title))
-        .child(this.renderSkins(cx))
-        .when(!!this.themeNote, (el) => el.child(div().h(ROW_H).flex_none().truncate().text_size(12).text_color(this.tok("warn")).tooltip(this.themeNote).child(this.themeNote)))
-        .when(!!this.skinNote, (el) => el.child(div().h(ROW_H).flex_none().truncate().text_size(12).text_color(this.tok("warn")).tooltip(this.skinNote).child(this.skinNote))));
+        .child(h_flex().flex_wrap().gap(12).children(skinCards))
+        .child(div().h(8).flex_none())
+        .child(heading(w.themes_title))
+        .child(h_flex().flex_wrap().gap(12).children(sceneCards)))
+      .child(foot);
+  }
+
+  // renderSkinPanel: the compact Theme panel in the dock, the four skins as colour samples. A click applies the skin.
+  renderSkinPanel(cx) {
+    const r = this.rules;
+    const w = r.words;
+    const model = this.themeModel();
+    const gridRow = (this.base.layout && this.base.layout.grid_row) || 22;
+    const rows = model.skins.map((c) => {
+      const id = "sample-" + c.name;
+      const chip = (k) => div().w(SKIN_CHIP_W).h(SKIN_CHIP_H).flex_none().rounded(this.rad(2)).when(!!c.colors[k], (el) => el.bg(c.colors[k]));
+      return h_flex().id(id).h(gridRow).flex_none().px(8).gap(8).items_center().rounded(this.rad(3)).track_focus(this.fh(id)).tab_index(0)
+        .hover((s2) => s2.bg(this.tok("surface_hover")))
+        .tooltip(c.label)
+        .on_click((e, cx2) => this.pickSkin(c.name, cx2))
+        .on_key_down((e, cx2) => { if (e.keystroke === "enter") { cx2.stop_propagation(); this.pickSkin(c.name, cx2); } })
+        .child(div().w(80).flex_none().truncate().text_size(12).text_color(this.tok("text")).child(c.label))
+        .child(h_flex().gap(3).flex_none().children(r.skin_swatch.map(chip)))
+        .child(div().flex_1().min_w(0).truncate().text_size(11).text_color(this.tok(c.word === "in use" ? "accent" : "text_muted")).child(c.word === "in use" ? w.theme_in_use : w.theme_ready));
+    });
+    return v_flex().id("skins-panel").size_full().on_scroll_wheel(zoomWheelHandler(settings, this.base.zoom, run)).p(12).gap(4).bg(this.tok("surface_raised"))
+      .child(div().h(gridRow).flex_none().text_size(11).text_color(this.tok("accent")).child(String(w.skins_title).toUpperCase()))
+      .children(rows)
+      .child(div().h(gridRow).flex_none().truncate().text_size(11).text_color(this.tok("text_muted")).child(w.foot_compact));
   }
 
   // countLine: the counts, the first line of the count block.
@@ -3394,6 +3553,10 @@ export default class Station extends View {
     const root = div().relative().flex_1().min_h(0).overflow_hidden().bg(this.tok("surface"));
     const bodyH = Math.max(0, this.zoneH - S.topbar.h);
     if (!(this.zoneW > 0) || !(bodyH > 0)) return root;
+    const zw = this.zoneW * this.sceneZoom;
+    const zh = bodyH * this.sceneZoom;
+    const layer = div().absolute().left(this.sceneOff[0] + (this.zoneW - zw) / 2).top(this.sceneOff[1] + (bodyH - zh) / 2).w(zw).h(zh);
+    root.child(layer);
     try {
       const demo = this.demoOn();
       const castName = demo ? this.demoCast() : "real";
@@ -3406,10 +3569,10 @@ export default class Station extends View {
       // the look: the slot, then the setting, then the clock; the part files and the paint follow it
       this.stageLight = stagePickLight(S, shared(LIGHT_SLOT), this.sceneLight, keys);
       const castSig = stageCastSig(cast);
-      const key = [this.sceneName, this.tick, Math.round(this.zoneW), Math.round(bodyH), castName, keys.join(","), this.stageLight, castSig].join("|");
+      const key = [this.sceneName, this.tick, Math.round(zw), Math.round(zh), castName, keys.join(","), this.stageLight, castSig].join("|");
       if (!this.stageCache || this.stageCache.key !== key) {
         const t0 = Date.now();
-        const built = stageBuild(S, cast, this.zoneW, bodyH, { keys: keys, tick: this.tick, say_every: this.rules.place.nofar.say_every,
+        const built = stageBuild(S, cast, zw, zh, { keys: keys, tick: this.tick, say_every: this.rules.place.nofar.say_every,
           nofar: this.rules.nofar, words: this.rules.words, light: this.stageLight });
         this.stageCache = { key: key, built: built };
         this.noteBuild(this.sceneName, Date.now() - t0, built.images);
@@ -3417,7 +3580,7 @@ export default class Station extends View {
       const kept = this.stageCache.built;
       for (const it of kept.items) {
         const el = this.placeItem(it, kept.scale);
-        if (el) root.child(el);
+        if (el) layer.child(el);
       }
     } catch (e) {
       // The view is never blank: say what failed, in the word file's words (rule 20).

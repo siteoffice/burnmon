@@ -1536,11 +1536,9 @@ export default class NextMove extends View {
   }
 
   // showPanel: the panel column shows one child and remembers it in znd.panel. It shows the cockpit
-  // first, so the banner button also works while the world view covers the body.
+  // first. The world view is a centre child, so it keeps showing beside the dock.
   showPanel(panel, child) {
     setShared("znd.panel", panel);
-    // Showing the cockpit ends the world view, so znd.view names the centre child that shows again.
-    if (shared("znd.view") === "world") setShared("znd.view", this.keptView("world"));
     run("layout.select", { stack: "body", child: "cockpit" });
     run("layout.select", { stack: "panels", child: child });
   }
@@ -1551,18 +1549,21 @@ export default class NextMove extends View {
 
   // pressRail: a panel entry shows its panel (the Soon panel for the ones not built). An entry with the
   // field centre, pressed a second time while its panel shows, opens that full view in the stack centre
-  // (Burn is the first user). World shows the body child world; Theme and Settings show
+  // (Burn is the first user). World shows its centre child world and the world panel; Theme and Settings show
   // their centre child, as the dock buttons did.
   pressRail(e, cx) {
     if (e.act === "world") {
       this.toggleView("world", () => {
         setShared("znd.view", "world");
-        run("layout.select", { stack: "body", child: "world" });
+        run("layout.select", { stack: "body", child: "cockpit" });
+        run("layout.select", { stack: "centre", child: "world" });
+        run("layout.select", { stack: "panels", child: "panel-world" });
       });
     } else if (e.act === "theme") {
       this.toggleView("themes", () => {
         run("layout.select", { stack: "body", child: "cockpit" });
         this.showCentre("themes");
+        run("layout.select", { stack: "panels", child: "panel-theme" });
       });
     } else if (e.act === "settings") {
       this.toggleView("settings", () => {
@@ -1609,11 +1610,6 @@ export default class NextMove extends View {
   backView(own) {
     const child = this.keptView(own);
     setShared("znd.view", child);
-    // The value "world" is the body child; every other value is a centre child of the cockpit.
-    if (child === "world") {
-      run("layout.select", { stack: "body", child: "world" });
-      return;
-    }
     run("layout.select", { stack: "body", child: "cockpit" });
     run("layout.select", { stack: "centre", child: child });
     if (child === "terminals") focusTerminal();

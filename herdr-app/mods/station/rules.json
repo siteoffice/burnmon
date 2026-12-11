@@ -137,6 +137,9 @@
     "reading": "reading"
   },
   "inspector_height_px": 216,
+  "scene_zoom": { "min": 0.5, "max": 2 },
+  "scene_picker_px": 36,
+  "theme_foot_px": 44,
   "inspector_row_px": 24,
   "inspector_count_row_px": 18,
   "reads": [
@@ -193,6 +196,14 @@
     "skin_not_saved": "The skin changed, but znd could not save it (is znd older than this mod?)",
     "skin_unreadable": "Herdr could not apply the skin {name}",
     "scene_current": "in use",
+    "theme_in_use": "in use",
+    "theme_ready": "ready",
+    "theme_use": "Use",
+    "theme_use_off": "This one is in use already",
+    "theme_preview_off": "Select a scene card with demo agents to preview it",
+    "world_empty": "The room is always there",
+    "scene_picker_label": "Scene",
+    "foot_compact": "Press again: full view",
     "scene_not_saved": "The scene changed, but znd could not save it (is znd older than this mod?)",
     "nofar_hover": "No.Far, the cleaning robot",
     "door_since": "since {time}"

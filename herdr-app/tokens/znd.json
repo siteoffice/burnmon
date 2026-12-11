@@ -32,7 +32,8 @@
   "skins": {
     "znd-dark": { "label": "night", "radius": 9 },
     "znd-light": { "label": "paper", "radius": 9 },
-    "arcade": { "label": "arcade", "radius": 0, "mono_ui": true }
+    "arcade": { "label": "arcade", "radius": 0, "mono_ui": true },
+    "afterhours": { "label": "afterhours", "radius": 9 }
   },
   "tokens": {
     "text": "foreground",

@@ -742,7 +742,9 @@ export default class Burn extends View {
   // showWorld: the Station floor over the whole body, as the rail entry World does (plan 4.8).
   showWorld() {
     setShared("znd.view", "world");
-    run("layout.select", { stack: "body", child: "world" });
+    run("layout.select", { stack: "body", child: "cockpit" });
+    run("layout.select", { stack: "centre", child: "world" });
+    run("layout.select", { stack: "panels", child: "panel-world" });
   }
 
   // pressWorld: the World button toggles. It opens the world view; pressed while the world view shows, it
@@ -778,11 +780,6 @@ export default class Burn extends View {
   backView(own) {
     const child = this.keptView(own);
     setShared("znd.view", child);
-    // The value "world" is the body child; every other value is a centre child of the cockpit.
-    if (child === "world") {
-      run("layout.select", { stack: "body", child: "world" });
-      return;
-    }
     run("layout.select", { stack: "body", child: "cockpit" });
     run("layout.select", { stack: "centre", child: child });
     if (child === "terminals") focusTerminal();

@@ -649,11 +649,6 @@ export default class Rules extends View {
     const v = String(shared("znd.view.before") || "terminals");
     const child = v !== "rules" && ["terminals", "settings", "burn", "git", "skills", "machine", "files", "run", "world"].indexOf(v) >= 0 ? v : "terminals";
     setShared("znd.view", child);
-    // The value "world" is the body child; every other value is a centre child of the cockpit.
-    if (child === "world") {
-      run("layout.select", { stack: "body", child: "world" });
-      return;
-    }
     run("layout.select", { stack: "body", child: "cockpit" });
     run("layout.select", { stack: "centre", child: child });
     if (child === "terminals") this.focusTerminal();

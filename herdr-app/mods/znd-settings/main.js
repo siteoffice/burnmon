@@ -59,6 +59,11 @@ function fmtAge(rules, sec) {
   return s + " s";
 }
 
+// saveLabel: the text of the foot button, "Save <tab>" (rule 19: Save names what it saves).
+function saveLabel(template, tab) {
+  return fill(template, { tab: tab });
+}
+
 function firstLine(text) {
   return String(text || "").split("\n").map((l) => l.trim()).filter((l) => l.length > 0)[0] || "";
 }
@@ -216,6 +221,7 @@ export default class ZndSettings extends View {
     this.loaded = false;
     this.busy = false;
     this.seenOpen = 0;
+    this.tab = "";
     this.strip = { phase: "empty", text: "", title: "", ok: true };
     this.stripSeq = 0;
     this.fhs = {};
@@ -517,13 +523,13 @@ export default class ZndSettings extends View {
     if (rep && Array.isArray(rep.settings)) {
       const enabled = !this.err;
       const cw = columnWidths(r, rep.settings);
-      let group = "";
+      // One tab per settings group, in report order; the rows of the selected tab only.
+      const groups = [];
+      for (const e of rep.settings) if (groups.indexOf(e.group) < 0) groups.push(e.group);
+      if (groups.indexOf(this.tab) < 0) this.tab = groups[0] || "";
+      rows.push(this.renderTabs(groups));
       for (const e of rep.settings) {
-        if (e.group !== group) {
-          group = e.group;
-          rows.push(div().id("group-" + group).h(r.row_px).px(10).flex().items_center().text_size(12).text_color(this.tok("text_muted")).child(group));
-        }
-        rows.push(this.renderRow(e, enabled, cw));
+        if (e.group === this.tab) rows.push(this.renderRow(e, enabled, cw));
       }
     } else if (!this.err) {
       rows.push(div().px(10).py(4).text_size(13).text_color(this.tok("text_muted")).child(this.loaded ? "No settings" : "Loading"));
@@ -542,6 +548,25 @@ export default class ZndSettings extends View {
       .child(this.renderHead())
       .child(v_flex().flex_1().children(rows))
       .child(this.renderStrip());
+  }
+
+  // renderTabs: the tab row, one button per settings group; the selected tab is the main button. A tab with a
+  // change waiting for Save shows it in its tooltip.
+  renderTabs(groups) {
+    const r = this.rules;
+    const pendingTab = this.pendingTab();
+    const row = h_flex().id("settings-tabs").h(r.row_px).px(8).gap(8).items_center().flex_none();
+    groups.forEach((g) => {
+      row.child(this.button("tab-" + g, g, (e, cx2) => { this.tab = g; cx2.notify(); }, true, undefined, g === pendingTab ? r.words.tab_pending : "", g === this.tab));
+    });
+    return row;
+  }
+
+  // pendingTab: the group of the setting with a change waiting for Save, or "".
+  pendingTab() {
+    const key = this.pendingKey();
+    const e = key && this.report && Array.isArray(this.report.settings) ? this.report.settings.find((x) => x.key === key) : null;
+    return e ? e.group : "";
   }
 
   renderHead() {
@@ -628,9 +653,11 @@ export default class ZndSettings extends View {
         box.child(div().truncate().text_size(12).text_color(color).tooltip(s.text).child(l));
       }
     }
+    const w = r.words;
+    const changed = s.phase === "dry";
     const buttons = h_flex().gap(8)
-      .child(this.button("strip-confirm", "Confirm", (e, cx2) => this.confirm(cx2), s.phase === "dry", undefined, "", true))
-      .child(this.button("strip-cancel", "Cancel", (e, cx2) => this.cancel(cx2)));
+      .child(this.button("strip-confirm", saveLabel(w.save_tab, this.tab), (e, cx2) => this.confirm(cx2), changed, undefined, w.save_off, true))
+      .child(this.button("strip-cancel", w.discard, (e, cx2) => this.cancel(cx2), changed, undefined, w.save_off));
     return box.child(buttons);
   }
 }

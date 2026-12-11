@@ -324,7 +324,7 @@ func TestDA04StationBack(t *testing.T) {
 		t.Error("pickPlace must show body child world, the centre child station left the layout")
 	}
 	gt := fnBody(t, src, "  goBackThemes() {", "\n  }\n")
-	if !strings.Contains(gt, `"world"`) || !strings.Contains(gt, `child: "world"`) {
-		t.Error("goBackThemes must return to body child world when the picker was opened from the world")
+	if strings.Contains(gt, `stack: "body", child: "world"`) || !strings.Contains(gt, `stack: "centre", child: child`) {
+		t.Error("goBackThemes must return to the centre child, the world view included (run B42)")
 	}
 }

@@ -42,6 +42,9 @@ func TestFoldAndRailSidesStartUnknown(t *testing.T) {
 // F2: every full view sizes its list column from the window width divided by the zoom.
 func TestEveryFullViewReadsTheLogicalWidth(t *testing.T) {
 	for _, m := range fullViewMods {
+		if m == "plan" {
+			continue // run B42: the Plan grid fills the body, it has no list column
+		}
 		src := modSource(t, m)
 		if strings.Contains(src, "listColumnPx(this.base.layout, this.winW)") {
 			t.Errorf("%s sizes the list column from the pane width, not the logical window width", m)

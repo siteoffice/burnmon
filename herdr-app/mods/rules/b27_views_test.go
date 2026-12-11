@@ -31,8 +31,12 @@ func TestEveryFullViewDrawsThroughFullLayout(t *testing.T) {
 		t.Run(v.mod+"."+v.method, func(t *testing.T) {
 			src := readFile(t, "../"+v.mod+"/main.js")
 			body := methodSource(t, src, v.method)
-			if !strings.Contains(body, "fullLayout(") {
-				t.Errorf("%s.%s does not draw through fullLayout", v.mod, v.method)
+			layout := "fullLayout("
+			if v.mod == "plan" {
+				layout = "planLayout(" // flagged exception, run B42: the grid fills the body
+			}
+			if !strings.Contains(body, layout) {
+				t.Errorf("%s.%s does not draw through %s", v.mod, v.method, layout)
 			}
 			if strings.Contains(body, "overflow_y_scrollbar") {
 				t.Errorf("%s.%s scrolls with overflow_y_scrollbar: the layout scrolls the list and the detail, both ways", v.mod, v.method)
@@ -63,7 +67,11 @@ func TestEveryFullViewModHasLayoutNumbers(t *testing.T) {
 		if err := json.Unmarshal([]byte(readFile(t, "../"+v.mod+"/rules.json")), &rj); err != nil {
 			t.Fatalf("%s rules.json: %v", v.mod, err)
 		}
-		if rj.FootRows < 6 {
+		minFoot := 6
+		if v.mod == "plan" {
+			minFoot = 2
+		}
+		if rj.FootRows < minFoot {
 			t.Errorf("%s: foot_rows %d, want at least 6", v.mod, rj.FootRows)
 		}
 		if rj.Grid.Gap == 0 {
@@ -85,7 +93,11 @@ func TestEveryFullViewPassesGridAndFootRows(t *testing.T) {
 		v := v
 		t.Run(v.mod+"."+v.method, func(t *testing.T) {
 			body := methodSource(t, readFile(t, "../"+v.mod+"/main.js"), v.method)
-			for _, want := range []string{"r.grid", "footRows:", "listPx:", "footEmpty:"} {
+			wants := []string{"r.grid", "footRows:", "listPx:", "footEmpty:"}
+			if v.mod == "plan" {
+				wants = []string{"r.grid", "footRows:", "dayRows:", "footEmpty:"}
+			}
+			for _, want := range wants {
 				if !strings.Contains(body, want) {
 					t.Errorf("%s.%s lacks %s in its fullLayout call", v.mod, v.method, want)
 				}

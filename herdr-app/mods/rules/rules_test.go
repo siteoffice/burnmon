@@ -470,8 +470,8 @@ func TestWiring(t *testing.T) {
 	if !strings.Contains(readFile(t, "main.js"), `["terminals", "settings", "burn", "git", "skills", "machine", "files", "run", "world"].indexOf(v)`) {
 		t.Error("Back must know the views it can return to, world included, and not rules")
 	}
-	if !regexp.MustCompile(`child === "world"[\s\S]{0,120}layout\.select", \{ stack: "body", child: "world"`).MatchString(readFile(t, "main.js")) {
-		t.Error("Back to the world view must select the body child world")
+	if strings.Contains(readFile(t, "main.js"), `child === "world"`) {
+		t.Error("Back to the world view goes through the centre path, with no body branch (run B42)")
 	}
 }
 

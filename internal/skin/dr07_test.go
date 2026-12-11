@@ -74,7 +74,7 @@ func TestTokenFileSkinTable(t *testing.T) {
 	want := map[string]struct {
 		label  string
 		radius int
-	}{"znd-dark": {"night", 9}, "znd-light": {"paper", 9}, "arcade": {"arcade", 0}}
+	}{"znd-dark": {"night", 9}, "znd-light": {"paper", 9}, "arcade": {"arcade", 0}, "afterhours": {"afterhours", 9}}
 	for k, w := range want {
 		e, ok := f.Skins[k]
 		if !ok {

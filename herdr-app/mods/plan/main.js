@@ -439,6 +439,22 @@ function fullLayout(ui, grid, parts) {
       .bg(ui.tok("surface_raised")).overflow_hidden().children(foot));
 }
 
+// planLayout: the Plan view (run B42, rule 9 wins over rule 21). Four parts in this order: a head row, the weeks grid
+// filling the body, the items of the selected day below it (dayRows grid rows high, scrolling inside itself) and a
+// foot strip across the whole width. parts: id, head, grid (children of the grid zone: notes, chips, the grid),
+// day (children), foot, footEmpty, footRows, dayRows, onWheel, onWidth.
+function planLayout(ui, grid, parts) {
+  const foot = parts.foot && parts.foot.length > 0 ? parts.foot : [parts.footEmpty];
+  return ui.v_flex().id(parts.id + "-root").size_full().bg(ui.tok("surface"))
+    .on_scroll_wheel((e, cx) => { if (parts.onWheel) parts.onWheel(e, cx); })
+    .on_size_change((size, cx) => { if (parts.onWidth) parts.onWidth(size.width, cx); })
+    .child(ui.h_flex().id(parts.id + "-head").h(grid.row + grid.gap).flex_none().px(grid.gap).gap(grid.gap).items_center().children(parts.head))
+    .child(ui.v_flex().id(parts.id + "-grid").flex_1().min_h(0).w_full().px(grid.gap).gap(grid.gap).children(parts.grid))
+    .child(ui.v_flex().id(parts.id + "-day").flex_none().h((parts.dayRows || 5) * grid.row).w_full().px(grid.gap).overflow_y_scrollbar().children(parts.day))
+    .child(ui.v_flex().id(parts.id + "-foot").w_full().h((parts.footRows || 6) * grid.row).flex_none().px(grid.gap)
+      .bg(ui.tok("surface_raised")).overflow_hidden().children(foot));
+}
+
 // Base helpers of run B36: sizes, fonts and the button colour come from the ZND token file, never from rules.json.
 // One copy per mod; the Go test TestBaseHelpersAreTheSameInEveryMod keeps the copies equal.
 function pickFont(list, known) {
@@ -673,16 +689,11 @@ export default class Plan extends View {
     if (address) run("pane.focus", { terminal: address });
   }
 
-  // back: the view before this one, else Terminals. The value "world" is the body child; every other value is a
-  // centre child of the cockpit.
+  // back: the view before this one, else Terminals. Every value is a centre child of the cockpit.
   back() {
     const v = String(shared("znd.view.before") || "terminals");
     const child = v !== VIEW && ["terminals", "settings", "burn", "git", "rules", "skills", "machine", "files", "review", "hub-pass", "run", "world"].indexOf(v) >= 0 ? v : "terminals";
     setShared("znd.view", child);
-    if (child === "world") {
-      run("layout.select", { stack: "body", child: "world" });
-      return;
-    }
     run("layout.select", { stack: "body", child: "cockpit" });
     run("layout.select", { stack: "centre", child: child });
     if (child === "terminals") this.focusTerminal();
@@ -863,10 +874,10 @@ export default class Plan extends View {
     const foot = doc && doc.has_plan ? [h_flex().h(r.row_px).flex_none().gap(8).items_center()
       .child(this.button("plan-open", w.open_plan, () => this.openInViewer(planFile(r, folder)), open.on && !!folder, true, open.reason))] : [];
     const ui = { v_flex: v_flex, h_flex: h_flex, div: div, tok: (n) => this.tok(n) };
-    return fullLayout(ui, r.grid, {
-      id: "plan", head: head, list: list, detail: this.renderDetail(doc, sh, now), foot: foot, footRows: r.foot_rows,
+    return planLayout(ui, r.grid, {
+      id: "plan", head: head, grid: list, day: this.renderDetail(doc, sh, now), foot: foot, footRows: r.foot_rows, dayRows: r.day_rows,
       footEmpty: this.mono(div().h(r.grid.row).flex().items_center().truncate().tooltip(w.foot_empty), 11, "text_muted").child(w.foot_empty),
-      listPx: listColumnPx(this.base.layout, logicalWidth(window, settings, this.winW)), onWheel: zoomWheelHandler(settings, this.base.zoom, run), listScroll: this.listScroll, detailScroll: this.detailScroll,
+      onWheel: zoomWheelHandler(settings, this.base.zoom, run),
       onWidth: (w, cx) => { if (Math.abs(w - this.winW) >= 1) { this.winW = w; cx.notify(); } },
     }).track_focus(this.focus)
       .on_mouse_down("back", () => this.back())

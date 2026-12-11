@@ -156,8 +156,8 @@ func TestSkinPickerSource(t *testing.T) {
 		t.Error("the skin picker asks no confirm: a look is undone with one more click")
 	}
 	view := fnBody(t, src, "  renderThemes(")
-	if !strings.Contains(view, "renderSkins(") || strings.Contains(view, "skins_later") {
-		t.Error("renderThemes must draw the Skins section through renderSkins and no longer say 'comes with the skins run'")
+	if !strings.Contains(view, "miniCockpit(") || strings.Contains(view, "skins_later") {
+		t.Error("renderThemes must draw the skin cards as miniature cockpits (run B42) and no longer say 'comes with the skins run'")
 	}
 	skins := fnBody(t, src, "  renderSkins(")
 	for _, need := range []string{"skin_herdr_keeps", "skin_current", "skin_light", "skin_dark", "tooltip(", "on_click", `"enter"`, "swatch"} {

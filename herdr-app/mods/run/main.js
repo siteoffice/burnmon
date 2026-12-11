@@ -701,16 +701,11 @@ export default class Run extends View {
     if (address) run("pane.focus", { terminal: address });
   }
 
-  // back: the view before this one, else Terminals. The value "world" is the body child; every other value is a
-  // centre child of the cockpit.
+  // back: the view before this one, else Terminals. Every value is a centre child of the cockpit.
   back() {
     const v = String(shared("znd.view.before") || "terminals");
     const child = v !== VIEW && ["terminals", "settings", "burn", "git", "rules", "skills", "machine", "files", "review", "plan", "hub-pass", "waits", "world"].indexOf(v) >= 0 ? v : "terminals";
     setShared("znd.view", child);
-    if (child === "world") {
-      run("layout.select", { stack: "body", child: "world" });
-      return;
-    }
     run("layout.select", { stack: "body", child: "cockpit" });
     run("layout.select", { stack: "centre", child: child });
     if (child === "terminals") this.focusTerminal();

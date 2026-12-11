@@ -22,7 +22,7 @@ func TestB22bToggleViewHelper(t *testing.T) {
 	if !strings.Contains(kept, `shared("znd.view.before")`) || !strings.Contains(back, "this.keptView(") {
 		t.Error("backView must read the slot znd.view.before through keptView")
 	}
-	for _, need := range []string{`"terminals"`, `layout.select`, `"world"`, "focusTerminal"} {
+	for _, need := range []string{`"terminals"`, `layout.select`, "focusTerminal"} {
 		if !strings.Contains(back, need) {
 			t.Errorf("backView lacks %q", need)
 		}

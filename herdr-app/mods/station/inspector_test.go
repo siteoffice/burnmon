@@ -382,12 +382,12 @@ func TestLayoutHasStationAndInspector(t *testing.T) {
 	// main.js, because the probe pane of every look turn shows it with the props demo and scene).
 	st := byID["world"]
 	props, _ := st.Content["props"].(map[string]any)
-	if st.Content["mod"] != "station" || props["view"] != "floor" || parent["world"] != "body" {
-		t.Errorf("world block = %+v, want mod station, view floor, inside body", st)
+	if st.Content["mod"] != "station" || props["view"] != "floor" || parent["world"] != "centre" {
+		t.Errorf("world block = %+v, want mod station, view floor, inside centre", st)
 	}
 	body := byID["body"]
-	if body.Type != "stack" || body.Active != "cockpit" || len(body.Children) != 2 || body.Children[0].ID != "cockpit" || body.Children[1].ID != "world" {
-		t.Errorf("body must be a stack on cockpit with cockpit, world: %+v", body)
+	if body.Type != "stack" || body.Active != "cockpit" || len(body.Children) != 1 || body.Children[0].ID != "cockpit" {
+		t.Errorf("body must be a stack on cockpit with cockpit only: %+v", body)
 	}
 	centre := byID["centre"]
 	if centre.Active != "terminals" || centre.Children[0].ID != "terminals" || centre.Children[1].ID != "settings" {

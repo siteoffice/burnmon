@@ -125,16 +125,16 @@ func TestB22b4WorldTwoPresses(t *testing.T) {
 	}
 }
 
-// F2: the banner opens a panel while the world view shows. The cockpit shows again, so the view is the
-// one kept before the world view, and the next World press opens the world view (it is not lost).
-func TestB22b4BannerPanelOutOfWorldView(t *testing.T) {
-	calls, st := runRail(t, `press(SETTINGS); press(WORLD); t.showPanel("waits", "panel-waits"); press(WORLD);`)
-	if st["znd.view"] != "world" || lastCall(calls) != "layout.select body=world" {
-		t.Errorf("view=%q last=%q, want the world view shown again", st["znd.view"], lastCall(calls))
+// F2 (run B42): World is a centre child, so the banner opening a panel changes the dock only. The view stays
+// the world view, and the next World press goes back to the view kept before it.
+func TestB22b4BannerPanelBesideWorldView(t *testing.T) {
+	_, st := runRail(t, `press(SETTINGS); press(WORLD); t.showPanel("waits", "panel-waits");`)
+	if st["znd.view"] != "world" {
+		t.Errorf("after the banner press view=%q, want the world view to keep showing", st["znd.view"])
 	}
-	_, st = runRail(t, `press(SETTINGS); press(WORLD); t.showPanel("waits", "panel-waits");`)
-	if st["znd.view"] != "settings" {
-		t.Errorf("after the banner press view=%q, want settings (the centre child that shows)", st["znd.view"])
+	calls, st := runRail(t, `press(SETTINGS); press(WORLD); t.showPanel("waits", "panel-waits"); press(WORLD);`)
+	if st["znd.view"] != "settings" || lastCall(calls) != "layout.select centre=settings" {
+		t.Errorf("view=%q last=%q, want back to settings", st["znd.view"], lastCall(calls))
 	}
 }
 
