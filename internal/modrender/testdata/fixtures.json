@@ -1,0 +1,634 @@
+{
+ "world": {
+  "spaces": [
+   {
+    "id": "s1",
+    "name": "Work",
+    "tabs": [
+     {
+      "id": "t1",
+      "index": 0,
+      "name": "build",
+      "named": true
+     },
+     {
+      "id": "t2",
+      "index": 1,
+      "name": "2",
+      "named": false
+     },
+     {
+      "id": "t14",
+      "index": 4,
+      "name": "4",
+      "named": true
+     },
+     {
+      "id": "t15",
+      "index": 5,
+      "name": "5",
+      "named": false
+     },
+     {
+      "id": "t16",
+      "index": 6,
+      "name": "6",
+      "named": true
+     },
+     {
+      "id": "t17",
+      "index": 7,
+      "name": "7",
+      "named": false
+     },
+     {
+      "id": "t18",
+      "index": 8,
+      "name": "8",
+      "named": true
+     },
+     {
+      "id": "t19",
+      "index": 9,
+      "name": "9",
+      "named": false
+     },
+     {
+      "id": "t20",
+      "index": 10,
+      "name": "10",
+      "named": true
+     },
+     {
+      "id": "t21",
+      "index": 11,
+      "name": "11",
+      "named": false
+     },
+     {
+      "id": "t22",
+      "index": 12,
+      "name": "12",
+      "named": true
+     },
+     {
+      "id": "t23",
+      "index": 13,
+      "name": "13",
+      "named": false
+     },
+     {
+      "id": "t24",
+      "index": 14,
+      "name": "14",
+      "named": true
+     },
+     {
+      "id": "t25",
+      "index": 15,
+      "name": "15",
+      "named": false
+     },
+     {
+      "id": "t26",
+      "index": 16,
+      "name": "16",
+      "named": true
+     },
+     {
+      "id": "t27",
+      "index": 17,
+      "name": "17",
+      "named": false
+     },
+     {
+      "id": "t28",
+      "index": 18,
+      "name": "18",
+      "named": true
+     },
+     {
+      "id": "t29",
+      "index": 19,
+      "name": "19",
+      "named": false
+     }
+    ],
+    "folder": "C:/fixture/project-a"
+   },
+   {
+    "id": "s2",
+    "name": "Other",
+    "tabs": [
+     {
+      "id": "t3",
+      "index": 0,
+      "name": "3",
+      "named": false
+     }
+    ],
+    "folder": "C:/fixture/other"
+   }
+  ],
+  "agents": [
+   {
+    "address": "s1/t1/p1",
+    "space": "s1",
+    "tab": "t1",
+    "tab_index": 0,
+    "seq": 1,
+    "status": "working",
+    "since": 1760000000000,
+    "program": {
+     "name": "claude"
+    },
+    "title": "build",
+    "pane_name": "build",
+    "cwd": "C:/fixture/project-a",
+    "pid": 4100
+   },
+   {
+    "address": "s1/t2/p2",
+    "space": "s1",
+    "tab": "t2",
+    "tab_index": 1,
+    "seq": 2,
+    "status": "blocked",
+    "since": 1760000000000,
+    "program": {
+     "name": "codex"
+    },
+    "title": "ask",
+    "pane_name": "ask",
+    "cwd": "C:/fixture/project-b",
+    "pid": 4200
+   },
+   {
+    "address": "s2/t3/p3",
+    "space": "s2",
+    "tab": "t3",
+    "tab_index": 0,
+    "seq": 3,
+    "status": "idle",
+    "since": 1760000000000,
+    "program": {
+     "name": "claude"
+    },
+    "title": "idle",
+    "pane_name": "idle",
+    "cwd": "C:/fixture/project-c",
+    "pid": 4300
+   },
+   {
+    "address": "s1/t14/p4",
+    "space": "s1",
+    "tab": "t14",
+    "tab_index": 4,
+    "seq": 4,
+    "status": "working",
+    "since": 1760000000000,
+    "program": {
+     "name": "codex"
+    },
+    "title": "job 4",
+    "pane_name": "n4",
+    "cwd": "C:/fixture/p4",
+    "pid": 5004
+   },
+   {
+    "address": "s1/t15/p5",
+    "space": "s1",
+    "tab": "t15",
+    "tab_index": 5,
+    "seq": 5,
+    "status": "blocked",
+    "since": 1760000000000,
+    "program": {
+     "name": "claude"
+    },
+    "title": "job 5",
+    "pane_name": "n5",
+    "cwd": "C:/fixture/p5",
+    "pid": 5005
+   },
+   {
+    "address": "s1/t16/p6",
+    "space": "s1",
+    "tab": "t16",
+    "tab_index": 6,
+    "seq": 6,
+    "status": "idle",
+    "since": 1760000000000,
+    "program": {
+     "name": "codex"
+    },
+    "title": "job 6",
+    "pane_name": "n6",
+    "cwd": "C:/fixture/p6",
+    "pid": 5006
+   },
+   {
+    "address": "s1/t17/p7",
+    "space": "s1",
+    "tab": "t17",
+    "tab_index": 7,
+    "seq": 7,
+    "status": "done",
+    "since": 1760000000000,
+    "program": {
+     "name": "claude"
+    },
+    "title": "job 7",
+    "pane_name": "n7",
+    "cwd": "C:/fixture/p7",
+    "pid": 5007
+   },
+   {
+    "address": "s1/t18/p8",
+    "space": "s1",
+    "tab": "t18",
+    "tab_index": 8,
+    "seq": 8,
+    "status": "working",
+    "since": 1760000000000,
+    "program": {
+     "name": "codex"
+    },
+    "title": "job 8",
+    "pane_name": "n8",
+    "cwd": "C:/fixture/p8",
+    "pid": 5008
+   },
+   {
+    "address": "s1/t19/p9",
+    "space": "s1",
+    "tab": "t19",
+    "tab_index": 9,
+    "seq": 9,
+    "status": "blocked",
+    "since": 1760000000000,
+    "program": {
+     "name": "claude"
+    },
+    "title": "job 9",
+    "pane_name": "n9",
+    "cwd": "C:/fixture/p9",
+    "pid": 5009
+   },
+   {
+    "address": "s1/t20/p10",
+    "space": "s1",
+    "tab": "t20",
+    "tab_index": 10,
+    "seq": 10,
+    "status": "idle",
+    "since": 1760000000000,
+    "program": {
+     "name": "codex"
+    },
+    "title": "job 10",
+    "pane_name": "n10",
+    "cwd": "C:/fixture/p10",
+    "pid": 5010
+   },
+   {
+    "address": "s1/t21/p11",
+    "space": "s1",
+    "tab": "t21",
+    "tab_index": 11,
+    "seq": 11,
+    "status": "done",
+    "since": 1760000000000,
+    "program": {
+     "name": "claude"
+    },
+    "title": "job 11",
+    "pane_name": "n11",
+    "cwd": "C:/fixture/p11",
+    "pid": 5011
+   },
+   {
+    "address": "s1/t22/p12",
+    "space": "s1",
+    "tab": "t22",
+    "tab_index": 12,
+    "seq": 12,
+    "status": "working",
+    "since": 1760000000000,
+    "program": {
+     "name": "codex"
+    },
+    "title": "job 12",
+    "pane_name": "n12",
+    "cwd": "C:/fixture/p12",
+    "pid": 5012
+   },
+   {
+    "address": "s1/t23/p13",
+    "space": "s1",
+    "tab": "t23",
+    "tab_index": 13,
+    "seq": 13,
+    "status": "blocked",
+    "since": 1760000000000,
+    "program": {
+     "name": "claude"
+    },
+    "title": "job 13",
+    "pane_name": "n13",
+    "cwd": "C:/fixture/p13",
+    "pid": 5013
+   },
+   {
+    "address": "s1/t24/p14",
+    "space": "s1",
+    "tab": "t24",
+    "tab_index": 14,
+    "seq": 14,
+    "status": "idle",
+    "since": 1760000000000,
+    "program": {
+     "name": "codex"
+    },
+    "title": "job 14",
+    "pane_name": "n14",
+    "cwd": "C:/fixture/p14",
+    "pid": 5014
+   },
+   {
+    "address": "s1/t25/p15",
+    "space": "s1",
+    "tab": "t25",
+    "tab_index": 15,
+    "seq": 15,
+    "status": "done",
+    "since": 1760000000000,
+    "program": {
+     "name": "claude"
+    },
+    "title": "job 15",
+    "pane_name": "n15",
+    "cwd": "C:/fixture/p15",
+    "pid": 5015
+   },
+   {
+    "address": "s1/t26/p16",
+    "space": "s1",
+    "tab": "t26",
+    "tab_index": 16,
+    "seq": 16,
+    "status": "working",
+    "since": 1760000000000,
+    "program": {
+     "name": "codex"
+    },
+    "title": "job 16",
+    "pane_name": "n16",
+    "cwd": "C:/fixture/p16",
+    "pid": 5016
+   },
+   {
+    "address": "s1/t27/p17",
+    "space": "s1",
+    "tab": "t27",
+    "tab_index": 17,
+    "seq": 17,
+    "status": "blocked",
+    "since": 1760000000000,
+    "program": {
+     "name": "claude"
+    },
+    "title": "job 17",
+    "pane_name": "n17",
+    "cwd": "C:/fixture/p17",
+    "pid": 5017
+   },
+   {
+    "address": "s1/t28/p18",
+    "space": "s1",
+    "tab": "t28",
+    "tab_index": 18,
+    "seq": 18,
+    "status": "idle",
+    "since": 1760000000000,
+    "program": {
+     "name": "codex"
+    },
+    "title": "job 18",
+    "pane_name": "n18",
+    "cwd": "C:/fixture/p18",
+    "pid": 5018
+   },
+   {
+    "address": "s1/t29/p19",
+    "space": "s1",
+    "tab": "t29",
+    "tab_index": 19,
+    "seq": 19,
+    "status": "done",
+    "since": 1760000000000,
+    "program": {
+     "name": "claude"
+    },
+    "title": "job 19",
+    "pane_name": "n19",
+    "cwd": "C:/fixture/p19",
+    "pid": 5019
+   }
+  ],
+  "panes": [],
+  "terminals": [
+   {
+    "address": "s1/t1/p1",
+    "space": "s1",
+    "tab": "t1",
+    "pid": 4101,
+    "foreground": {
+     "pid": 4100
+    }
+   },
+   {
+    "address": "s1/t2/p2",
+    "space": "s1",
+    "tab": "t2",
+    "pid": 4201,
+    "foreground": {
+     "pid": 4200
+    }
+   },
+   {
+    "address": "s2/t3/p3",
+    "space": "s2",
+    "tab": "t3",
+    "pid": 4301,
+    "foreground": {
+     "pid": 4300
+    }
+   },
+   {
+    "address": "s1/t14/p4",
+    "space": "s1",
+    "tab": "t14",
+    "pid": 5005,
+    "foreground": {
+     "pid": 5004
+    }
+   },
+   {
+    "address": "s1/t15/p5",
+    "space": "s1",
+    "tab": "t15",
+    "pid": 5006,
+    "foreground": {
+     "pid": 5005
+    }
+   },
+   {
+    "address": "s1/t16/p6",
+    "space": "s1",
+    "tab": "t16",
+    "pid": 5007,
+    "foreground": {
+     "pid": 5006
+    }
+   },
+   {
+    "address": "s1/t17/p7",
+    "space": "s1",
+    "tab": "t17",
+    "pid": 5008,
+    "foreground": {
+     "pid": 5007
+    }
+   },
+   {
+    "address": "s1/t18/p8",
+    "space": "s1",
+    "tab": "t18",
+    "pid": 5009,
+    "foreground": {
+     "pid": 5008
+    }
+   },
+   {
+    "address": "s1/t19/p9",
+    "space": "s1",
+    "tab": "t19",
+    "pid": 5010,
+    "foreground": {
+     "pid": 5009
+    }
+   },
+   {
+    "address": "s1/t20/p10",
+    "space": "s1",
+    "tab": "t20",
+    "pid": 5011,
+    "foreground": {
+     "pid": 5010
+    }
+   },
+   {
+    "address": "s1/t21/p11",
+    "space": "s1",
+    "tab": "t21",
+    "pid": 5012,
+    "foreground": {
+     "pid": 5011
+    }
+   },
+   {
+    "address": "s1/t22/p12",
+    "space": "s1",
+    "tab": "t22",
+    "pid": 5013,
+    "foreground": {
+     "pid": 5012
+    }
+   },
+   {
+    "address": "s1/t23/p13",
+    "space": "s1",
+    "tab": "t23",
+    "pid": 5014,
+    "foreground": {
+     "pid": 5013
+    }
+   },
+   {
+    "address": "s1/t24/p14",
+    "space": "s1",
+    "tab": "t24",
+    "pid": 5015,
+    "foreground": {
+     "pid": 5014
+    }
+   },
+   {
+    "address": "s1/t25/p15",
+    "space": "s1",
+    "tab": "t25",
+    "pid": 5016,
+    "foreground": {
+     "pid": 5015
+    }
+   },
+   {
+    "address": "s1/t26/p16",
+    "space": "s1",
+    "tab": "t26",
+    "pid": 5017,
+    "foreground": {
+     "pid": 5016
+    }
+   },
+   {
+    "address": "s1/t27/p17",
+    "space": "s1",
+    "tab": "t27",
+    "pid": 5018,
+    "foreground": {
+     "pid": 5017
+    }
+   },
+   {
+    "address": "s1/t28/p18",
+    "space": "s1",
+    "tab": "t28",
+    "pid": 5019,
+    "foreground": {
+     "pid": 5018
+    }
+   },
+   {
+    "address": "s1/t29/p19",
+    "space": "s1",
+    "tab": "t29",
+    "pid": 5020,
+    "foreground": {
+     "pid": 5019
+    }
+   }
+  ]
+ },
+ "next-move": {
+  "full": [
+   {
+    "match": "waits --json",
+    "stdout": "{\"wait_items\":[{\"kind\":\"prompt\",\"id\":\"agentview:pid:4200\",\"title\":\"Run the build?\",\"project\":\"project-b\",\"detail\":\"\",\"since\":\"2026-12-11T10:00:00Z\",\"age_seconds\":600,\"source\":\"agentview\",\"group\":\"blocked\",\"holds\":1},{\"kind\":\"session\",\"id\":\"session:anthropic:abc\",\"title\":\"waits on you\",\"project\":\"\",\"since\":\"2026-12-11T10:00:00Z\",\"age_seconds\":300,\"source\":\"graph\",\"group\":\"blocked\",\"holds\":1,\"cwd_unused\":\"\"}],\"wait_counts\":{\"blocked\":2,\"your_turn\":0,\"done\":0},\"next_move\":null}"
+   }
+  ]
+ },
+ "git": {
+  "full": [
+   {
+    "match": "review show",
+    "hang": true
+   },
+   {
+    "match": "git list --json",
+    "stdout": "{\"read_at\":\"2027-12-11T22:36:11.971Z\",\"repos\":[{\"id\":\"r1\",\"name\":\"repo-one\",\"path\":\"C:/fixture/repo-one\",\"github\":true,\"prs\":2,\"missing\":false},{\"id\":\"r2\",\"name\":\"repo-two\",\"path\":\"C:/fixture/repo-two\",\"github\":true,\"prs\":1,\"missing\":false},{\"id\":\"r3\",\"name\":\"repo-three\",\"path\":\"C:/fixture/repo-three\",\"github\":true,\"prs\":0,\"missing\":false}]}"
+   }
+  ]
+ }
+}

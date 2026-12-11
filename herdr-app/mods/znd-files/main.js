@@ -609,6 +609,20 @@ function moreBelow(handle, pitch) {
   return "{n} more below".replace("{n}", String(Math.ceil(left / pitch)));
 }
 
+// readingMark (run B44): a small mark that moves next to the words "reading <source>" while a read is open. It moves by
+// opacity only, which reduced motion keeps (DESIGN.md, Motion); with reduced motion on it stands still. It sits beside
+// the words and never over a whole section (DESIGN.md, never list). The caller passes its motion flag (this.motion).
+function isReading(text) { return /^reading\b/i.test(String(text || "")); }
+function readingMark(colour, motion) {
+  return div().w(6).h(6).flex_none().rounded(3).bg(colour)
+    .when(!motion, (el) => el.opacity(0.6))
+    // this.motion
+    .when(motion, (el) => el.opacity(0.25).loop("opacity", { from: 0.25, to: 1, period: 900, easing: "ease-in-out" }));
+}
+function readingText(text, colour, motion) {
+  return isReading(text) ? h_flex().gap(6).items_center().child(readingMark(colour, motion)).child(String(text)) : text;
+}
+
 export default class ZndFiles extends View {
   init(initProps, cx) {
     const given = props() || initProps || {};
@@ -978,7 +992,7 @@ export default class ZndFiles extends View {
       .bg(this.tok(s.card.bg)).border_1().border_color(this.tok(s.card.line_colour)).overflow_hidden();
     const doc = st && st.doc;
     if (!doc || (doc.store && doc.store !== "read")) {
-      card.child(this.mono(div().h(r.grid.row).flex().items_center().truncate().tooltip(count.text), 13, count.tone).child(count.text));
+      card.child(this.mono(div().h(r.grid.row).flex().items_center().truncate().tooltip(count.text), 13, count.tone).child(readingText(count.text, this.tok("text_muted"), !this.rules.reduced_motion)));
       const tail = st && st.err ? pathNote(r, st.err) : "";
       if (tail) card.child(this.ui(div().h(r.grid.row * 2).tooltip(tail), 11, "text_muted").child(tail));
     } else {
@@ -1009,7 +1023,7 @@ export default class ZndFiles extends View {
     const busy = isBusy(r, st, now);
     const head = [
       this.button("files-back", w.back, () => this.back(), true, true),
-      this.mono(div().flex_1().truncate().tooltip(count.text + (tail ? " | " + tail : "")), 12, count.tone).child(count.text),
+      this.mono(div().flex_1().truncate().tooltip(count.text + (tail ? " | " + tail : "")), 12, count.tone).child(readingText(count.text, this.tok("text_muted"), !this.rules.reduced_motion)),
       this.button("files-refresh", w.refresh, (e, cx2) => this.refresh(cx2), !busy, true, w.reading),
     ];
     const sel = this.sel;

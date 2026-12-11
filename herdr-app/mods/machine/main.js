@@ -173,6 +173,14 @@ function shortValue(rules, check) {
   return numText(check.value) + "/" + numText(line);
 }
 
+// valueCellPx: the width of the value cell of the checks list: wide enough for the longest value against its limit
+// on one line ("139.3/150"), never less than the least cell. A value that wraps onto two lines breaks the dense row.
+function valueCellPx(rules, checks) {
+  let chars = 0;
+  for (const c of checks || []) chars = Math.max(chars, shortValue(rules, c).length);
+  return Math.max(rules.value_cell_min_px, Math.ceil(chars * rules.value_char_px) + 4);
+}
+
 // laneBarModel: the pair of bars of a lane, CPU cores and memory, each scaled to the biggest lane of the list
 // (at least 1 core and 100 MB, so a small machine load never fills a bar). chosen by lane A, for the gate: a
 // lane has no line of its own, so its bars compare lanes.
@@ -595,6 +603,20 @@ function moreBelow(handle, pitch) {
   return "{n} more below".replace("{n}", String(Math.ceil(left / pitch)));
 }
 
+// readingMark (run B44): a small mark that moves next to the words "reading <source>" while a read is open. It moves by
+// opacity only, which reduced motion keeps (DESIGN.md, Motion); with reduced motion on it stands still. It sits beside
+// the words and never over a whole section (DESIGN.md, never list). The caller passes its motion flag (this.motion).
+function isReading(text) { return /^reading\b/i.test(String(text || "")); }
+function readingMark(colour, motion) {
+  return div().w(6).h(6).flex_none().rounded(3).bg(colour)
+    .when(!motion, (el) => el.opacity(0.6))
+    // this.motion
+    .when(motion, (el) => el.opacity(0.25).loop("opacity", { from: 0.25, to: 1, period: 900, easing: "ease-in-out" }));
+}
+function readingText(text, colour, motion) {
+  return isReading(text) ? h_flex().gap(6).items_center().child(readingMark(colour, motion)).child(String(text)) : text;
+}
+
 export default class Machine extends View {
   init(initProps, cx) {
     const given = props() || initProps || {};
@@ -872,7 +894,7 @@ export default class Machine extends View {
       .bg(this.tok(s.card.bg)).border_1().border_color(this.tok(s.card.line_colour)).overflow_hidden();
     const note = noticeOf(r, st);
     if (note) {
-      card.child(this.ui(div().h(r.grid.row).flex().items_center().truncate().tooltip(note.head), 13, note.token).child(note.head));
+      card.child(this.ui(div().h(r.grid.row).flex().items_center().truncate().tooltip(note.head), 13, note.token).child(readingText(note.head, this.tok("text_muted"), !this.rules.reduced_motion)));
       if (note.tail) card.child(this.ui(div().h(r.grid.row * 2).tooltip(note.tail), 11, "text_muted").child(note.tail));
     } else {
       const line = headline(r, m.checks, m.wv);
@@ -924,7 +946,7 @@ export default class Machine extends View {
     ];
     let list;
     if (note) {
-      list = [this.ui(div().p(10).truncate().tooltip(note.head), 13, note.token).child(note.head),
+      list = [this.ui(div().p(10).truncate().tooltip(note.head), 13, note.token).child(readingText(note.head, this.tok("text_muted"), !this.rules.reduced_motion)),
         this.ui(div().px(10).truncate().tooltip(note.tail), 12, "text_muted").child(note.tail)];
     } else {
       const line = allOk(m.checks, m.lanes) ? r.view_words.empty : headline(r, m.checks, m.wv);
@@ -964,6 +986,7 @@ export default class Machine extends View {
   renderChecks(checks, sel) {
     const r = this.rules;
     const c = r.checks_columns;
+    const cell = valueCellPx(r, checks);
     const rows = checks.map((check) => {
       const key = checkKey(check);
       const selected = sel && checkKey(sel) === key && this.detailOf === "check";
@@ -978,9 +1001,9 @@ export default class Machine extends View {
         .tooltip(lineText(r, check) ? value + " | " + lineText(r, check) : value)
         .child(this.mono(div().w(104).flex_none().tooltip(check.verdict), 11, verdictToken(r, check.verdict)).child(verdictMark(r, check.verdict) + " " + verdictWord(r, check.verdict)))
         .child(this.cond(div().flex_1().min_w(0).truncate(), 12, "text").child(check.id + " " + check.name))
-        .child(this.mono(div().w(56).flex_none().tooltip(value), 11, "text_muted").child(shortValue(r, check)));
+        .child(this.mono(div().w(cell).flex_none().whitespace_nowrap().tooltip(value), 11, "text_muted").child(shortValue(r, check)));
     });
-    return [this.column(c, [[c[0].toUpperCase(), 104], [c[1].toUpperCase()], [c[2].toUpperCase(), 56]])].concat(rows);
+    return [this.column(c, [[c[0].toUpperCase(), 104], [c[1].toUpperCase()], [c[2].toUpperCase(), cell]])].concat(rows);
   }
 
   // renderLanes: one dense row per lane, the most cores first. The list scrolls inside itself.

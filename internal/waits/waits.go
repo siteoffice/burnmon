@@ -493,7 +493,7 @@ func Build(in Input) (wait, outcomes []Item) {
 			}
 		}
 		spec, result := specResult(key)
-		put(mkSession(mk(kind, key, lastFolder(a.Cwd), "", detail, since, spec, result, SourceAgentView), since, key))
+		put(mkSession(mk(kind, key, lastFolder(a.Cwd), lastFolder(a.Cwd), detail, since, spec, result, SourceAgentView), since, key))
 	}
 	for _, id := range sessionOrder {
 		ents = append(ents, sessions[id])
@@ -541,7 +541,7 @@ func Build(in Input) (wait, outcomes []Item) {
 			since = now
 		}
 		spec, result := specResult(key)
-		putTurn(mkSession(mk(KindYourTurn, key, lastFolder(a.Cwd), "", "", since, spec, result, SourceAgentView), since, key))
+		putTurn(mkSession(mk(KindYourTurn, key, lastFolder(a.Cwd), lastFolder(a.Cwd), "", since, spec, result, SourceAgentView), since, key))
 	}
 	for _, id := range yourOrder {
 		ents = append(ents, yourTurn[id])

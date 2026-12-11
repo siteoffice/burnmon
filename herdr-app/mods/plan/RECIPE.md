@@ -35,7 +35,7 @@ A single click on a chip, a day cell or a week label selects it. A single click 
 
 No button changes a file. There is no button to add or move a date in version 1.
 
-Redraw: `znd plan show --json` runs when the view opens, then 60 s after the last run ended while the view shows, and at once on Refresh. A timer of 5 s only decides whether a run is due. A hidden window and a hidden view skip the tick. A run that started earlier never overwrites the answer of a later one (start-time compare). The selection survives a redraw when its date, day or week still exists.
+Redraw: `znd plan show --json --company` runs when the view opens, then 60 s after the last run ended while the view shows, and at once on Refresh. A timer of 5 s only decides whether a run is due. A hidden window and a hidden view skip the tick. A run that started earlier never overwrites the answer of a later one (start-time compare). The selection survives a redraw when its date, day or week still exists.
 
 - **Fixed lines** (recipe format part 2). `RECIPE.md` holds these two lines, each on its own line:
 

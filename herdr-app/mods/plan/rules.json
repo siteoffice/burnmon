@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "program": "znd",
-  "argv": ["plan", "show", "--json"],
+  "argv": ["plan", "show", "--json", "--company"],
   "reads": ["catalog.json", "tokens/znd.json"],
   "herdr_commands": ["pane.split", "pane.close"],
   "plan_file": "siteoffice.plan.json",

@@ -6,7 +6,7 @@
 // live in rules.json, which the Go tests check; this file only applies them.
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
-import { appHome, home, exec, readTextFile, watchFolder, checking, theme, run, props, shared, setShared, agents, spaces, panes, focused, settings, fonts } from "herdr";
+import { appHome, home, exec, readTextFile, watchFolder, checking, theme, run, props, shared, setShared, agents, terminals, spaces, panes, focused, settings, fonts } from "herdr";
 
 const CMD_SLOT = "znd.next-move.command";
 const SEL_SLOT = "znd.next-move.selected";
@@ -84,7 +84,7 @@ function unitLine(rules, statuses) {
 // verdict buttons of rules.json, Approve the one main action; any other item: Open).
 function bannerState(rules, st, item, last) {
   const w = rules.chrome_words;
-  const sentence = (m) => (m.project ? fill(rules.sentence_form, { project: m.project, title: m.title }) : m.title);
+  const sentence = (m) => (m.project && m.project !== m.title ? fill(rules.sentence_form, { project: m.project, title: m.title }) : m.title);
   // The head stays "Foreman not reached"; what to do comes from the cause (znd missing, timed out), the fixed words only when there is none.
   if (st.err) return { state: "error", text: w.banner_error, todo: st.err.text || w.banner_error_todo, secondary: "", off: true, tip: st.err.text || "", buttons: [] };
   if (!st.loaded) return { state: "loading", text: last ? sentence(last) : "", todo: "", secondary: w.banner_loading, off: true, tip: "", buttons: [] };
@@ -488,6 +488,20 @@ function moreBelow(handle, pitch) {
   return "{n} more below".replace("{n}", String(Math.ceil(left / pitch)));
 }
 
+// readingMark (run B44): a small mark that moves next to the words "reading <source>" while a read is open. It moves by
+// opacity only, which reduced motion keeps (DESIGN.md, Motion); with reduced motion on it stands still. It sits beside
+// the words and never over a whole section (DESIGN.md, never list). The caller passes its motion flag (this.motion).
+function isReading(text) { return /^reading\b/i.test(String(text || "")); }
+function readingMark(colour, motion) {
+  return div().w(6).h(6).flex_none().rounded(3).bg(colour)
+    .when(!motion, (el) => el.opacity(0.6))
+    // this.motion
+    .when(motion, (el) => el.opacity(0.25).loop("opacity", { from: 0.25, to: 1, period: 900, easing: "ease-in-out" }));
+}
+function readingText(text, colour, motion) {
+  return isReading(text) ? h_flex().gap(6).items_center().child(readingMark(colour, motion)).child(String(text)) : text;
+}
+
 export default class NextMove extends View {
   init(initProps, cx) {
     // The layout props come from props() (herdr.d.ts); the first argument of init
@@ -844,10 +858,45 @@ export default class NextMove extends View {
     return item.spec_path || item.result_path || "";
   }
 
+  // agentFor: the Herdr agent a wait belongs to, for a wait that has no file. An agentview wait carries the pid of its
+  // session in its id: the agent whose terminal runs that pid. Any other wait that names a project finds an agent
+  // in the unit of that project (its folder or its name), the one that needs you first.
+  agentFor(item) {
+    if (!item) return null;
+    const list = agents() || [];
+    const id = String(item.id || "");
+    const prefix = this.rules.agentview_prefix;
+    if (id.indexOf(prefix) === 0) {
+      const pid = id.slice(prefix.length);
+      for (const a of list) {
+        const t = (terminals() || []).find((x) => x.address === a.address);
+        if (t && ((t.foreground && String(t.foreground.pid) === pid) || String(t.pid) === pid)) return a;
+      }
+    }
+    const project = String(item.project || "").toLowerCase();
+    if (!project) return null;
+    const mine = list.filter((a) => {
+      const sp = (spaces() || []).find((x) => x.id === a.space);
+      const folder = sp && sp.folder ? String(sp.folder).replace(/[\\/]+$/, "").split(/[\\/]/).pop() : "";
+      return folder.toLowerCase() === project || String(a.space_name || "").toLowerCase() === project;
+    });
+    return mine.find((a) => a.status === "blocked") || mine[0] || null;
+  }
+
+  // openable: Open does something for this wait: it has a file for the viewer, or an agent to focus.
+  openable(item) {
+    return !!item && (!!this.itemFile(item) || !!this.agentFor(item));
+  }
+
+  // openItem: a wait with a file opens it in the viewer; any other wait focuses the terminal of its agent.
   openItem(item) {
     const file = this.itemFile(item);
-    if (!file) return;
-    this.openInViewer("znd-viewer", file);
+    if (file) {
+      this.openInViewer("znd-viewer", file);
+      return;
+    }
+    const a = this.agentFor(item);
+    if (a) this.openAgent(a);
   }
 
   // openInViewer: show Terminals first when a centre view covers them, then open the viewer beside a terminal.
@@ -1109,8 +1158,8 @@ export default class NextMove extends View {
       const head = view.text || view.secondary;
       const sub = view.text ? view.secondary : "";
       return bar
-        .child(this.styled(div().flex_1().truncate().tooltip(head), Object.assign({}, s.sentence, { colour: "text_muted" })).child(head))
-        .when(!!sub, (el) => el.child(this.styled(div().flex_none().tooltip(sub), Object.assign({}, s.meta, { colour: "text_muted" })).child(sub)))
+        .child(this.styled(div().flex_1().truncate().tooltip(head), Object.assign({}, s.sentence, { colour: "text_muted" })).child(readingText(head, this.tok("text_muted"), !this.rules.reduced_motion)))
+        .when(!!sub, (el) => el.child(this.styled(div().flex_none().tooltip(sub), Object.assign({}, s.meta, { colour: "text_muted" })).child(readingText(sub, this.tok("text_muted"), !this.rules.reduced_motion))))
         .when(!!st.slowNote, (el) => el.child(this.slowChild()));
     }
     // The sentence "<project> asks: <title>", or the title alone with no project; the kind word
@@ -1125,7 +1174,7 @@ export default class NextMove extends View {
         this.showPanel("waits", "panel-waits");
       };
       const spec = this.isSpecGate(item);
-      const on = !demo && !view.off && (spec || !!this.itemFile(item));
+      const on = !demo && !view.off && (b.id === "open" ? this.openable(item) : spec || !!this.itemFile(item));
       const tip = demo ? this.rules.demo_tip : view.off ? view.tip : this.rules.no_file_text;
       return this.button(id, b.label, press, on, tip, b.main);
     });
@@ -1231,7 +1280,7 @@ export default class NextMove extends View {
           .when(!!ctx, (el) => el.child(this.styled(div().flex_none().tooltip(ctx.tip), { size: 11, mono: true, colour: ctx.warn ? "warn" : "text_muted" }).child(ctx.text))))
         .child(h_flex().w_full().items_center().gap(6)
           .child(this.mark(line.token))
-          .child(this.styled(div().flex_1().min_w(0).tooltip(line.text), { size: 11, mono: true, colour: line.token }).child(line.text)));
+          .child(this.styled(div().flex_1().min_w(0).tooltip(line.text), { size: 11, mono: true, colour: line.token }).child(readingText(line.text, this.tok("text_muted"), !this.rules.reduced_motion))));
     });
     // Empty and error: the sentence of the word file in place of the rows, with what to do (rule 20).
     const note = view && (view.state === "empty" || view.state === "error")
@@ -1370,7 +1419,7 @@ export default class NextMove extends View {
         .child(this.styled(div().flex_1().truncate().tooltip(text), Object.assign({}, r.style.body, { colour: row.noAgent ? "text_muted" : "text" })).child(text))
         .when(!row.noAgent || view.state === "loading", (el) => el
           .child(this.mark(row.token))
-          .child(this.styled(div().flex_none().tooltip(row.word), Object.assign({}, r.style.label, { colour: row.token })).child(String(row.word).toUpperCase()))
+          .child(this.styled(div().flex_none().tooltip(row.word), Object.assign({}, r.style.label, { colour: row.token })).child(readingText(String(row.word).toUpperCase(), this.tok("text_muted"), !this.rules.reduced_motion)))
           .when(row.age != null, (e2) => e2.child(this.styled(div().flex_none(), r.style.meta).child(fmtAge(r, row.age)))));
     });
     const body = [];
@@ -1425,7 +1474,7 @@ export default class NextMove extends View {
         buttons.child(this.button("btn-" + v.id + "-" + item.id, v.label, (e, cx2) => this.pressVerdict(item, v.id, cx2), !demo, demo ? r.demo_tip : "", v.id === "approve"));
       }
     }
-    buttons.child(this.button("btn-open-" + item.id, "Open", () => this.openItem(item), !demo && !!this.itemFile(item), demo ? r.demo_tip : r.no_file_text, !spec));
+    buttons.child(this.button("btn-open-" + item.id, "Open", () => this.openItem(item), !demo && this.openable(item), demo ? r.demo_tip : r.no_file_text, !spec));
     return v_flex().id("card-" + item.id).w_full().flex_none().px(c.pad_x).py(c.pad_y).gap(c.gap).rounded(this.rad(c.radius))
       .bg(this.tok(c.bg)).border_1().border_color(this.tok(sel ? "accent" : c.line_colour))
       .on_click(() => {
@@ -1473,7 +1522,7 @@ export default class NextMove extends View {
           .child(this.styled(div().flex_1(), Object.assign({}, s.label, { colour: "accent" })).child(r.panel_title))
           .when(demo, (el) => el.child(this.demoTag()))
           .child(this.styled(div().flex_none(), s.meta).child(String(st.items.length))))
-        .child(this.styled(div().truncate().tooltip(this.countLine()), Object.assign({}, s.meta, { colour: "text_dim" })).child(this.countLine()))
+        .child(this.styled(div().truncate().tooltip(this.countLine()), Object.assign({}, s.meta, { colour: "text_dim" })).child(readingText(this.countLine(), this.tok("text_muted"), !this.rules.reduced_motion)))
         .children(body)
         .child(this.styled(div().truncate().tooltip(r.words.press_again), Object.assign({}, s.meta, { colour: "text_muted" })).child(r.words.press_again)))
       .child(this.renderStrip(cx, st.items));
@@ -1501,7 +1550,7 @@ export default class NextMove extends View {
     }
     const entry = (e) => {
       const on = this.railOn(e);
-      const chosen = e.act ? views[e.act] === view : panel === e.id;
+      const chosen = this.railLit(e, panel, view);
       const id = "rail-" + e.id;
       return v_flex().id(id).w_full().min_h(re.min_h).flex_none().items_center().justify_center().gap(2).rounded(this.rad(re.radius)).track_focus(this.fh(id))
         .when(chosen, (el) => el.bg(this.tok("surface_raised")).border_1().border_color(this.tok("line")))
@@ -1574,6 +1623,15 @@ export default class NextMove extends View {
   // showPanel). A copy of the method in the burn and station mods.
   restorePanel() {
     run("layout.select", { stack: "panels", child: String(shared("znd.panel.child") || "panel-waits") });
+  }
+
+  // railLit: whether the rail entry is the lit one. Exactly one entry is lit: the one whose view is open. World, Theme and
+  // Settings are views of their own and keep their panel entry dark while they show; a panel entry is lit when its
+  // panel is the one in the dock and none of those three views covers the centre.
+  railLit(e, panel, view) {
+    const views = { world: "world", theme: "themes", settings: "settings" };
+    if (e.act) return views[e.act] === view;
+    return panel === e.id && Object.values(views).indexOf(view) < 0;
   }
 
   railOn(e) {
@@ -1738,7 +1796,7 @@ export default class NextMove extends View {
         div().px(10).when(true, (el) => textUi(el, this.rules.style, 12, this.tok("text_muted"))).child(r.view_words.error_todo),
         div().px(10).when(true, (el) => textUi(el, this.rules.style, 12, this.tok("text_muted"))).child("znd waits --json: " + (st.err.detail || ""))];
     } else if (rows.length === 0) {
-      list = [div().p(10).when(true, (el) => textUi(el, this.rules.style, 13, this.tok("text_muted"))).child(st.loaded ? r.empty_banner : fill(r.view_words.loading, { source: "Foreman" }))];
+      list = [div().p(10).when(true, (el) => textUi(el, this.rules.style, 13, this.tok("text_muted"))).child(readingText(st.loaded ? r.empty_banner : fill(r.view_words.loading, { source: "Foreman" }), this.tok("text_muted"), !this.rules.reduced_motion))];
     } else {
       list = rows;
     }
@@ -1747,7 +1805,7 @@ export default class NextMove extends View {
     const head = [
       this.button("back", "Back", () => this.showCentre("terminals")),
       div().flex_none().when(true, (el) => textUi(el, this.rules.style, 13, this.tok("text"))).child(r.words.title),
-      div().flex_1().truncate().when(true, (el) => textMono(el, this.rules.style, 13, this.tok("text"))).tooltip(count).child(count),
+      div().flex_1().truncate().when(true, (el) => textMono(el, this.rules.style, 13, this.tok("text"))).tooltip(count).child(readingText(count, this.tok("text_muted"), !this.rules.reduced_motion)),
       this.button("waits-refresh", r.refresh_label, (e, cx2) => { cx2.spawn(async (cx3) => { await this.refresh(true); cx3.notify(); }); }, !this.busy, r.refresh_tip),
     ];
     return fullLayout(ui, r.grid, {
@@ -1793,7 +1851,7 @@ export default class NextMove extends View {
         buttons.child(this.button("btn-" + v.id + "-" + item.id, v.label, (e, cx2) => this.pressVerdict(item, v.id, cx2), true, "", v.id === "approve"));
       }
     }
-    if (item) buttons.child(this.button("btn-open-" + item.id, "Open", () => this.openItem(item), !!this.itemFile(item), r.no_file_text, !spec));
+    if (item) buttons.child(this.button("btn-open-" + item.id, "Open", () => this.openItem(item), this.openable(item), r.no_file_text, !spec));
     else buttons.child(this.button("btn-open-none", "Open", () => {}, false, r.pick_wait));
     const kids = [buttons];
     if (s.phase === "empty") return kids;

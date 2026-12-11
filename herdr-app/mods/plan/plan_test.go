@@ -511,7 +511,7 @@ func TestRulesListOnlyThePlanShowCommand(t *testing.T) {
 	if err := json.Unmarshal([]byte(readFile(t, "rules.json")), &r); err != nil {
 		t.Fatal(err)
 	}
-	if r.Program != "znd" || strings.Join(r.Argv, " ") != "plan show --json" || r.PlanFile != "siteoffice.plan.json" {
+	if r.Program != "znd" || strings.Join(r.Argv, " ") != "plan show --json --company" || r.PlanFile != "siteoffice.plan.json" {
 		t.Errorf("program %q argv %v plan file %q", r.Program, r.Argv, r.PlanFile)
 	}
 	if r.RerunMs != 60000 || r.TimeoutMs != 20000 {

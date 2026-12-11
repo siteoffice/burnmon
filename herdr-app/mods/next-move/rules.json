@@ -130,6 +130,7 @@
   "timeout_text": "znd did not answer in 20 s",
   "znd_failed_text": "znd could not run",
   "slow_text": "znd is slow, {age}",
+  "agentview_prefix": "agentview:pid:",
   "no_file_text": "no file for this item",
   "colour_map_missing": "The ZND token file is missing; reading it again:",
   "empty_strip": "Pick a wait, then Open, Approve or Send back",

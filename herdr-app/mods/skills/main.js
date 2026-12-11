@@ -518,6 +518,20 @@ function moreBelow(handle, pitch) {
   return "{n} more below".replace("{n}", String(Math.ceil(left / pitch)));
 }
 
+// readingMark (run B44): a small mark that moves next to the words "reading <source>" while a read is open. It moves by
+// opacity only, which reduced motion keeps (DESIGN.md, Motion); with reduced motion on it stands still. It sits beside
+// the words and never over a whole section (DESIGN.md, never list). The caller passes its motion flag (this.motion).
+function isReading(text) { return /^reading\b/i.test(String(text || "")); }
+function readingMark(colour, motion) {
+  return div().w(6).h(6).flex_none().rounded(3).bg(colour)
+    .when(!motion, (el) => el.opacity(0.6))
+    // this.motion
+    .when(motion, (el) => el.opacity(0.25).loop("opacity", { from: 0.25, to: 1, period: 900, easing: "ease-in-out" }));
+}
+function readingText(text, colour, motion) {
+  return isReading(text) ? h_flex().gap(6).items_center().child(readingMark(colour, motion)).child(String(text)) : text;
+}
+
 export default class Skills extends View {
   init(initProps, cx) {
     const given = props() || initProps || {};
@@ -822,7 +836,7 @@ export default class Skills extends View {
       .bg(this.tok(s.card.bg)).border_1().border_color(this.tok(s.card.line_colour)).overflow_hidden();
     const note = this.notice();
     if (note) {
-      card.child(this.ui(div().h(r.grid.row).flex().items_center().truncate().tooltip(note.head), 13, note.token).child(note.head));
+      card.child(this.ui(div().h(r.grid.row).flex().items_center().truncate().tooltip(note.head), 13, note.token).child(readingText(note.head, this.tok("text_muted"), !this.rules.reduced_motion)));
       if (note.tail) card.child(this.ui(div().h(r.grid.row * 2).tooltip(note.tail), 11, "text_muted").child(note.tail));
     } else {
       const line = countLine(r, st.doc);
@@ -866,7 +880,7 @@ export default class Skills extends View {
     ];
     let rows;
     if (note) {
-      rows = [this.ui(div().p(10).tooltip(note.head), 13, note.token).child(note.head),
+      rows = [this.ui(div().p(10).tooltip(note.head), 13, note.token).child(readingText(note.head, this.tok("text_muted"), !this.rules.reduced_motion)),
         this.ui(div().px(10).tooltip(note.tail), 12, "text_muted").child(note.tail)];
     } else {
       rows = [this.renderColumns()].concat(list.map((skill, i) => this.renderRow(skill, i, selIndex)));

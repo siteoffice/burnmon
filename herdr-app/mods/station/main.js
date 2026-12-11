@@ -1940,6 +1940,20 @@ function moreBelow(handle, pitch) {
   return "{n} more below".replace("{n}", String(Math.ceil(left / pitch)));
 }
 
+// readingMark (run B44): a small mark that moves next to the words "reading <source>" while a read is open. It moves by
+// opacity only, which reduced motion keeps (DESIGN.md, Motion); with reduced motion on it stands still. It sits beside
+// the words and never over a whole section (DESIGN.md, never list). The caller passes its motion flag (this.motion).
+function isReading(text) { return /^reading\b/i.test(String(text || "")); }
+function readingMark(colour, motion) {
+  return div().w(6).h(6).flex_none().rounded(3).bg(colour)
+    .when(!motion, (el) => el.opacity(0.6))
+    // this.motion
+    .when(motion, (el) => el.opacity(0.25).loop("opacity", { from: 0.25, to: 1, period: 900, easing: "ease-in-out" }));
+}
+function readingText(text, colour, motion) {
+  return isReading(text) ? h_flex().gap(6).items_center().child(readingMark(colour, motion)).child(String(text)) : text;
+}
+
 export default class Station extends View {
   init(initProps, cx) {
     // The layout props come from props() (herdr.d.ts); the first argument of init did not
@@ -2649,7 +2663,7 @@ export default class Station extends View {
     const ws = worldState(this.rules, { loaded: this.state.loaded, reject: this.state.reject, slow: this.state.slow, spaces: empty ? 0 : 1 });
     const wsLine = ws.state === "loading" || ws.state === "error" || ws.state === "partial"
       ? div().id("world-state").h(r.inspector_row_px).flex_none().px(8).flex().items_center().truncate().when(true, (el) => textUi(el, this.rules.style, 12, this.tok(ws.state === "error" ? "warn" : "text_muted")))
-        .tooltip(ws.text + (ws.todo ? " | " + ws.todo : "")).child(ws.text + (ws.todo ? " | " + ws.todo : ""))
+        .tooltip(ws.text + (ws.todo ? " | " + ws.todo : "")).child(readingText(ws.text + (ws.todo ? " | " + ws.todo : ""), this.tok("text_muted"), !this.rules.reduced_motion))
       : null;
     if (this.scene && this.scene.kind === "stage") {
       // A stage scene has its own top bar (title, counts, Back) in place of the Back row.
@@ -2843,7 +2857,6 @@ export default class Station extends View {
     const zw = this.zoneW * this.sceneZoom;
     const zh = bodyH * this.sceneZoom;
     const layer = div().absolute().left(this.sceneOff[0] + (this.zoneW - zw) / 2).top(this.sceneOff[1] + (bodyH - zh) / 2).w(zw).h(zh);
-    root.child(layer);
     try {
       // The demo sets the keys of place.json (demo.keys); night follows the real clock in both.
       const real = this.readStateKeys();
@@ -2865,7 +2878,8 @@ export default class Station extends View {
       console.log(why);
       return root.child(div().absolute().left(8).top(8).when(true, (el) => textUi(el, this.rules.style, 12, this.tok("warn"))).child(why));
     }
-    return root;
+    // The layer joins its parent last: the host consumes an element when it is added (run B44).
+    return root.child(layer);
   }
 
   placeItem(it, s) {
@@ -3378,7 +3392,7 @@ export default class Station extends View {
           cx.notify();
         }
       });
-    if (!this.partsLoaded) return root.child(div().when(true, (el) => textUi(el, this.rules.style, 12, this.tok("text_muted"))).child(fill(this.rules.words.loading, { source: "the scene parts" })));
+    if (!this.partsLoaded) return root.child(div().when(true, (el) => textUi(el, this.rules.style, 12, this.tok("text_muted"))).child(readingText(fill(this.rules.words.loading, { source: "the scene parts" }), this.tok("text_muted"), !this.rules.reduced_motion)));
     if (this.partsNone || !this.partsData) {
       return root.child(div().when(true, (el) => textUi(el, this.rules.style, 13, this.tok("text_muted"))).child(this.rules.words.parts_not_stage));
     }
@@ -3464,7 +3478,7 @@ export default class Station extends View {
     const ts = themeState(this.rules, { partsLoaded: this.themesLoaded, unreadable: this.themesUnreadable, scenes: model.scenes.length });
     const tsLine = ts.state === "full" ? null
       : div().id("themes-state").h(r.inspector_row_px).flex_none().px(8).flex().items_center().truncate().when(true, (el) => textUi(el, this.rules.style, 12, this.tok(ts.state === "error" ? "warn" : "text_muted")))
-        .tooltip(ts.text + (ts.todo ? " | " + ts.todo : "")).child(ts.text + (ts.todo ? " | " + ts.todo : ""));
+        .tooltip(ts.text + (ts.todo ? " | " + ts.todo : "")).child(readingText(ts.text + (ts.todo ? " | " + ts.todo : ""), this.tok("text_muted"), !this.rules.reduced_motion));
     const sel = this.themeSelection();
     const card = (kind, c, title, tip, art) => {
       const on = sel.kind === kind && sel.name === c.name;
@@ -3531,9 +3545,9 @@ export default class Station extends View {
         .tooltip(c.label)
         .on_click((e, cx2) => this.pickSkin(c.name, cx2))
         .on_key_down((e, cx2) => { if (e.keystroke === "enter") { cx2.stop_propagation(); this.pickSkin(c.name, cx2); } })
-        .child(div().w(80).flex_none().truncate().when(true, (el) => textUi(el, this.rules.style, 12, this.tok("text"))).child(c.label))
+        .child(div().flex_1().min_w(0).truncate().when(true, (el) => textUi(el, this.rules.style, 12, this.tok("text"))).tooltip(c.label).child(c.label))
         .child(h_flex().gap(3).flex_none().children(r.skin_swatch.map(chip)))
-        .child(div().flex_1().min_w(0).truncate().when(true, (el) => textMono(el, this.rules.style, 11, this.tok(c.word === "in use" ? "accent" : "text_muted"))).child(c.word === "in use" ? w.theme_in_use : w.theme_ready));
+        .child(div().flex_none().whitespace_nowrap().when(true, (el) => textMono(el, this.rules.style, 11, this.tok(c.word === "in use" ? "accent" : "text_muted"))).child(c.word === "in use" ? w.theme_in_use : w.theme_ready));
     });
     return v_flex().id("skins-panel").size_full().on_scroll_wheel(zoomWheelHandler(settings, this.base.zoom, run)).p(12).gap(4).bg(this.tok("surface_raised"))
       .child(div().h(gridRow).flex_none().when(true, (el) => textMono(el, this.rules.style, 11, this.tok("accent"))).child(String(w.skins_title).toUpperCase()))
@@ -3658,7 +3672,6 @@ export default class Station extends View {
     const zw = this.zoneW * this.sceneZoom;
     const zh = bodyH * this.sceneZoom;
     const layer = div().absolute().left(this.sceneOff[0] + (this.zoneW - zw) / 2).top(this.sceneOff[1] + (bodyH - zh) / 2).w(zw).h(zh);
-    root.child(layer);
     try {
       const demo = this.demoOn();
       const castName = demo ? this.demoCast() : "real";
@@ -3690,7 +3703,8 @@ export default class Station extends View {
       console.log(why);
       return root.child(div().absolute().left(8).top(8).when(true, (el) => textUi(el, this.rules.style, 12, this.tok("warn"))).child(why));
     }
-    return root;
+    // The layer joins its parent last: the host consumes an element when it is added (run B44).
+    return root.child(layer);
   }
 
   // sourceLine: where the question text comes from, the second line of the count block (rule 20).

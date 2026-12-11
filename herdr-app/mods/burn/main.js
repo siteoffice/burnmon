@@ -582,6 +582,20 @@ function moreBelow(handle, pitch) {
   return "{n} more below".replace("{n}", String(Math.ceil(left / pitch)));
 }
 
+// readingMark (run B44): a small mark that moves next to the words "reading <source>" while a read is open. It moves by
+// opacity only, which reduced motion keeps (DESIGN.md, Motion); with reduced motion on it stands still. It sits beside
+// the words and never over a whole section (DESIGN.md, never list). The caller passes its motion flag (this.motion).
+function isReading(text) { return /^reading\b/i.test(String(text || "")); }
+function readingMark(colour, motion) {
+  return div().w(6).h(6).flex_none().rounded(3).bg(colour)
+    .when(!motion, (el) => el.opacity(0.6))
+    // this.motion
+    .when(motion, (el) => el.opacity(0.25).loop("opacity", { from: 0.25, to: 1, period: 900, easing: "ease-in-out" }));
+}
+function readingText(text, colour, motion) {
+  return isReading(text) ? h_flex().gap(6).items_center().child(readingMark(colour, motion)).child(String(text)) : text;
+}
+
 export default class Burn extends View {
   init(initProps, cx) {
     // The layout props come from props() (herdr.d.ts); the first argument of init
@@ -1024,7 +1038,7 @@ export default class Burn extends View {
     const view = demo ? { state: "full", text: "", todo: "", parts: "" } : lineState(r, st, n, now);
     if (view.state === "error" || view.state === "loading") {
       const said = view.state === "error" ? view.text + ": " + view.todo + (view.cause ? " (" + view.cause + ")" : "") : view.text;
-      return bar.child(ui(div().flex_1().min_w(0).truncate().tooltip(st.err || said), 12, view.state === "error" ? "warn" : "text_muted").child(said)).children(buttons.slice(1));
+      return bar.child(ui(div().flex_1().min_w(0).truncate().tooltip(st.err || said), 12, view.state === "error" ? "warn" : "text_muted").child(readingText(said, this.tok("text_muted"), !this.rules.reduced_motion))).children(buttons.slice(1));
     }
     // The 5h and week figure: the bars of the `meter` block (meterView), and for a part that is not measured the
     // words of lineState with the hover that says how to switch the meter on. The cockpit demo draws the two

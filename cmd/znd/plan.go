@@ -11,10 +11,11 @@ import (
 	"time"
 
 	"burnmon/internal/centre"
+	"burnmon/internal/controlsenv"
 	"burnmon/internal/settings"
 )
 
-const planUsage = "usage: znd plan show --json --root <folder> [--root <folder> ...] [--weeks 2|4]   (read command, at most 12 roots)"
+const planUsage = "usage: znd plan show --json --root <folder> [--root <folder> ...] [--weeks 2|4] [--company]   (read command, at most 12 roots)"
 
 const (
 	planMaxRoots = 12
@@ -37,6 +38,10 @@ type planRoot struct {
 	Planning  centre.Planning  `json:"planning"`
 	NextFixed *centre.PlanDate `json:"next_fixed"`
 	Counts    planCounts       `json:"counts"`
+	// FromCompany is true when the folder has no plan file of its own and the company plan file (--company) was
+	// read in its place. Items are then the items whose unit is this folder's name.
+	FromCompany bool              `json:"from_company"`
+	Items       []centre.PlanNode `json:"items,omitempty"`
 }
 
 type planDoc struct {
@@ -55,6 +60,7 @@ func runPlan(args []string, stdout, stderr io.Writer, d deps) int {
 	}
 	var roots []string
 	jsonFlag := false
+	company := false
 	weeks := 0
 	rest := args[1:]
 	for i := 0; i < len(rest); i++ {
@@ -62,6 +68,8 @@ func runPlan(args []string, stdout, stderr io.Writer, d deps) int {
 		case "--dry-run", "--yes":
 			fmt.Fprintln(stderr, "znd plan is a read command: it takes no --dry-run and no --yes")
 			return exitUsage
+		case "--company":
+			company = true
 		case "--json", "-json":
 			jsonFlag = true
 		case "--root":
@@ -118,8 +126,12 @@ func runPlan(args []string, stdout, stderr io.Writer, d deps) int {
 		now = d.now()
 	}
 	doc := planDoc{Weeks: weeks, WeeksNote: note, Now: now.Format(time.RFC3339), Roots: []planRoot{}}
+	var companyPlan *centre.Plan
+	if company {
+		companyPlan = planLoadCompany(d)
+	}
 	for _, r := range roots {
-		doc.Roots = append(doc.Roots, planShowRoot(r, weeks, now))
+		doc.Roots = append(doc.Roots, planShowRoot(r, weeks, now, companyPlan))
 	}
 	b, err := json.Marshal(doc)
 	if err != nil {
@@ -155,13 +167,18 @@ func planIsLink(fi os.FileInfo) bool { return fi.Mode()&(os.ModeSymlink|os.ModeI
 
 // planShowRoot reads the plan file of one root (the root itself only) and lays out the grid. The grid and the
 // next fixed date come from internal\centre, so the Control Centre and Herdr agree (rule 16).
-func planShowRoot(root string, weeks int, now time.Time) planRoot {
+func planShowRoot(root string, weeks int, now time.Time, company *centre.Plan) planRoot {
 	out := planRoot{Name: filepath.Base(filepath.Clean(root)), PlanFile: centre.PlanFile}
 	var plan *centre.Plan
 	file := filepath.Join(root, centre.PlanFile)
 	switch fi, err := os.Lstat(file); {
 	case err != nil && os.IsNotExist(err):
-		// No plan file: nothing to read.
+		// No plan file of its own: the company file, when it was asked for and could be read, filtered to this unit.
+		if company != nil {
+			out.HasPlan, out.FromCompany = true, true
+			plan = planForUnit(company, out.Name)
+			out.Items = plan.Items
+		}
 	case err != nil:
 		// The file cannot be seen (a locked folder, for one): a problem of this root, not an empty project. The
 		// system error holds a full path, so it is not printed.
@@ -188,6 +205,63 @@ func planShowRoot(root string, weeks int, now time.Time) planRoot {
 				if pd.Fixed {
 					out.Counts.Fixed++
 				}
+			}
+		}
+	}
+	return out
+}
+
+// planLoadCompany reads the company plan file at the dev root of foreman_root, the parent of the hub folder (the file
+// sits beside the hub, as the Control Centre's plan does). A missing, unreadable, linked or oversized file gives nil:
+// the folder then says it has no plan file, as before.
+func planLoadCompany(d deps) *centre.Plan {
+	if d.settings == nil {
+		return nil
+	}
+	env := d.settings()
+	hub := controlsenv.LoadBurnmonConfig(env.ExeDir, env.DataDir).ForemanRoot
+	if hub == "" {
+		return nil
+	}
+	dir := filepath.Dir(filepath.Clean(hub))
+	fi, err := os.Lstat(filepath.Join(dir, centre.PlanFile))
+	if err != nil || planIsLink(fi) || fi.Size() > planMaxFile {
+		return nil
+	}
+	plan, prob := centre.LoadPlan(dir)
+	if prob != nil {
+		return nil
+	}
+	return plan
+}
+
+// planForUnit keeps of a company plan what belongs to one unit: the items whose unit is the folder name, and the
+// dates that name no item (company dates), name a goal or a line, or name one of those items. A date that names
+// only the items of other units is dropped.
+func planForUnit(p *centre.Plan, unit string) *centre.Plan {
+	out := &centre.Plan{SchemaVersion: p.SchemaVersion, Goals: p.Goals, Lines: p.Lines, Items: []centre.PlanNode{}, Links: p.Links, WeekNotes: p.WeekNotes, Dates: []centre.PlanDate{}}
+	keep := map[string]bool{}
+	for _, n := range p.Goals {
+		keep[n.ID] = true
+	}
+	for _, n := range p.Lines {
+		keep[n.ID] = true
+	}
+	for _, n := range p.Items {
+		if strings.EqualFold(n.Unit, unit) {
+			out.Items = append(out.Items, n)
+			keep[n.ID] = true
+		}
+	}
+	for _, d := range p.Dates {
+		if len(d.IDs) == 0 {
+			out.Dates = append(out.Dates, d)
+			continue
+		}
+		for _, id := range d.IDs {
+			if keep[id] {
+				out.Dates = append(out.Dates, d)
+				break
 			}
 		}
 	}

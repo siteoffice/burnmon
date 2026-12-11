@@ -104,6 +104,8 @@
     "mem": "{n} MB",
     "detail_hover": "Click a check or a lane to see its fields"
   },
+  "value_char_px": 7,
+  "value_cell_min_px": 56,
   "checks_columns": ["verdict", "check", "value"],
   "lanes_columns": ["verdict", "label", "cores"]
 }

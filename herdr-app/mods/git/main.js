@@ -696,6 +696,20 @@ function moreBelow(handle, pitch) {
   return "{n} more below".replace("{n}", String(Math.ceil(left / pitch)));
 }
 
+// readingMark (run B44): a small mark that moves next to the words "reading <source>" while a read is open. It moves by
+// opacity only, which reduced motion keeps (DESIGN.md, Motion); with reduced motion on it stands still. It sits beside
+// the words and never over a whole section (DESIGN.md, never list). The caller passes its motion flag (this.motion).
+function isReading(text) { return /^reading\b/i.test(String(text || "")); }
+function readingMark(colour, motion) {
+  return div().w(6).h(6).flex_none().rounded(3).bg(colour)
+    .when(!motion, (el) => el.opacity(0.6))
+    // this.motion
+    .when(motion, (el) => el.opacity(0.25).loop("opacity", { from: 0.25, to: 1, period: 900, easing: "ease-in-out" }));
+}
+function readingText(text, colour, motion) {
+  return isReading(text) ? h_flex().gap(6).items_center().child(readingMark(colour, motion)).child(String(text)) : text;
+}
+
 export default class Git extends View {
   init(initProps, cx) {
     const given = props() || initProps || {};
@@ -1481,7 +1495,7 @@ export default class Git extends View {
     const head = [
       this.button("review-back", w.back, () => this.back(), true, true),
       this.ui(div().flex_none(), 13, "text").child(w.review_title),
-      this.ui(div().flex_1().truncate().tooltip(headText), 13, rv && rv.err ? "warn" : "text").child(headText),
+      this.ui(div().flex_1().truncate().tooltip(headText), 13, rv && rv.err ? "warn" : "text").child(readingText(headText, this.tok("text_muted"), !this.rules.reduced_motion)),
       this.ui(div().flex_none().tooltip(rv && rv.readAtMs ? fmtExact(rv.readAtMs) : ""), 12, "text_dim").child(source),
       this.button("review-refresh", w.review_refresh, () => this.refreshReview(cx), !!rv && !busy, true, busy ? rw.reading : ""),
     ];
@@ -1523,14 +1537,22 @@ export default class Git extends View {
     const rw = r.review_words;
     const rv = this.rv;
     const box = [];
-    if (rv && rv.loading) return [this.ui(div().p(10), 13, "text_muted").child(rw.reading)];
-    if (rv && rv.err) {
-      return [this.ui(div().p(10).tooltip(rv.err), 13, "warn").child(rv.err),
-        this.ui(div().px(10), 12, "text_muted").child(w.review_empty)];
-    }
+    // The list of open pull requests stays on screen while the detail is read and after a failed read (run B44).
+    if (rv && rv.loading) box.push(this.ui(div().h(r.row_px).px(8).flex().items_center(), 12, "text_muted").child(readingText(rw.reading, this.tok("text_muted"), !this.rules.reduced_motion)));
+    else if (rv && rv.err) box.push(this.ui(div().h(r.row_px).px(8).flex().items_center().truncate().tooltip(rv.err), 12, "warn").child(rv.err));
     const open = this.openChanges();
     // The open changes: the repos with an open pull request, number of requests and repo. A click selects, Open review opens.
     this.reviewPick = firstSelection(open.map((x) => x.id), this.reviewPick);
+    // The selected repo's detail is read in the background, once per selection (the same read as Open review).
+    const pick = open.find((x) => x.id === this.reviewPick);
+    const pickKey = pick ? reviewKey(pick.path, "") : "";
+    if (pickKey && this.autoKey !== pickKey && !(rv && rv.loading)) {
+      this.autoKey = pickKey;
+      cx.spawn(async (cx2) => {
+        await this.loadShow(pickKey);
+        cx2.notify();
+      });
+    }
     for (const repo of open) {
       box.push(h_flex().id("review-pick-" + repo.id).h(r.row_px).px(8).gap(8).items_center()
         .bg(this.reviewPick === repo.id ? this.tok("surface_selected") : this.tok("surface"))

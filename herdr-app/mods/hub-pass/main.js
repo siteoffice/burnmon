@@ -732,6 +732,20 @@ function moreBelow(handle, pitch) {
   return "{n} more below".replace("{n}", String(Math.ceil(left / pitch)));
 }
 
+// readingMark (run B44): a small mark that moves next to the words "reading <source>" while a read is open. It moves by
+// opacity only, which reduced motion keeps (DESIGN.md, Motion); with reduced motion on it stands still. It sits beside
+// the words and never over a whole section (DESIGN.md, never list). The caller passes its motion flag (this.motion).
+function isReading(text) { return /^reading\b/i.test(String(text || "")); }
+function readingMark(colour, motion) {
+  return div().w(6).h(6).flex_none().rounded(3).bg(colour)
+    .when(!motion, (el) => el.opacity(0.6))
+    // this.motion
+    .when(motion, (el) => el.opacity(0.25).loop("opacity", { from: 0.25, to: 1, period: 900, easing: "ease-in-out" }));
+}
+function readingText(text, colour, motion) {
+  return isReading(text) ? h_flex().gap(6).items_center().child(readingMark(colour, motion)).child(String(text)) : text;
+}
+
 export default class HubPass extends View {
   init(initProps, cx) {
     const given = props() || initProps || {};
@@ -1063,7 +1077,7 @@ export default class HubPass extends View {
       .child(this.label(w.panel_label, "accent")).child(div().flex_1());
     const card = v_flex().id("hub-card").h(gridH(r, r.compact.card_rows)).w_full().flex_none().px(s.card.pad_x).rounded(s.card.radius)
       .bg(this.tok(s.card.bg)).border_1().border_color(this.tok(s.card.line_colour)).overflow_hidden();
-    card.child(this.ui(div().h(r.grid.row).flex().items_center().truncate().tooltip(line.text + (line.hover ? " | " + line.hover : "")), 12, line.token).child(line.text));
+    card.child(this.ui(div().h(r.grid.row).flex().items_center().truncate().tooltip(line.text + (line.hover ? " | " + line.hover : "")), 12, line.token).child(readingText(line.text, this.tok("text_muted"), !this.rules.reduced_motion)));
     if (note) {
       card.child(this.ui(div().h(r.grid.row * 2).tooltip(note), 12, "text_muted").child(note));
     } else {
@@ -1102,7 +1116,7 @@ export default class HubPass extends View {
     const refreshTip = busy ? w.reading : "";
     const head = [
       this.button("hub-back", this.rules.words.back, () => this.back(), true, true),
-      this.ui(div().flex_1().truncate().tooltip(line.text + (line.hover ? " | " + line.hover : "") + (tail ? " | " + tail : "")), 12, line.token).child(line.text),
+      this.ui(div().flex_1().truncate().tooltip(line.text + (line.hover ? " | " + line.hover : "") + (tail ? " | " + tail : "")), 12, line.token).child(readingText(line.text, this.tok("text_muted"), !this.rules.reduced_motion)),
       this.button("hub-refresh", w.refresh, (e, cx2) => this.refresh(cx2), !busy, true, refreshTip),
     ];
     const extra = [line.extra, tail].filter((x) => x).join(" ");
