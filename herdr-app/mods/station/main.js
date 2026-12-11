@@ -1776,11 +1776,13 @@ function pickFont(list, known) {
 // BASE_LAYOUT is the fallback for a token file with no layout block (an old znd.json in the app home). A Go test keeps
 // every value equal to the layout block of the token file.
 const BASE_LAYOUT = { grid_row: 22, grid_gap: 8, button_h: 24, button_min_w: 72, button_text: 12, radius_sm: 5, radius_card: 9 };
+// BASE_ZOOM is the fallback for a token file with no zoom block; a Go test keeps it equal to that block.
+const BASE_ZOOM = { min: 80, max: 150, step: 10 };
 function baseOf(tf) {
   let known = [];
   try { known = fonts() || []; } catch (e) { known = []; }
   const f = (tf && tf.fonts) || {};
-  return { layout: Object.assign({}, BASE_LAYOUT, (tf && tf.layout) || {}), ui: pickFont(f.ui, known), condensed: pickFont(f.condensed, known), mono: pickFont(f.mono, known) };
+  return { layout: Object.assign({}, BASE_LAYOUT, (tf && tf.layout) || {}), zoom: Object.assign({}, BASE_ZOOM, (tf && tf.zoom) || {}), ui: pickFont(f.ui, known), condensed: pickFont(f.condensed, known), mono: pickFont(f.mono, known) };
 }
 function applyBase(rules, base) {
   const L = base.layout;
@@ -1801,6 +1803,37 @@ function listColumnPx(layout, width) {
   const cols = (layout && layout.list_column) || [];
   for (const c of cols) if (c.below === undefined || width < c.below) return c.px;
   return cols.length ? cols[cols.length - 1].px : 300;
+}
+// logicalWidth: the window width divided by the zoom factor (run B37), the width every list column and the fold rule
+// read. win holds viewport_size, getSettings returns the settings with the zoom factor; fallback serves while the
+// window has no width (herdr-app check).
+function logicalWidth(win, getSettings, fallback) {
+  let w = 0;
+  let z = 1;
+  try { w = win.viewport_size().width; } catch (e) { w = 0; }
+  try { z = Number((getSettings() || {}).zoom); } catch (e) { z = 1; }
+  return (w > 0 ? w : fallback) / (z > 0 ? z : 1);
+}
+// zoomStepCommand: the host command for one Ctrl plus wheel step, or "" at the end of the range. range is the zoom
+// block of the token file (percent); zoom is the host factor (1 is 100 percent).
+function zoomStepCommand(deltaY, ctrl, zoom, range) {
+  if (!ctrl || !deltaY) return "";
+  const lo = ((range && range.min) || 80) / 100;
+  const hi = ((range && range.max) || 150) / 100;
+  if (deltaY > 0) return zoom < hi - 0.001 ? "app.zoom_in" : "";
+  return zoom > lo + 0.001 ? "app.zoom_out" : "";
+}
+// zoomWheelHandler: the wheel handler every root of the cockpit carries, so Ctrl plus wheel zooms the whole cockpit.
+function zoomWheelHandler(getSettings, range, runCmd) {
+  return (e, cx) => {
+    let z = 1;
+    try { z = Number((getSettings() || {}).zoom); } catch (err) { z = 1; }
+    const c = zoomStepCommand(e.delta ? e.delta.y : 0, !!(e.modifiers && e.modifiers.control), z > 0 ? z : 1, range);
+    if (c) {
+      cx.stop_propagation();
+      runCmd(c);
+    }
+  };
 }
 function tint(colour, alpha, fallback) {
   return /^#[0-9a-fA-F]{6}$/.test(colour || "") ? colour + alpha : fallback;
@@ -2520,7 +2553,7 @@ export default class Station extends View {
       }
       body = v_flex().flex_1().min_h(0).overflow_hidden().p(gap / 2).items_start().children(rows);
     }
-    return v_flex().id("station-root").size_full().bg(this.tok("surface")).track_focus(this.focus)
+    return v_flex().id("station-root").size_full().on_scroll_wheel(zoomWheelHandler(settings, this.base.zoom, run)).bg(this.tok("surface")).track_focus(this.focus)
       // The zone's width tells a room how many wall props fit (fitProps).
       .on_size_change((size, cx) => {
         if (Math.abs(size.width - this.zoneW) >= 1 || Math.abs(size.height - this.zoneH) >= 1) {
@@ -3231,7 +3264,7 @@ export default class Station extends View {
           .when(t.demo, (el) => el.child(this.button("demo-" + c.name, r.place.words.preview_demo, (e2, cx2) => { cx2.stop_propagation(); this.pickPlace(c.name, cx2); }))));
     });
     const heading = (text) => div().h(ROW_H + 8).flex_none().flex().items_center().text_size(12).text_color(this.tok("text_muted")).child(text);
-    return v_flex().id("themes-root").size_full().bg(this.tok("surface")).track_focus(this.focus)
+    return v_flex().id("themes-root").size_full().on_scroll_wheel(zoomWheelHandler(settings, this.base.zoom, run)).bg(this.tok("surface")).track_focus(this.focus)
       .on_key_down((e) => { if (e.keystroke === "escape") this.goBackThemes(); })
       .on_mouse_down("back", () => this.goBackThemes())
       // Rule 14: the mouse back button acts anywhere in the window while this view shows.

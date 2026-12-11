@@ -160,7 +160,8 @@ func TestFoldedUnitStrip(t *testing.T) {
 // Task 5: Ctrl plus wheel maps to a zoom command, clamped to 80 and 150 percent.
 func TestZoomCommand(t *testing.T) {
 	var got []string
-	nodeJSON(t, []string{jsFunc(t, "zoomCommand")}, `[zoomCommand(1,false,1), zoomCommand(1,true,1), zoomCommand(-1,true,1), zoomCommand(0,true,1), zoomCommand(1,true,1.5), zoomCommand(-1,true,1.5), zoomCommand(-1,true,0.8), zoomCommand(1,true,0.8), zoomCommand(1,true,1.45)]`, &got)
+	r := `{min:80,max:150}`
+	nodeJSON(t, []string{jsFunc(t, "zoomStepCommand")}, `[zoomStepCommand(1,false,1,`+r+`), zoomStepCommand(1,true,1,`+r+`), zoomStepCommand(-1,true,1,`+r+`), zoomStepCommand(0,true,1,`+r+`), zoomStepCommand(1,true,1.5,`+r+`), zoomStepCommand(-1,true,1.5,`+r+`), zoomStepCommand(-1,true,0.8,`+r+`), zoomStepCommand(1,true,0.8,`+r+`), zoomStepCommand(1,true,1.45,`+r+`)]`, &got)
 	want := []string{"", "app.zoom_in", "app.zoom_out", "", "", "app.zoom_out", "", "app.zoom_in", "app.zoom_in"}
 	for i := range want {
 		if got[i] != want[i] {

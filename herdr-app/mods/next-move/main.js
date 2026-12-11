@@ -241,6 +241,7 @@ function fullLayout(ui, grid, parts) {
   const col = ui.v_flex().id(parts.id + "-listcol").w(parts.listPx).flex_none().h_full().min_h(0).child(list);
   if (more) col.child(ui.h_flex().id(parts.id + "-more").h(grid.row).flex_none().items_center().px(8).text_size(11).text_color(ui.tok("text_muted")).child(more));
   return ui.v_flex().id(parts.id + "-root").size_full().bg(ui.tok("surface"))
+    .on_scroll_wheel((e, cx) => { if (parts.onWheel) parts.onWheel(e, cx); })
     .on_size_change((size, cx) => { if (parts.onWidth) parts.onWidth(size.width, cx); })
     .child(ui.h_flex().id(parts.id + "-head").h(grid.row + grid.gap).flex_none().px(grid.gap).gap(grid.gap).items_center().children(parts.head))
     .child(ui.h_flex().id(parts.id + "-body").flex_1().min_h(0).gap(grid.gap).px(grid.gap).child(col).child(detail))
@@ -271,14 +272,6 @@ function initialsOf(name) {
   return words.length ? words.slice(0, 2).map((w) => w.charAt(0).toUpperCase()).join("") : "?";
 }
 
-// zoomCommand: the host command for one wheel step. Only with Ctrl; the wheel up zooms in. The mod sends nothing at
-// the end of the range of 80 to 150 percent (zoom is a factor, 1 is 100 percent).
-function zoomCommand(deltaY, ctrl, zoom) {
-  if (!ctrl || !deltaY) return "";
-  if (deltaY > 0) return zoom < 1.5 - 0.001 ? "app.zoom_in" : "";
-  return zoom > 0.8 + 0.001 ? "app.zoom_out" : "";
-}
-
 // railWidths: the width of the rail and of the side column (rail plus dock) with the icons-only toggle on or off.
 function railWidths(layout, iconsOnly) {
   const rail = iconsOnly ? layout.rail_icons_only : layout.rail;
@@ -296,11 +289,13 @@ function pickFont(list, known) {
 // BASE_LAYOUT is the fallback for a token file with no layout block (an old znd.json in the app home). A Go test keeps
 // every value equal to the layout block of the token file.
 const BASE_LAYOUT = { grid_row: 22, grid_gap: 8, button_h: 24, button_min_w: 72, button_text: 12, radius_sm: 5, radius_card: 9 };
+// BASE_ZOOM is the fallback for a token file with no zoom block; a Go test keeps it equal to that block.
+const BASE_ZOOM = { min: 80, max: 150, step: 10 };
 function baseOf(tf) {
   let known = [];
   try { known = fonts() || []; } catch (e) { known = []; }
   const f = (tf && tf.fonts) || {};
-  return { layout: Object.assign({}, BASE_LAYOUT, (tf && tf.layout) || {}), ui: pickFont(f.ui, known), condensed: pickFont(f.condensed, known), mono: pickFont(f.mono, known) };
+  return { layout: Object.assign({}, BASE_LAYOUT, (tf && tf.layout) || {}), zoom: Object.assign({}, BASE_ZOOM, (tf && tf.zoom) || {}), ui: pickFont(f.ui, known), condensed: pickFont(f.condensed, known), mono: pickFont(f.mono, known) };
 }
 function applyBase(rules, base) {
   const L = base.layout;
@@ -321,6 +316,37 @@ function listColumnPx(layout, width) {
   const cols = (layout && layout.list_column) || [];
   for (const c of cols) if (c.below === undefined || width < c.below) return c.px;
   return cols.length ? cols[cols.length - 1].px : 300;
+}
+// logicalWidth: the window width divided by the zoom factor (run B37), the width every list column and the fold rule
+// read. win holds viewport_size, getSettings returns the settings with the zoom factor; fallback serves while the
+// window has no width (herdr-app check).
+function logicalWidth(win, getSettings, fallback) {
+  let w = 0;
+  let z = 1;
+  try { w = win.viewport_size().width; } catch (e) { w = 0; }
+  try { z = Number((getSettings() || {}).zoom); } catch (e) { z = 1; }
+  return (w > 0 ? w : fallback) / (z > 0 ? z : 1);
+}
+// zoomStepCommand: the host command for one Ctrl plus wheel step, or "" at the end of the range. range is the zoom
+// block of the token file (percent); zoom is the host factor (1 is 100 percent).
+function zoomStepCommand(deltaY, ctrl, zoom, range) {
+  if (!ctrl || !deltaY) return "";
+  const lo = ((range && range.min) || 80) / 100;
+  const hi = ((range && range.max) || 150) / 100;
+  if (deltaY > 0) return zoom < hi - 0.001 ? "app.zoom_in" : "";
+  return zoom > lo + 0.001 ? "app.zoom_out" : "";
+}
+// zoomWheelHandler: the wheel handler every root of the cockpit carries, so Ctrl plus wheel zooms the whole cockpit.
+function zoomWheelHandler(getSettings, range, runCmd) {
+  return (e, cx) => {
+    let z = 1;
+    try { z = Number((getSettings() || {}).zoom); } catch (err) { z = 1; }
+    const c = zoomStepCommand(e.delta ? e.delta.y : 0, !!(e.modifiers && e.modifiers.control), z > 0 ? z : 1, range);
+    if (c) {
+      cx.stop_propagation();
+      runCmd(c);
+    }
+  };
 }
 function tint(colour, alpha, fallback) {
   return /^#[0-9a-fA-F]{6}$/.test(colour || "") ? colour + alpha : fallback;
@@ -346,8 +372,8 @@ export default class NextMove extends View {
     this.base = baseOf(null);
     this.winW = 1536;
     // The side of the fold line and the rail width the layout file starts with; a resize goes out only on a change.
-    this.foldSide = "wide";
-    this.railSide = "text";
+    this.foldSide = "";
+    this.railSide = "";
     this.fold = 1400;
     this.listScroll = ScrollHandle.new();
     this.detailScroll = ScrollHandle.new();
@@ -424,13 +450,7 @@ export default class NextMove extends View {
   // zoomWheel: Ctrl plus wheel runs the host zoom command. Over a terminal the host decides; the keys are bound by
   // the host already (keys.json), so this mod binds only the wheel.
   zoomWheel() {
-    return (e, cx2) => {
-      const c = zoomCommand(e.delta ? e.delta.y : 0, !!(e.modifiers && e.modifiers.control), this.zoomNow());
-      if (c) {
-        cx2.stop_propagation();
-        run(c);
-      }
-    };
+    return zoomWheelHandler(settings, this.base.zoom, run);
   }
 
   // foldNow: the fold result of this window, or null while the window has no width.
@@ -822,6 +842,11 @@ export default class NextMove extends View {
     if (!this.rules) {
       return v_flex().size_full().bg(this.tok("surface")).p(8).child(div().text_size(13).text_color(this.tok("text_dim")).child("Loading"));
     }
+    // Ctrl plus wheel zooms from every root of the cockpit (run B37, F3): one handler on the root of each view.
+    return this.renderKind(cx).on_scroll_wheel(this.zoomWheel());
+  }
+
+  renderKind(cx) {
     switch (this.kind) {
       case "banner": return this.renderBanner(cx);
       case "views": return this.renderViews(cx);
@@ -1061,7 +1086,7 @@ export default class NextMove extends View {
     const more = rest.length
       ? [this.styled(div().truncate().tooltip(rest.map((sp) => sp.name).join(", ")), Object.assign({}, s.meta, { size: 12 })).child(fill(r.unit_more, { n: rest.length }))]
       : [];
-    return v_flex().size_full().px(10).py(12).gap(6).on_scroll_wheel(this.zoomWheel())
+    return v_flex().size_full().px(10).py(12).gap(6)
       .child(h_flex().items_center().gap(8).child(this.label(this.rules.units_label)).child(div().flex_1()).when(demo, (el) => el.child(this.demoTag())))
       .children(entries)
       .children(more)
@@ -1094,7 +1119,7 @@ export default class NextMove extends View {
         .child(this.styled(div().flex_none(), Object.assign({}, r.style.unit, { colour: "text" })).child(initialsOf(sp.name)))
         .child(div().w(8).h(8).flex_none().rounded(4).bg(this.tok(line.token)));
     });
-    return v_flex().size_full().px(4).py(10).gap(4).on_scroll_wheel(this.zoomWheel())
+    return v_flex().size_full().px(4).py(10).gap(4)
       .children(cells)
       .child(div().flex_1())
       .child(div().id("units-new-fold").w_full().h(32).flex_none().flex().items_center().justify_center().rounded(this.rad(r.style.card.radius))
@@ -1140,7 +1165,7 @@ export default class NextMove extends View {
     const r = this.rules;
     // The folded strip (48 px) has no room for the agents list; the units view shows the state mark (run B37).
     const fold = this.foldNow();
-    if (fold && fold.folded) return v_flex().size_full().on_scroll_wheel(this.zoomWheel());
+    if (fold && fold.folded) return v_flex().size_full();
     const demo = this.demoOn();
     const sp = (spaces() || []).find((x) => x.active);
     const list = agents() || [];
@@ -1269,7 +1294,7 @@ export default class NextMove extends View {
         body.push(this.styled(div().truncate().tooltip(rest.map((i) => i.title).join(" | ")), Object.assign({}, s.meta, { size: 12 })).child(fill(r.panel_more, { n: rest.length })));
       }
     }
-    return v_flex().id("panel-root").size_full().track_focus(this.focus).on_scroll_wheel(this.zoomWheel())
+    return v_flex().id("panel-root").size_full().track_focus(this.focus)
       .on_key_down((e, cx2) => {
         if (e.keystroke === "escape") this.cancel(cx2);
         else if (e.keystroke === "enter") this.confirm(cx2);
@@ -1323,25 +1348,32 @@ export default class NextMove extends View {
           }))
         .when(!on, (el) => el.tooltip(fill(r.not_installed, { mod: e.mod })))
         .when(on && iconsOnly, (el) => el.tooltip(e.label))
-        .child(svg("icons/" + e.id + ".svg").w(18).h(18).flex_none().text_color(this.tok(!on ? "text_dim" : chosen ? "accent" : "text_muted")))
+        .child(svg("mods/next-move/icons/" + e.id + ".svg").w(18).h(18).flex_none().text_color(this.tok(!on ? "text_dim" : chosen ? "accent" : "text_muted")))
         .when(!iconsOnly, (el) => el.child(this.styled(div(), Object.assign({}, re, { colour: !on ? "text_dim" : chosen ? "accent" : "text_muted" })).child(e.label)));
     };
     const cut = this.rules.rail.findIndex((e) => e.id === "divider");
-    const work = this.rules.rail.slice(0, cut).map(entry);
-    const fixed = this.rules.rail.slice(cut + 1).map(entry);
+    const work = this.rules.rail.slice(0, cut < 0 ? this.rules.rail.length : cut).map(entry);
+    const fixed = cut < 0 ? [] : this.rules.rail.slice(cut + 1).map(entry);
     const tip = iconsOnly ? r.rail_toggle_tips.text : r.rail_toggle_tips.icons;
+    const flip = (cx2) => {
+      setShared("znd.rail.icons", iconsOnly ? "off" : "on");
+      cx2.notify();
+    };
     const toggle = div().id("rail-toggle").w_full().h(32).flex_none().flex().items_center().justify_center().rounded(this.rad(re.radius)).track_focus(this.fh("rail-toggle"))
       .tooltip(tip)
       .hover((st) => st.bg(this.tok("surface_hover")))
       .focus((st) => st.border_2().border_color(this.tok("text")))
-      .on_click((ev, cx2) => {
-        setShared("znd.rail.icons", iconsOnly ? "off" : "on");
-        cx2.notify();
+      .on_click((ev, cx2) => flip(cx2))
+      .on_key_down((ev, cx2) => {
+        if (ev.keystroke === "enter" || ev.keystroke === "space") {
+          cx2.stop_propagation();
+          flip(cx2);
+        }
       })
-      .child(svg("icons/toggle.svg").w(16).h(16).flex_none().text_color(this.tok("text_muted")));
+      .child(svg("mods/next-move/icons/toggle.svg").w(16).h(16).flex_none().text_color(this.tok("text_muted")));
     // The eleven work entries scroll inside the rail with the thin bar; World, Theme and Settings, and the toggle, are a
     // fixed group under them that never scrolls away (run B37).
-    return v_flex().id("rail-list").size_full().on_scroll_wheel(this.zoomWheel())
+    return v_flex().id("rail-list").size_full()
       .child(v_flex().id("rail-scroll").flex_1().min_h(0).px(6).pt(10).pb(4).gap(4).overflow_y_scrollbar().children(work))
       .child(div().w_full().h(1).flex_none().bg(this.tok("line")))
       .child(v_flex().id("rail-fixed").flex_none().px(6).py(6).gap(4).children(fixed).child(toggle));
