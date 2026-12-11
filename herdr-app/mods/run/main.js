@@ -152,7 +152,8 @@ function acceptAnswer(heldStart, startMs) {
 // rowState: the state word of a row. A ready spec is "ready". A flow that waits on its owner (an open gate, or a
 // chain that stopped there) is "needs you"; any other live flow is "working".
 function rowState(rules, kind, row) {
-  if (kind === "ready") return rules.state_words.ready;
+  if (kind === "ready") return rules.state_words["not built"];
+  if (kind === "built") return rules.state_words.built;
   const waits = rules.needs_you_status;
   const needs = waits.indexOf(String(row.status || "")) >= 0 || waits.indexOf(String(row.gate_status || "")) >= 0;
   return needs ? rules.state_words["needs you"] : rules.state_words.working;
@@ -164,11 +165,19 @@ function rowState(rules, kind, row) {
 function rowsOf(rules, doc, readMs, nowMs) {
   const since = readMs ? Math.max(0, (nowMs - readMs) / 1000) : 0;
   const tok = (word) => rules.state_tokens[word];
-  const ready = ((doc && doc.ready) || []).slice(0, rules.max_rows).map((r) => {
-    const word = rowState(rules, "ready", r);
-    return { key: "ready|" + r.path, kind: "ready", word: word, token: tok(word), title: r.title || lastPart(r.path), project: r.project || "",
-      age: (Number(r.age) || 0) + since, spec: r.path || "", slug: "", stage: "", gate: "", gateStatus: "" };
-  });
+  // Run B39: Foreman's `specs` rows carry the state. The list "ready" holds the specs not built (the name stays,
+  // the word on screen is "not built"); `built` holds the built ones with their evidence. A hub without `specs`
+  // (before run B35 landed) gives only its `ready` rows, and they still read "not built".
+  const hasSpecs = !!doc && Array.isArray(doc.specs);
+  const specs = hasSpecs ? doc.specs : ((doc && doc.ready) || []);
+  const make = (kind, r) => {
+    const word = rowState(rules, kind, r);
+    return { key: kind + "|" + r.path, kind: kind, word: word, token: tok(word), title: r.title || lastPart(r.path), project: r.project || "",
+      age: (Number(r.age) || 0) + since, spec: r.path || "", slug: "", stage: "", gate: "", gateStatus: "", evidence: r.evidence ? String(r.evidence) : "" };
+  };
+  const isBuilt = (r) => hasSpecs && String(r.state || "") === "built";
+  const ready = specs.filter((r) => !isBuilt(r)).slice(0, rules.max_rows).map((r) => make("ready", r));
+  const built = specs.filter(isBuilt).slice(0, rules.max_rows).map((r) => make("built", r));
   const flows = ((doc && doc.flows) || []).slice(0, rules.max_rows).map((r) => {
     const word = rowState(rules, "flow", r);
     return { key: "flow|" + r.project + "|" + r.slug, kind: "flow", word: word, token: tok(word), title: r.title || r.slug || "", project: r.project || "",
@@ -176,7 +185,15 @@ function rowsOf(rules, doc, readMs, nowMs) {
   });
   const needs = rules.state_words["needs you"];
   flows.sort((a, b) => (a.word === needs ? 0 : 1) - (b.word === needs ? 0 : 1) || a.age - b.age);
-  return { ready: ready, flows: flows };
+  return { ready: ready, built: built, flows: flows };
+}
+
+// firstSelection: the id kept when it is still listed, else the first id, else "" (run B39: a view with rows
+// never shows "No ... selected"). Each view mod holds its copy.
+function firstSelection(ids, current) {
+  const list = ids || [];
+  if (current && list.indexOf(current) >= 0) return current;
+  return list.length ? list[0] : "";
 }
 
 // countsOf: the three numbers of the count line.
@@ -215,6 +232,11 @@ function emptyText(rules, doc, lists) {
   return lists.ready.length === 0 && lists.flows.length === 0 ? rules.words.empty : "";
 }
 
+// visibleSpecs: the spec rows the list shows: the specs not built, or with the Built filter the built ones.
+function visibleSpecs(lists, showBuilt) {
+  return showBuilt ? lists.built : lists.ready;
+}
+
 // detailRows: the fields of the selected row, each [label, text, colour token, hover]. A "needs you" flow names
 // its wait and, when the chain of a Confirm stopped, the stop line. With the runner paused the detail says so.
 function detailRows(rules, row, doc, stop, nowMs) {
@@ -231,6 +253,7 @@ function detailRows(rules, row, doc, stop, nowMs) {
   }
   rows.push([w.label_state, row.word, row.token]);
   rows.push([w.label_age, fmtAge(rules, row.age), "text_muted", fmtExact(nowMs - row.age * 1000)]);
+  if (row.kind === "built") rows.push([w.label_evidence, row.evidence || w.no_value, "text_muted"]);
   if (row.word === rules.state_words["needs you"]) {
     rows.push(["", stop && stop.line ? fill(w.stop_detail, { line: stop.line }) : w.needs_detail, "warn"]);
   }
@@ -267,10 +290,23 @@ function projectsOf(rules, spaceName, doc) {
     const s = String(n || "");
     if (s && re.test(s) && s.replace(/\./g, "") !== "" && out.indexOf(s) < 0) out.push(s);
   };
+  // Run B39: when Foreman names its projects, only the ones it allows are chips (a refused project never shows,
+  // not even as the space name).
+  if (doc && Array.isArray(doc.projects)) {
+    doc.projects.filter((p) => p && p.allowed === true).forEach((p) => add(p.name));
+    return out.slice(0, rules.max_chips);
+  }
   add(spaceName);
   ((doc && doc.ready) || []).forEach((r) => add(r.project));
   ((doc && doc.flows) || []).forEach((r) => add(r.project));
   return out.slice(0, rules.max_chips);
+}
+
+// defaultProject: the chip chosen at first: Foreman's last_project when it is one of the chips, else the first chip.
+function defaultProject(rules, names, doc) {
+  const last = doc && doc.last_project ? String(doc.last_project) : "";
+  if (last && names.indexOf(last) >= 0) return last;
+  return names[0] || "";
 }
 
 // quickState: whether Quick job is on, and the hover when it is off (rule 19). It is on only with a project, a
@@ -360,7 +396,7 @@ function gridH(rules, n) {
 // keepSelection: the selection survives a redraw when its row still exists, else it is cleared.
 function keepSelection(sel, lists) {
   if (!sel || !lists) return null;
-  return lists.ready.concat(lists.flows).some((r) => r.key === sel.key) ? sel : null;
+  return lists.ready.concat(lists.built, lists.flows).some((r) => r.key === sel.key) ? sel : null;
 }
 
 async function readText(path) {
@@ -512,6 +548,7 @@ export default class Run extends View {
     this.st = null;
     this.heldStart = 0;
     this.sel = null;
+    this.showBuilt = false;
     this.project = "";
     this.confirm = null;
     this.notice = null;
@@ -628,7 +665,7 @@ export default class Run extends View {
 
   selectedRow(lists) {
     if (!this.sel) return null;
-    return lists.ready.concat(lists.flows).find((r) => r.key === this.sel.key) || null;
+    return lists.ready.concat(lists.built, lists.flows).find((r) => r.key === this.sel.key) || null;
   }
 
   // spaceName: the name of the space of the focused terminal, else of the active space.
@@ -744,6 +781,12 @@ export default class Run extends View {
     if (!this.rules) return v_flex().size_full().bg(this.tok("surface")).p(8).child(div().text_size(13).text_color(this.tok("text_dim")).child("Loading"));
     const lists = this.lists();
     this.sel = keepSelection(this.sel, lists);
+    // A first selection is always made while rows are listed, so the detail never says "No row selected".
+    if (this.kind !== "panel") {
+      const ids = visibleSpecs(lists, this.showBuilt).concat(lists.flows).map((x) => x.key);
+      const key = firstSelection(ids, this.sel ? this.sel.key : "");
+      this.sel = key ? { key: key } : null;
+    }
     return this.kind === "panel" ? this.renderCompact(cx, lists) : this.renderFull(cx, lists);
   }
 
@@ -815,6 +858,27 @@ export default class Run extends View {
       .child(name);
   }
 
+  // projectChipLike: the Built filter, drawn as a chip with the selected look while it is on. One click toggles it.
+  projectChipLike(id, label, on, tip, cx) {
+    const c = this.rules.style.chip;
+    const toggle = (cx2) => {
+      this.showBuilt = !this.showBuilt;
+      this.sel = null;
+      cx2.notify();
+    };
+    return div().id(id).h(c.h).px(c.pad_x).flex().items_center().flex_none().rounded(c.radius).track_focus(this.fh(id))
+      .bg(on ? this.tok("surface_selected") : this.tok("surface"))
+      .hover((s) => s.bg(this.tok("surface_hover")))
+      .active((s) => s.bg(this.tok("surface_selected")))
+      .focus((s) => s.border_1().border_color(this.tok("text")))
+      .text_size(c.size).text_color(this.tok(on ? "text" : "text_dim")).tooltip(tip)
+      .on_click((e, cx2) => toggle(cx2))
+      .on_key_down((e, cx2) => {
+        if (e.keystroke === "enter" || e.keystroke === "space") toggle(cx2);
+      })
+      .child(label);
+  }
+
   // renderCompact: the compact panel of the cockpit. The label row with the count line, one card of whole grid
   // rows with the top rows (needs you first) and the runner line while Foreman's runner is paused, then the foot
   // line. No field here: the quick job is in the full view.
@@ -825,7 +889,7 @@ export default class Run extends View {
     const now = Date.now();
     const doc = this.st ? this.st.doc : null;
     const err = this.st ? this.st.err : "";
-    const line = doc ? countLine(r, doc, lists, this.st.atMs, now) : { text: err || w.reading, hover: "" };
+    const line = doc ? countLine(r, doc, lists, this.st.atMs, now) : { text: err || fill(r.view_words.loading, { source: "Foreman" }), hover: "" };
     const runner = runnerLine(r, doc);
     const note = emptyText(r, doc, lists);
     const head = h_flex().h(r.grid.row).items_center().gap(8)
@@ -840,8 +904,8 @@ export default class Run extends View {
     } else {
       compactRows(r, lists).forEach((row) => {
         card.child(h_flex().h(r.grid.row).gap(8).items_center()
-          .child(this.mono(div().w(64).flex_none(), 11, row.token).child(row.word))
-          .child(this.mono(div().flex_1().truncate().tooltip(row.title), 12, "text").child(row.title))
+          .child(this.mono(div().w(72).flex_none(), 11, row.token).child(row.word))
+          .child(this.mono(div().flex_1().min_w(0).truncate().tooltip(row.title), 12, "text").child(row.title))
           .child(this.mono(div().flex_none(), 11, "text_muted").child(fmtAge(r, row.age))));
       });
       if (runner) card.child(this.mono(div().h(r.grid.row).flex().items_center().truncate().tooltip(runner), 11, "warn").child(runner));
@@ -868,7 +932,7 @@ export default class Run extends View {
         if (e.keystroke === "enter") pick(cx2);
       })
       .child(this.mono(div().w(72).flex_none(), 11, row.token).child(row.word))
-      .child(this.mono(div().flex_1().min_w(0).truncate(), 12, "text").child(row.title))
+      .child(div().flex_1().min_w(0).truncate().text_size(12).font_family(r.style.font_cond).text_color(this.tok("text")).child(row.title))
       .child(this.mono(div().w(110).flex_none().truncate(), 11, "text_muted").child(row.project))
       .child(this.mono(div().w(52).flex_none().tooltip(fmtExact(Date.now() - row.age * 1000)), 11, "text_muted").child(fmtAge(r, row.age)));
   }
@@ -884,10 +948,11 @@ export default class Run extends View {
     const err = this.st ? this.st.err : "";
     const setup = !!(this.st && this.st.setup);
     const busy = isBusy(r, this.st, now);
-    const line = doc ? countLine(r, doc, lists, this.st.atMs, now) : { text: err || w.reading, hover: "" };
+    const line = doc ? countLine(r, doc, lists, this.st.atMs, now) : { text: err || fill(r.view_words.loading, { source: "Foreman" }), hover: "" };
     const row = this.selectedRow(lists);
     const head = [
       this.button("run-back", w.back, () => this.back(), true, true),
+      this.mono(div().flex_none(), 13, "text").child(w.title),
       this.mono(div().flex_1().truncate().tooltip(line.text + (line.hover ? " | " + line.hover : "")), 12, err && !doc ? "warn" : "text").child(line.text),
       this.button("run-refresh", w.refresh, (e, cx2) => this.refresh(cx2), !busy, true, busy ? w.reading : ""),
     ];
@@ -898,9 +963,14 @@ export default class Run extends View {
     else if (note) list.push(this.mono(div().p(10).tooltip(note), 13, "text_muted").child(note));
     else if (!doc && err) list.push(this.mono(div().p(10).tooltip(err), 13, "warn").child(err));
     else if (doc) {
-      list.push(div().h(r.row_px).px(8).flex().items_center().child(this.label(w.head_ready + " (" + lists.ready.length + ")", "text_muted")));
-      if (!lists.ready.length) list.push(this.mono(div().h(r.row_px).px(8).flex().items_center(), 12, "text_dim").child(w.none_ready));
-      lists.ready.forEach((x) => list.push(this.listRow(x, cx)));
+      const specs = visibleSpecs(lists, this.showBuilt);
+      // The head of the spec list and the Built filter: the filter switches the list between the specs not built and the built ones.
+      list.push(h_flex().id("run-spec-head").h(r.row_px).px(8).gap(8).flex_none().items_center()
+        .child(this.label((this.showBuilt ? w.head_built : w.head_ready) + " (" + specs.length + ")", "text_muted"))
+        .child(div().flex_1())
+        .child(this.projectChipLike("run-built-chip", w.built_chip, this.showBuilt, w.built_tip, cx)));
+      if (!specs.length) list.push(this.mono(div().h(r.row_px).px(8).flex().items_center(), 12, "text_dim").child(this.showBuilt ? w.none_built : w.none_ready));
+      specs.forEach((x) => list.push(this.listRow(x, cx)));
       list.push(div().h(r.row_px).px(8).flex().items_center().child(this.label(w.head_flows + " (" + lists.flows.length + ")", "text_muted")));
       if (!lists.flows.length) list.push(this.mono(div().h(r.row_px).px(8).flex().items_center(), 12, "text_dim").child(w.none_flows));
       lists.flows.forEach((x) => list.push(this.listRow(x, cx)));
@@ -936,7 +1006,7 @@ export default class Run extends View {
     const g = r.grid.row;
     const acting = this.acting || busy;
     const names = projectsOf(r, this.spaceName(), doc);
-    if (!this.project || names.indexOf(this.project) < 0) this.project = names[0] || "";
+    if (!this.project || names.indexOf(this.project) < 0) this.project = defaultProject(r, names, doc);
     const ts = textState(r, this.fieldText);
     const q = quickState(r, { setup: setup, busy: acting, project: this.project, text: this.fieldText });
     const sf = startState(r, { setup: setup, busy: acting, row: row });

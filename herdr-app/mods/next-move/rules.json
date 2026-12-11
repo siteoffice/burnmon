@@ -119,7 +119,12 @@
   "state_order": ["blocked", "working", "done", "idle"],
   "agents_need_you": { "one": "{n} agent needs you", "many": "{n} agents need you" },
   "count_words": { "blocked": "needs you", "your_turn": "your turn", "done": "done" },
-  "words": { "open_terminal": "Open terminal", "no_name": "agent" },
+  "words": { "open_terminal": "Open terminal", "no_name": "agent", "title": "Waits" },
+  "view_words": {
+    "loading": "reading {source}", "partial": "Foreman read, some waits not measured",
+    "error": "Foreman not reached", "error_todo": "Start BurnMon, or set foreman_root in burnmon.json",
+    "empty": "Nothing waits on you"
+  },
   "no_list_banner": "No list: start BurnMon, or set foreman_root in burnmon.json",
   "no_znd_text": "znd not found; install it from the catalog",
   "timeout_text": "znd did not answer in 20 s",

@@ -165,6 +165,21 @@ function agentsView(rules, rows, src) {
   return { state: "full", text: "", todo: "", rows: keyed.map((k) => k.r) };
 }
 
+// orderWaits: the waits of the Waits view, oldest first (run B39): the largest age first, a wait with no age last,
+// the host order kept among equal ages.
+function orderWaits(items) {
+  const age = (i) => (i.age_seconds == null ? -1 : Number(i.age_seconds) || 0);
+  return (items || []).map((it, n) => ({ it: it, n: n })).sort((a, b) => age(b.it) - age(a.it) || a.n - b.n).map((x) => x.it);
+}
+
+// firstSelection: the id kept when it is still listed, else the first id, else "" (run B39: a view with rows
+// never shows "No ... selected"). Each view mod holds its copy.
+function firstSelection(ids, current) {
+  const list = ids || [];
+  if (current && list.indexOf(current) >= 0) return current;
+  return list.length ? list[0] : "";
+}
+
 // pad2 and hhmm: a local clock time, 24 hours, for the hover of a context figure (UI rule 17).
 function pad2(n) {
   return (n < 10 ? "0" : "") + n;
@@ -1667,9 +1682,11 @@ export default class NextMove extends View {
     this.takeCommand(cx);
     const st = this.state;
     const r = this.rules;
-    const sel = shared(SEL_SLOT);
-    const chosen = st.items.find((i) => i.id === sel) || null;
-    const rows = st.items.map((item) => {
+    // Oldest first, and a first selection: the oldest wait, so the detail never says "No wait selected" while waits exist.
+    const ordered = orderWaits(st.items);
+    const sel = firstSelection(ordered.map((i) => i.id), shared(SEL_SLOT));
+    const chosen = ordered.find((i) => i.id === sel) || null;
+    const rows = ordered.map((item) => {
       return h_flex().id("row-" + item.id).h(r.row_px).px(8).gap(8).items_center()
         .bg(sel === item.id ? this.tok("surface_selected") : this.tok("surface"))
         .hover((s) => s.bg(this.tok("surface_hover")))
@@ -1680,16 +1697,16 @@ export default class NextMove extends View {
         })
         .child(this.groupMark(item))
         .child(div().w(120).truncate().text_size(12).text_color(this.tok("text_muted")).tooltip(this.wordFor(item)).child(this.wordFor(item)))
-        .child(div().flex_1().truncate().text_size(13).text_color(this.tok("text")).tooltip(item.title + " | " + (item.detail || "")).child(item.title))
+        .child(div().flex_1().min_w(0).truncate().text_size(13).font_family(r.style.font_cond).text_color(this.tok("text")).tooltip(item.title + " | " + (item.detail || "")).child(item.title))
         .child(div().w(140).truncate().text_size(12).text_color(this.tok("text_muted")).tooltip(item.project || "").child(item.project || ""))
-        .child(div().w(60).text_size(12).text_color(this.tok("text_dim")).tooltip(item.since || "").child(fmtAge(r, item.age_seconds)));
+        .child(div().w(60).flex_none().text_size(12).text_color(this.tok("text_dim")).tooltip(item.since || "").child(fmtAge(r, item.age_seconds)));
     });
     let list;
     if (st.err) {
       list = [div().p(10).text_size(13).text_color(this.tok("warn")).child(st.err.text),
         div().px(10).text_size(12).text_color(this.tok("text_muted")).child("znd waits --json: " + (st.err.detail || ""))];
     } else if (rows.length === 0) {
-      list = [div().p(10).text_size(13).text_color(this.tok("text_muted")).child(st.loaded ? r.empty_banner : "Loading")];
+      list = [div().p(10).text_size(13).text_color(this.tok("text_muted")).child(st.loaded ? r.empty_banner : fill(r.view_words.loading, { source: "Foreman" }))];
     } else {
       list = rows;
     }
@@ -1697,6 +1714,7 @@ export default class NextMove extends View {
     const count = this.countLine();
     const head = [
       this.button("back", "Back", () => this.showCentre("terminals")),
+      div().flex_none().text_size(13).text_color(this.tok("text")).child(r.words.title),
       div().flex_1().truncate().text_size(13).text_color(this.tok("text")).tooltip(count).child(count),
       this.button("waits-refresh", r.refresh_label, (e, cx2) => { cx2.spawn(async (cx3) => { await this.refresh(true); cx3.notify(); }); }, !this.busy, r.refresh_tip),
     ];
@@ -1737,13 +1755,14 @@ export default class NextMove extends View {
     const s = this.strip;
     const spec = !!item && this.isSpecGate(item);
     const buttons = h_flex().h(r.row_px).flex_none().gap(8).items_center();
-    if (item) buttons.child(this.button("btn-open-" + item.id, "Open", () => this.openItem(item), !!this.itemFile(item), r.no_file_text, !spec));
-    else buttons.child(this.button("btn-open-none", "Open", () => {}, false, r.pick_wait));
+    // Foot order of run B39: Approve, Send back, then Open.
     if (spec) {
       for (const v of r.verdicts) {
         buttons.child(this.button("btn-" + v.id + "-" + item.id, v.label, (e, cx2) => this.pressVerdict(item, v.id, cx2), true, "", v.id === "approve"));
       }
     }
+    if (item) buttons.child(this.button("btn-open-" + item.id, "Open", () => this.openItem(item), !!this.itemFile(item), r.no_file_text, !spec));
+    else buttons.child(this.button("btn-open-none", "Open", () => {}, false, r.pick_wait));
     const kids = [buttons];
     if (s.phase === "empty") return kids;
     kids.push(div().h(18).flex_none().truncate().text_size(13).text_color(this.tok("text")).tooltip(s.title).child(s.title));

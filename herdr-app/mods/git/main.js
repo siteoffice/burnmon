@@ -359,6 +359,14 @@ function landGate(rules, onScreenSha, fresh) {
   return { ok: true, text: "" };
 }
 
+// firstSelection: the id kept when it is still listed, else the first id, else "" (run B39: a view with rows
+// never shows "No ... selected"). Each view mod holds its copy.
+function firstSelection(ids, current) {
+  const list = ids || [];
+  if (current && list.indexOf(current) >= 0) return current;
+  return list.length ? list[0] : "";
+}
+
 // landState: whether the Land button works, and the hover when it does not. A read error (gh signed out, a
 // timeout) turns it off with the error line, a merged or closed pull request with its own line.
 function landState(rules, doc, err) {
@@ -693,6 +701,7 @@ export default class Git extends View {
     this.loadedKey = "";
     this.selectedFile = "";
     this.folded = {};
+    this.reviewPick = "";
     this.landMsg = "";
     this.diffSt = { latest: 0, diff: null };
     this.diffBusy = false;
@@ -1226,7 +1235,7 @@ export default class Git extends View {
     const w = this.rules.words;
     if (st.kind === "off") return { head: w.git_off, tail: w.git_off_why };
     if (st.kind === "line") return { head: st.line, tail: w.no_repos_why };
-    if (st.kind === "missing" || st.kind === "bad") return { head: w.no_snapshot, tail: w.needs + (this.cur().err ? "  |  " + this.cur().err : "") };
+    if (st.kind === "missing" || st.kind === "bad") return { head: w.no_snapshot, tail: this.rules.view_words.error_todo + (this.cur().err ? "  |  " + this.cur().err : "") };
     if (repos.length === 0) return { head: w.no_repos, tail: w.no_repos_why };
     return null;
   }
@@ -1343,8 +1352,10 @@ export default class Git extends View {
     const count = st.kind === "ok" ? countLine(r, repos, st) : "";
     const head = [
       this.button("git-back", w.back, () => this.back(), true, true),
+      this.mono(div().flex_none(), 13, "text").child(w.title),
       this.mono(div().flex_1().truncate().tooltip(count), 13, "text").child(count),
-      this.mono(div().flex_none().tooltip(w.file + (this.cur().atMs ? " | " + fmtExact(this.cur().atMs) : "")), 12, "text_dim").child(age ? w.file + ", " + age : ""),
+      this.mono(div().flex_none().tooltip((st.stale ? r.view_words.partial + " | " : "") + w.file + (this.cur().atMs ? " | " + fmtExact(this.cur().atMs) : "")), 12, st.stale ? "warn" : "text_dim").child(age ? w.file + ", " + age : ""),
+      this.button("git-refresh", w.git_refresh, (e, cx2) => { cx2.spawn(async (cx3) => { await this.refresh(true); cx3.notify(); }); }, !this.busy, true, this.busy ? r.view_words.loading.replace("{source}", "znd git list") : ""),
     ];
     let rows;
     if (empty) {
@@ -1352,6 +1363,8 @@ export default class Git extends View {
     } else {
       rows = [this.renderColumns()].concat(repos.map((repo) => this.renderRow(repo)));
     }
+    // The first repo is selected on open, and again after a refresh that drops the selection.
+    this.selected = firstSelection(repos.map((x) => x.id), this.selected);
     const sel = this.repoById(this.selected);
     const ui = { v_flex: v_flex, h_flex: h_flex, div: div, tok: (n) => this.tok(n) };
     return fullLayout(ui, r.grid, {
@@ -1433,11 +1446,18 @@ export default class Git extends View {
     const busy = !!rv && rv.loading;
     const head = [
       this.button("review-back", w.back, () => this.back(), true, true),
+      this.mono(div().flex_none(), 13, "text").child(w.review_title),
       this.mono(div().flex_1().truncate().tooltip(headText), 13, rv && rv.err ? "warn" : "text").child(headText),
       this.mono(div().flex_none().tooltip(rv && rv.readAtMs ? fmtExact(rv.readAtMs) : ""), 12, "text_dim").child(source),
       this.button("review-refresh", w.review_refresh, () => this.refreshReview(cx), !!rv && !busy, true, busy ? rw.reading : ""),
     ];
-    if (!doc) return frame(head, this.renderReviewEmpty(cx), [], []);
+    if (!doc) return frame(head, this.renderReviewEmpty(cx), this.renderReviewEmptyDetail(), this.renderReviewEmptyFoot(cx));
+    // A first file is selected and its diff read, so the detail never says "No file selected" while files exist.
+    const picked = firstSelection((doc.files || []).map((f) => f.path), this.selectedFile);
+    if (picked && picked !== this.selectedFile) {
+      this.selectedFile = picked;
+      this.loadDiff(picked, cx);
+    }
     const sel = this.selectedFile;
     const selFile = (doc.files || []).find((f) => f.path === sel);
     const groups = groupFiles(r, doc.files, this.folded);
@@ -1474,21 +1494,55 @@ export default class Git extends View {
       return [this.mono(div().p(10).tooltip(rv.err), 13, "warn").child(rv.err),
         this.mono(div().px(10), 12, "text_muted").child(w.review_empty)];
     }
-    box.push(this.mono(div().p(10), 13, "text").child(w.review_empty));
-    const open = this.repos().filter((x) => x.prs > 0 && x.github && !x.missing);
+    const open = this.openChanges();
+    // The open changes: the repos with an open pull request, number of requests and repo. A click selects, Open review opens.
+    this.reviewPick = firstSelection(open.map((x) => x.id), this.reviewPick);
     for (const repo of open) {
-      box.push(h_flex().id("review-pick-" + repo.id).h(r.row_px).px(8).gap(8).items_center().bg(this.tok("surface_raised"))
+      box.push(h_flex().id("review-pick-" + repo.id).h(r.row_px).px(8).gap(8).items_center()
+        .bg(this.reviewPick === repo.id ? this.tok("surface_selected") : this.tok("surface"))
         .hover((s) => s.bg(this.tok("surface_hover")))
         .on_click((e, cx2) => {
-          setShared(REVIEW_PR, reviewKey(repo.path, ""));
-          setShared("znd.review.seq", Date.now());
+          this.reviewPick = repo.id;
           cx2.notify();
         })
-        .child(this.mono(div().w(150).truncate().tooltip(repo.path), 13, "text").child(repo.name))
+        .child(div().w(150).flex_none().truncate().text_size(13).font_family(r.style.font_cond).text_color(this.tok("text")).tooltip(repo.path).child(repo.name))
         .child(this.mono(div().flex_1().truncate(), 12, "text_muted").child(fill(w.land_prs, { n: repo.prs }))));
     }
-    if (open.length === 0) box.push(this.mono(div(), 12, "text_muted").child(this.cur().err || rw.empty_none));
+    if (open.length === 0) box.push(this.mono(div().p(10), 13, "text_muted").child(this.cur().err || w.review_empty));
     return box;
+  }
+
+  // openChanges: the repos that have an open pull request, as the Git list reads them (today's read; the
+  // pull request numbers and file counts need `znd review show`, which Review runs only for one request).
+  openChanges() {
+    return this.repos().filter((x) => x.prs > 0 && x.github && !x.missing);
+  }
+
+  // renderReviewEmptyDetail: the detail of the selected open change: its repo, path and number of requests.
+  renderReviewEmptyDetail() {
+    const r = this.rules;
+    const w = r.words;
+    const repo = this.openChanges().find((x) => x.id === this.reviewPick);
+    if (!repo) return [];
+    const line = (a, b, c) => h_flex().min_h(r.row_px).gap(8).items_start()
+      .child(this.mono(div().w(70).flex_none(), 11, "text_muted").child(a))
+      .child(this.mono(div().flex_1().min_w(0).tooltip(b), 12, c || "text").child(b));
+    return [line(w.review_repo_label, repo.name), line(w.path_label, repo.path, "text_muted"), line(w.review_prs_label, fill(w.land_prs, { n: repo.prs }))];
+  }
+
+  // renderReviewEmptyFoot: the foot of the Review view while no pull request is open on screen: Open review (the
+  // selected open change) and Land (off until a change is open on screen, with the reason on hover).
+  renderReviewEmptyFoot(cx) {
+    const r = this.rules;
+    const w = r.words;
+    const repo = this.openChanges().find((x) => x.id === this.reviewPick);
+    return [h_flex().id("review-foot-buttons").h(r.row_px).gap(6).items_center()
+      .child(this.button("review-open", w.open_review, (e, cx2) => {
+        setShared(REVIEW_PR, reviewKey(repo.path, ""));
+        setShared("znd.review.seq", Date.now());
+        cx2.notify();
+      }, !!repo, false, w.open_review_off))
+      .child(this.button("review-land-off", r.recipe_labels.land, () => {}, false, true, w.review_land_hint))];
   }
 
   // renderReviewFile: one dense row of the layers list. The layer word and the marks are words, so colour is
@@ -1620,7 +1674,7 @@ export default class Git extends View {
       .bg(this.selected === repo.id ? this.tok("surface_selected") : this.tok("surface"))
       .hover((s) => s.bg(this.tok("surface_hover")))
       .on_click((e, cx2) => this.selectRepo(repo.id, cx2))
-      .child(this.mono(div().w(150).truncate().tooltip(repo.path), 13, "text").child(repo.name))
+      .child(div().w(150).truncate().text_size(13).font_family(r.style.font_cond).text_color(this.tok("text")).tooltip(repo.path).child(repo.name))
       .child(this.mono(div().w(110).truncate().tooltip(branch), 12, "text_muted").child(branch))
       .child(h_flex().w(150).gap(3).items_center().tooltip(this.stopWord(repo)).children((repo.lane || []).map((s) =>
         this.mono(div().flex_none().tooltip(s.stage + ": " + (r.state_words[s.state] || s.state) + (s.note ? ", " + s.note : "")), 11, r.state_tokens[s.state] || "stage_off").child(this.stateMark(s.state)))))
@@ -1645,13 +1699,6 @@ export default class Git extends View {
         .child(this.mono(div().w(60).flex_none(), 12, "text").child(r.state_words[s.state] || s.state))
         .child(this.mono(div().flex_1().truncate().tooltip(s.note), 12, "text_muted").child(s.note)));
     }
-    const fits = fitsTable(r, repo);
-    const buttons = h_flex().h(r.row_px).gap(6).items_center();
-    for (const recipe of r.recipes) {
-      const f = fits[recipe];
-      buttons.child(this.button("git-b-" + recipe, r.recipe_labels[recipe], (e, cx2) => this.pick(repo, recipe, cx2), f.on, !(this.strip && this.strip.recipe === recipe && this.strip.repoId === repo.id), f.reason));
-    }
-    box.push(buttons);
     // The open branches and the worktrees (run B26, step 7), each line with its note on hover.
     const extra = detailExtra(r, repo);
     box.push(this.mono(div().h(r.row_px).flex().items_center(), 11, "text_muted").child(w.open_branches_label));
@@ -1667,11 +1714,25 @@ export default class Git extends View {
   // renderStrip: the children of the foot strip, eight rows of the list at most. Empty it says "Pick a button on a repo". It holds the
   // title, the snippet, for Save and Tag the form, and Confirm and Cancel. It never redraws what was typed
   // away: the text fields are retained state.
+  // footButtons: the five recipe buttons of the foot strip (run B39), Save, Share, Land, Tag and Sync, all at the
+  // one width of the token file (button_min_w), in the order of rules.json.
+  footButtons(repo) {
+    const r = this.rules;
+    const fits = fitsTable(r, repo);
+    const buttons = h_flex().id("git-foot-buttons").h(r.row_px).gap(6).items_center();
+    for (const recipe of r.recipes) {
+      const f = fits[recipe];
+      buttons.child(this.button("git-b-" + recipe, r.recipe_labels[recipe], (e, cx2) => this.pick(repo, recipe, cx2), f.on, !(this.strip && this.strip.recipe === recipe && this.strip.repoId === repo.id), f.reason));
+    }
+    return buttons;
+  }
+
   renderStrip(repo, cx) {
     const r = this.rules;
     const w = r.words;
     const s = this.strip;
     const box = v_flex().id("git-strip").w_full().flex_none().on_mouse_down("left", (e, cx3) => cx3.stop_propagation());
+    if (repo && this.kind !== "review") box.child(this.footButtons(repo));
     if (!s || !repo || repo.id !== s.repoId) return [box.child(this.mono(div().h(r.row_px).flex().items_center(), 12, "text_dim").child(w.pick))];
     const files = s.recipe === "save" ? savePaths(r, repo.files, s.checked) : [];
     let title = fill(r.titles[s.recipe], { n: files.length, repo: repo.name, branch: repo.branch || w.detached, tag: s.tag || "" });

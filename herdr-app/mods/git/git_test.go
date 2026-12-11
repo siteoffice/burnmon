@@ -387,7 +387,7 @@ out.count = countLine(rules, [repo(), repo({ published: false })], { kind: "ok",
 	if _, has := rules.Words["too_old"]; has {
 		t.Error("rules.json still has the word too_old")
 	}
-	if rules.Words["git_off"] != "Git reading is off. Turn it on in Settings, Git reading." || rules.Words["no_snapshot"] == "" || rules.Words["no_repos"] != "No repos found under your roots" {
+	if rules.Words["git_off"] != "Git reading is off. Turn it on in Settings, Git reading." || rules.Words["no_snapshot"] == "" || rules.Words["no_repos"] != "No repo in this unit" {
 		t.Errorf("words: %v", rules.Words)
 	}
 	src := readFile(t, "main.js")

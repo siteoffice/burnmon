@@ -106,16 +106,16 @@ func TestWordsAndTokensAreTheOneFile(t *testing.T) {
 	if err := json.Unmarshal([]byte(readFile(t, "rules.json")), &r); err != nil {
 		t.Fatal(err)
 	}
-	for _, w := range []string{"ready", "working", "needs you", "done"} {
+	for _, w := range []string{"not built", "built", "working", "needs you", "done"} {
 		if r.StateWords[w] != w {
 			t.Errorf("state word %q reads %q in rules.json", w, r.StateWords[w])
 		}
 	}
-	if statewords.Word("ready") != r.StateWords["ready"] || statewords.Word("blocked") != r.StateWords["needs you"] {
-		t.Errorf("the word file reads ready %q and blocked %q", statewords.Word("ready"), statewords.Word("blocked"))
+	if statewords.Word("blocked") != r.StateWords["needs you"] {
+		t.Errorf("the word file reads blocked %q", statewords.Word("blocked"))
 	}
-	if len(r.StateWords) != 4 {
-		t.Errorf("%d state words, want 4", len(r.StateWords))
+	if len(r.StateWords) != 5 {
+		t.Errorf("%d state words, want 5", len(r.StateWords))
 	}
 	var tf struct {
 		Tokens map[string]string `json:"tokens"`
@@ -145,7 +145,7 @@ out.counts = countsOf(rules, l);
 out.tokens = [l.ready[0].token, l.flows[0].token, l.flows[1].token];
 `)
 	same(t, m, "flows", `[["needs you","lamp"],["working","kettle"]]`)
-	same(t, m, "ready", `[["ready","kettle","Kettle spec"],["ready","lamp","Lamp spec"]]`)
+	same(t, m, "ready", `[["not built","kettle","Kettle spec"],["not built","lamp","Lamp spec"]]`)
 	same(t, m, "counts", `{"needs":1,"ready":2,"working":1}`)
 	same(t, m, "tokens", `["state_idle","state_needs_you","state_working"]`)
 }
@@ -157,7 +157,7 @@ const c = countLine(rules, doc(), l, NOW - 12000, NOW);
 out.text = c.text; out.hover = c.hover.indexOf("read at 2026-12-11") === 0;
 out.aged = l.ready[0].age;
 `)
-	same(t, m, "text", `"Foreman at C:\\hub, read 12 s ago. 2 ready, 1 working, 1 needs you"`)
+	same(t, m, "text", `"Foreman at C:\\hub, read 12 s ago. 2 not built, 1 working, 1 needs you"`)
 	same(t, m, "hover", `true`)
 	same(t, m, "aged", `612`)
 }
@@ -170,7 +170,7 @@ out.paused = runnerLine(rules, doc({ runner: "paused" }));
 out.on = runnerLine(rules, doc());
 out.unknown = runnerLine(rules, doc({ runner: "unknown" }));
 `)
-	same(t, m, "top", `["needs you","ready","ready"]`)
+	same(t, m, "top", `["needs you","not built","not built"]`)
 	same(t, m, "paused", `"Foreman's runner is paused: the sprint starts after you resume it"`)
 	same(t, m, "on", `""`)
 }
@@ -242,7 +242,7 @@ out.openNone = openState(rules, null);
 out.openFlow = openState(rules, l.flows[1]);
 `)
 	same(t, m, "ready", `{"on":true,"reason":""}`)
-	if !strings.Contains(j(m, "none"), "select a ready spec first") || !strings.Contains(j(m, "flow"), `"on":false`) || !strings.Contains(j(m, "setup"), "Foreman is not set up") {
+	if !strings.Contains(j(m, "none"), "select a spec that is not built first") || !strings.Contains(j(m, "flow"), `"on":false`) || !strings.Contains(j(m, "setup"), "Foreman is not set up") {
 		t.Errorf("none %s flow %s setup %s", j(m, "none"), j(m, "flow"), j(m, "setup"))
 	}
 	same(t, m, "openReady", `{"on":true,"reason":""}`)
@@ -411,7 +411,7 @@ out.empty = emptyText(rules, doc({ ready: [], flows: [] }), rowsOf(rules, doc({ 
 out.full = emptyText(rules, doc(), rowsOf(rules, doc(), NOW, NOW));
 out.nodoc = emptyText(rules, null, { ready: [], flows: [] });
 `)
-	same(t, m, "empty", `"No spec is ready and no flow runs. Write a spec, or start a quick job below."`)
+	same(t, m, "empty", `"Every approved spec is built"`)
 	same(t, m, "full", `""`)
 	same(t, m, "nodoc", `""`)
 }
