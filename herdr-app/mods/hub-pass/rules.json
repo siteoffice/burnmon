@@ -42,6 +42,11 @@
     "2": "znd refused the call",
     "other": "znd stopped with exit {code}"
   },
+  "view_words": {
+    "loading": "reading {source}", "partial": "Pass read, the deadlines not measured",
+    "error": "znd hub not read", "error_todo": "Install znd from the catalog, then press Refresh",
+    "empty": "Nothing new since the last pass"
+  },
   "words": {
     "back": "Back",
     "panel_label": "PASS",
@@ -54,7 +59,6 @@
     "no_output": "znd printed nothing",
     "not_hub": "No hub in this project. A hub holds 03_logs\\hub_inbox.md.",
     "no_space": "No project is open. Open a terminal in the hub folder.",
-    "nothing": "Nothing waits for the hub",
     "problem_tail": "Run hub_inbox.py in the hub to write it again.",
     "no_folder": "no folder for this space",
     "no_folders": "No space has a folder, so there is no hub to read. Open a terminal in the hub folder.",
@@ -84,6 +88,7 @@
     "col_date": "DATE",
     "col_headline": "HEADLINE",
     "col_state": "STATE",
+    "col_age": "AGE",
     "footer": "showing {shown} of {total}",
     "label_date": "DATE",
     "label_project": "PROJECT",
@@ -96,7 +101,7 @@
     "label_waiting": "OLDEST WAITING",
     "select_brief": "No brief selected",
     "detail_hover": "Click a row to see its fields",
-    "open_brief": "Open brief",
+    "open_brief": "Open in viewer",
     "open_inbox": "Open inbox file",
     "refresh": "Refresh",
     "foot_empty": "No hub in this space, nothing to open",

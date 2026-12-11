@@ -41,6 +41,11 @@
     "2": "znd refused the call (usage)",
     "other": "znd stopped with exit {code}"
   },
+  "view_words": {
+    "loading": "reading {source}", "partial": "Machine read, the slow checks not measured yet",
+    "error": "znd machine not read", "error_todo": "Install znd from the catalog, then press Refresh",
+    "empty": "All checks ok"
+  },
   "words": {
     "panel_label": "MACHINE",
     "back": "Back",
@@ -68,6 +73,7 @@
     "lanes_one": "1 lane",
     "lanes_label": "LANES",
     "foot_compact": "Press again: full view",
+    "copy_fix": "Copy fix",
     "show_fix": "Show fix",
     "show_stop": "Show stop",
     "no_pick": "No check or lane selected",
@@ -99,5 +105,5 @@
     "detail_hover": "Click a check or a lane to see its fields"
   },
   "checks_columns": ["verdict", "check", "value"],
-  "lanes_columns": ["verdict", "kind", "label", "owner", "age", "cores", "memory"]
+  "lanes_columns": ["verdict", "label", "age"]
 }

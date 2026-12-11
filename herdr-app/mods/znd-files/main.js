@@ -345,16 +345,32 @@ function overviewRows(rules, sel, nowMs) {
   }
   out.push([w.label_age, fmtAge(rules, ageSec(sel.at, nowMs)), "text", fmtExact(Date.parse(sel.at))]);
   if (sel.kind === "output") {
+    if (sel.folder) out.push([w.label_folder, sel.folder, "text"]);
     out.push([w.label_agent, sel.agent, "text"]);
     out.push([w.label_calls, String(sel.calls), "text"]);
   }
   return out;
 }
 
-// previewText: the first lines of the selected file, or why there are none.
+// folderTarget: where the button Open folder goes: the root and the folder of the selected file, or why it is off.
+// A drive root is never a root (the same rule as the peek).
+function folderTarget(rules, sel) {
+  const w = rules.words;
+  const off = (reason) => ({ on: false, reason: reason, root: "", dir: "" });
+  if (!sel) return off(w.none_selected);
+  if (sel.private) return off(w.off_private);
+  if (!sel.path) return off(w.off_no_folder);
+  const dir = sel.type === "dir" ? sel.path : parentOf(sel.path);
+  const root = sel.kind === "entry" ? sel.root : peekRoot(sel.path);
+  if (!root) return off(w.off_no_folder);
+  return { on: true, reason: "", root: root, dir: dir };
+}
+
+// previewText: the first lines of the selected file, or why there are none. A secret file reads "not shown".
 function previewText(rules, peek) {
   const w = rules.words;
   if (!peek) return w.reading_preview;
+  if (peek.reason === "secret file") return w.not_shown;
   if (peek.reason === "gone") return w.gone_preview + (peek.path ? ": " + peek.path : "");
   if (peek.reason) return fill(w.no_preview, { reason: peek.reason });
   return (peek.lines || []).join("\n");
@@ -385,7 +401,7 @@ function compactRows(rules, n) {
 // compactCounts: "1 written | 2 edited | 1 gone" for the rows shown, or the empty state.
 function compactCounts(rules, doc) {
   const rows = (doc && doc.outputs) || [];
-  if (rows.length === 0) return rules.words.no_outputs;
+  if (rows.length === 0) return rules.view_words.empty;
   const n = { written: 0, edited: 0, gone: 0 };
   for (const o of rows) n[o.exists === false ? "gone" : o.kind === "written" ? "written" : "edited"]++;
   return ["written", "edited", "gone"].filter((k) => n[k] > 0)
@@ -400,12 +416,20 @@ function compactLine(rules, o, nowMs) {
 // selOfOutput and selOfEntry: the one selection shape the overview, the Open button and the peek read.
 function selOfOutput(row, o) {
   return { key: row.key, kind: "output", name: o.name, path: o.path || "", type: "file", size: o.size, at: o.at, agent: o.agent, calls: o.calls,
-    exists: o.exists, secret: !!o.secret, private: !!o.private, link: false, root: "" };
+    folder: o.dir ? lastPart(o.dir) : "", exists: o.exists, secret: !!o.secret, private: !!o.private, link: false, root: "" };
 }
 
 function selOfEntry(row, e, root) {
   return { key: row.key, kind: "entry", name: e.name, path: e.path || "", type: e.type, size: e.size, at: e.mtime, agent: "", calls: 0,
     exists: true, secret: !!e.secret, private: !!e.private, link: !!e.link, root: root };
+}
+
+// firstSelection: the id kept when it is still listed, else the first id, else "" (run B39: a view with rows
+// never shows "No ... selected"). Each view mod holds its copy.
+function firstSelection(ids, current) {
+  const list = ids || [];
+  if (current && list.indexOf(current) >= 0) return current;
+  return list.length ? list[0] : "";
 }
 
 async function readText(path) {
@@ -555,6 +579,7 @@ export default class ZndFiles extends View {
     this.tokensRead = false;
     this.missingTokens = {};
     this.sel = null;
+    this.showFiles = false;
     this.peek = null;
     this.peekStart = 0;
     this.peekKey = "";
@@ -745,6 +770,18 @@ export default class ZndFiles extends View {
     cx.notify();
   }
 
+  // openFolder shows the folder of the selected file in the project files list, behind the filter chip.
+  openFolder(target, cx) {
+    if (!target.on) return;
+    this.showFiles = true;
+    this.root = target.root;
+    this.dir = target.dir;
+    cx.spawn(async (cx2) => {
+      await this.loadList(target.root, target.dir, cx2);
+    });
+    cx.notify();
+  }
+
   // openFile shows the selected file in a pane at the right. It runs nothing and writes nothing.
   openFile(s) {
     if (!s.on) return;
@@ -816,7 +853,19 @@ export default class ZndFiles extends View {
     if (!this.rules) return v_flex().size_full().bg(this.tok("surface")).p(8).child(div().text_size(13).text_color(this.tok("text_dim")).child("Loading"));
     // With one project open its folder is listed at once; several projects give a list of them first.
     const roots = this.roots();
-    if (this.kind === "files" && vo.shown && roots.length === 1 && !this.root) this.enterRoot(roots[0].folder, cx);
+    if (this.kind === "files" && vo.shown && roots.length === 1 && !this.root && this.showFiles) this.enterRoot(roots[0].folder, cx);
+    // A first selection: the newest output, so the detail never says "No file selected" while outputs exist.
+    const od = this.cur().outputs;
+    const outs = od && od.doc && Array.isArray(od.doc.outputs) ? od.doc.outputs : [];
+    if (this.kind === "files" && !this.sel && outs.length > 0) {
+      const rows = outs.map((o) => outputRow(this.rules, o, Date.now()));
+      const at = rows.findIndex((x) => x.key === firstSelection(rows.map((y) => y.key), ""));
+      if (at >= 0) {
+        this.sel = selOfOutput(rows[at], outs[at]);
+        const first = this.sel;
+        cx.spawn(async (cx2) => { await this.loadPeek(first, cx2); cx2.notify(); });
+      }
+    }
     return this.kind === "panel" ? this.renderCompact(cx) : this.renderFull(cx, roots);
   }
 
@@ -863,11 +912,6 @@ export default class ZndFiles extends View {
           }
         }))
       .child(label);
-  }
-
-  kindCell(row, width) {
-    const d = this.mono(div().flex_none().tooltip(row.word), 12, row.token).child(row.mark + " " + row.word);
-    return width ? d.w(width) : d;
   }
 
   // renderCompact: the compact panel of the cockpit. Three children of whole grid rows (gridPlan): the label
@@ -924,10 +968,17 @@ export default class ZndFiles extends View {
     ];
     const sel = this.sel;
     const open = sel ? openState(r, sel, this.peek) : null;
-    const foot = open ? [h_flex().h(r.row_px).flex_none().gap(8).items_center().child(this.button("files-open", w.open, () => this.openFile({ on: open.on, file: sel.path }), open.on, false, open.reason))] : [];
+    const target = folderTarget(r, sel);
+    const foot = open ? [h_flex().h(r.row_px).flex_none().gap(8).items_center()
+      .child(this.button("files-open", w.open, () => this.openFile({ on: open.on, file: sel.path }), open.on, false, open.reason))
+      .child(this.button("files-open-folder", w.open_folder, (e, cx2) => this.openFolder(target, cx2), target.on, true, target.reason))] : [];
+    // The outputs of the last 24 h lead; the project files sit behind the filter chip.
+    const filter = h_flex().id("files-filter-row").h(r.chips_px).px(8).items_center().flex_none()
+      .child(this.button("files-filter", this.showFiles ? w.hide_files : w.show_files, (e, cx2) => { this.showFiles = !this.showFiles; cx2.notify(); }, true, true));
+    const body = [this.renderOutputs(st, now), filter].concat(this.showFiles ? [this.renderPath(roots), this.renderFiles(roots, now)] : []);
     const ui = { v_flex: v_flex, h_flex: h_flex, div: div, tok: (n) => this.tok(n) };
     return fullLayout(ui, r.grid, {
-      id: "files", head: head, list: [this.renderOutputs(st, now), this.renderPath(roots), this.renderFiles(roots, now)], detail: this.renderOverview(now),
+      id: "files", head: head, list: body, detail: this.renderOverview(now),
       foot: foot, footRows: r.foot_rows,
       footEmpty: this.mono(div().h(r.grid.row).flex().items_center().truncate().tooltip(w.foot_empty), 11, "text_muted").child(w.foot_empty),
       listPx: listColumnPx(this.base.layout, logicalWidth(window, settings, this.winW)), onWheel: zoomWheelHandler(settings, this.base.zoom, run), listScroll: this.listScroll, detailScroll: this.detailScroll,
@@ -955,7 +1006,10 @@ export default class ZndFiles extends View {
     const doc = st && st.doc;
     const list = v_flex().flex_1().overflow_y_scrollbar();
     const outs = doc && Array.isArray(doc.outputs) ? doc.outputs.slice(0, MAX_ROWS) : [];
-    if (doc && outs.length === 0 && (!doc.store || doc.store === "read")) list.child(this.mono(div().p(10), 13, "text_muted").child(w.no_outputs));
+    if (doc && outs.length === 0 && (!doc.store || doc.store === "read")) {
+      list.child(this.mono(div().px(8).pt(4).tooltip(r.view_words.empty), 13, "text_muted").child(r.view_words.empty));
+      list.child(this.mono(div().px(8).tooltip(w.empty_help), 11, "text_muted").child(w.empty_help));
+    }
     outs.forEach((o) => {
       const row = outputRow(r, o, now);
       const selected = this.sel && this.sel.key === row.key;
@@ -967,15 +1021,13 @@ export default class ZndFiles extends View {
         .on_key_down((e, cx2) => {
           if (e.keystroke === "enter") this.clickOutput(row, o, cx2);
         })
-        .child(this.kindCell(row, 100))
-        .child(this.mono(div().flex_1().truncate().tooltip(tip), 13, "text").child(row.name))
-        .child(this.mono(div().w(140).flex_none().truncate().tooltip(row.folder), 12, "text_muted").child(row.folder))
-        .child(this.mono(div().w(100).flex_none().truncate().tooltip(row.agent), 12, "text_muted").child(row.agent))
-        .child(this.mono(div().w(60).flex_none().tooltip(row.ageTitle), 12, "text_muted").child(row.age)));
+        .child(this.mono(div().w(72).flex_none().tooltip(row.word), 11, row.token).child(row.mark + " " + row.word))
+        .child(div().flex_1().min_w(0).truncate().text_size(12).font_family(r.style.font_cond).text_color(this.tok("text")).tooltip(tip + " | " + row.folder + " | " + row.agent).child(row.name))
+        .child(this.mono(div().w(52).flex_none().tooltip(row.ageTitle), 11, "text_muted").child(row.age)));
     });
     return v_flex().id("files-outputs").h(r.outputs_px).w_full().flex_none().overflow_hidden()
       .child(h_flex().h(r.row_px).px(8).items_center().child(this.label(w.outputs_label, "accent")))
-      .child(this.column([[c[0], 100], [c[1]], [c[2], 140], [c[3], 100], [c[4], 60]]))
+      .child(this.column([[c[0], 72], [c[1]], [c[2], 52]]))
       .child(list);
   }
 

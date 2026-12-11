@@ -509,7 +509,7 @@ out.p4 = previewText(rules, { lines: [], reason: "secret file" }); out.p5 = prev
 	if strings.Contains(j(m, "priv"), "docs") || strings.Contains(j(m, "priv"), "PATH") {
 		t.Errorf("a private row names no path: %s", j(m, "priv"))
 	}
-	if str(t, m, "p1") != "one\ntwo" || !strings.HasPrefix(str(t, m, "p2"), "No preview: binary file") || !strings.HasPrefix(str(t, m, "p4"), "No preview: secret file") || !strings.Contains(str(t, m, "p5"), "This file is gone") {
+	if str(t, m, "p1") != "one\ntwo" || !strings.HasPrefix(str(t, m, "p2"), "No preview: binary file") || str(t, m, "p4") != "not shown" || !strings.Contains(str(t, m, "p5"), "This file is gone") {
 		t.Errorf("previews %v", m)
 	}
 	if str(t, m, "p3") != loadRules(t).Words["reading_preview"] {
@@ -534,7 +534,7 @@ out.line = compactLine(rules, rows[1], NOW);`)
 	if got := str(t, m, "counts"); got != "1 written | 2 edited | 1 gone" {
 		t.Errorf("counts %q", got)
 	}
-	if got := str(t, m, "counts0"); got != loadRules(t).Words["no_outputs"] {
+	if got := str(t, m, "counts0"); got != "No outputs in 24 h" {
 		t.Errorf("empty counts %q", got)
 	}
 	if line := str(t, m, "line"); !strings.Contains(line, "edited") || !strings.Contains(line, "a.md") || !strings.Contains(line, "1 min") {

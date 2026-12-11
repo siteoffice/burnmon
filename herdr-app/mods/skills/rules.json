@@ -44,6 +44,11 @@
     "unused": "Never called in the store, and the file is older than the window.",
     "no data": "No data: BurnMon's store could not be read, so no verdict is given."
   },
+  "view_words": {
+    "loading": "reading {source}", "partial": "Skills read, some usage not measured",
+    "error": "znd skills not read", "error_todo": "Install znd from the catalog, then press Refresh",
+    "empty": "No skills found"
+  },
   "words": {
     "disable": "Disable",
     "enable": "Enable",
@@ -78,7 +83,7 @@
     "znd_failed": "znd could not run",
     "bad_output": "znd printed a document this panel cannot read",
     "no_output": "znd printed nothing",
-    "empty": "No skills found. Add one under .claude\\skills, or check the plugin list.",
+    "empty_help": "Add one under .claude\\skills, or check the plugin list.",
     "foot_compact": "Press again: full view",
     "open_skill": "Open skill",
     "no_path": "private skill, no path shown",
@@ -104,5 +109,5 @@
     "label_all": "ALL TIME",
     "detail_hover": "Click a skill to see its path, its cost and its use"
   },
-  "columns": ["verdict", "skill", "source", "tokens", "calls", "sessions"]
+  "columns": ["verdict", "skill", "tokens"]
 }

@@ -243,7 +243,7 @@ function noticeOf(rules, st) {
   const w = rules.words;
   if (st && st.err) return { head: st.err, tail: w.needs, token: "warn" };
   if (!st || !st.doc) return { head: w.reading, tail: w.needs, token: "text_muted" };
-  if (st.doc.rules.length === 0) return { head: w.empty, tail: "", token: "text_muted" };
+  if (st.doc.rules.length === 0) return { head: rules.view_words.empty, tail: w.empty_help, token: "text_muted" };
   return null;
 }
 
@@ -299,6 +299,14 @@ function logLines(rules, doc) {
   return looked.map((l) => l.exists
     ? fill(w.log_found, { path: l.path, last: l.last_line || w.last_none })
     : fill(w.log_missing, { path: l.path }));
+}
+
+// firstSelection: the id kept when it is still listed, else the first id, else "" (run B39: a view with rows
+// never shows "No ... selected"). Each view mod holds its copy.
+function firstSelection(ids, current) {
+  const list = ids || [];
+  if (current && list.indexOf(current) >= 0) return current;
+  return list.length ? list[0] : "";
 }
 
 async function readText(path) {
@@ -762,7 +770,8 @@ export default class Rules extends View {
     const count = st.doc ? countLine(r, st.doc.counts) : "";
     const age = st.atMs ? sourceLine(r, (Date.now() - st.atMs) / 1000) : "";
     const problem = st.doc ? reportProblem(r, st.doc) : "";
-    const sel = pickRule(list, this.selected);
+    const firstId = firstSelection(list.map((x) => x.id), this.selected);
+    const sel = firstId ? list.find((x) => x.id === firstId) : null;
     const ui = { v_flex: v_flex, h_flex: h_flex, div: div, tok: (n) => this.tok(n) };
     const head = [
       this.button("rules-back", w.back, () => this.back(), true, true),
@@ -832,17 +841,14 @@ export default class Rules extends View {
     };
     const c = r.columns;
     return h_flex().h(r.row_px).px(8).gap(8).items_center().bg(this.tok("surface_raised"))
-      .child(cell(c[0], 130)).child(cell(c[1])).child(cell(c[2], 60)).child(cell(c[3], 150)).child(cell(c[4], 60)).child(cell(c[5], 50));
+      .child(cell(c[0], 96)).child(cell(c[1]));
   }
 
   // renderRow: one dense row. The state is a mark and a word, so colour is never the only signal. A single
   // click selects the row, because the row feeds the button Open source (rule 13).
   renderRow(rule, sel) {
     const r = this.rules;
-    const now = Date.now();
     const state = stateMark(r, rule.state) + " " + stateWord(r, rule.state);
-    const guard = guardText(r, rule);
-    const last = lastCatchText(r, rule, now);
     return h_flex().id("rules-row-" + rule.id).h(r.row_px).px(8).gap(8).items_center().track_focus(this.fh("row-" + rule.id))
       .bg(sel && sel.id === rule.id ? this.tok("surface_selected") : this.tok("surface"))
       .hover((s) => s.bg(this.tok("surface_hover")))
@@ -850,12 +856,8 @@ export default class Rules extends View {
       .on_key_down((e, cx2) => {
         if (e.keystroke === "enter") this.selectRule(rule.id, cx2);
       })
-      .child(this.mono(div().w(130).flex_none().tooltip(rule.state), 12, stateToken(r, rule.state)).child(state))
-      .child(this.mono(div().flex_1().truncate().tooltip(rule.sentence), 13, "text").child(rule.sentence))
-      .child(this.mono(div().w(60).flex_none().truncate().tooltip(rule.kind), 12, "text_muted").child(rule.kind))
-      .child(this.mono(div().w(150).flex_none().truncate().tooltip(guard), 12, "text_muted").child(guard))
-      .child(this.mono(div().w(60).flex_none().truncate().tooltip(catchesText(r, rule)), 12, "text_muted").child(catchesText(r, rule)))
-      .child(this.mono(div().w(50).flex_none().tooltip(last && rule.catches.last ? fmtExact(Date.parse(rule.catches.last)) : ""), 12, "text_muted").child(last));
+      .child(this.mono(div().w(96).flex_none().tooltip(rule.state), 11, stateToken(r, rule.state)).child(state))
+      .child(div().flex_1().min_w(0).truncate().text_size(12).font_family(r.style.font_cond).text_color(this.tok("text")).tooltip(rule.sentence).child(rule.sentence));
   }
 
   // renderDetail: the children of the detail section. For the selected rule: the full sentence, the state, the

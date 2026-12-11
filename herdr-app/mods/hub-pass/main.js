@@ -519,8 +519,16 @@ function emptyText(rules, ctx) {
   if (root.has_hub === false) return w.not_hub;
   const none = (root.new || []).length + (root.changed || []).length === 0;
   if (root.problem && none) return root.problem + ". " + w.problem_tail;
-  if (none && root.pass_state === "empty") return w.nothing;
+  if (none && root.pass_state === "empty") return rules.view_words.empty;
   return "";
+}
+
+// firstSelection: the id kept when it is still listed, else the first id, else "" (run B39: a view with rows
+// never shows "No ... selected"). Each view mod holds its copy.
+function firstSelection(ids, current) {
+  const list = ids || [];
+  if (current && list.indexOf(current) >= 0) return current;
+  return list.length ? list[0] : "";
 }
 
 async function readText(path) {
@@ -864,6 +872,12 @@ export default class HubPass extends View {
     const chips = this.chips();
     const sh = this.shown(chips);
     if (sh.doc) this.sel = keepSelection(this.sel, sh.doc);
+    // A first selection: the newest brief, so the detail never says "No brief selected" while briefs wait.
+    if (sh.doc && sh.doc.has_hub && !this.sel) {
+      const keys = briefRows(this.rules, sh.doc).map((b) => b.key);
+      const first = firstSelection(keys, "");
+      if (first) this.sel = { kind: "brief", key: first };
+    }
     return this.kind === "panel" ? this.renderCompact(cx, chips, sh) : this.renderFull(cx, chips, sh);
   }
 
@@ -1009,7 +1023,7 @@ export default class HubPass extends View {
     });
     const list = [];
     if (extra) list.push(extraRow);
-    list.push(chipRow, this.renderProjects(doc, now), this.renderBriefs(doc, chips, now), this.renderDeadlines(doc, sh, now));
+    list.push(chipRow, this.renderBriefs(doc, chips, now), this.renderProjects(doc, now), this.renderDeadlines(doc, sh, now));
     const open = openState(r, doc || { new: [], changed: [], counts: { new: 0, changed: 0 } }, this.sel);
     const inbox = inboxState(r, doc);
     const folder = sh.chip ? sh.chip.folder : "";
@@ -1062,14 +1076,14 @@ export default class HubPass extends View {
             if (e.keystroke === "enter") pick(cx2);
           })
           .child(this.mono(div().flex_1().truncate().tooltip(p.project), 13, "text").child(p.project))
-          .child(this.mono(div().w(70).flex_none(), 12, "accent").child(String(p.new)))
-          .child(this.mono(div().w(80).flex_none(), 12, "state_idle").child(String(p.changed)))
-          .child(this.mono(div().w(70).flex_none().tooltip(p.ageTitle), 12, "text_muted").child(p.age)));
+          .tooltip(p.age ? p.project + " | " + p.age : p.project)
+          .child(this.mono(div().w(52).flex_none(), 12, "accent").child(String(p.new)))
+          .child(this.mono(div().w(52).flex_none(), 12, "state_idle").child(String(p.changed))));
       });
     }
     return v_flex().id("hub-projects").h(r.project_rows_px).w_full().flex_none().overflow_hidden()
       .child(h_flex().h(r.row_px).px(8).items_center().child(this.label(w.projects_label, "accent")))
-      .child(this.column([[w.col_project], [w.col_new, 70], [w.col_changed, 80], [w.col_oldest, 70]]))
+      .child(this.column([[w.col_project], [w.col_new, 52], [w.col_changed, 52]]))
       .child(list);
   }
 
@@ -1094,15 +1108,14 @@ export default class HubPass extends View {
           .on_key_down((e, cx2) => {
             if (e.keystroke === "enter") pick(cx2);
           })
-          .child(this.mono(div().w(90).flex_none(), 12, "text_muted").child(b.date))
-          .child(this.mono(div().w(80).flex_none().tooltip(b.word), 12, b.token).child(b.word))
-          .child(this.mono(div().w(120).flex_none().truncate().tooltip(b.project), 12, "text_muted").child(b.project))
-          .child(this.mono(div().flex_1().truncate().tooltip(b.headline), 13, "text").child(b.headline)));
+          .child(this.mono(div().w(72).flex_none().tooltip(b.word), 11, b.token).child(b.word))
+          .child(div().flex_1().min_w(0).truncate().text_size(12).font_family(r.style.font_cond).text_color(this.tok("text")).tooltip(b.project + " | " + b.headline).child(b.project))
+          .child(this.mono(div().w(52).flex_none().tooltip(b.date), 11, "text_muted").child(ageOfDate(r, b.date, now))));
       });
       const foot = listFooter(r, doc, shownRows);
       if (foot) list.child(this.mono(div().h(r.row_px).px(8).flex().items_center(), 12, "text_muted").child(foot));
     }
-    return v_flex().w_full().child(this.column([[w.col_date, 90], [w.col_state, 80], [w.col_project, 120], [w.col_headline]])).child(list);
+    return v_flex().w_full().child(this.column([[w.col_state, 72], [w.col_project], [w.col_age, 52]])).child(list);
   }
 
   // renderDeadlines: the open rows of DEADLINES.md of the shown hub, under the briefs, in a section of its own that

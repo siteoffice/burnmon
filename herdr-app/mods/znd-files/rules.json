@@ -37,6 +37,11 @@
     "2": "znd refused the call",
     "other": "znd stopped with exit {code}"
   },
+  "view_words": {
+    "loading": "reading {source}", "partial": "Outputs read, some files not measured",
+    "error": "znd files not read", "error_todo": "Install znd from the catalog, then press Refresh",
+    "empty": "No outputs in 24 h"
+  },
   "words": {
     "panel_label": "FILES",
     "back": "Back",
@@ -56,7 +61,13 @@
     "znd_failed": "znd could not run",
     "bad_output": "znd printed a document this panel cannot read",
     "no_output": "znd printed nothing",
-    "no_outputs": "No agent wrote a file in the last 24 hours.",
+    "empty_help": "No agent wrote a file in the last 24 hours.",
+    "not_shown": "not shown",
+    "open_folder": "Open folder",
+    "off_no_folder": "no folder for this row",
+    "show_files": "Project files",
+    "hide_files": "Hide project files",
+    "label_folder": "FOLDER",
     "no_project": "No project is open. Open a terminal in a project folder.",
     "pick_folder": "Pick a folder",
     "pick_hint": "Herdr gave no project folder; pick one to list its files",
@@ -90,6 +101,6 @@
     "compact_line": "{word} | {name} | {age}",
     "count_word": "{n} {word}"
   },
-  "outputs_columns": ["kind", "file", "folder", "agent", "age"],
+  "outputs_columns": ["kind", "file", "age"],
   "files_columns": ["file", "size", "age"]
 }

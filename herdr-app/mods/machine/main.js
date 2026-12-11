@@ -18,7 +18,7 @@ import { appHome, exec, readTextFile, checking, theme, run, props, shared, setSh
 // The shared slot: the last quick and the last full report, both views read it, with the run bookkeeping.
 const SLOT = "znd.machine.state";
 const PROGRAM = "znd";
-// LANE_BAR_COLOUR: the colour name of the lane bars (a named const keeps the save scan quiet).
+// LANE_BAR_COLOUR: the colour name of the lane bars in the lane detail (a named const keeps the save scan quiet).
 const LANE_BAR_COLOUR = "state_working";
 const MAX_ROWS = 220;
 // One focus handle per listed row and one per button, so Tab reaches every row (a row past the pool would
@@ -210,6 +210,12 @@ function checkKey(check) {
 
 function laneKey(lane) {
   return "lane|" + lane.pid + "|" + lane.started_at;
+}
+
+// allOk: true when there is a check, none is off and no lane runs; the list then says "All checks ok" (run B40).
+function allOk(checks, lanes) {
+  const list = checks || [];
+  return list.length > 0 && list.every((c) => c.verdict === "ok") && (lanes || []).length === 0;
 }
 
 function pickCheck(list, key) {
@@ -410,6 +416,14 @@ function laneDetail(rules, lane) {
   out.push([w.label_mem, fill(w.mem, { n: numText(lane.mem_mb) }), "text"]);
   out.push(["", w.stop_note, "text_muted"]);
   return out;
+}
+
+// firstSelection: the id kept when it is still listed, else the first id, else "" (run B39: a view with rows
+// never shows "No ... selected"). Each view mod holds its copy.
+function firstSelection(ids, current) {
+  const list = ids || [];
+  if (current && list.indexOf(current) >= 0) return current;
+  return list.length ? list[0] : "";
 }
 
 async function readText(path) {
@@ -683,6 +697,13 @@ export default class Machine extends View {
     this.openInViewer("znd-viewer", s.text, s.title);
   }
 
+  // copyFix: the fix snippet goes to the clipboard. A host with no clipboard call opens the snippet in the viewer.
+  copyFix(s, cx) {
+    if (!s.on) return;
+    if (cx && typeof cx.write_to_clipboard === "function") cx.write_to_clipboard(s.text);
+    else this.openSnippet(s);
+  }
+
   // openInViewer: show Terminals first when a centre view covers them, then open the viewer beside a terminal.
   openInViewer(mod, text, title) {
     const p = viewerSteps(shared("znd.view"));
@@ -849,7 +870,8 @@ export default class Machine extends View {
     const m = this.merged();
     const note = noticeOf(r, st);
     const age = m.ready ? sourceLine(r, st.quick, st.full, Date.now()) : "";
-    const check = pickCheck(m.checks, this.selCheck);
+    const firstKey = firstSelection(m.checks.map(checkKey), this.selCheck);
+    const check = firstKey ? m.checks.find((c) => checkKey(c) === firstKey) : null;
     const lane = pickLane(m.lanes, this.selLane);
     const fix = showFix(r, check, m.doc);
     const showLane = this.detailOf === "lane" && lane;
@@ -867,16 +889,17 @@ export default class Machine extends View {
       list = [this.mono(div().p(10).truncate().tooltip(note.head), 13, note.token).child(note.head),
         this.mono(div().px(10).truncate().tooltip(note.tail), 12, "text_muted").child(note.tail)];
     } else {
-      const line = headline(r, m.checks, m.wv);
-      list = [h_flex().h(r.row_px).px(8).gap(12).items_center().flex_none()
-        .child(this.mono(div().flex_none(), 20, verdictToken(r, m.wv.verdict)).child(verdictMark(r, m.wv.verdict) + " " + verdictWord(r, m.wv.verdict)))
-        .child(this.mono(div().flex_1().truncate().tooltip(line), 13, "text").child(line))]
+      const line = allOk(m.checks, m.lanes) ? r.view_words.empty : headline(r, m.checks, m.wv);
+      list = [h_flex().h(r.row_px).px(8).gap(8).items_center().flex_none()
+        .child(this.mono(div().flex_none(), 12, verdictToken(r, m.wv.verdict)).child(verdictMark(r, m.wv.verdict) + " " + verdictWord(r, m.wv.verdict)))
+        .child(this.mono(div().flex_1().min_w(0).truncate().tooltip(line), 12, "text").child(line))]
         .concat(this.renderChecks(m.checks, check), this.renderLanes(m, lane));
     }
     return fullLayout(ui, r.grid, {
       id: "machine", head: head, list: list, detail: this.renderDetail(check, lane, m),
       foot: [h_flex().h(r.row_px).flex_none().gap(8).items_center()
         .child(this.button("machine-show-fix", w.show_fix, () => this.openSnippet(fix), fix.on, true, fix.reason))
+        .child(this.button("machine-copy-fix", w.copy_fix, (e, cx2) => this.copyFix(fix, cx2), fix.on, false, fix.reason))
         .child(this.button("machine-show-stop", w.show_stop, () => this.openSnippet(stop), stop.on, true, stop.reason))],
       footRows: r.foot_rows,
       footEmpty: this.mono(div().h(r.grid.row).flex().items_center().truncate().tooltip(w.foot_empty), 11, "text_muted").child(w.foot_empty),
@@ -915,12 +938,12 @@ export default class Machine extends View {
         .on_key_down((e, cx2) => {
           if (e.keystroke === "enter") this.selectRow("check", key, cx2);
         })
-        .child(this.verdictCell(check.verdict, 110))
-        .child(this.mono(div().flex_1().truncate().tooltip(check.id + " " + check.name), 13, "text").child(check.id + " " + check.name))
-        .child(bm.on ? this.bar(bm, r.bar.w, r.bar.h) : div().w(r.bar.w).h(r.bar.h).flex_none())
-        .child(this.mono(div().w(110).flex_none().truncate().tooltip(lineText(r, check) ? value + " | " + lineText(r, check) : value), 12, "text_muted").child(value));
+        .tooltip(lineText(r, check) ? value + " | " + lineText(r, check) : value)
+        .child(this.mono(div().w(96).flex_none().tooltip(check.verdict), 11, verdictToken(r, check.verdict)).child(verdictMark(r, check.verdict) + " " + verdictWord(r, check.verdict)))
+        .child(div().flex_1().min_w(0).truncate().text_size(12).font_family(r.style.font_cond).text_color(this.tok("text")).child(check.id + " " + check.name))
+        .child(bm.on ? this.bar(bm, 40, r.bar.h) : div().w(40).h(r.bar.h).flex_none());
     });
-    return [this.column(c, [[c[0].toUpperCase(), 110], [c[1].toUpperCase()], ["", r.bar.w], [c[2].toUpperCase(), 110]])].concat(rows);
+    return [this.column(c, [[c[0].toUpperCase(), 96], [c[1].toUpperCase()], ["", 40]])].concat(rows);
   }
 
   // renderLanes: one dense row per lane, the most cores first. The list scrolls inside itself.
@@ -928,13 +951,12 @@ export default class Machine extends View {
     const r = this.rules;
     const w = r.words;
     const cols = r.lanes_columns;
-    const head = this.column(cols, [[cols[0].toUpperCase(), 100], [cols[1].toUpperCase(), 120], [cols[2].toUpperCase()], [cols[3].toUpperCase(), 110], [cols[4].toUpperCase(), 60], [cols[5].toUpperCase(), r.bar.w + 60], [cols[6].toUpperCase(), r.bar.w + 70]]);
+    const head = this.column(cols, [[cols[0].toUpperCase(), 96], [cols[1].toUpperCase()], [cols[2].toUpperCase(), 44]]);
     const list = [];
     if (m.lanes.length === 0) {
       list.push(this.mono(div().p(10), 13, "text_muted").child(w.no_lanes));
     }
     m.lanes.forEach((l) => {
-      const lb = laneBarModel(r, l, m.lanes);
       const key = laneKey(l);
       const selected = sel && laneKey(sel) === key && this.detailOf === "lane";
       const name = laneName(r, l);
@@ -946,15 +968,10 @@ export default class Machine extends View {
         .on_key_down((e, cx2) => {
           if (e.keystroke === "enter") this.selectRow("lane", key, cx2);
         })
-        .child(this.verdictCell(l.verdict, 100))
-        .child(this.mono(div().w(120).flex_none().truncate().tooltip(l.kind), 12, "text_muted").child(l.kind))
-        .child(this.mono(div().flex_1().truncate().tooltip(name), 13, "text").child(name))
-        .child(this.mono(div().w(110).flex_none().truncate().tooltip(l.owner), 12, "text_muted").child(l.owner))
-        .child(this.mono(div().w(60).flex_none().tooltip(l.started_at ? fmtExact(Date.parse(l.started_at)) : ""), 12, "text_muted").child(age))
-        .child(h_flex().w(r.bar.w + 60).flex_none().gap(6).items_center().child(this.bar({ fill: lb.cpu.pct, watch: 100, fail: 100, token: LANE_BAR_COLOUR }, r.bar.w, r.bar.h))
-          .child(this.mono(div().flex_none().tooltip(lb.cpu.text), 12, "text_muted").child(coresText(l.cpu_cores))))
-        .child(h_flex().w(r.bar.w + 70).flex_none().gap(6).items_center().child(this.bar({ fill: lb.mem.pct, watch: 100, fail: 100, token: LANE_BAR_COLOUR }, r.bar.w, r.bar.h))
-          .child(this.mono(div().flex_none().tooltip(lb.mem.text), 12, "text_muted").child(numText(l.mem_mb)))));
+        .tooltip(l.kind + " | " + l.owner)
+        .child(this.mono(div().w(96).flex_none().tooltip(l.verdict), 11, verdictToken(r, l.verdict)).child(verdictMark(r, l.verdict) + " " + verdictWord(r, l.verdict)))
+        .child(div().flex_1().min_w(0).truncate().text_size(12).font_family(r.style.font_cond).text_color(this.tok("text")).child(name))
+        .child(this.mono(div().w(44).flex_none().tooltip(l.started_at ? fmtExact(Date.parse(l.started_at)) : ""), 11, "text_muted").child(age)));
     });
     return [head].concat(list);
   }
@@ -967,8 +984,19 @@ export default class Machine extends View {
     const showLane = this.detailOf === "lane" && lane;
     const item = showLane ? lane : check;
     if (!item) return [this.mono(div().tooltip(w.detail_hover), 12, "text_dim").child(w.no_pick)];
-    return (showLane ? laneDetail(r, lane) : checkDetail(r, check)).map((l) => h_flex().min_h(r.row_px).gap(8).items_start()
+    const rows = (showLane ? laneDetail(r, lane) : checkDetail(r, check)).map((l) => h_flex().min_h(r.row_px).gap(8).items_start()
       .child(this.mono(div().w(70).flex_none(), 11, "text_muted").child(l[0]))
       .child(this.mono(div().flex_1().tooltip(l[1]), 12, l[2]).child(l[1])));
+    if (showLane) {
+      // The CPU and memory bars of a lane left the list row (a 232 px column has no room); they sit in its detail.
+      const lb = laneBarModel(r, lane, m.lanes);
+      for (const [label, part, shown] of [[w.label_cpu, lb.cpu, coresText(lane.cpu_cores)], [w.label_mem, lb.mem, numText(lane.mem_mb)]]) {
+        rows.push(h_flex().min_h(r.row_px).gap(8).items_center()
+          .child(this.mono(div().w(70).flex_none(), 11, "text_muted").child(label))
+          .child(this.bar({ fill: part.pct, watch: 100, fail: 100, token: LANE_BAR_COLOUR }, r.bar.w, r.bar.h))
+          .child(this.mono(div().flex_none().tooltip(part.text), 12, "text_muted").child(shown)));
+      }
+    }
+    return rows;
   }
 }

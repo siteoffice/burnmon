@@ -354,7 +354,7 @@ out.empty = noticeOf(rules, { doc: { skills: [] }, err: "" }).head;`)
 	if got := str(t, m, "n0"); got != loadRules(t).Words["reading"] {
 		t.Errorf("no slot reads %q", got)
 	}
-	if got := str(t, m, "empty"); got != "No skills found. Add one under .claude\\skills, or check the plugin list." {
+	if got := str(t, m, "empty"); got != "No skills found" {
 		t.Errorf("empty state %q", got)
 	}
 }

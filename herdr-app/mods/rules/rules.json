@@ -38,6 +38,11 @@
     "5": "Refused: {stderr}",
     "other": "znd failed with exit {code}: {stderr}"
   },
+  "view_words": {
+    "loading": "reading {source}", "partial": "Rules read, some hooks not measured",
+    "error": "znd rules not read", "error_todo": "Install znd from the catalog, then press Refresh",
+    "empty": "No rules found"
+  },
   "words": {
     "disable": "Disable",
     "enable": "Enable",
@@ -61,7 +66,7 @@
     "znd_failed": "znd could not run",
     "bad_output": "znd printed a document this panel cannot read",
     "no_output": "znd printed nothing",
-    "empty": "No rules. Add a rules.json next to znd.json, or update znd.",
+    "empty_help": "Add a rules.json next to znd.json, or update znd.",
     "foot_compact": "Press again: full view",
     "foot_empty": "Pick a rule, then Open source, Disable or Enable",
     "open_source": "Open source",
@@ -86,5 +91,5 @@
     "label_note": "NOTE",
     "detail_hover": "Click a rule to see its source, its guards and its catches"
   },
-  "columns": ["state", "rule", "kind", "guard", "catches", "last"]
+  "columns": ["state", "rule"]
 }

@@ -318,7 +318,7 @@ out.problem = emptyText(rules, { spaces: 1, root: root({ problem: "inbox file ov
 out.full = emptyText(rules, { spaces: 1, root: root() });`)
 	same(t, m, "notHub", `"No hub in this project. A hub holds 03_logs\\hub_inbox.md."`)
 	same(t, m, "noSpace", `"No project is open. Open a terminal in the hub folder."`)
-	same(t, m, "nothing", `"Nothing waits for the hub"`)
+	same(t, m, "nothing", `"Nothing new since the last pass"`)
 	same(t, m, "full", `""`)
 	if p := j(m, "problem"); !strings.Contains(p, "inbox file over 1 MiB") || !strings.Contains(p, "Run hub_inbox.py in the hub to write it again.") {
 		t.Errorf("problem text %s", p)

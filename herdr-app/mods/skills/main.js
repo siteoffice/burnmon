@@ -292,7 +292,7 @@ function noticeOf(rules, st) {
   const w = rules.words;
   if (st && st.err) return { head: st.err, tail: w.needs, token: "warn" };
   if (!st || !st.doc) return { head: w.reading, tail: w.needs, token: "text_muted" };
-  if (st.doc.skills.length === 0) return { head: w.empty, tail: "", token: "text_muted" };
+  if (st.doc.skills.length === 0) return { head: rules.view_words.empty, tail: w.empty_help, token: "text_muted" };
   return null;
 }
 
@@ -338,6 +338,14 @@ function compactRows(rules, skillCount) {
 // pickSkill: the selected skill, else the first one, else null.
 function pickSkill(list, key) {
   return list.find((s, i) => rowKey(s, i) === key) || list[0] || null;
+}
+
+// firstSelection: the id kept when it is still listed, else the first id, else "" (run B39: a view with rows
+// never shows "No ... selected"). Each view mod holds its copy.
+function firstSelection(ids, current) {
+  const list = ids || [];
+  if (current && list.indexOf(current) >= 0) return current;
+  return list.length ? list[0] : "";
 }
 
 async function readText(path) {
@@ -814,7 +822,9 @@ export default class Skills extends View {
     const note = this.notice();
     const count = st.doc ? countLine(r, st.doc) : "";
     const age = st.doc ? sourceLine(r, st.doc, (Date.now() - st.atMs) / 1000) : "";
-    const sel = pickSkill(list, this.selected);
+    const keys = list.map((s, i) => rowKey(s, i));
+    const firstKey = firstSelection(keys, this.selected);
+    const sel = firstKey ? list.find((s, i) => rowKey(s, i) === firstKey) : null;
     this.checkFile(sel, cx);
     const selIndex = sel ? list.indexOf(sel) : -1;
     const ui = { v_flex: v_flex, h_flex: h_flex, div: div, tok: (n) => this.tok(n) };
@@ -878,7 +888,7 @@ export default class Skills extends View {
     };
     const c = r.columns;
     return h_flex().h(r.row_px).px(8).gap(8).items_center().bg(this.tok("surface_raised"))
-      .child(cell(c[0], 110)).child(cell(c[1])).child(cell(c[2], 150)).child(cell(c[3], 70)).child(cell(c[4], 60)).child(cell(c[5], 70));
+      .child(cell(c[0], 72)).child(cell(c[1])).child(cell(c[2], 52));
   }
 
   // renderRow: one dense row. The verdict is a mark and a word, so colour is never the only signal. A single
@@ -896,12 +906,10 @@ export default class Skills extends View {
       .on_key_down((e, cx2) => {
         if (e.keystroke === "enter") this.selectSkill(key, cx2);
       })
-      .child(this.mono(div().w(110).flex_none().tooltip(skill.verdict), 12, verdictToken(r, skill.verdict)).child(verdict))
-      .child(this.mono(div().flex_1().truncate().tooltip(skill.desc ? name + ": " + skill.desc : name), 13, skill.off ? "text_muted" : "text").child(rowName(r, skill)))
-      .child(this.mono(div().w(150).flex_none().truncate().tooltip(skill.source), 12, "text_muted").child(skill.source))
-      .child(this.mono(div().w(70).flex_none().tooltip(tokensText(r, skill)), 12, "text_muted").child(tokens))
-      .child(this.mono(div().w(60).flex_none().tooltip(fill(r.words.calls_total, { n: skill.calls_total || 0 })), 12, "text_muted").child(String(skill.calls_window || 0)))
-      .child(this.mono(div().w(70).flex_none(), 12, "text_muted").child(String(skill.sessions_window || 0)));
+      .child(this.mono(div().w(72).flex_none().tooltip(skill.verdict), 11, verdictToken(r, skill.verdict)).child(verdict))
+      .child(div().flex_1().min_w(0).truncate().text_size(12).font_family(r.style.font_cond).text_color(this.tok(skill.off ? "text_muted" : "text"))
+        .tooltip(skill.desc ? name + ": " + skill.desc : name).child(rowName(r, skill)))
+      .child(this.mono(div().w(52).flex_none().tooltip(tokensText(r, skill)), 11, "text_muted").child(tokens));
   }
 
   // renderDetail: the children of the detail section. For the selected skill: the lines of detailLines, or the
