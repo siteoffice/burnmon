@@ -15,7 +15,7 @@ import (
 
 // fullViewMods are the mods whose full view uses fullLayout. A mod cannot import another mod, so each holds a
 // copy of the function.
-var fullViewMods = []string{"next-move", "burn", "git", "znd-files", "skills", "rules", "machine", "hub-pass", "plan"}
+var fullViewMods = []string{"next-move", "burn", "git", "znd-files", "skills", "rules", "machine", "hub-pass", "plan", "run"}
 
 func TestFullLayoutIsTheSameInEveryMod(t *testing.T) {
 	var first string
@@ -35,7 +35,7 @@ func TestFullLayoutIsTheSameInEveryMod(t *testing.T) {
 // (finding of row R2: git, hub-pass, machine, plan, znd-files and skills held copies it never compared).
 func TestViewerHelperIsTheSameInEveryModThatHoldsIt(t *testing.T) {
 	var first, firstMod string
-	for _, m := range []string{"rules", "znd-settings", "next-move", "git", "hub-pass", "machine", "plan", "znd-files", "skills", "burn"} {
+	for _, m := range []string{"rules", "znd-settings", "next-move", "git", "hub-pass", "machine", "plan", "run", "znd-files", "skills", "burn"} {
 		src := readFile(t, "../"+m+"/main.js")
 		if !strings.Contains(src, "function viewerSteps(") {
 			continue
@@ -128,7 +128,7 @@ func TestFullLayoutHasHeadBodyFootInThatOrderAndScrollsInside(t *testing.T) {
 	}
 }
 
-// Every rail entry with a mod has a compact child and a centre view, except Run, World, Theme and Settings.
+// Every rail entry with a mod has a compact child and a centre view, except World, Theme and Settings (Run joined in run B9).
 func TestRailGivesEveryBuiltEntryTwoLevels(t *testing.T) {
 	var rules struct {
 		Rail []struct {
@@ -141,7 +141,7 @@ func TestRailGivesEveryBuiltEntryTwoLevels(t *testing.T) {
 	if err := json.Unmarshal([]byte(readFile(t, "../next-move/rules.json")), &rules); err != nil {
 		t.Fatal(err)
 	}
-	exempt := map[string]bool{"run": true, "world": true, "theme": true, "settings": true, "divider": true}
+	exempt := map[string]bool{"world": true, "theme": true, "settings": true, "divider": true}
 	built := 0
 	for _, e := range rules.Rail {
 		if exempt[e.ID] {
@@ -158,8 +158,8 @@ func TestRailGivesEveryBuiltEntryTwoLevels(t *testing.T) {
 			}
 		})
 	}
-	if built != 10 {
-		t.Errorf("want 10 built entries (waits, review, git, burn, files, skills, rules, machine, plan, pass), got %d", built)
+	if built != 11 {
+		t.Errorf("want 11 built entries (waits, run, review, git, burn, files, skills, rules, machine, plan, pass), got %d", built)
 	}
 }
 
@@ -217,7 +217,7 @@ func TestEveryFullViewModRowIsAWholeGridRow(t *testing.T) {
 func TestNoActionHintInAnEmptyDetail(t *testing.T) {
 	cases := []struct{ mod, key string }{
 		{"next-move", "pick_wait"}, {"git", "no_repo_selected"}, {"znd-files", "select_file"}, {"machine", "no_pick"},
-		{"hub-pass", "select_brief"}, {"plan", "select_date"},
+		{"hub-pass", "select_brief"}, {"plan", "select_date"}, {"run", "no_row"},
 	}
 	for _, c := range cases {
 		var rj map[string]json.RawMessage

@@ -40,7 +40,7 @@
   "agents_list": { "key": "agents_list", "stack": "unit-agents", "children": { "own": "agents-own", "herdr": "agents-stock" } },
   "rail": [
     { "id": "waits", "label": "Waits", "child": "panel-waits", "mod": "next-move", "centre": "waits" },
-    { "id": "run", "label": "Run" },
+    { "id": "run", "label": "Run", "child": "panel-run", "mod": "run", "centre": "run" },
     { "id": "review", "label": "Review", "child": "panel-review", "mod": "git", "centre": "review" },
     { "id": "git", "label": "Git", "child": "panel-git", "mod": "git", "centre": "git" },
     { "id": "burn", "label": "Burn", "child": "panel-burn", "mod": "burn", "centre": "burn" },
@@ -55,7 +55,7 @@
     { "id": "theme", "label": "Theme", "act": "theme", "mod": "station" },
     { "id": "settings", "label": "Settings", "act": "settings", "mod": "znd-settings" }
   ],
-  "soon": { "run": "B9" },
+  "soon": {},
   "soon_text": "Not built yet. It comes with run {run}.",
   "not_installed": "{mod} not installed",
   "panel_title": "WAITS ON YOU",

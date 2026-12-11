@@ -6,8 +6,8 @@ package statewords
 import "strings"
 
 // Words maps a state name to the word a person reads. Gate 3 of 2026-12-06: the state the code
-// calls "blocked" reads "needs you", in red.
-var Words = map[string]string{"blocked": "needs you"}
+// calls "blocked" reads "needs you", in red. Run B9 adds "ready": a spec in the Run panel that waits to be started.
+var Words = map[string]string{"blocked": "needs you", "ready": "ready"}
 
 // Word is the word for a state name, or the name itself when it has no entry.
 func Word(state string) string {

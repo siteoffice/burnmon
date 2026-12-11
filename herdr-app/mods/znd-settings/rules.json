@@ -61,7 +61,7 @@
   "grid_px": 8,
   "column_gap_px": 8,
   "marks": { "square": "\u25a0" },
-  "version_mods": ["next-move", "znd-viewer", "znd-settings", "burn", "git", "rules", "skills", "machine", "znd-files", "hub-pass", "plan", "station"],
+  "version_mods": ["next-move", "znd-viewer", "znd-settings", "burn", "git", "rules", "skills", "machine", "znd-files", "hub-pass", "plan", "run", "station"],
   "version_words": { "nostamp": "no stamp", "older": "older", "newer": "newer", "differs": "differs", "unknown": "znd version not known", "layout": "layout" },
   "strip_rows": 4
 }

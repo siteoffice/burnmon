@@ -184,6 +184,18 @@
     "view": "hub-pass"
   },
   {
+    "id": "run",
+    "kind": "mod",
+    "title": "Run",
+    "does": "Lists specs ready to start and flows that run; starts one through Foreman after you confirm.",
+    "needs": ["groundwork-layout", "znd", "znd-viewer"],
+    "recommends": [],
+    "source": { "repo": "burnmon", "folder": "herdr-app/mods/run" },
+    "platforms": ["windows", "macos"],
+    "recipe": "herdr-app/mods/run/RECIPE.md",
+    "view": "run"
+  },
+  {
     "id": "station",
     "kind": "mod",
     "title": "Station",
