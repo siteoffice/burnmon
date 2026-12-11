@@ -9,7 +9,8 @@ Two places. Each keeps its size when its content changes (rule 6).
 **The burn line** (the bottom zone of the layout, 36 px). It shows, in this order: the label BURN; the figure
 the two plan bars "5h" and "week" from the `meter` block of the document (the percent and "resets HH:MM",
 "as of HH:MM" once a figure is older than 30 minutes; run B24, figures of `znd meter write`), or the words
-"5h and week: not measured" with a hover that says how to switch the meter on when there is no meter file;
+"5 h and week: not measured" (or "week: not measured" for one missing part) with a hover that says how to switch the
+meter on when there is no meter file;
 the cost of the last 5 minutes with its label
 "API price equivalent"; "<N> sessions, <M> needs you" from Herdr's agents (the second part in red while M is
 above 0); the source (file or collector) and the age of the data; a gap; the skin name, a button that opens
@@ -171,3 +172,9 @@ On Windows and on the Mac, with Herdr showing the `groundwork` layout and the `b
   Each unit is read once an hour. Tokens and cost agree at the same `written_at`. Every difference is written down.
 - At 16:9 and full window, no zone moves when rows change, and no page scrollbar shows.
 - `herdr-app check` passes on the mod folder (A12 is MEASURED: the command works).
+
+**The burn line in five states (run B38).** Empty: "No sessions". Loading: "reading BurnMon". Partial: the
+words above for the part that is not measured. Error: "BurnMon Dev closed" and what to do. Full: all slots. When the
+slots do not fit the window, the source text is cut first, then EUR per hour; the sessions and needs-you slot is
+never cut, and the cut text moves to its hover. Widths are estimated from the text length. The line has no zoom
+buttons.

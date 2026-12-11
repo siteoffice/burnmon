@@ -68,7 +68,9 @@ func TestDA05T9BurnLine(t *testing.T) {
 	}
 	src := readFile(t, "main.js")
 	line := fnSlice(t, src, "  renderLine(cx) {", "\n  // renderStrip is")
-	order := []string{"w.line_label", "five_hour_week", "costText", "w.sessions_line", "headerWord(r, st, now)", "skinLabel(", "w.world_view"}
+	// Run B38: the buttons are made first (the error and loading states draw them too) and drawn last with children(buttons);
+	// the not measured words come from lineState (view.parts), the slots that give way from lineSlots.
+	order := []string{"w.line_label", "skinLabel(", "w.world_view", "view.parts", "costText", "w.sessions_line", "headerWord(r, st, now)", "children(buttons)"}
 	last := -1
 	for _, need := range order {
 		at := strings.Index(line, need)
@@ -144,7 +146,7 @@ func TestDA05T10Demo(t *testing.T) {
 // T11: the recipe describes the new line and the demo, and its runs and acts lines are as before.
 func TestDA05T11Recipe(t *testing.T) {
 	rec := readFile(t, "RECIPE.md")
-	for _, need := range []string{"5h and week: not measured", "World", "cockpit demo", "runs: znd live --json", "acts: no"} {
+	for _, need := range []string{"5 h and week: not measured", "World", "cockpit demo", "runs: znd live --json", "acts: no"} {
 		if !strings.Contains(rec, need) {
 			t.Errorf("RECIPE.md does not say %q", need)
 		}

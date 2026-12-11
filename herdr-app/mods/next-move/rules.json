@@ -33,7 +33,6 @@
   "unit_tokens": { "blocked": "state_needs_you", "working": "state_working", "done": "state_done", "idle": "state_idle", "none": "text_muted" },
   "agents_label": "AGENTS",
   "agents_max": 5,
-  "agents_none": "no agents",
   "agents_no_agent": "{name}, no agent",
   "agents_more": "+{n} more",
   "agent_words": { "claude-code": "Claude Code", "codex": "Codex", "copilot-cli": "Copilot CLI", "copilot-vscode": "Copilot in VS Code", "cowork": "Cowork", "hermes": "Hermes" },
@@ -110,6 +109,14 @@
     "reading": "reading"
   },
   "empty_banner": "Nothing waits on you",
+  "chrome_words": {
+    "banner_empty": "Nothing waits on you", "banner_loading": "reading Foreman",
+    "banner_error": "Foreman not reached", "banner_error_todo": "Start BurnMon, or set foreman_root in burnmon.json",
+    "units_empty": "No units yet. Add one with +", "units_loading": "reading", "units_partial": "not measured",
+    "units_error": "Herdr snapshot not read", "units_error_todo": "Restart Herdr, then reload this mod",
+    "agents_empty": "No agents in this unit", "agents_unknown": "unknown", "agents_loading": "reading"
+  },
+  "state_order": ["blocked", "working", "done", "idle"],
   "agents_need_you": { "one": "{n} agent needs you", "many": "{n} agents need you" },
   "count_words": { "blocked": "needs you", "your_turn": "your turn", "done": "done" },
   "words": { "open_terminal": "Open terminal", "no_name": "agent" },

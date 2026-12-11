@@ -87,3 +87,17 @@ var AgentWords = map[string]string{"Claude Code": "Claude Code", "Codex": "Codex
 // the mods' rules.json and no other map held (run B36). "{n} needs you" is the count form of "needs you".
 var ViewWords = map[string]string{"to do": "to do", "open": "open", "look": "look", "nothing waits": "nothing waits",
 	"no agents": "no agents", "{n} needs you": "{n} needs you"}
+
+// ChromeWords are the sentences of the four chrome regions in their five states (run B38, rule 15): the banner,
+// the units column, the agents list and the burn line. A key ending in _todo is the what-to-do part of an error
+// sentence (rule 20). The next-move and burn mods' rules.json hold the same lines in a chrome_words block; a test
+// keeps them equal. "units_error" also serves the agents list: one word for one meaning.
+var ChromeWords = map[string]string{
+	"banner_empty": "Nothing waits on you", "banner_loading": "reading Foreman",
+	"banner_error": "Foreman not reached", "banner_error_todo": "Start BurnMon, or set foreman_root in burnmon.json",
+	"units_empty": "No units yet. Add one with +", "units_loading": "reading", "units_partial": "not measured",
+	"units_error": "Herdr snapshot not read", "units_error_todo": "Restart Herdr, then reload this mod",
+	"agents_empty": "No agents in this unit", "agents_unknown": "unknown", "agents_loading": "reading",
+	"burn_empty": "No sessions", "burn_loading": "reading BurnMon", "burn_partial": "5 h and week: not measured",
+	"burn_error": "BurnMon Dev closed", "burn_error_todo": "Start BurnMon Dev, or put znd on the PATH",
+}

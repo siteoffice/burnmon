@@ -73,9 +73,9 @@ func TestR11BannerNamesAgentsThatNeedYou(t *testing.T) {
 		}
 	}
 	banner := fnBody(t, src, "renderBanner(cx) {", "\n  renderViews(")
-	empty := strings.Index(banner, "this.rules.empty_banner")
+	empty := strings.Index(banner, "bannerState(")
 	need := strings.Index(banner, "renderAgentsNeedYou(")
-	foreman := strings.Index(banner, "const specGate")
+	foreman := strings.Index(banner, "const buttons")
 	if need < 0 || empty < 0 || foreman < 0 {
 		t.Fatalf("banner lacks one of the three branches (agents %d, empty %d, foreman %d)", need, empty, foreman)
 	}

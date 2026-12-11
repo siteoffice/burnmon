@@ -91,7 +91,7 @@ Stale state: the snapshot is stale and `waits` read no Foreman folder. The count
   Then `znd waits` runs at most once per `waits_min_interval_ms` (15 s), counted from the end of the last run,
   so the list can be up to 15 s old (RS.2 measured 0.5 to 0.9 CPU s a run).
   A Confirm is the exception: it reads the list at once, outside that spacing, so the answered item leaves the list now.
-- **Banner button**: on a spec gate, "Answer". It shows Waits on you, selects that row and puts the Approve dry run in the strip.
+- **Banner buttons**: on a spec gate, "Approve" (the main action) and "Send back". A press shows Waits on you, selects that row and puts the dry run of that verdict in the strip. The banner never records a verdict.
   On any other item, "Open", which opens the file like the Open button of a row, and is off when the item has no file.
 
 Answer buttons show only on rows whose `id` has the form `gate:<flow id>:spec` (fact 3). Each such row gets two buttons:
@@ -186,3 +186,13 @@ On Windows and on the Mac, with Herdr showing the `groundwork` layout:
 - **Fold.** The logical width is the window width divided by the zoom. Under 1400 the units view runs `layout.resize` on `units-col` to 48 px, and draws initials plus the state mark per unit (the name and state word are the hover); from 1400 it is 190 px again. One resize per crossing, never per frame. The agents list is not drawn while folded.
 - **Zoom.** Ctrl plus wheel over the units, the rail and the panel runs `app.zoom_in` or `app.zoom_out` and sends nothing at 150 or 80 percent. The host binds Ctrl with plus, minus and 0 (`app.zoom_reset`); this mod does not bind them again. Over a terminal the host decides.
 - **Commands.** `herdr_commands` in rules.json lists every host command this mod runs: `layout.select`, `layout.resize`, `app.zoom_in`, `app.zoom_out`, `app.zoom_reset`, `pane.focus`, `pane.split`, `space.select`, `space.new`, `tab.select`.
+
+## Chrome states (run B38)
+
+The banner, the units column and the agents list each draw one of five states, with the sentences of the word file
+(`chrome_words` in rules.json). Banner: empty "Nothing waits on you"; loading the last move with "reading Foreman";
+partial the move with its buttons off and the reason on hover; error "Foreman not reached" and what to do. Units
+and agents: empty "No units yet. Add one with +" and "No agents in this unit"; loading "reading"; partial "not
+measured" (units) and "unknown" (an agent state outside the four); error "Herdr snapshot not read" and what to do.
+Units run in the order needs you, working, done, idle, the oldest first inside a state; the folded strip keeps it.
+Agents list the one that has needed you longest first. Every state word is drawn with a mark.

@@ -298,9 +298,9 @@ func TestDA03T6Banner(t *testing.T) {
 	src := readFile(t, "main.js")
 	body := fnBody(t, src, "  renderBanner(cx) {", "\n  // slowChild:")
 	for _, need := range []string{
-		"this.label(this.rules.banner_label)", "sentence_form", "s.sentence", "s.meta", "s.body",
-		"this.wordFor(item)", "fmtAge(", `"banner-act"`, "this.bannerBar(", `colour: "warn"`,
-		"this.rules.empty_banner", "longestWaiting(",
+		"this.label(this.rules.banner_label)", "s.sentence", "s.meta", "s.body",
+		"this.wordFor(raw)", `"banner-act"`, "this.bannerBar(", `colour: "warn"`,
+		"bannerState(", "longestWaiting(",
 	} {
 		if !strings.Contains(body, need) {
 			t.Errorf("renderBanner lacks %q", need)

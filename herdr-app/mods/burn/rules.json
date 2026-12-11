@@ -46,6 +46,15 @@
   "demo_ttl_ms": 1800000,
   "meter_stale_min": 30,
   "cockpit_demo": { "five_hour_pct": 49, "week_pct": 24, "cost": "EUR 8.21/h", "sessions": 3, "needs_you": 1, "skin": "night" },
+  "chrome_words": {
+    "burn_empty": "No sessions", "burn_loading": "reading BurnMon", "burn_partial": "5 h and week: not measured",
+    "burn_error": "BurnMon Dev closed", "burn_error_todo": "Start BurnMon Dev, or put znd on the PATH"
+  },
+  "line_part_one": "{part}: not measured",
+  "line_parts": { "five_hour": "5 h", "seven_day": "week" },
+  "line_char_px": 7,
+  "line_slots": ["bar5", "barWeek", "eur", "sessions", "source", "fixed"],
+  "line_cut": ["source", "eur"],
   "words": {
     "panel_label": "BURN",
     "line_label": "BURN",

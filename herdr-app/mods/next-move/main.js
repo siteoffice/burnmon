@@ -76,6 +76,94 @@ function unitLine(rules, statuses) {
   return { text: parts.length ? parts.join(", ") : w.idle, token: token };
 }
 
+// bannerState: what the banner draws, in one of five states (run B38, rule 15 words from chrome_words).
+// item is the move the Foreman list names, last the move drawn before (kept while the list is read again).
+// error: the sentence and what to do, never a hidden wait. loading: the last move with "reading Foreman".
+// empty: the muted sentence and the next gate or date when the list gives one (st.nextLine). partial: the move
+// with its buttons off and the reason as hover. full: move, unit, age and the buttons (a spec gate: the
+// verdict buttons of rules.json, Approve the one main action; any other item: Open).
+function bannerState(rules, st, item, last) {
+  const w = rules.chrome_words;
+  const sentence = (m) => (m.project ? fill(rules.sentence_form, { project: m.project, title: m.title }) : m.title);
+  if (st.err) return { state: "error", text: w.banner_error, todo: w.banner_error_todo, secondary: "", off: true, tip: st.err.text || "", buttons: [] };
+  if (!st.loaded) return { state: "loading", text: last ? sentence(last) : "", todo: "", secondary: w.banner_loading, off: true, tip: "", buttons: [] };
+  if (!item) return { state: "empty", text: w.banner_empty, todo: "", secondary: st.nextLine || "", off: false, tip: "", buttons: [] };
+  const spec = new RegExp(rules.gate_id_pattern).test(String(item.id));
+  const buttons = spec ? rules.verdicts.map((v) => ({ id: v.id, label: v.label, main: v.id === "approve" })) : [{ id: "open", label: "Open", main: true }];
+  const reason = st.slowNote || st.staleNote || "";
+  return {
+    state: reason ? "partial" : "full", text: sentence(item), todo: "", off: !!reason, tip: reason,
+    secondary: (item.kind_word || "") + ", " + fmtAge(rules, item.age_seconds), buttons: buttons,
+  };
+}
+
+// orderUnits: the units column order (run B38, chosen by the hub chat, rule 8): needs you, working, done, idle;
+// inside a state the unit whose agent has been in that state longest first. A unit with no agent counts as idle
+// and comes last among the idle ones, in host order. The folded strip draws the same list.
+function orderUnits(units, agents) {
+  const rank = { blocked: 0, working: 1, done: 2, idle: 3 };
+  const list = agents || [];
+  const keyed = units.map((u, i) => {
+    const mine = list.filter((a) => a.space === u.id);
+    let best = 3;
+    for (const a of mine) if (rank[a.status] !== undefined && rank[a.status] < best) best = rank[a.status];
+    let since = Infinity;
+    for (const a of mine) if (rank[a.status] === best && a.since != null && a.since < since) since = a.since;
+    return { u: u, i: i, best: best, since: since };
+  });
+  keyed.sort((x, y) => x.best - y.best || (x.since === y.since ? 0 : x.since < y.since ? -1 : 1) || x.i - y.i);
+  return keyed.map((k) => k.u);
+}
+
+// unitsView: the units column in five states (run B38). spaces null: the Herdr snapshot is not read (error, with
+// what to do). No spaces: empty. Agents not read yet: the names with the state "reading". An agent with a status
+// outside the four: that unit shows "not measured" (partial). Else the ordered rows, each with its word and the
+// token of its mark.
+function unitsView(rules, sps, ags) {
+  const w = rules.chrome_words;
+  const k = rules.unit_tokens;
+  if (sps == null) return { state: "error", text: w.units_error, todo: w.units_error_todo, rows: [] };
+  if (sps.length === 0) return { state: "empty", text: w.units_empty, todo: "", rows: [] };
+  if (ags == null) {
+    return { state: "loading", text: "", todo: "", rows: sps.map((sp) => ({ id: sp.id, sp: sp, state: "reading", text: w.units_loading, token: k.none })) };
+  }
+  let partial = false;
+  const rows = orderUnits(sps, ags).map((sp) => {
+    const sts = ags.filter((a) => a.space === sp.id).map((a) => a.status);
+    if (sts.some((s) => rules.state_order.indexOf(s) < 0)) {
+      partial = true;
+      return { id: sp.id, sp: sp, state: "not measured", text: w.units_partial, token: k.none };
+    }
+    const line = unitLine(rules, sts);
+    const state = sts.indexOf("blocked") >= 0 ? "blocked" : sts.indexOf("working") >= 0 ? "working" : sts.indexOf("done") >= 0 ? "done" : "idle";
+    return { id: sp.id, sp: sp, state: state, text: line.text, token: line.token };
+  });
+  return { state: partial ? "partial" : "full", text: "", todo: "", rows: rows };
+}
+
+// agentsView: the agents list of the selected unit in five states (run B38). src says which sources were read:
+// panes (the unit's terminals) and agents (their states). No panes: the Herdr snapshot is not read. No rows: empty.
+// No agents source: every row "reading". Else the agent that has needed you longest first, then working, done,
+// idle, a status outside the four ("unknown") and last a terminal with no agent. Each row gets its word and mark.
+function agentsView(rules, rows, src) {
+  const w = rules.chrome_words;
+  if (!src.panes) return { state: "error", text: w.units_error, todo: w.units_error_todo, rows: [] };
+  if (rows.length === 0) return { state: "empty", text: w.agents_empty, todo: "", rows: [] };
+  if (!src.agents) {
+    return { state: "loading", text: "", todo: "", rows: rows.map((r) => Object.assign({}, r, { word: w.agents_loading, token: "text_muted" })) };
+  }
+  const rank = { blocked: 0, working: 1, done: 2, idle: 3 };
+  const keyed = rows.map((r, i) => {
+    if (r.noAgent) return { r: Object.assign({}, r, { word: "", token: "text_muted" }), rk: 5, i: i };
+    const hw = rules.head_words[r.status];
+    if (!hw || rank[r.status] === undefined) return { r: Object.assign({}, r, { word: w.agents_unknown, token: "text_muted" }), rk: 4, i: i };
+    return { r: Object.assign({}, r, { word: hw.word, token: hw.colour }), rk: rank[r.status], i: i };
+  });
+  const age = (r) => (r.age == null ? -1 : r.age);
+  keyed.sort((x, y) => x.rk - y.rk || age(y.r) - age(x.r) || x.i - y.i);
+  return { state: "full", text: "", todo: "", rows: keyed.map((k) => k.r) };
+}
+
 // pad2 and hhmm: a local clock time, 24 hours, for the hover of a context figure (UI rule 17).
 function pad2(n) {
   return (n < 10 ? "0" : "") + n;
@@ -811,7 +899,7 @@ export default class NextMove extends View {
     this.seenCmd = cmd.n;
     if (this.kind !== "panel" || !this.rules) return;
     const item = this.state.items.find((i) => i.id === cmd.id);
-    if (item && this.isSpecGate(item)) this.pressVerdict(item, "approve", cx);
+    if (item && this.isSpecGate(item)) this.pressVerdict(item, cmd.verdict || "approve", cx);
   }
 
   // fh gives one focus handle per button id. Handles are made in init only, as herdr's
@@ -933,6 +1021,11 @@ export default class NextMove extends View {
       .child(label);
   }
 
+  // mark: the 8 px square that goes with a state word (rule 15: a state is a word and a mark, never colour alone).
+  mark(token) {
+    return div().w(8).h(8).flex_none().rounded(4).bg(this.tok(token));
+  }
+
   // bannerLine: the colour of the 2 px line under the banner. state_needs_you while a wait or an
   // agent needs you, else line (cockpit plan 4.1). An error never hides a waiting agent.
   bannerLine() {
@@ -952,47 +1045,57 @@ export default class NextMove extends View {
     // The cockpit demo draws the banner of Main.png: the oldest wait of the cast, no error, no slow note.
     const demo = this.demoOn();
     const dm = this.rules.cockpit_demo;
-    const st = demo ? Object.assign({}, this.state, { err: null, slowNote: "", loaded: true }) : this.state;
+    const st = demo ? Object.assign({}, this.state, { err: null, slowNote: "", staleNote: "", loaded: true }) : this.state;
     const s = this.rules.style;
     const bar = this.bannerBar().child(this.label(this.rules.banner_label));
-    const item = demo ? Object.assign({ id: dm.waits[0].id, detail: "" }, dm.banner) : st.nextMove ? st.items.find((i) => i.id === st.nextMove) : null;
-    if (!item) {
+    const raw = demo ? Object.assign({ id: dm.waits[0].id, detail: "" }, dm.banner) : st.nextMove ? st.items.find((i) => i.id === st.nextMove) : null;
+    if (!raw) {
       // No Foreman item: an agent that needs you comes first, also when the list failed, so an
       // error never hides it (F7); the empty words only show when nobody waits (R11).
       const need = longestWaiting(agents() || []);
       if (need) return this.renderAgentsNeedYou(bar, need);
     }
-    if (st.err) {
-      // The words and the first error line (UI rule 20); the hover holds the same.
-      const msg = st.err.text + (st.err.detail ? ": " + st.err.detail : "");
-      return bar.child(this.styled(div().flex_1().truncate().tooltip(msg), Object.assign({}, s.body, { colour: "warn" })).child(msg));
+    const item = raw ? Object.assign({}, raw, { kind_word: raw.kind_word || this.wordFor(raw) }) : null;
+    // The five states and their sentences come from bannerState (run B38); the last move stays while the list is read again.
+    const view = bannerState(this.rules, st, item, this.lastMove || null);
+    if (item && view.state !== "error") this.lastMove = item;
+    if (view.state === "error") {
+      // The words, what to do and the first error line (UI rule 20); the hover holds the same.
+      const msg = view.text + ": " + view.todo + (st.err.detail ? " | " + st.err.detail : "");
+      return bar.child(this.styled(div().flex_1().truncate().tooltip(msg), Object.assign({}, s.body, { colour: "warn" })).child(view.text + ": " + view.todo));
     }
-    if (!item) {
-      const words = st.loaded ? this.rules.empty_banner : "Loading";
-      return bar.child(this.styled(div().flex_1().truncate().tooltip(words), Object.assign({}, s.sentence, { colour: "text_muted" })).child(words))
+    if (view.state === "loading" || view.state === "empty") {
+      const head = view.text || view.secondary;
+      const sub = view.text ? view.secondary : "";
+      return bar
+        .child(this.styled(div().flex_1().truncate().tooltip(head), Object.assign({}, s.sentence, { colour: "text_muted" })).child(head))
+        .when(!!sub, (el) => el.child(this.styled(div().flex_none().tooltip(sub), Object.assign({}, s.meta, { colour: "text_muted" })).child(sub)))
         .when(!!st.slowNote, (el) => el.child(this.slowChild()));
     }
-    const specGate = this.isSpecGate(item);
     // The sentence "<project> asks: <title>", or the title alone with no project; the kind word
     // and the age after it, muted (R3: a label, not a wait colour).
-    const sentence = item.project ? fill(this.rules.sentence_form, { project: item.project, title: item.title }) : item.title;
-    const kindAge = (item.kind_word || this.wordFor(item)) + ", " + fmtAge(this.rules, item.age_seconds);
+    const buttons = view.buttons.map((b) => {
+      const id = b.id === "open" ? "banner-act" : "banner-" + b.id;
+      const press = () => {
+        if (b.id === "open") return this.openItem(item);
+        // The banner answers through the Waits panel: select the row, the panel makes the dry run and shows its confirm strip. One press never records a verdict.
+        setShared(SEL_SLOT, item.id);
+        setShared(CMD_SLOT, { n: Date.now(), id: item.id, verdict: b.id });
+        this.showPanel("waits", "panel-waits");
+      };
+      const spec = this.isSpecGate(item);
+      const on = !demo && !view.off && (spec || !!this.itemFile(item));
+      const tip = demo ? this.rules.demo_tip : view.off ? view.tip : this.rules.no_file_text;
+      return this.button(id, b.label, press, on, tip, b.main);
+    });
     return bar
-      .child(this.styled(div().flex_1().truncate().tooltip(sentence + " | " + (item.detail || "")), Object.assign({}, s.sentence, { colour: "text" })).child(sentence))
-      .child(this.styled(div().flex_none().tooltip(item.since || ""), Object.assign({}, s.meta, { size: 12 })).child(kindAge))
+      .child(this.styled(div().flex_1().truncate().tooltip(view.text + " | " + (item.detail || "")), Object.assign({}, s.sentence, { colour: "text" })).child(view.text))
+      .child(this.styled(div().flex_none().tooltip(view.tip || item.since || ""), Object.assign({}, s.meta, { size: 12 })).child(view.secondary))
       .when(!!st.slowNote, (el) => el.child(this.slowChild()))
       .when(demo, (el) => el.child(this.demoTag()))
-      // Open is off, with its reason on hover, when the item has no file (Q4, rule 19 off look). The demo
-      // turns it off with the hover "demo".
-      .child(this.button("banner-act", specGate ? "Answer" : "Open", () => {
-        if (specGate) {
-          setShared(SEL_SLOT, item.id);
-          setShared(CMD_SLOT, { n: Date.now(), id: item.id });
-          this.showPanel("waits", "panel-waits");
-        } else {
-          this.openItem(item);
-        }
-      }, !demo && (specGate || !!this.itemFile(item)), demo ? this.rules.demo_tip : this.rules.no_file_text, true));
+      // A button is off, with its reason on hover, when the item has no file (Q4, rule 19 off look), when the move is
+      // partial, or in the demo ("demo").
+      .children(buttons);
   }
 
   // demoTag: the word "demo" in muted mono, drawn in each view that shows the cockpit demo cast (plan 7).
@@ -1045,14 +1148,18 @@ export default class NextMove extends View {
     const s = r.style;
     // The cockpit demo lists the cast of Main.png: entries that do nothing, a "+" that is off.
     const demo = this.demoOn();
-    const list = agents() || [];
-    const all = demo ? this.rules.cockpit_demo.units : spaces() || [];
+    // The ordered rows with their words and marks come from unitsView (run B38): needs you, working, done, idle.
+    // The demo cast keeps its own statuses and order.
+    const view = demo ? null : unitsView(r, spaces(), agents());
+    const all = demo ? this.rules.cockpit_demo.units : view.rows.map((x) => x.sp);
+    const rowOf = {};
+    if (view) for (const x of view.rows) rowOf[x.id] = x;
     const shown = all.slice(0, r.units_max);
     const rest = all.slice(r.units_max);
-    // Under the fold line the column is 48 px and draws initials with the state mark (run B37, D7).
+    // Under the fold line the column is 48 px and draws initials with the state mark (run B37, D7), in the same order.
     const fold = this.foldNow();
     if (fold) this.syncFold(fold, cx);
-    if (fold && fold.folded) return this.renderUnitsFolded(shown, demo, list);
+    if (fold && fold.folded) return this.renderUnitsFolded(shown, demo, rowOf);
     // Two units with one name get a second mark after the name (U1); the demo cast has unique names.
     const marks = demo ? {} : unitMarks(all);
     // The meter block the Burn mod keeps in its slot: the context fill per unit (run B24). The demo has none.
@@ -1061,7 +1168,7 @@ export default class NextMove extends View {
     const entries = shown.map((sp) => {
       const mark = marks[sp.id] || "";
       const ctx = demo ? null : unitContext(r, meter, sp.folder, Date.now());
-      const line = unitLine(r, demo ? sp.statuses : list.filter((a) => a.space === sp.id).map((a) => a.status));
+      const line = demo ? unitLine(r, sp.statuses) : rowOf[sp.id];
       const id = "unit-" + (demo ? "demo-" + sp.name : sp.id);
       const go = () => {
         if (!demo) run("space.select", { id: sp.id });
@@ -1081,13 +1188,21 @@ export default class NextMove extends View {
           .child(this.styled(div().flex_1().truncate().tooltip(sp.name + (mark ? ", " + mark : "")), Object.assign({}, this.rules.style.unit, { colour: "text" })).child(sp.name))
           .when(!!mark, (el) => el.child(this.styled(div().flex_none().tooltip(sp.folder || mark), { size: 12, mono: true, colour: "text_muted" }).child(mark)))
           .when(!!ctx, (el) => el.child(this.styled(div().flex_none().tooltip(ctx.tip), { size: 11, mono: true, colour: ctx.warn ? "warn" : "text_muted" }).child(ctx.text))))
-        .child(this.styled(div().truncate().tooltip(line.text), { size: 11, mono: true, colour: line.token }).child(line.text));
+        .child(h_flex().w_full().items_center().gap(6)
+          .child(this.mark(line.token))
+          .child(this.styled(div().flex_1().truncate().tooltip(line.text), { size: 11, mono: true, colour: line.token }).child(line.text)));
     });
+    // Empty and error: the sentence of the word file in place of the rows, with what to do (rule 20).
+    const note = view && (view.state === "empty" || view.state === "error")
+      ? [this.styled(div().flex_none().tooltip(view.text + (view.todo ? ": " + view.todo : "")), Object.assign({}, s.body, { colour: view.state === "error" ? "warn" : "text_muted" }))
+        .child(view.text + (view.todo ? ": " + view.todo : ""))]
+      : [];
     const more = rest.length
       ? [this.styled(div().truncate().tooltip(rest.map((sp) => sp.name).join(", ")), Object.assign({}, s.meta, { size: 12 })).child(fill(r.unit_more, { n: rest.length }))]
       : [];
     return v_flex().size_full().px(10).py(12).gap(6)
       .child(h_flex().items_center().gap(8).child(this.label(this.rules.units_label)).child(div().flex_1()).when(demo, (el) => el.child(this.demoTag())))
+      .children(note)
       .children(entries)
       .children(more)
       .child(div().flex_1())
@@ -1096,10 +1211,10 @@ export default class NextMove extends View {
 
   // renderUnitsFolded: the 48 px strip of the units view. One cell per unit: its initials and the state mark in the
   // colour of its strongest state; the name and the state word are the hover. A click selects the unit.
-  renderUnitsFolded(shown, demo, list) {
+  renderUnitsFolded(shown, demo, rowOf) {
     const r = this.rules;
     const cells = shown.map((sp) => {
-      const line = unitLine(r, demo ? sp.statuses : list.filter((a) => a.space === sp.id).map((a) => a.status));
+      const line = demo ? unitLine(r, sp.statuses) : rowOf[sp.id];
       const id = "unit-fold-" + (demo ? "demo-" + sp.name : sp.id);
       const go = () => {
         if (!demo) run("space.select", { id: sp.id });
@@ -1117,7 +1232,7 @@ export default class NextMove extends View {
           }
         })
         .child(this.styled(div().flex_none(), Object.assign({}, r.style.unit, { colour: "text" })).child(initialsOf(sp.name)))
-        .child(div().w(8).h(8).flex_none().rounded(4).bg(this.tok(line.token)));
+        .child(this.mark(line.token));
     });
     return v_flex().size_full().px(4).py(10).gap(4)
       .children(cells)
@@ -1169,6 +1284,8 @@ export default class NextMove extends View {
     const demo = this.demoOn();
     const sp = (spaces() || []).find((x) => x.active);
     const list = agents() || [];
+    // Which sources were read: the unit's terminals (panes) and the states of their agents (run B38).
+    const src = { panes: demo || (spaces() != null && panes() != null), agents: demo || agents() != null };
     let rows = [];
     if (demo) {
       rows = r.cockpit_demo.agents.map((d, i) => ({ id: "demo-" + i, name: d.name, status: d.no_agent ? "" : d.status, age: d.no_agent ? null : d.age_seconds, noAgent: !!d.no_agent }));
@@ -1182,11 +1299,13 @@ export default class NextMove extends View {
         return Object.assign(base, { name: name, status: a.status, age: a.since == null ? null : (Date.now() - a.since) / 1000, noAgent: false });
       });
     }
+    // The longest need first, then the words and marks (agentsView, run B38).
+    const view = agentsView(r, rows, src);
+    rows = view.rows;
     const shown = rows.slice(0, r.agents_max);
     const rest = rows.length - shown.length;
     const entries = shown.map((row) => {
       const id = "agent-row-" + row.id;
-      const hw = row.status ? r.head_words[row.status] : null;
       const text = row.noAgent ? fill(r.agents_no_agent, { name: row.name }) : row.name;
       const go = () => {
         if (!demo) this.openTerminal(row);
@@ -1202,13 +1321,16 @@ export default class NextMove extends View {
           }
         })
         .child(this.styled(div().flex_1().truncate().tooltip(text), Object.assign({}, r.style.body, { colour: row.noAgent ? "text_muted" : "text" })).child(text))
-        .when(!row.noAgent, (el) => el
-          .child(this.styled(div().flex_none().tooltip(hw ? hw.word : row.status), Object.assign({}, r.style.label, { colour: hw ? hw.colour : "text_muted" })).child(String(hw ? hw.word : row.status).toUpperCase()))
+        .when(!row.noAgent || view.state === "loading", (el) => el
+          .child(this.mark(row.token))
+          .child(this.styled(div().flex_none().tooltip(row.word), Object.assign({}, r.style.label, { colour: row.token })).child(String(row.word).toUpperCase()))
           .when(row.age != null, (e2) => e2.child(this.styled(div().flex_none(), r.style.meta).child(fmtAge(r, row.age)))));
     });
     const body = [];
-    if (rows.length === 0) body.push(this.styled(div().flex_none(), Object.assign({}, r.style.body, { colour: "text_muted" })).child(r.agents_none));
-    else body.push(...entries);
+    if (view.state === "empty" || view.state === "error") {
+      const said = view.text + (view.todo ? ": " + view.todo : "");
+      body.push(this.styled(div().flex_none().tooltip(said), Object.assign({}, r.style.body, { colour: view.state === "error" ? "warn" : "text_muted" })).child(said));
+    } else body.push(...entries);
     if (rest > 0) body.push(this.styled(div().flex_none().truncate().tooltip(rows.slice(r.agents_max).map((x) => x.name).join(", ")), Object.assign({}, r.style.meta, { size: 12 })).child(fill(r.agents_more, { n: rest })));
     return v_flex().size_full().px(10).py(12).gap(4)
       .child(h_flex().items_center().gap(8).child(this.label(r.agents_label)).child(div().flex_1()).when(demo, (el) => el.child(this.demoTag())))

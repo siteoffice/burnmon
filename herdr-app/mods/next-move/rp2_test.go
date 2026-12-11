@@ -78,7 +78,7 @@ func TestRP2OpenOffWithoutFile(t *testing.T) {
 		}
 	}
 	banner := src[strings.Index(src, "renderBanner(cx) {"):strings.Index(src, "renderViews(cx) {")]
-	if !strings.Contains(banner, "specGate || !!this.itemFile(item)") {
+	if !strings.Contains(banner, "(spec || !!this.itemFile(item))") {
 		t.Error("the banner Open button is not off when the item has no file")
 	}
 	waits := src[strings.Index(src, "renderWaits(cx) {"):strings.Index(src, "renderStrip(cx, items) {")]
@@ -132,7 +132,7 @@ func TestRP2ErrorWords(t *testing.T) {
 	}
 	// The banner shows the first error line next to the words.
 	banner := src[strings.Index(src, "renderBanner(cx) {"):strings.Index(src, "renderViews(cx) {")]
-	if !strings.Contains(banner, "st.err.text + (st.err.detail") {
+	if !strings.Contains(banner, "st.err.detail") {
 		t.Error("the banner does not show the first error line")
 	}
 }

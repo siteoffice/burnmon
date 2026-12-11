@@ -121,6 +121,38 @@ function meterView(rules, meter, nowMs) {
   return out;
 }
 
+// lineSlots: which slots of the burn line fit (run B38). widths holds the estimated px of each slot; the order and the
+// slots that give way come from rules.json (line_slots, line_cut). When the slots are wider than the room, the source
+// text is cut first, then EUR per hour; the sessions and needs-you slot is never cut. hidden names what was cut.
+function lineSlots(rules, room, widths) {
+  const hidden = [];
+  let total = rules.line_slots.reduce((n, k) => n + (widths[k] || 0), 0);
+  for (const k of rules.line_cut) {
+    if (total > room) {
+      total -= widths[k] || 0;
+      hidden.push(k);
+    }
+  }
+  return { shown: rules.line_slots.filter((k) => hidden.indexOf(k) < 0), hidden: hidden };
+}
+
+// lineState: the burn line in five states (run B38). No data and an error: BurnMon Dev is closed (with what to do).
+// No data yet: "reading BurnMon". No session: "No sessions". A missing 5 h or week figure: the part that is not
+// measured. Else full. n is the number of sessions Herdr lists, nowMs the time of the draw.
+function lineState(rules, st, n, nowMs) {
+  const w = rules.chrome_words;
+  if (!st.data) {
+    if (st.err && !isCollecting(rules, st, nowMs)) return { state: "error", text: w.burn_error, todo: w.burn_error_todo, parts: "" };
+    return { state: "loading", text: w.burn_loading, todo: "", parts: "" };
+  }
+  const meter = st.data.meter;
+  const missing = Object.keys(rules.line_parts).filter((k) => !(meter && meter[k] && isFinite(Number(meter[k].pct))));
+  const parts = missing.length === 0 ? "" : missing.length === Object.keys(rules.line_parts).length ? w.burn_partial : fill(rules.line_part_one, { part: rules.line_parts[missing[0]] });
+  if (n === 0) return { state: "empty", text: w.burn_empty, todo: "", parts: parts };
+  if (parts) return { state: "partial", text: parts, todo: "", parts: parts };
+  return { state: "full", text: "", todo: "", parts: "" };
+}
+
 // stateWord is the word of a stage, from rules.json (UI rule 15); a stage the
 // file does not know shows as it is.
 function stateWord(rules, state) {
@@ -446,6 +478,7 @@ export default class Burn extends View {
     this.tokens = {};
     this.base = baseOf(null);
     this.winW = 1536;
+    this.lineW = 1536;
     this.listScroll = ScrollHandle.new();
     this.detailScroll = ScrollHandle.new();
     this.skins = {};
@@ -846,10 +879,30 @@ export default class Burn extends View {
     const dm = r.cockpit_demo;
     const now = Date.now();
     const mono = (el, size, colour) => el.text_size(size).font_family(r.style.font_mono).text_color(this.tok(colour));
+    // The window width gives the room the slots share; a change redraws (run B38).
     const bar = h_flex().size_full().items_center().gap(r.line.gap).px(r.line.pad).bg(this.tok("surface"))
+      .on_size_change((size, cx2) => { if (Math.abs(size.width - this.lineW) >= 1) { this.lineW = size.width; cx2.notify(); } })
       .child(this.label(w.line_label));
-    // The 5h and week figure: the bars of the `meter` block (meterView), or the words w.five_hour_week
-    // ("not measured") with the hover that says how to switch the meter on. The cockpit demo draws the two
+    // The skin name opens the theme picker, "World" toggles the Station floor. Off in the demo. Nothing else sits on the right.
+    const buttons = [
+      div().flex_1().min_w(0),
+      this.button("line-skin", demo ? dm.skin : this.skinLabel(), () => this.showThemes(), !demo, true, w.demo).tooltip(demo ? w.demo : w.skin_tip),
+      // The World button shows its pressed look while the world view shows.
+      this.button("line-world", w.world_view, () => this.pressWorld(), !demo, true, w.demo)
+        .when(!demo && shared("znd.view") === "world", (el) => el.bg(this.tok("surface_selected")))
+        .tooltip(demo ? w.demo : w.world_tip),
+    ];
+    // "<N> sessions, <M> needs you" from Herdr's agents; the second part is red while M is above 0.
+    const list = agents() || [];
+    const n = demo ? dm.sessions : list.length;
+    const m = demo ? dm.needs_you : list.filter((a) => a.status === "blocked").length;
+    const view = demo ? { state: "full", text: "", todo: "", parts: "" } : lineState(r, st, n, now);
+    if (view.state === "error" || view.state === "loading") {
+      const said = view.state === "error" ? view.text + ": " + view.todo : view.text;
+      return bar.child(mono(div().flex_1().min_w(0).truncate().tooltip(st.err || said), 12, view.state === "error" ? "warn" : "text_muted").child(said)).children(buttons.slice(1));
+    }
+    // The 5h and week figure: the bars of the `meter` block (meterView), and for a part that is not measured the
+    // words of lineState with the hover that says how to switch the meter on. The cockpit demo draws the two
     // fixed bars of Main.png in the accent colour.
     const pct = (name, value, note) => h_flex().flex_none().items_center().gap(8)
       .child(mono(div(), 12, "text_muted").child(name))
@@ -861,15 +914,12 @@ export default class Burn extends View {
       bar.child(pct(w.five_hour_short, dm.five_hour_pct)).child(pct(w.week_short, dm.week_pct));
     } else {
       const mv = meterView(r, st.data ? st.data.meter : null, now);
-      if (mv.bars.length === 0) {
-        bar.child(mono(div().flex_none().tooltip(mv.tip), 12, "text_muted").child(mv.none));
-      }
       for (const b of mv.bars) {
         bar.child(pct(b.name, b.pct, [b.resets, b.as_of].filter((x) => x).join(", ")));
       }
+      if (view.parts) bar.child(mono(div().flex_none().tooltip(mv.tip), 12, "text_muted").child(view.parts));
     }
-    // The cost with its label, as before. With no data the line says so, in the warn colour. The cost text
-    // gives way first, so nothing overlaps at 60 percent width (R12).
+    // The cost with its label. With no data the line says so, in the warn colour.
     let costText;
     if (demo) {
       costText = dm.cost;
@@ -877,29 +927,36 @@ export default class Burn extends View {
       const bf = burnFigures(st.data.burn, w);
       costText = fmtCost(r, bf.cost && bf.cost.eur) + " " + bf.word + " (" + costLabel(r, bf.cost) + ")";
     }
-    if (costText) {
-      bar.child(mono(div().min_w(0).truncate().tooltip(costText), 12, "text_muted").child(costText));
-    } else {
-      const text = isCollecting(r, st, now) ? w.collecting : w.no_burn_data;
-      bar.child(mono(div().min_w(0).truncate().tooltip(st.err || text), 12, "warn").child(text));
-    }
-    // "<N> sessions, <M> needs you" from Herdr's agents; the second part is red while M is above 0.
-    const list = agents() || [];
-    const n = demo ? dm.sessions : list.length;
-    const m = demo ? dm.needs_you : list.filter((a) => a.status === "blocked").length;
-    bar.child(h_flex().flex_none().items_center()
-      .child(mono(div(), 12, "text_muted").child(fill(n === 1 ? w.session_line : w.sessions_line, { n: n })))
-      .child(mono(div(), 12, m > 0 ? "state_needs_you" : "text_muted").child(fill(w.needs_you_line, { m: m }))));
+    const sessionsText = view.state === "empty" ? view.text + ", " : fill(n === 1 ? w.session_line : w.sessions_line, { n: n });
+    const needsText = fill(w.needs_you_line, { m: m });
     const word = demo ? w.demo : headerWord(r, st, now);
-    bar.child(mono(div().flex_none().tooltip(hoverText(st, st.data ? fmtExact(st.data.atMs) : "")), 12, "text_dim").child(word));
-    // Right: the skin name opens the theme picker, "World" toggles the Station floor. Off in the demo.
-    return bar
-      .child(div().flex_1().min_w(0))
-      .child(this.button("line-skin", demo ? dm.skin : this.skinLabel(), () => this.showThemes(), !demo, true, w.demo).tooltip(demo ? w.demo : w.skin_tip))
-      // The World button shows its pressed look while the world view shows.
-      .child(this.button("line-world", w.world_view, () => this.pressWorld(), !demo, true, w.demo)
-        .when(!demo && shared("znd.view") === "world", (el) => el.bg(this.tok("surface_selected")))
-        .tooltip(demo ? w.demo : w.world_tip));
+    // When the slots do not fit, the source text is cut first, then EUR per hour; the needs-you count never (run B38).
+    // Widths are estimates from the text length (inferred: no text measure in the host API).
+    const cp = r.line_char_px;
+    const bars = demo ? 2 : meterView(r, st.data ? st.data.meter : null, now).bars.length;
+    const widths = {
+      bar5: bars >= 1 ? r.bar.w + 60 : 0, barWeek: bars >= 2 ? r.bar.w + 60 : 0,
+      eur: String(costText || "").length * cp, sessions: (sessionsText.length + needsText.length) * cp, source: String(word).length * cp,
+      fixed: 2 * 80 + 2 * r.line.gap,
+    };
+    const room = (this.lineW || 1536) - 2 * r.line.pad - 8 * r.line.gap;
+    const fit = lineSlots(r, room, widths);
+    const hiddenTip = fit.hidden.map((k) => (k === "source" ? word : costText)).filter((x) => x).join(" | ");
+    if (fit.shown.indexOf("eur") >= 0) {
+      if (costText) {
+        bar.child(mono(div().min_w(0).truncate().tooltip(costText), 12, "text_muted").child(costText));
+      } else {
+        const text = isCollecting(r, st, now) ? w.collecting : w.no_burn_data;
+        bar.child(mono(div().min_w(0).truncate().tooltip(st.err || text), 12, "warn").child(text));
+      }
+    }
+    bar.child(h_flex().flex_none().items_center().tooltip(hiddenTip)
+      .child(mono(div(), 12, "text_muted").child(sessionsText))
+      .child(mono(div(), 12, m > 0 ? "state_needs_you" : "text_muted").child(needsText)));
+    if (fit.shown.indexOf("source") >= 0) {
+      bar.child(mono(div().flex_none().tooltip(hoverText(st, st.data ? fmtExact(st.data.atMs) : "")), 12, "text_dim").child(word));
+    }
+    return bar.children(buttons);
   }
 
   // renderStrip is the 30 minute strip of the burn line: strip.bars bars drawn as
