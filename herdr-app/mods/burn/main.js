@@ -362,21 +362,25 @@ function pickFont(list, known) {
   for (const n of names) if (have.indexOf(n) >= 0) return n;
   return names.length ? names[names.length - 1] : "";
 }
+// BASE_LAYOUT is the fallback for a token file with no layout block (an old znd.json in the app home). A Go test keeps
+// every value equal to the layout block of the token file.
+const BASE_LAYOUT = { grid_row: 22, grid_gap: 8, button_h: 24, button_min_w: 72, button_text: 12, radius_sm: 5, radius_card: 9 };
 function baseOf(tf) {
   let known = [];
   try { known = fonts() || []; } catch (e) { known = []; }
   const f = (tf && tf.fonts) || {};
-  return { layout: (tf && tf.layout) || {}, ui: pickFont(f.ui, known), condensed: pickFont(f.condensed, known), mono: pickFont(f.mono, known) };
+  return { layout: Object.assign({}, BASE_LAYOUT, (tf && tf.layout) || {}), ui: pickFont(f.ui, known), condensed: pickFont(f.condensed, known), mono: pickFont(f.mono, known) };
 }
 function applyBase(rules, base) {
   const L = base.layout;
-  if (!rules || !L.grid_row) return;
+  if (!rules) return;
   rules.row_px = L.grid_row;
   rules.chips_px = L.button_h + L.grid_gap;
   const form = { h: L.button_h, min_h: L.button_h, min_w: L.button_min_w, radius: L.radius_sm, size: L.button_text };
   const s = rules.style || (rules.style = {});
   s.button = Object.assign({}, s.button, form);
   s.chip = Object.assign({}, s.chip, form);
+  if (s.card) s.card.radius = L.radius_card;
   s.font_mono = base.mono;
   s.font_ui = base.ui;
   s.font_cond = base.condensed;
@@ -905,7 +909,7 @@ export default class Burn extends View {
       inner = box.children(bars);
     }
     return div().id("burn-strip").w_full().max_w(s.bars * (s.bar_px + s.gap_px) + 12).px(4).h(s.button_px).flex_none().flex().items_center().justify_center()
-      .rounded(4).track_focus(this.fh("burn-strip")).tab_index(0).border_2()
+      .rounded(this.rules.style.button.radius).track_focus(this.fh("burn-strip")).tab_index(0).border_2()
       .border_color(this.tok(on ? "surface_raised" : "surface"))
       .bg(this.tok(on ? "surface_raised" : "surface")).opacity(on ? 1 : 0.6)
       .focus((st) => st.border_color(this.tok("text")))
@@ -942,7 +946,7 @@ export default class Burn extends View {
       ? w.total + ": " + fmtTokens(r, tokens) + " tokens  |  " + fmtCost(r, eur, anyNoPrice) + " (" + label + ")"
       : (isCollecting(r, st, Date.now()) ? w.collecting : w.no_burn_data) + " (" + label + ")";
     const head = [
-      this.button("back", w.back, () => this.showTerminals()),
+      this.button("back", w.back, () => this.showTerminals(), true, true),
       div().flex_1().truncate().text_size(13).text_color(this.tok("text")).tooltip(headText).child(headText),
       div().text_size(12).text_color(this.tok("text_dim")).tooltip(hoverText(st, st.data ? fmtExact(st.data.atMs) : "")).child(headerWord(r, st, now)),
     ];

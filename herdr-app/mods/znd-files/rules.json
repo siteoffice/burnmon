@@ -18,7 +18,7 @@
   "button_off_opacity": 0.45,
   "style": {
     "label": { "size": 11, "colour": "text_muted" },
-    "card": { "radius": 9, "pad_x": 14, "bg": "surface_raised", "line_colour": "line" },
+    "card": { "pad_x": 14, "bg": "surface_raised", "line_colour": "line" },
     "button": { "pad_x": 10 },
     "button_other": { "text": "text", "line_colour": "line" }
   },

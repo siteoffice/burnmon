@@ -131,21 +131,25 @@ function pickFont(list, known) {
   for (const n of names) if (have.indexOf(n) >= 0) return n;
   return names.length ? names[names.length - 1] : "";
 }
+// BASE_LAYOUT is the fallback for a token file with no layout block (an old znd.json in the app home). A Go test keeps
+// every value equal to the layout block of the token file.
+const BASE_LAYOUT = { grid_row: 22, grid_gap: 8, button_h: 24, button_min_w: 72, button_text: 12, radius_sm: 5, radius_card: 9 };
 function baseOf(tf) {
   let known = [];
   try { known = fonts() || []; } catch (e) { known = []; }
   const f = (tf && tf.fonts) || {};
-  return { layout: (tf && tf.layout) || {}, ui: pickFont(f.ui, known), condensed: pickFont(f.condensed, known), mono: pickFont(f.mono, known) };
+  return { layout: Object.assign({}, BASE_LAYOUT, (tf && tf.layout) || {}), ui: pickFont(f.ui, known), condensed: pickFont(f.condensed, known), mono: pickFont(f.mono, known) };
 }
 function applyBase(rules, base) {
   const L = base.layout;
-  if (!rules || !L.grid_row) return;
+  if (!rules) return;
   rules.row_px = L.grid_row;
   rules.chips_px = L.button_h + L.grid_gap;
   const form = { h: L.button_h, min_h: L.button_h, min_w: L.button_min_w, radius: L.radius_sm, size: L.button_text };
   const s = rules.style || (rules.style = {});
   s.button = Object.assign({}, s.button, form);
   s.chip = Object.assign({}, s.chip, form);
+  if (s.card) s.card.radius = L.radius_card;
   s.font_mono = base.mono;
   s.font_ui = base.ui;
   s.font_cond = base.condensed;
@@ -408,9 +412,9 @@ export default class ZndSettings extends View {
   // button has the five looks of UI rule 19: default, hover, pressed (active), a 2 px
   // focus ring, and off. An off button still takes the keyboard focus. Enter or Space
   // on a focused button presses it.
-  button(id, label, onClick, enabled, width) {
+  button(id, label, onClick, enabled, width, offTip, main) {
     const on = enabled !== false;
-    const other = false;
+    const other = main !== true;
     const b = this.rules.style.button;
     const o = this.rules.style.button_other;
     const accent = this.tok("accent");
@@ -442,7 +446,7 @@ export default class ZndSettings extends View {
     const isCurrent = setting.valid !== false && v.value === current;
     const on = enabled && !isCurrent;
     const id = "val-" + setting.key + "-" + v.value;
-    return div().id(id).w(width).flex_none().h(24).px(10).flex().items_center().truncate().rounded(4).track_focus(this.fh(id))
+    return div().id(id).w(width).flex_none().h(this.rules.style.button.h).px(this.rules.style.button.pad_x).flex().items_center().truncate().rounded(this.rules.style.button.radius).track_focus(this.fh(id))
       .bg(isCurrent ? this.tok("accent") : on ? this.tok("button") : this.tok("surface_raised"))
       .text_color(isCurrent ? this.tok("accent_text") : on ? this.tok("button_text") : this.tok("text_dim")).text_size(12)
       .tooltip(v.label)
@@ -592,7 +596,7 @@ export default class ZndSettings extends View {
       }
     }
     const buttons = h_flex().gap(8)
-      .child(this.button("strip-confirm", "Confirm", (e, cx2) => this.confirm(cx2), s.phase === "dry"))
+      .child(this.button("strip-confirm", "Confirm", (e, cx2) => this.confirm(cx2), s.phase === "dry", undefined, "", true))
       .child(this.button("strip-cancel", "Cancel", (e, cx2) => this.cancel(cx2)));
     return box.child(buttons);
   }

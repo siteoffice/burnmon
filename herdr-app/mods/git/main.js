@@ -589,21 +589,25 @@ function pickFont(list, known) {
   for (const n of names) if (have.indexOf(n) >= 0) return n;
   return names.length ? names[names.length - 1] : "";
 }
+// BASE_LAYOUT is the fallback for a token file with no layout block (an old znd.json in the app home). A Go test keeps
+// every value equal to the layout block of the token file.
+const BASE_LAYOUT = { grid_row: 22, grid_gap: 8, button_h: 24, button_min_w: 72, button_text: 12, radius_sm: 5, radius_card: 9 };
 function baseOf(tf) {
   let known = [];
   try { known = fonts() || []; } catch (e) { known = []; }
   const f = (tf && tf.fonts) || {};
-  return { layout: (tf && tf.layout) || {}, ui: pickFont(f.ui, known), condensed: pickFont(f.condensed, known), mono: pickFont(f.mono, known) };
+  return { layout: Object.assign({}, BASE_LAYOUT, (tf && tf.layout) || {}), ui: pickFont(f.ui, known), condensed: pickFont(f.condensed, known), mono: pickFont(f.mono, known) };
 }
 function applyBase(rules, base) {
   const L = base.layout;
-  if (!rules || !L.grid_row) return;
+  if (!rules) return;
   rules.row_px = L.grid_row;
   rules.chips_px = L.button_h + L.grid_gap;
   const form = { h: L.button_h, min_h: L.button_h, min_w: L.button_min_w, radius: L.radius_sm, size: L.button_text };
   const s = rules.style || (rules.style = {});
   s.button = Object.assign({}, s.button, form);
   s.chip = Object.assign({}, s.chip, form);
+  if (s.card) s.card.radius = L.radius_card;
   s.font_mono = base.mono;
   s.font_ui = base.ui;
   s.font_cond = base.condensed;
@@ -1304,7 +1308,7 @@ export default class Git extends View {
     const age = st.kind === "ok" && st.ageSec !== null ? fmtAge(r, st.ageSec) : "";
     const count = st.kind === "ok" ? countLine(r, repos, st) : "";
     const head = [
-      this.button("git-back", w.back, () => this.back(), true),
+      this.button("git-back", w.back, () => this.back(), true, true),
       this.mono(div().flex_1().truncate().tooltip(count), 13, "text").child(count),
       this.mono(div().flex_none().tooltip(w.file + (this.cur().atMs ? " | " + fmtExact(this.cur().atMs) : "")), 12, "text_dim").child(age ? w.file + ", " + age : ""),
     ];
@@ -1394,7 +1398,7 @@ export default class Git extends View {
     if (rv && rv.err) headText = rv.err;
     const busy = !!rv && rv.loading;
     const head = [
-      this.button("review-back", w.back, () => this.back(), true),
+      this.button("review-back", w.back, () => this.back(), true, true),
       this.mono(div().flex_1().truncate().tooltip(headText), 13, rv && rv.err ? "warn" : "text").child(headText),
       this.mono(div().flex_none().tooltip(rv && rv.readAtMs ? fmtExact(rv.readAtMs) : ""), 12, "text_dim").child(source),
       this.button("review-refresh", w.review_refresh, () => this.refreshReview(cx), !!rv && !busy, true, busy ? rw.reading : ""),
@@ -1658,7 +1662,7 @@ export default class Git extends View {
     const buttons = h_flex().h(r.row_px).gap(6).items_center();
     if (s.phase === "form") {
       const reason = this.formReason(repo);
-      buttons.child(this.button("git-snippet", "Show snippet", (e, cx2) => this.showSnippet(cx2), !reason, false, reason));
+      buttons.child(this.button("git-snippet", "Show snippet", (e, cx2) => this.showSnippet(cx2), !reason, true, reason));
     } else if (s.phase === "ready") {
       buttons.child(this.button("git-confirm", s.recipe === "land" && s.armed ? w.confirm_land : w.confirm, (e, cx2) => this.confirm(cx2, false), true, false));
     }

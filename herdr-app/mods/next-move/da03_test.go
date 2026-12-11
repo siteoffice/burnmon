@@ -205,7 +205,7 @@ func TestDA03T2StyleBlock(t *testing.T) {
 	  "body":     { "size": 13 },
 	  "meta":     { "size": 11, "mono": true, "colour": "text_muted" },
 	  "unit":     { "size": 14, "weight": 500 },
-	  "card":     { "line": 1, "radius": 9, "pad_y": 12, "pad_x": 14, "gap": 8, "bg": "surface_raised", "line_colour": "line" },
+	  "card":     { "line": 1, "pad_y": 12, "pad_x": 14, "gap": 8, "bg": "surface_raised", "line_colour": "line" },
 	  "button":   { "pad_x": 12, "weight": 600, "focus_ring": 2 },
 	  "button_main":  { "bg": "button", "text": "button_text" },
 	  "button_other": { "bg": "", "text": "text", "line_colour": "line" },

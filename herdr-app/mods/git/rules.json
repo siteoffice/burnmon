@@ -19,7 +19,7 @@
   "style": {
     "label": { "size": 11, "colour": "text_muted" },
     "body": { "size": 13 },
-    "card": { "radius": 9, "pad_x": 14, "gap": 8, "bg": "surface_raised", "line_colour": "line" },
+    "card": { "pad_x": 14, "gap": 8, "bg": "surface_raised", "line_colour": "line" },
     "button": { "pad_x": 10 },
     "button_other": { "text": "text", "line_colour": "line" },
     "bar": { "seg_h": 8, "gap": 4 }

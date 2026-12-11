@@ -1773,21 +1773,25 @@ function pickFont(list, known) {
   for (const n of names) if (have.indexOf(n) >= 0) return n;
   return names.length ? names[names.length - 1] : "";
 }
+// BASE_LAYOUT is the fallback for a token file with no layout block (an old znd.json in the app home). A Go test keeps
+// every value equal to the layout block of the token file.
+const BASE_LAYOUT = { grid_row: 22, grid_gap: 8, button_h: 24, button_min_w: 72, button_text: 12, radius_sm: 5, radius_card: 9 };
 function baseOf(tf) {
   let known = [];
   try { known = fonts() || []; } catch (e) { known = []; }
   const f = (tf && tf.fonts) || {};
-  return { layout: (tf && tf.layout) || {}, ui: pickFont(f.ui, known), condensed: pickFont(f.condensed, known), mono: pickFont(f.mono, known) };
+  return { layout: Object.assign({}, BASE_LAYOUT, (tf && tf.layout) || {}), ui: pickFont(f.ui, known), condensed: pickFont(f.condensed, known), mono: pickFont(f.mono, known) };
 }
 function applyBase(rules, base) {
   const L = base.layout;
-  if (!rules || !L.grid_row) return;
+  if (!rules) return;
   rules.row_px = L.grid_row;
   rules.chips_px = L.button_h + L.grid_gap;
   const form = { h: L.button_h, min_h: L.button_h, min_w: L.button_min_w, radius: L.radius_sm, size: L.button_text };
   const s = rules.style || (rules.style = {});
   s.button = Object.assign({}, s.button, form);
   s.chip = Object.assign({}, s.chip, form);
+  if (s.card) s.card.radius = L.radius_card;
   s.font_mono = base.mono;
   s.font_ui = base.ui;
   s.font_cond = base.condensed;
@@ -2284,9 +2288,9 @@ export default class Station extends View {
   // button has the five looks of UI rule 19: default, hover, pressed (active), a 2 px
   // focus ring, and off. An off button still takes the keyboard focus; offTip is its
   // hover text. Enter or Space on a focused button presses it.
-  button(id, label, onClick, enabled, offTip) {
+  button(id, label, onClick, enabled, offTip, main) {
     const on = enabled !== false;
-    const other = false;
+    const other = main !== true;
     const b = this.rules.style.button;
     const o = this.rules.style.button_other;
     const accent = this.tok("accent");
@@ -3497,7 +3501,7 @@ export default class Station extends View {
     const buttons = h_flex().h(row).flex_none().items_center().gap(8);
     if (q && this.isSpecGate(q)) {
       for (const v of r.verdicts) {
-        buttons.child(this.button("btn-" + v.id, v.label, (e, cx) => this.pressVerdict(a, q, v.id, cx)));
+        buttons.child(this.button("btn-" + v.id, v.label, (e, cx) => this.pressVerdict(a, q, v.id, cx), true, "", v.id === "approve"));
       }
     }
     buttons.child(this.button("btn-open", r.words.open_terminal, () => this.openTerminal(a)));
@@ -3521,7 +3525,7 @@ export default class Station extends View {
       .child(div().h(row).flex_none().flex().items_center().truncate().text_size(12)
         .text_color(s.ok ? this.tok("text_muted") : this.tok("warn")).tooltip(shown).child(shown))
       .child(h_flex().h(row).flex_none().items_center().gap(8)
-        .child(this.button("strip-confirm", "Confirm", (e, cx) => this.confirm(cx), s.phase === "dry"))
+        .child(this.button("strip-confirm", "Confirm", (e, cx) => this.confirm(cx), s.phase === "dry", "", true))
         .child(this.button("strip-cancel", "Cancel", (e, cx) => this.cancel(cx))));
   }
 }

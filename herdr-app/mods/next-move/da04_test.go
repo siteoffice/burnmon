@@ -239,7 +239,7 @@ func TestDA04T8Panel(t *testing.T) {
 	}
 	// The button looks: a main button is filled, the others carry a line.
 	btn := fnBody(t, src, "  button(id, label, onClick, enabled, offTip, main) {", "\n  }\n")
-	for _, need := range []string{"main === false", "button_other", "line_colour"} {
+	for _, need := range []string{"main !== true", "button_other", "line_colour"} {
 		if !strings.Contains(btn, need) {
 			t.Errorf("button lacks %q", need)
 		}

@@ -256,21 +256,25 @@ function pickFont(list, known) {
   for (const n of names) if (have.indexOf(n) >= 0) return n;
   return names.length ? names[names.length - 1] : "";
 }
+// BASE_LAYOUT is the fallback for a token file with no layout block (an old znd.json in the app home). A Go test keeps
+// every value equal to the layout block of the token file.
+const BASE_LAYOUT = { grid_row: 22, grid_gap: 8, button_h: 24, button_min_w: 72, button_text: 12, radius_sm: 5, radius_card: 9 };
 function baseOf(tf) {
   let known = [];
   try { known = fonts() || []; } catch (e) { known = []; }
   const f = (tf && tf.fonts) || {};
-  return { layout: (tf && tf.layout) || {}, ui: pickFont(f.ui, known), condensed: pickFont(f.condensed, known), mono: pickFont(f.mono, known) };
+  return { layout: Object.assign({}, BASE_LAYOUT, (tf && tf.layout) || {}), ui: pickFont(f.ui, known), condensed: pickFont(f.condensed, known), mono: pickFont(f.mono, known) };
 }
 function applyBase(rules, base) {
   const L = base.layout;
-  if (!rules || !L.grid_row) return;
+  if (!rules) return;
   rules.row_px = L.grid_row;
   rules.chips_px = L.button_h + L.grid_gap;
   const form = { h: L.button_h, min_h: L.button_h, min_w: L.button_min_w, radius: L.radius_sm, size: L.button_text };
   const s = rules.style || (rules.style = {});
   s.button = Object.assign({}, s.button, form);
   s.chip = Object.assign({}, s.chip, form);
+  if (s.card) s.card.radius = L.radius_card;
   s.font_mono = base.mono;
   s.font_ui = base.ui;
   s.font_cond = base.condensed;
@@ -781,7 +785,7 @@ export default class NextMove extends View {
   // The size, radius, weight and the two fills come from the shared style block (cockpit plan 5).
   button(id, label, onClick, enabled, offTip, main) {
     const on = enabled !== false;
-    const other = main === false;
+    const other = main !== true;
     const b = this.rules.style.button;
     const o = this.rules.style.button_other;
     const m = this.rules.style.button_main;
@@ -866,7 +870,7 @@ export default class NextMove extends View {
         } else {
           this.openItem(item);
         }
-      }, !demo && (specGate || !!this.itemFile(item)), demo ? this.rules.demo_tip : this.rules.no_file_text));
+      }, !demo && (specGate || !!this.itemFile(item)), demo ? this.rules.demo_tip : this.rules.no_file_text, true));
   }
 
   // demoTag: the word "demo" in muted mono, drawn in each view that shows the cockpit demo cast (plan 7).
@@ -907,7 +911,7 @@ export default class NextMove extends View {
       .child(div().w(8).h(8).rounded(2).bg(this.tok("state_needs_you")))
       .child(div().flex_1().truncate().text_size(13).text_color(this.tok("text")).tooltip(text).child(text))
       .when(!!this.state.slowNote, (el) => el.child(this.slowChild()))
-      .child(this.button("banner-open-agent", r.words.open_terminal, () => this.openAgent(a)));
+      .child(this.button("banner-open-agent", r.words.open_terminal, () => this.openAgent(a), true, "", true));
   }
 
   // renderUnits: the units rail (cockpit plan 4.2). One entry per Herdr space: the name, and under it
@@ -1086,10 +1090,10 @@ export default class NextMove extends View {
     // In the demo every button is off with the hover "demo" (the cast is not your waits).
     if (spec) {
       for (const v of r.verdicts) {
-        buttons.child(this.button("btn-" + v.id + "-" + item.id, v.label, (e, cx2) => this.pressVerdict(item, v.id, cx2), !demo, demo ? r.demo_tip : "", v.id === "approve" ? undefined : false));
+        buttons.child(this.button("btn-" + v.id + "-" + item.id, v.label, (e, cx2) => this.pressVerdict(item, v.id, cx2), !demo, demo ? r.demo_tip : "", v.id === "approve"));
       }
     }
-    buttons.child(this.button("btn-open-" + item.id, "Open", () => this.openItem(item), !demo && !!this.itemFile(item), demo ? r.demo_tip : r.no_file_text, spec ? false : undefined));
+    buttons.child(this.button("btn-open-" + item.id, "Open", () => this.openItem(item), !demo && !!this.itemFile(item), demo ? r.demo_tip : r.no_file_text, !spec));
     return v_flex().id("card-" + item.id).w_full().flex_none().px(c.pad_x).py(c.pad_y).gap(c.gap).rounded(this.rad(c.radius))
       .bg(this.tok(c.bg)).border_1().border_color(this.tok(sel ? "accent" : c.line_colour))
       .on_click(() => {
@@ -1405,11 +1409,11 @@ export default class NextMove extends View {
     const s = this.strip;
     const spec = !!item && this.isSpecGate(item);
     const buttons = h_flex().h(r.row_px).flex_none().gap(8).items_center();
-    if (item) buttons.child(this.button("btn-open-" + item.id, "Open", () => this.openItem(item), !!this.itemFile(item), r.no_file_text, spec ? false : undefined));
+    if (item) buttons.child(this.button("btn-open-" + item.id, "Open", () => this.openItem(item), !!this.itemFile(item), r.no_file_text, !spec));
     else buttons.child(this.button("btn-open-none", "Open", () => {}, false, r.pick_wait));
     if (spec) {
       for (const v of r.verdicts) {
-        buttons.child(this.button("btn-" + v.id + "-" + item.id, v.label, (e, cx2) => this.pressVerdict(item, v.id, cx2), true, "", v.id === "approve" ? undefined : false));
+        buttons.child(this.button("btn-" + v.id + "-" + item.id, v.label, (e, cx2) => this.pressVerdict(item, v.id, cx2), true, "", v.id === "approve"));
       }
     }
     const kids = [buttons];
@@ -1418,7 +1422,7 @@ export default class NextMove extends View {
     const text = s.phase === "dry-running" || s.phase === "running" ? "Working" : s.text;
     kids.push(div().h(18).flex_none().truncate().text_size(12).text_color(s.ok ? this.tok("text_muted") : this.tok("warn")).tooltip(s.text).child(text));
     kids.push(h_flex().h(r.row_px).flex_none().gap(8).items_center()
-      .child(this.button("strip-confirm", "Confirm", (e, cx2) => this.confirm(cx2), s.phase === "dry"))
+      .child(this.button("strip-confirm", "Confirm", (e, cx2) => this.confirm(cx2), s.phase === "dry", "", true))
       .child(this.button("strip-cancel", "Cancel", (e, cx2) => this.cancel(cx2))));
     return kids;
   }
@@ -1437,7 +1441,7 @@ export default class NextMove extends View {
     box.child(div().truncate().text_size(12).text_color(s.ok ? this.tok("text_muted") : this.tok("warn")).tooltip(s.text).child(
       s.phase === "dry-running" || s.phase === "running" ? "Working" : s.text));
     const buttons = h_flex().gap(8)
-      .child(this.button("strip-confirm", "Confirm", (e, cx2) => this.confirm(cx2), s.phase === "dry"))
+      .child(this.button("strip-confirm", "Confirm", (e, cx2) => this.confirm(cx2), s.phase === "dry", "", true))
       .child(this.button("strip-cancel", "Cancel", (e, cx2) => this.cancel(cx2)));
     return box.child(buttons);
   }

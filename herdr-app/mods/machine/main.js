@@ -473,21 +473,25 @@ function pickFont(list, known) {
   for (const n of names) if (have.indexOf(n) >= 0) return n;
   return names.length ? names[names.length - 1] : "";
 }
+// BASE_LAYOUT is the fallback for a token file with no layout block (an old znd.json in the app home). A Go test keeps
+// every value equal to the layout block of the token file.
+const BASE_LAYOUT = { grid_row: 22, grid_gap: 8, button_h: 24, button_min_w: 72, button_text: 12, radius_sm: 5, radius_card: 9 };
 function baseOf(tf) {
   let known = [];
   try { known = fonts() || []; } catch (e) { known = []; }
   const f = (tf && tf.fonts) || {};
-  return { layout: (tf && tf.layout) || {}, ui: pickFont(f.ui, known), condensed: pickFont(f.condensed, known), mono: pickFont(f.mono, known) };
+  return { layout: Object.assign({}, BASE_LAYOUT, (tf && tf.layout) || {}), ui: pickFont(f.ui, known), condensed: pickFont(f.condensed, known), mono: pickFont(f.mono, known) };
 }
 function applyBase(rules, base) {
   const L = base.layout;
-  if (!rules || !L.grid_row) return;
+  if (!rules) return;
   rules.row_px = L.grid_row;
   rules.chips_px = L.button_h + L.grid_gap;
   const form = { h: L.button_h, min_h: L.button_h, min_w: L.button_min_w, radius: L.radius_sm, size: L.button_text };
   const s = rules.style || (rules.style = {});
   s.button = Object.assign({}, s.button, form);
   s.chip = Object.assign({}, s.chip, form);
+  if (s.card) s.card.radius = L.radius_card;
   s.font_mono = base.mono;
   s.font_ui = base.ui;
   s.font_cond = base.condensed;
@@ -819,7 +823,7 @@ export default class Machine extends View {
     const ui = { v_flex: v_flex, h_flex: h_flex, div: div, tok: (n) => this.tok(n) };
     const count = m.ready ? fill(w.full_count, { checks: m.checks.length, lanes: m.lanes.length }) : "";
     const head = [
-      this.button("machine-back", w.back, () => this.back(), true),
+      this.button("machine-back", w.back, () => this.back(), true, true),
       this.mono(div().flex_1().truncate().tooltip(count), 13, "text").child(count),
       this.mono(div().flex_none().truncate().tooltip(age + (st.quick && st.quick.atMs ? " | " + fmtExact(st.quick.atMs) : "")), 12, "text_dim").child(age),
       this.button("machine-refresh", w.refresh, (e, cx2) => { cx2.spawn(async (cx3) => { await this.maybeRun("quick", true); cx2.notify(); await this.maybeRun("full", true); cx3.notify(); }); }, !st.running, true, w.reading),
