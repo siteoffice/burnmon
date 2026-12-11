@@ -7,7 +7,7 @@ Source: the section "Recipe" of the spec C:\ZND\10_holding\05_docs\superpowers\s
 The layout is the cockpit of the design `Main.png` (run DA, 2026-12-07). Each zone keeps its size when its content changes (rule 6).
 - **Banner** (top, 64 px). The label "NEXT MOVE", the sentence "<project> asks: <title>" in 20 px, the kind and the age,
   and the button at the right end. A 2 px line under it is red while something waits. It is the one focus of the screen (rule 8).
-- **Units rail** (left, 232 px). One entry per Herdr space: its name and one state line ("working, 1 needs you", "idle",
+- **Units rail** (left, 190 px; 48 px folded, see Fold). One entry per Herdr space: its name and one state line ("working, 1 needs you", "idle",
   "no agents") in the colour of its strongest state. The active space is a card. A click selects the space; "+" adds one.
   Two units with one name each get a second mark after it, in the muted colour: the last folder of the unit when that
   tells them apart, else its number in the list ("#2").
@@ -24,7 +24,7 @@ The layout is the cockpit of the design `Main.png` (run DA, 2026-12-07). Each zo
 - **Head line** (28 px, over the terminals). "<program>, <space name>" of the focused terminal, and on the right the state
   word of its agent in that state's colour ("no agent" for a terminal with none).
 - **Centre stack.** Terminals by default, then the settings page, the Burn view and the theme picker.
-- **Panel rail** (72 px). Waits, Run, Review, Git, Burn, Files, Skills, Rules, Machine, Plan, Pass; a divider; World, Theme, Settings. A rail entry may carry `centre`, the id of its full view in the stack `centre`: a second press on the entry opens it (Burn is the first user). The rail scrolls vertically when the window is low.
+- **Panel rail** (72 px; 48 px icons only). Each entry has an icon (own SVG files in `icons\`) and its name. The eleven work entries, Waits to Pass, scroll inside the rail with the thin bar; World, Theme and Settings, and the toggle "icons only", sit in a fixed group at the bottom that never scrolls away. The toggle runs `layout.resize` on `rail` (72 or 48) and `side` (472 or 448), so the dock keeps 400 px; the choice is the shared value `znd.rail.icons`. A rail entry may carry `centre`, the id of its full view in the stack `centre`: a second press on the entry opens it (Burn is the first user). The rail scrolls vertically when the window is low.
   The chosen entry is a card in the accent colour. The Settings button opens the settings page in the centre stack;
   Back returns to Terminals. World shows the Station floor, Theme the theme picker.
 - **Waits panel** (400 px column). "WAITS ON YOU" with the count, one card per wait (kind and project, the question,
@@ -180,3 +180,9 @@ On Windows and on the Mac, with Herdr showing the `groundwork` layout:
 - An accept gate row shows no answer button.
 - At 16:9 and full window, no zone moves when the rows change, and no page scrollbar shows.
 - `herdr-app check` passes on the mod folder.
+
+### Fold and zoom (run B37)
+
+- **Fold.** The logical width is the window width divided by the zoom. Under 1400 the units view runs `layout.resize` on `units-col` to 48 px, and draws initials plus the state mark per unit (the name and state word are the hover); from 1400 it is 190 px again. One resize per crossing, never per frame. The agents list is not drawn while folded.
+- **Zoom.** Ctrl plus wheel over the units, the rail and the panel runs `app.zoom_in` or `app.zoom_out` and sends nothing at 150 or 80 percent. The host binds Ctrl with plus, minus and 0 (`app.zoom_reset`); this mod does not bind them again. Over a terminal the host decides.
+- **Commands.** `herdr_commands` in rules.json lists every host command this mod runs: `layout.select`, `layout.resize`, `app.zoom_in`, `app.zoom_out`, `app.zoom_reset`, `pane.focus`, `pane.split`, `space.select`, `space.new`, `tab.select`.

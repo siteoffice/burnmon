@@ -77,7 +77,7 @@
     "off_binary": "No preview: binary file",
     "off_peek": "znd would not read this file: {reason}",
     "refresh": "Refresh",
-    "foot_compact": "Press again: outputs, files and an overview",
+    "foot_compact": "Press again: full view",
     "foot_empty": "Pick a file or an output, then Open",
     "label_name": "NAME",
     "label_path": "PATH",

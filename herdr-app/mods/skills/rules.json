@@ -79,7 +79,7 @@
     "bad_output": "znd printed a document this panel cannot read",
     "no_output": "znd printed nothing",
     "empty": "No skills found. Add one under .claude\\skills, or check the plugin list.",
-    "foot_compact": "Press again: every skill, its cost and use",
+    "foot_compact": "Press again: full view",
     "open_skill": "Open skill",
     "no_path": "private skill, no path shown",
     "no_file": "no file for this skill",

@@ -25,7 +25,7 @@
             {
               "id": "units-col",
               "type": "column",
-              "size": { "px": 232 },
+              "size": { "px": 190 },
               "background": "chrome",
               "resizable": false,
               "children": [

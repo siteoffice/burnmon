@@ -62,7 +62,7 @@
     "bad_output": "znd printed a document this panel cannot read",
     "no_output": "znd printed nothing",
     "empty": "No rules. Add a rules.json next to znd.json, or update znd.",
-    "foot_compact": "Press again: every rule, its source and catches",
+    "foot_compact": "Press again: full view",
     "foot_empty": "Pick a rule, then Open source, Disable or Enable",
     "open_source": "Open source",
     "no_source": "no source file for this rule",

@@ -91,7 +91,7 @@
     "refresh": "Refresh",
     "foot_empty": "No plan file to open for this space",
     "panel_label": "PLAN",
-    "foot_compact": "Press again: the full grid. With no plan file: one sentence",
+    "foot_compact": "Press again: full view",
     "off_plan": "no plan file in this project",
     "week_prefix": "W",
     "no_value": "-"

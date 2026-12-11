@@ -4,7 +4,7 @@
 // It reads files and runs one program, znd. It writes no file and makes no
 // network call. The pure rules (stale factor, argv, exit texts, age units, words)
 // live in rules.json, which the Go tests check; this file only applies them.
-import { View, div } from "gpui-kit";
+import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { appHome, home, exec, readTextFile, watchFolder, checking, theme, run, props, shared, setShared, agents, spaces, panes, focused, settings, fonts } from "herdr";
 
@@ -248,6 +248,43 @@ function fullLayout(ui, grid, parts) {
       .bg(ui.tok("surface_raised")).overflow_hidden().children(foot));
 }
 
+// foldPx: the width of the units column for a window (run B37). The logical width is the window width divided by the
+// zoom factor; under the fold line the column is the folded strip, else the full one. layout is the layout block of the
+// token file, fold its breakpoint (1400).
+function foldPx(layout, fold, windowPx, zoom) {
+  const z = zoom > 0 ? zoom : 1;
+  const logical = windowPx / z;
+  const folded = logical < fold;
+  return { logical: logical, folded: folded, px: folded ? layout.units_folded || 48 : layout.units || 190 };
+}
+
+// foldCrossing: "folded" or "wide" when the fold result is on the other side of the line than side, else "".
+// The units view sends one layout.resize per crossing, never one per frame.
+function foldCrossing(f, side) {
+  const now = f.folded ? "folded" : "wide";
+  return now === side ? "" : now;
+}
+
+// initialsOf: one or two capital letters of a unit name for the folded strip; "?" for a name with none.
+function initialsOf(name) {
+  const words = String(name || "").match(/[A-Za-z0-9]+/g) || [];
+  return words.length ? words.slice(0, 2).map((w) => w.charAt(0).toUpperCase()).join("") : "?";
+}
+
+// zoomCommand: the host command for one wheel step. Only with Ctrl; the wheel up zooms in. The mod sends nothing at
+// the end of the range of 80 to 150 percent (zoom is a factor, 1 is 100 percent).
+function zoomCommand(deltaY, ctrl, zoom) {
+  if (!ctrl || !deltaY) return "";
+  if (deltaY > 0) return zoom < 1.5 - 0.001 ? "app.zoom_in" : "";
+  return zoom > 0.8 + 0.001 ? "app.zoom_out" : "";
+}
+
+// railWidths: the width of the rail and of the side column (rail plus dock) with the icons-only toggle on or off.
+function railWidths(layout, iconsOnly) {
+  const rail = iconsOnly ? layout.rail_icons_only : layout.rail;
+  return { rail: rail, side: rail + layout.dock };
+}
+
 // Base helpers of run B36: sizes, fonts and the button colour come from the ZND token file, never from rules.json.
 // One copy per mod; the Go test TestBaseHelpersAreTheSameInEveryMod keeps the copies equal.
 function pickFont(list, known) {
@@ -308,6 +345,10 @@ export default class NextMove extends View {
     this.tokens = {};
     this.base = baseOf(null);
     this.winW = 1536;
+    // The side of the fold line and the rail width the layout file starts with; a resize goes out only on a change.
+    this.foldSide = "wide";
+    this.railSide = "text";
+    this.fold = 1400;
     this.listScroll = ScrollHandle.new();
     this.detailScroll = ScrollHandle.new();
     this.grid = {};
@@ -353,6 +394,61 @@ export default class NextMove extends View {
     });
   }
 
+  // zoomNow: the zoom factor of the window (1 is 100 percent).
+  zoomNow() {
+    try {
+      const z = Number((settings() || {}).zoom);
+      return z > 0 ? z : 1;
+    } catch (e) {
+      return 1;
+    }
+  }
+
+  // windowPx: the window width in window pixels, read in render; 0 when there is no window (herdr-app check).
+  windowPx() {
+    try {
+      const w = window.viewport_size().width;
+      return w > 0 ? w : 0;
+    } catch (e) {
+      return 0;
+    }
+  }
+
+  // logicalW: the window width divided by the zoom. It is the width the fold rule and the list column read, so a zoom
+  // step re-applies both. Before the first frame it falls back to the width the waits list last measured.
+  logicalW() {
+    const w = this.windowPx() || this.winW;
+    return w / this.zoomNow();
+  }
+
+  // zoomWheel: Ctrl plus wheel runs the host zoom command. Over a terminal the host decides; the keys are bound by
+  // the host already (keys.json), so this mod binds only the wheel.
+  zoomWheel() {
+    return (e, cx2) => {
+      const c = zoomCommand(e.delta ? e.delta.y : 0, !!(e.modifiers && e.modifiers.control), this.zoomNow());
+      if (c) {
+        cx2.stop_propagation();
+        run(c);
+      }
+    };
+  }
+
+  // foldNow: the fold result of this window, or null while the window has no width.
+  foldNow() {
+    const w = this.windowPx();
+    return w > 0 ? foldPx(this.base.layout, this.fold, w, this.zoomNow()) : null;
+  }
+
+  // syncFold: the units view sends layout.resize on units-col once when the window crosses the fold line.
+  syncFold(f, cx) {
+    const side = foldCrossing(f, this.foldSide);
+    if (!side || checking()) return;
+    this.foldSide = side;
+    cx.spawn(async () => {
+      run("layout.resize", { id: "units-col", px: f.px });
+    });
+  }
+
   // rad: a corner radius of the shared style block scaled to the radius the shown skin sets in the
   // skins table of the token file (night 9, paper 9, arcade 0). A skin with no entry keeps the block's radius.
   rad(base) {
@@ -376,6 +472,7 @@ export default class NextMove extends View {
     const tf = await readJson(appHome() + "/tokens/znd.json");
     this.tokens = (tf && tf.tokens) || {};
     this.base = baseOf(tf);
+    this.fold = Number(tf && tf.breakpoints && tf.breakpoints.fold) || 1400;
     applyBase(this.rules, this.base);
     // The two grid numbers sit at the top level of the token file; snapRows(this.grid, h) reads them.
     this.grid = {
@@ -927,6 +1024,10 @@ export default class NextMove extends View {
     const all = demo ? this.rules.cockpit_demo.units : spaces() || [];
     const shown = all.slice(0, r.units_max);
     const rest = all.slice(r.units_max);
+    // Under the fold line the column is 48 px and draws initials with the state mark (run B37, D7).
+    const fold = this.foldNow();
+    if (fold) this.syncFold(fold, cx);
+    if (fold && fold.folded) return this.renderUnitsFolded(shown, demo, list);
     // Two units with one name get a second mark after the name (U1); the demo cast has unique names.
     const marks = demo ? {} : unitMarks(all);
     // The meter block the Burn mod keeps in its slot: the context fill per unit (run B24). The demo has none.
@@ -960,12 +1061,46 @@ export default class NextMove extends View {
     const more = rest.length
       ? [this.styled(div().truncate().tooltip(rest.map((sp) => sp.name).join(", ")), Object.assign({}, s.meta, { size: 12 })).child(fill(r.unit_more, { n: rest.length }))]
       : [];
-    return v_flex().size_full().px(10).py(12).gap(6)
+    return v_flex().size_full().px(10).py(12).gap(6).on_scroll_wheel(this.zoomWheel())
       .child(h_flex().items_center().gap(8).child(this.label(this.rules.units_label)).child(div().flex_1()).when(demo, (el) => el.child(this.demoTag())))
       .children(entries)
       .children(more)
       .child(div().flex_1())
       .child(h_flex().child(this.button("units-new", "+", () => run("space.new", {}), !demo, r.demo_tip, false).tooltip(demo ? r.demo_tip : r.new_space_tip)));
+  }
+
+  // renderUnitsFolded: the 48 px strip of the units view. One cell per unit: its initials and the state mark in the
+  // colour of its strongest state; the name and the state word are the hover. A click selects the unit.
+  renderUnitsFolded(shown, demo, list) {
+    const r = this.rules;
+    const cells = shown.map((sp) => {
+      const line = unitLine(r, demo ? sp.statuses : list.filter((a) => a.space === sp.id).map((a) => a.status));
+      const id = "unit-fold-" + (demo ? "demo-" + sp.name : sp.id);
+      const go = () => {
+        if (!demo) run("space.select", { id: sp.id });
+      };
+      return v_flex().id(id).w_full().min_h(40).flex_none().items_center().justify_center().gap(2).rounded(this.rad(r.style.card.radius)).track_focus(this.fh(id))
+        .tooltip(sp.name + ": " + line.text)
+        .when(sp.active, (el) => el.bg(this.tok("surface_raised")).border_1().border_color(this.tok(r.style.card.line_colour)))
+        .when(!demo, (el) => el.hover((st) => st.bg(this.tok("surface_hover"))).active((st) => st.bg(this.tok("surface_selected"))))
+        .focus((st) => st.border_2().border_color(this.tok("text")))
+        .on_click(go)
+        .on_key_down((e, cx2) => {
+          if (e.keystroke === "enter" || e.keystroke === "space") {
+            cx2.stop_propagation();
+            go();
+          }
+        })
+        .child(this.styled(div().flex_none(), Object.assign({}, r.style.unit, { colour: "text" })).child(initialsOf(sp.name)))
+        .child(div().w(8).h(8).flex_none().rounded(4).bg(this.tok(line.token)));
+    });
+    return v_flex().size_full().px(4).py(10).gap(4).on_scroll_wheel(this.zoomWheel())
+      .children(cells)
+      .child(div().flex_1())
+      .child(div().id("units-new-fold").w_full().h(32).flex_none().flex().items_center().justify_center().rounded(this.rad(r.style.card.radius))
+        .tooltip(demo ? r.demo_tip : r.new_space_tip)
+        .when(!demo, (el) => el.hover((st) => st.bg(this.tok("surface_hover"))).on_click(() => run("space.new", {})))
+        .child(this.styled(div(), { size: 14, mono: true, colour: demo ? "text_dim" : "text_muted" }).child("+")));
   }
 
   // openTerminal: the space and the tab of a terminal, then Terminals, then the focus, so the keyboard
@@ -1003,6 +1138,9 @@ export default class NextMove extends View {
   // A click shows that terminal with the keyboard in it. The cockpit demo lists the cast of the design.
   renderAgents(cx) {
     const r = this.rules;
+    // The folded strip (48 px) has no room for the agents list; the units view shows the state mark (run B37).
+    const fold = this.foldNow();
+    if (fold && fold.folded) return v_flex().size_full().on_scroll_wheel(this.zoomWheel());
     const demo = this.demoOn();
     const sp = (spaces() || []).find((x) => x.active);
     const list = agents() || [];
@@ -1131,7 +1269,7 @@ export default class NextMove extends View {
         body.push(this.styled(div().truncate().tooltip(rest.map((i) => i.title).join(" | ")), Object.assign({}, s.meta, { size: 12 })).child(fill(r.panel_more, { n: rest.length })));
       }
     }
-    return v_flex().id("panel-root").size_full().track_focus(this.focus)
+    return v_flex().id("panel-root").size_full().track_focus(this.focus).on_scroll_wheel(this.zoomWheel())
       .on_key_down((e, cx2) => {
         if (e.keystroke === "escape") this.cancel(cx2);
         else if (e.keystroke === "enter") this.confirm(cx2);
@@ -1155,12 +1293,22 @@ export default class NextMove extends View {
     const panel = String(shared("znd.panel") || "waits");
     const view = String(shared("znd.view") || "terminals");
     const views = { world: "world", theme: "themes", settings: "settings" };
-    const rows = this.rules.rail.map((e) => {
-      if (e.id === "divider") return div().w_full().h(1).flex_none().bg(this.tok("line"));
+    const iconsOnly = shared("znd.rail.icons") === "on";
+    const want = iconsOnly ? "icons" : "text";
+    // The layout file starts the rail at 72 px; the stored choice sizes it once per change (run B37).
+    if (this.railSide !== want && !checking()) {
+      this.railSide = want;
+      const w = railWidths(this.base.layout, iconsOnly);
+      cx.spawn(async () => {
+        run("layout.resize", { id: "rail", px: w.rail });
+        run("layout.resize", { id: "side", px: w.side });
+      });
+    }
+    const entry = (e) => {
       const on = this.railOn(e);
       const chosen = e.act ? views[e.act] === view : panel === e.id;
       const id = "rail-" + e.id;
-      return div().id(id).w_full().min_h(re.min_h).flex_none().flex().items_center().justify_center().rounded(this.rad(re.radius)).track_focus(this.fh(id))
+      return v_flex().id(id).w_full().min_h(re.min_h).flex_none().items_center().justify_center().gap(2).rounded(this.rad(re.radius)).track_focus(this.fh(id))
         .when(chosen, (el) => el.bg(this.tok("surface_raised")).border_1().border_color(this.tok("line")))
         .focus((st) => st.border_2().border_color(this.tok("text")))
         .when(on, (el) => el
@@ -1174,10 +1322,29 @@ export default class NextMove extends View {
             }
           }))
         .when(!on, (el) => el.tooltip(fill(r.not_installed, { mod: e.mod })))
-        .child(this.styled(div(), Object.assign({}, re, { colour: !on ? "text_dim" : chosen ? "accent" : "text_muted" })).child(e.label));
-    });
-    // Entries keep their 44 px; on a low window the list scrolls inside the rail, vertical only.
-    return v_flex().id("rail-list").size_full().px(6).py(10).gap(4).overflow_y_scroll().children(rows);
+        .when(on && iconsOnly, (el) => el.tooltip(e.label))
+        .child(svg("icons/" + e.id + ".svg").w(18).h(18).flex_none().text_color(this.tok(!on ? "text_dim" : chosen ? "accent" : "text_muted")))
+        .when(!iconsOnly, (el) => el.child(this.styled(div(), Object.assign({}, re, { colour: !on ? "text_dim" : chosen ? "accent" : "text_muted" })).child(e.label)));
+    };
+    const cut = this.rules.rail.findIndex((e) => e.id === "divider");
+    const work = this.rules.rail.slice(0, cut).map(entry);
+    const fixed = this.rules.rail.slice(cut + 1).map(entry);
+    const tip = iconsOnly ? r.rail_toggle_tips.text : r.rail_toggle_tips.icons;
+    const toggle = div().id("rail-toggle").w_full().h(32).flex_none().flex().items_center().justify_center().rounded(this.rad(re.radius)).track_focus(this.fh("rail-toggle"))
+      .tooltip(tip)
+      .hover((st) => st.bg(this.tok("surface_hover")))
+      .focus((st) => st.border_2().border_color(this.tok("text")))
+      .on_click((ev, cx2) => {
+        setShared("znd.rail.icons", iconsOnly ? "off" : "on");
+        cx2.notify();
+      })
+      .child(svg("icons/toggle.svg").w(16).h(16).flex_none().text_color(this.tok("text_muted")));
+    // The eleven work entries scroll inside the rail with the thin bar; World, Theme and Settings, and the toggle, are a
+    // fixed group under them that never scrolls away (run B37).
+    return v_flex().id("rail-list").size_full().on_scroll_wheel(this.zoomWheel())
+      .child(v_flex().id("rail-scroll").flex_1().min_h(0).px(6).pt(10).pb(4).gap(4).overflow_y_scrollbar().children(work))
+      .child(div().w_full().h(1).flex_none().bg(this.tok("line")))
+      .child(v_flex().id("rail-fixed").flex_none().px(6).py(6).gap(4).children(fixed).child(toggle));
   }
 
   // renderSoon: the panel of an entry that is not built: its name and the run it comes with.
@@ -1375,7 +1542,7 @@ export default class NextMove extends View {
     return fullLayout(ui, r.grid, {
       id: "waits", head: head, list: list, detail: this.renderWaitDetail(chosen), foot: this.renderWaitsFoot(cx, chosen), footRows: r.foot_rows,
       footEmpty: div().h(r.grid.row).flex().items_center().truncate().text_size(11).text_color(this.tok("text_muted")).tooltip(r.empty_strip).child(r.empty_strip),
-      listPx: listColumnPx(this.base.layout, this.winW), listScroll: this.listScroll, detailScroll: this.detailScroll,
+      listPx: listColumnPx(this.base.layout, this.logicalW()), listScroll: this.listScroll, detailScroll: this.detailScroll,
       onWidth: (w, cx) => { if (Math.abs(w - this.winW) >= 1) { this.winW = w; cx.notify(); } },
     }).track_focus(this.focus)
       .on_mouse_down("back", () => this.showCentre("terminals"))

@@ -51,7 +51,7 @@
     "no_foreman_off": "Foreman is not set up, so there is nothing to start",
     "empty": "No spec is ready and no flow runs. Write a spec, or start a quick job below.",
     "panel_label": "RUN",
-    "foot_compact": "Press Run again for the list and the quick job",
+    "foot_compact": "Press again: full view",
     "line_counts": "{ready} ready, {working} working, {needs} needs you",
     "line_read": "read {age} ago",
     "line_sep": ", ",

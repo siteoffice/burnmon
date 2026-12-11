@@ -1,5 +1,7 @@
 {
   "schema": 1,
+  "herdr_commands": ["pane.split", "layout.select", "layout.resize", "app.zoom_in", "app.zoom_out", "app.zoom_reset", "pane.focus", "space.select", "space.new", "tab.select"],
+  "rail_toggle_tips": { "icons": "Show icons only", "text": "Show icons and text" },
   "button_off_opacity": 0.45,
   "style": {
     "label": { "size": 11, "mono": true, "caps": true, "colour": "text_muted" },

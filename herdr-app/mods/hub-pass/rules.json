@@ -101,7 +101,7 @@
     "refresh": "Refresh",
     "foot_empty": "No hub in this space, nothing to open",
     "new_word": "new",
-    "foot_compact": "Press again: every brief, opens in the viewer. It runs no pass.",
+    "foot_compact": "Press again: full view",
     "off_select": "select a brief first",
     "off_outside": "this brief is outside the project tree",
     "off_inbox": "no inbox file in this project",

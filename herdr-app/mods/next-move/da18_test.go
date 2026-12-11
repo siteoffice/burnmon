@@ -20,8 +20,8 @@ func TestDA18LayoutAgentsStack(t *testing.T) {
 		t.Errorf("cockpit children = %s, want units-col,main", daKids(c))
 	}
 	col := by["units-col"]
-	if col.Type != "column" || col.Size["px"] != 232 || col.Background != "chrome" || daKids(col) != "units,unit-agents" {
-		t.Errorf("units-col = %s px %d bg %s children %s, want a chrome column of 232 px with units,unit-agents", col.Type, col.Size["px"], col.Background, daKids(col))
+	if col.Type != "column" || col.Size["px"] != 190 || col.Background != "chrome" || daKids(col) != "units,unit-agents" {
+		t.Errorf("units-col = %s px %d bg %s children %s, want a chrome column of 190 px with units,unit-agents", col.Type, col.Size["px"], col.Background, daKids(col))
 	}
 	if m, v := daView(by["units"]); m != "next-move" || v != "units" || by["units"].Size["px"] != 0 || parent["units"] != "units-col" {
 		t.Errorf("units = %s %s px %d parent %s, want the view units filling the column above the stack", m, v, by["units"].Size["px"], parent["units"])
