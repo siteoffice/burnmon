@@ -145,7 +145,7 @@ func TestB41SessionRowsKeepB32OrderAndCountRow(t *testing.T) {
 	got := runB41(t, []string{"function fill(", "function stripRows("}, `
 const rows = [];
 for (let i = 0; i < 10; i++) rows.push({id: "r" + i, state: "coding", tokens: i, live: i >= 8});
-const out = stripRows(rules, rows);
+const out = stripRows(Object.assign({}, rules, {detail_rows: 8}), rows);
 console.log(JSON.stringify({ids: out.shown.map((s) => s.id).join(","), more: out.more}));`)
 	var res struct {
 		IDs  string `json:"ids"`

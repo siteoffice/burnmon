@@ -39,7 +39,7 @@ func runStripRows(t *testing.T, sessions string) stripOut {
 	js := `const rules = JSON.parse(require("fs").readFileSync("rules.json", "utf8"));
 ` + fns.String() + `
 const data = {units: [{project: "p", sessions: ` + sessions + `}], sessions: []};
-const out = stripRows(rules, detailRows(data, "p"));
+const out = stripRows(Object.assign({}, rules, {detail_rows: 8}), detailRows(data, "p"));
 console.log(JSON.stringify({shown: out.shown.map((s) => ({id: s.id, state: s.state, tokens: s.tokens, live: s.live})), more: out.more}));`
 	out, err := testexec.Command(node, "-e", js).CombinedOutput()
 	if err != nil {

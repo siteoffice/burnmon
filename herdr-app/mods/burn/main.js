@@ -56,6 +56,15 @@ function fmtCost(rules, eur, noPrice) {
   return n > 0 ? fig + " + " + rules.words.no_price : rules.words.no_price;
 }
 
+// costShort is the cost as the cell of a row draws it (run B41): the figure whole, and the remark of a missing
+// price as one mark. The hover holds fmtCost, the full text.
+function costShort(rules, eur, noPrice) {
+  const n = Number(eur) || 0;
+  const fig = rules.words.currency + " " + n.toFixed(2);
+  if (!noPrice) return fig;
+  return n > 0 ? fig + " " + rules.words.no_price_mark : rules.words.no_price;
+}
+
 // costLabel is the label of a cost: the one BurnMon wrote, else the rules word.
 // It is never empty, so a header with no units still says what the figure is (Q5).
 function costLabel(rules, cost) {
@@ -567,7 +576,6 @@ export default class Burn extends View {
     this.busy = false;
     this.lastReadMs = 0;
     this.selected = "";
-    this.detail = "";
     this.fhs = {};
     this.fhSeen = {};
     this.fhPool = [];
@@ -1208,10 +1216,10 @@ export default class Burn extends View {
       })
       .child(div().w(8).h(8).flex_none().rounded(2).bg(this.tok(this.stateToken(u.state))))
       .child(div().w(r.state_cell_px).flex_none().text_size(11).text_color(this.tok("text_muted")).child(stateWord(r, u.state)))
-      .child(div().flex_1().min_w(0).truncate().text_size(13).text_color(this.tok("text")).tooltip(u.project).child(u.project))
+      .child(div().flex_1().min_w(0).truncate().text_size(13).text_color(this.tok("text")).font_family(this.rules.style.font_cond).tooltip(u.project).child(u.project))
       .when(cells.tpm, (el) => el.child(div().w(r.tpm_cell_px).flex_none().truncate().text_size(12).text_color(this.tok("text_muted")).tooltip(perMin).child(perMinShort)))
       .when(cells.sessions, (el) => el.child(div().w(r.sessions_cell_px).flex_none().text_size(12).text_color(this.tok("text_muted")).child(String(u.session_count))))
-      .child(div().w(r.cost_cell_px).flex_none().truncate().text_size(12).text_color(this.tok("text")).tooltip(costText).child(costText));
+      .child(div().w(r.cost_cell_px).flex_none().truncate().text_size(12).text_color(this.tok("text")).tooltip(costText).child(costShort(r, u.cost && u.cost.eur, u.no_price)));
   }
 
   // renderFoot: the children of the foot strip (run B41), the one button of the inventory row, "Open BurnMon Dev".
@@ -1252,7 +1260,7 @@ export default class Burn extends View {
         .child(div().w(r.state_cell_px).flex_none().text_size(12).text_color(this.tok("text_muted")).child(stateWord(r, s.state)))
         .child(spark)
         .child(div().w(r.tokens_cell_px).flex_none().text_size(12).text_color(this.tok("text")).tooltip(tokTip).child(fmtTokens(r, s.tokens)))
-        .child(div().w(r.cost_cell_px).flex_none().truncate().text_size(12).text_color(this.tok("text")).tooltip(costTip).child(cost));
+        .child(div().w(r.cost_cell_px).flex_none().truncate().text_size(12).text_color(this.tok("text")).tooltip(costTip).child(costShort(r, s.eur, s.noPrice)));
     });
     if (strip.more) {
       rows.push(div().h(r.row_px).flex().items_center().text_size(12).text_color(this.tok("text_dim")).child(strip.more));

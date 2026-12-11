@@ -31,7 +31,8 @@ The cockpit demo (a split pane of the next-move mod with the prop `cockpit_demo`
   a sparkline of its tokens over the last 5 h, tokens, cost; vendor, agent and model on the hover. The sparkline
   reads `burn_spark` of `znd live --json` (read only, `sessions` is an id to 30 buckets of 600 s, oldest first,
   the four token classes summed, a session only when it has a turn in the last 5 h; schema_version stays 1). The
-  snapshot file does not hold it, so while a fresh file is the source the sparkline says "not measured".
+  snapshot file does not hold it, so while a fresh file is the source the sparkline says "not measured". `burn_spark` is keyed by the session id alone, not by vendor and id; two
+  vendors with the same session id would share one series (ids are UUIDs, so this is not expected).
   The section ends with "{n} more below" when rows are hidden. With no unit it says "No sessions in the last
   5 h" when the 5 h series holds no session either, else "No sessions in the last 30 minutes".
   The session rows come from

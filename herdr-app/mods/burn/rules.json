@@ -40,9 +40,9 @@
   "grid": { "row": 22, "gap": 8 },
   "foot_rows": 6,
   "panel_rows": 6,
-  "detail_rows": 8,
-  "state_cell_px": 66,
-  "cost_cell_px": 64,
+  "detail_rows": 40,
+  "state_cell_px": 84,
+  "cost_cell_px": 104,
   "tokens_cell_px": 52,
   "sessions_cell_px": 28,
   "tpm_cell_px": 64,
@@ -119,6 +119,7 @@
     "znd_failed": "znd could not give data",
     "back": "Back",
     "no_price": "no price",
+    "no_price_mark": "+",
     "no_znd": "znd not found; install it from the catalog",
     "collector_failed": "The collector did not finish; showing the last result",
     "colour_map_missing": "The ZND token file is missing; reading it again:"
@@ -129,6 +130,5 @@
     "planning": "planning", "coding": "coding", "running": "running", "thinking": "thinking",
     "delegating": "delegating", "compacting": "compacting", "dormant": "dormant"
   },
-  "columns": ["state", "unit", "terminals", "sessions", "tokens, 30 min", "cost, 30 min", "last activity"],
-  "detail_columns": ["vendor", "agent", "model", "state", "tokens", "cost"]
+  "columns": ["state", "unit", "terminals", "sessions", "tokens, 30 min", "cost, 30 min", "last activity"]
 }
