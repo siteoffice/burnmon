@@ -28,6 +28,13 @@ func TestGitViewReadsThroughTheOneFunction(t *testing.T) {
 		return settings.GitListEnv{DataDir: data, Root: e.rootNow(), CachePath: cache, Refresh: refresh, Deps: &d}
 	})
 	e.git = centre.NewGitScanner(centre.GitDeps{StatusWhy: centre.GitMissingLine})
+	// The second gitView below starts one more background reading. It still writes into the temp folders
+	// when the test ends, and on macOS the folder removal then fails with "directory not empty". This
+	// cleanup runs before the TempDir removal (cleanups run last in, first out) and lets it finish.
+	t.Cleanup(func() {
+		e.gitRead.wait()
+		e.git.Wait()
+	})
 	v := gitView(e, GitRequest{Rows: 10})
 	e.gitRead.wait()
 	e.git.Wait()
