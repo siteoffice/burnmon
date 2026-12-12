@@ -12,8 +12,8 @@
 // draws and calls them. Words, limits and the argument lists live in rules.json. The mod never reads a wall
 // term: znd prints a private file with its time only, and the mod shows "private file" for it.
 import { View, div } from "gpui-kit";
-import { v_flex, h_flex } from "gpui-base";
-import { appHome, exec, readTextFile, checking, theme, run, props, shared, setShared, spaces, panes, focused, window, home, pickFolder } from "herdr";
+import { v_flex, h_flex, ScrollHandle } from "gpui-base";
+import { appHome, exec, readTextFile, checking, theme, run, props, shared, setShared, spaces, panes, focused, window, home, pickFolder, settings, fonts } from "herdr";
 
 // The shared slot: the last outputs read, both views read it, with the run bookkeeping.
 const SLOT = "znd.files.state";
@@ -208,7 +208,7 @@ function sourceLine(rules, st, nowMs) {
 // (rule 20). A failed newer read keeps the old count and names the error.
 function countLine(rules, st, nowMs) {
   const w = rules.words;
-  if (!st || (!st.doc && !st.err)) return { text: w.reading + " | " + w.source_reading, tone: "text_muted" };
+  if (!st || (!st.doc && !st.err)) return { text: fill(rules.view_words.loading, { source: w.source_reading.replace(/^from /, "") }), tone: "text_muted" };
   if (!st.doc) return { text: st.err, tone: "warn" };
   const d = st.doc;
   if (d.store && d.store !== "read") return { text: d.store, tone: "text_muted" };
@@ -345,16 +345,32 @@ function overviewRows(rules, sel, nowMs) {
   }
   out.push([w.label_age, fmtAge(rules, ageSec(sel.at, nowMs)), "text", fmtExact(Date.parse(sel.at))]);
   if (sel.kind === "output") {
+    if (sel.folder) out.push([w.label_folder, sel.folder, "text"]);
     out.push([w.label_agent, sel.agent, "text"]);
     out.push([w.label_calls, String(sel.calls), "text"]);
   }
   return out;
 }
 
-// previewText: the first lines of the selected file, or why there are none.
+// folderTarget: where the button Open folder goes: the root and the folder of the selected file, or why it is off.
+// A drive root is never a root (the same rule as the peek).
+function folderTarget(rules, sel) {
+  const w = rules.words;
+  const off = (reason) => ({ on: false, reason: reason, root: "", dir: "" });
+  if (!sel) return off(w.none_selected);
+  if (sel.private) return off(w.off_private);
+  if (!sel.path) return off(w.off_no_folder);
+  const dir = sel.type === "dir" ? sel.path : parentOf(sel.path);
+  const root = sel.kind === "entry" ? sel.root : peekRoot(sel.path);
+  if (!root) return off(w.off_no_folder);
+  return { on: true, reason: "", root: root, dir: dir };
+}
+
+// previewText: the first lines of the selected file, or why there are none. A secret file reads "not shown".
 function previewText(rules, peek) {
   const w = rules.words;
   if (!peek) return w.reading_preview;
+  if (peek.reason === "secret file") return w.not_shown;
   if (peek.reason === "gone") return w.gone_preview + (peek.path ? ": " + peek.path : "");
   if (peek.reason) return fill(w.no_preview, { reason: peek.reason });
   return (peek.lines || []).join("\n");
@@ -385,7 +401,7 @@ function compactRows(rules, n) {
 // compactCounts: "1 written | 2 edited | 1 gone" for the rows shown, or the empty state.
 function compactCounts(rules, doc) {
   const rows = (doc && doc.outputs) || [];
-  if (rows.length === 0) return rules.words.no_outputs;
+  if (rows.length === 0) return rules.view_words.empty;
   const n = { written: 0, edited: 0, gone: 0 };
   for (const o of rows) n[o.exists === false ? "gone" : o.kind === "written" ? "written" : "edited"]++;
   return ["written", "edited", "gone"].filter((k) => n[k] > 0)
@@ -400,12 +416,39 @@ function compactLine(rules, o, nowMs) {
 // selOfOutput and selOfEntry: the one selection shape the overview, the Open button and the peek read.
 function selOfOutput(row, o) {
   return { key: row.key, kind: "output", name: o.name, path: o.path || "", type: "file", size: o.size, at: o.at, agent: o.agent, calls: o.calls,
-    exists: o.exists, secret: !!o.secret, private: !!o.private, link: false, root: "" };
+    folder: o.dir ? lastPart(o.dir) : "", exists: o.exists, secret: !!o.secret, private: !!o.private, link: false, root: "" };
 }
 
 function selOfEntry(row, e, root) {
   return { key: row.key, kind: "entry", name: e.name, path: e.path || "", type: e.type, size: e.size, at: e.mtime, agent: "", calls: 0,
     exists: true, secret: !!e.secret, private: !!e.private, link: !!e.link, root: root };
+}
+
+// firstSelection: the id kept when it is still listed, else the first id, else "" (run B39: a view with rows
+// never shows "No ... selected"). Each view mod holds its copy.
+function firstSelection(ids, current) {
+  const list = ids || [];
+  if (current && list.indexOf(current) >= 0) return current;
+  return list.length ? list[0] : "";
+}
+
+// firstListedSelection: the selection a view with rows starts on. The newest output when outputs are listed,
+// else the first entry of the open project folder while the project files show, else null.
+function firstListedSelection(rules, outs, listDoc, root, showFiles, nowMs) {
+  if (outs.length > 0) {
+    const rows = outs.map((o) => outputRow(rules, o, nowMs));
+    const at = rows.findIndex((x) => x.key === firstSelection(rows.map((y) => y.key), ""));
+    return at >= 0 ? selOfOutput(rows[at], outs[at]) : null;
+  }
+  if (!showFiles || !listDoc || !Array.isArray(listDoc.entries) || listDoc.entries.length === 0) return null;
+  const rows = listDoc.entries.map((e) => entryRow(rules, e, nowMs));
+  const at = rows.findIndex((x) => x.key === firstSelection(rows.map((y) => y.key), ""));
+  return at >= 0 ? selOfEntry(rows[at], listDoc.entries[at], root) : null;
+}
+
+// hoverText: the parts of a row hover that are set, joined with " | ".
+function hoverText(parts) {
+  return parts.filter((p) => p).join(" | ");
 }
 
 async function readText(path) {
@@ -441,16 +484,143 @@ async function znd(rules, argv) {
 // body with the list left and the detail right, and a foot strip across the whole width at the bottom, footRows
 // grid rows high. The list and the detail each scroll inside themselves, both ways; the page never scrolls
 // (rule 11). parts: id, head (children of the head row), list, detail, foot (children of the foot strip),
-// footEmpty (the one muted line when foot is empty), footRows, detailPx. ui holds the gpui builders and tok.
+// footEmpty (the one muted line when foot is empty), footRows, listPx. ui holds the gpui builders and tok.
 function fullLayout(ui, grid, parts) {
   const foot = parts.foot && parts.foot.length > 0 ? parts.foot : [parts.footEmpty];
+  const more = moreBelow(parts.listScroll, grid.row + grid.gap);
+  const list = ui.v_flex().id(parts.id + "-list").flex_1().min_h(0).w_full().gap(grid.gap).overflow_y_scrollbar().children(parts.list);
+  if (parts.listScroll) list.track_scroll(parts.listScroll).on_scroll_wheel((e, cx) => cx.notify());
+  const detail = ui.v_flex().id(parts.id + "-detail").flex_1().min_w(0).h_full().overflow_y_scrollbar().children(parts.detail);
+  if (parts.detailScroll) detail.track_scroll(parts.detailScroll);
+  const col = ui.v_flex().id(parts.id + "-listcol").w(parts.listPx).flex_none().h_full().min_h(0).child(list);
+  if (more) col.child(textMono(ui.h_flex().id(parts.id + "-more").h(grid.row).flex_none().items_center().px(8), ui.style, 11, ui.tok("text_muted")).child(more));
   return ui.v_flex().id(parts.id + "-root").size_full().bg(ui.tok("surface"))
+    .on_scroll_wheel((e, cx) => { if (parts.onWheel) parts.onWheel(e, cx); })
+    .on_size_change((size, cx) => { if (parts.onWidth) parts.onWidth(size.width, cx); })
     .child(ui.h_flex().id(parts.id + "-head").h(grid.row + grid.gap).flex_none().px(grid.gap).gap(grid.gap).items_center().children(parts.head))
-    .child(ui.h_flex().id(parts.id + "-body").flex_1().min_h(0).gap(grid.gap).px(grid.gap)
-      .child(ui.v_flex().id(parts.id + "-list").flex_1().min_w(0).h_full().overflow_scrollbar().children(parts.list))
-      .child(ui.v_flex().id(parts.id + "-detail").w(parts.detailPx).flex_none().h_full().overflow_scrollbar().children(parts.detail)))
+    .child(ui.h_flex().id(parts.id + "-body").flex_1().min_h(0).gap(grid.gap).px(grid.gap).child(col).child(detail))
     .child(ui.v_flex().id(parts.id + "-foot").w_full().h((parts.footRows || 6) * grid.row).flex_none().px(grid.gap)
       .bg(ui.tok("surface_raised")).overflow_hidden().children(foot));
+}
+
+// Base helpers of run B36: sizes, fonts and the button colour come from the ZND token file, never from rules.json.
+// One copy per mod; the Go test TestBaseHelpersAreTheSameInEveryMod keeps the copies equal.
+function pickFont(list, known) {
+  const names = Array.isArray(list) ? list : [];
+  const have = Array.isArray(known) ? known : [];
+  for (const n of names) if (have.indexOf(n) >= 0) return n;
+  return names.length ? names[names.length - 1] : "";
+}
+// BASE_LAYOUT is the fallback for a token file with no layout block (an old znd.json in the app home). A Go test keeps
+// every value equal to the layout block of the token file.
+const BASE_LAYOUT = { grid_row: 22, grid_gap: 8, button_h: 24, button_min_w: 72, button_text: 12, radius_sm: 5, radius_card: 9 };
+// BASE_ZOOM is the fallback for a token file with no zoom block; a Go test keeps it equal to that block.
+const BASE_ZOOM = { min: 80, max: 150, step: 10 };
+function baseOf(tf) {
+  let known = [];
+  try { known = fonts() || []; } catch (e) { known = []; }
+  const f = (tf && tf.fonts) || {};
+  return { layout: Object.assign({}, BASE_LAYOUT, (tf && tf.layout) || {}), zoom: Object.assign({}, BASE_ZOOM, (tf && tf.zoom) || {}), ui: pickFont(f.ui, known), condensed: pickFont(f.condensed, known), mono: pickFont(f.mono, known) };
+}
+function applyBase(rules, base) {
+  const L = base.layout;
+  if (!rules) return;
+  rules.row_px = L.grid_row;
+  rules.chips_px = L.button_h + L.grid_gap;
+  const form = { h: L.button_h, min_h: L.button_h, min_w: L.button_min_w, radius: L.radius_sm, size: L.button_text };
+  const s = rules.style || (rules.style = {});
+  s.button = Object.assign({}, s.button, form);
+  s.chip = Object.assign({}, s.chip, form);
+  if (s.card) s.card.radius = L.radius_card;
+  s.font_mono = base.mono;
+  s.font_ui = base.ui;
+  s.font_cond = base.condensed;
+  if (rules.strip) rules.strip.button_px = L.button_h;
+}
+// Text kinds of the design (run B43, DESIGN.md Type): ui for what people read (sentences, labels, empty sentences),
+// condensed for list titles, mono for numbers, ages, counts, state words and region labels. A mod draws text through
+// one of these three and never names a font itself. style is rules.style, colour a resolved colour.
+function textUi(el, style, size, colour) { return el.text_size(size).font_family(style.font_ui).text_color(colour); }
+function textCond(el, style, size, colour) { return el.text_size(size).font_family(style.font_cond).text_color(colour); }
+function textMono(el, style, size, colour) { return el.text_size(size).font_family(style.font_mono).text_color(colour); }
+function listColumnPx(layout, width) {
+  const cols = (layout && layout.list_column) || [];
+  for (const c of cols) if (c.below === undefined || width < c.below) return c.px;
+  return cols.length ? cols[cols.length - 1].px : 300;
+}
+// logicalWidth: the window width divided by the zoom factor (run B37), the width every list column and the fold rule
+// read. win holds viewport_size, getSettings returns the settings with the zoom factor; fallback serves while the
+// window has no width (herdr-app check).
+function logicalWidth(win, getSettings, fallback) {
+  let w = 0;
+  let z = 1;
+  try { w = win.viewport_size().width; } catch (e) { w = 0; }
+  try { z = Number((getSettings() || {}).zoom); } catch (e) { z = 1; }
+  return (w > 0 ? w : fallback) / (z > 0 ? z : 1);
+}
+// zoomStepCommand: the host command for one Ctrl plus wheel step, or "" at the end of the range. range is the zoom
+// block of the token file (percent); zoom is the host factor (1 is 100 percent).
+function zoomStepCommand(deltaY, ctrl, zoom, range) {
+  if (!ctrl || !deltaY) return "";
+  const lo = ((range && range.min) || 80) / 100;
+  const hi = ((range && range.max) || 150) / 100;
+  if (deltaY > 0) return zoom < hi - 0.001 ? "app.zoom_in" : "";
+  return zoom > lo + 0.001 ? "app.zoom_out" : "";
+}
+// zoomWheelHandler: the wheel handler every root of the cockpit carries, so Ctrl plus wheel zooms the whole cockpit.
+// The deltas are gathered (run B43): one step per notch (a line delta of 1) or per 120 px of pixel delta, at most one
+// step per 100 ms, and a turn of the wheel the other way starts a new count. The count lives outside the handler, keyed
+// by getSettings, because a render makes a new handler. nowFn is the clock; a test passes its own.
+const zoomGathers = new Map();
+function zoomWheelHandler(getSettings, range, runCmd, nowFn) {
+  const clock = nowFn || (() => Date.now());
+  let g = zoomGathers.get(getSettings);
+  if (!g) { g = { sum: 0, lastMs: -1e9 }; zoomGathers.set(getSettings, g); }
+  return (e, cx) => {
+    if (!(e.modifiers && e.modifiers.control)) return;
+    const lines = e.delta_lines ? Number(e.delta_lines.y) : 0;
+    const dy = lines ? lines * 120 : (e.delta ? Number(e.delta.y) || 0 : 0);
+    if (!dy) return;
+    cx.stop_propagation();
+    if (g.sum !== 0 && (g.sum > 0) !== (dy > 0)) g.sum = 0;
+    g.sum += dy;
+    if (Math.abs(g.sum) < 120) return;
+    const dir = g.sum > 0 ? 1 : -1;
+    g.sum = 0;
+    const now = clock();
+    if (now - g.lastMs < 100) return;
+    let z = 1;
+    try { z = Number((getSettings() || {}).zoom); } catch (err) { z = 1; }
+    const c = zoomStepCommand(dir, true, z > 0 ? z : 1, range);
+    if (c) {
+      g.lastMs = now;
+      runCmd(c);
+    }
+  };
+}
+function tint(colour, alpha, fallback) {
+  return /^#[0-9a-fA-F]{6}$/.test(colour || "") ? colour + alpha : fallback;
+}
+function moreBelow(handle, pitch) {
+  if (!handle || !(pitch > 0)) return "";
+  let left = 0;
+  try { left = handle.content_size().height - handle.offset().y - handle.viewport_size().height; } catch (e) { return ""; }
+  if (!(left > 1)) return "";
+  return "{n} more below".replace("{n}", String(Math.ceil(left / pitch)));
+}
+
+// readingMark (run B44): a small mark that moves next to the words "reading <source>" while a read is open. It moves by
+// opacity only, which reduced motion keeps (DESIGN.md, Motion); with reduced motion on it stands still. It sits beside
+// the words and never over a whole section (DESIGN.md, never list). The caller passes its motion flag (this.motion).
+function isReading(text) { return /^reading\b/i.test(String(text || "")); }
+function readingMark(colour, motion) {
+  return div().w(6).h(6).flex_none().rounded(3).bg(colour)
+    .when(!motion, (el) => el.opacity(0.6))
+    // this.motion, passed in
+    .when(motion, (el) => el.opacity(0.25).loop("opacity", { from: 0.25, to: 1, period: 900, easing: "ease-out" }));
+}
+function readingText(text, colour, motion) {
+  return isReading(text) ? h_flex().gap(6).items_center().child(readingMark(colour, motion)).child(String(text)) : text;
 }
 
 export default class ZndFiles extends View {
@@ -459,10 +629,15 @@ export default class ZndFiles extends View {
     this.kind = given.view || "files";
     this.rules = null;
     this.tokens = {};
+    this.base = baseOf(null);
+    this.winW = 1536;
+    this.listScroll = ScrollHandle.new();
+    this.detailScroll = ScrollHandle.new();
     this.tokensOk = false;
     this.tokensRead = false;
     this.missingTokens = {};
     this.sel = null;
+    this.showFiles = false;
     this.peek = null;
     this.peekStart = 0;
     this.peekKey = "";
@@ -490,6 +665,8 @@ export default class ZndFiles extends View {
     const t = await readText(appHome() + "/tokens/znd.json");
     const tf = t.text ? parseJson(t.text) : null;
     this.tokens = (tf && tf.tokens) || {};
+    this.base = baseOf(tf);
+    applyBase(this.rules, this.base);
     this.tokensOk = !!(tf && tf.tokens);
     this.tokensRead = true;
   }
@@ -651,6 +828,18 @@ export default class ZndFiles extends View {
     cx.notify();
   }
 
+  // openFolder shows the folder of the selected file in the project files list, behind the filter chip.
+  openFolder(target, cx) {
+    if (!target.on) return;
+    this.showFiles = true;
+    this.root = target.root;
+    this.dir = target.dir;
+    cx.spawn(async (cx2) => {
+      await this.loadList(target.root, target.dir, cx2);
+    });
+    cx.notify();
+  }
+
   // openFile shows the selected file in a pane at the right. It runs nothing and writes nothing.
   openFile(s) {
     if (!s.on) return;
@@ -701,11 +890,6 @@ export default class ZndFiles extends View {
     const v = String(shared("znd.view.before") || "terminals");
     const child = v !== "files" && ["terminals", "settings", "burn", "git", "rules", "skills", "machine", "run", "world"].indexOf(v) >= 0 ? v : "terminals";
     setShared("znd.view", child);
-    // The value "world" is the body child; every other value is a centre child of the cockpit.
-    if (child === "world") {
-      run("layout.select", { stack: "body", child: "world" });
-      return;
-    }
     run("layout.select", { stack: "body", child: "cockpit" });
     run("layout.select", { stack: "centre", child: child });
     if (child === "terminals") this.focusTerminal();
@@ -722,7 +906,17 @@ export default class ZndFiles extends View {
     if (!this.rules) return v_flex().size_full().bg(this.tok("surface")).p(8).child(div().text_size(13).text_color(this.tok("text_dim")).child("Loading"));
     // With one project open its folder is listed at once; several projects give a list of them first.
     const roots = this.roots();
-    if (this.kind === "files" && vo.shown && roots.length === 1 && !this.root) this.enterRoot(roots[0].folder, cx);
+    if (this.kind === "files" && vo.shown && roots.length === 1 && !this.root && this.showFiles) this.enterRoot(roots[0].folder, cx);
+    // A first selection: the newest output, so the detail never says "No file selected" while outputs exist.
+    const od = this.cur().outputs;
+    const outs = od && od.doc && Array.isArray(od.doc.outputs) ? od.doc.outputs : [];
+    if (this.kind === "files" && !this.sel) {
+      const first = firstListedSelection(this.rules, outs, this.root && this.list ? this.list.doc : null, this.root, this.showFiles, Date.now());
+      if (first) {
+        this.sel = first;
+        cx.spawn(async (cx2) => { await this.loadPeek(first, cx2); cx2.notify(); });
+      }
+    }
     return this.kind === "panel" ? this.renderCompact(cx) : this.renderFull(cx, roots);
   }
 
@@ -734,13 +928,22 @@ export default class ZndFiles extends View {
       .child(div().flex_1().truncate().text_size(12).text_color(t.blocked).tooltip(path).child("The ZND token file is missing: " + path));
   }
 
+  // ui: what people read, cond: a list title, mono: a number, an age, a count or a state word (run B43).
+  ui(el, size, colour) {
+    return textUi(el, this.rules.style, size, this.tok(colour));
+  }
+
+  cond(el, size, colour) {
+    return textCond(el, this.rules.style, size, this.tok(colour));
+  }
+
   mono(el, size, colour) {
-    return el.text_size(size).font_family(this.rules.style.font_mono).text_color(this.tok(colour));
+    return textMono(el, this.rules.style, size, this.tok(colour));
   }
 
   label(text, colour) {
     const s = this.rules.style;
-    return div().flex_none().text_size(s.label.size).font_family(s.font_mono).text_color(this.tok(colour || s.label.colour)).child(String(text).toUpperCase());
+    return textMono(div().flex_none(), s, s.label.size, this.tok(colour || s.label.colour)).child(String(text).toUpperCase());
   }
 
   // button: the five looks of UI rule 19 (default, hover, pressed, focus ring, off). An off button shows its
@@ -749,16 +952,18 @@ export default class ZndFiles extends View {
     const on = enabled !== false;
     const b = this.rules.style.button;
     const o = this.rules.style.button_other;
-    return div().id(id).h(b.h).px(b.pad_x).flex().items_center().flex_none().rounded(b.radius).track_focus(this.fh(id))
-      .when(!other, (el) => el.bg(this.tok("button")))
-      .when(!!other, (el) => el.border_1().border_color(this.tok(o.line_colour)))
+    const accent = this.tok("accent");
+    const fill = tint(accent, "26", this.tok("surface_hover"));
+    return div().id(id).h(b.h).min_w(b.min_w).px(b.pad_x).flex().items_center().justify_center().flex_none().rounded(b.radius).track_focus(this.fh(id))
+      .border_1().border_color(other ? this.tok(o.line_colour) : accent)
+      .when(!other, (el) => el.bg(fill))
       .when(!on, (el) => el.opacity(this.rules.button_off_opacity))
-      .text_color(this.tok(other ? o.text : "button_text")).text_size(b.size)
+      .when(true, (el) => textUi(el, this.rules.style, b.size, other ? this.tok(o.text) : accent))
       .focus((s) => s.border_2().border_color(this.tok("text")))
       .when(!on && !!offTip, (el) => el.tooltip(offTip))
       .when(on, (el) => el
-        .hover((s) => s.bg(this.tok(other ? "surface_hover" : "accent")))
-        .active((s) => s.bg(this.tok("surface_selected")))
+        .hover((s) => s.bg(other ? this.tok("surface_hover") : tint(accent, "40", this.tok("surface_hover"))))
+        .active((s) => s.bg(other ? this.tok("surface_selected") : tint(accent, "59", this.tok("surface_selected"))))
         .on_click((e, cx) => onClick(e, cx))
         .on_key_down((e, cx) => {
           if (e.keystroke === "enter" || e.keystroke === "space") {
@@ -767,11 +972,6 @@ export default class ZndFiles extends View {
           }
         }))
       .child(label);
-  }
-
-  kindCell(row, width) {
-    const d = this.mono(div().flex_none().tooltip(row.word), 12, row.token).child(row.mark + " " + row.word);
-    return width ? d.w(width) : d;
   }
 
   // renderCompact: the compact panel of the cockpit. Three children of whole grid rows (gridPlan): the label
@@ -787,14 +987,14 @@ export default class ZndFiles extends View {
     const src = st && st.doc ? sourceLine(r, st, now) : "";
     const head = h_flex().h(plan[0].height).items_center().gap(8)
       .child(this.label(w.panel_label, "accent")).child(div().flex_1())
-      .child(this.mono(div().flex_none().truncate().tooltip(src), 11, "text_muted").child(src));
+      .child(this.ui(div().flex_none().truncate().tooltip(src), 11, "text_muted").child(src));
     const card = v_flex().id("files-card").h(plan[1].height).w_full().flex_none().px(s.card.pad_x).rounded(s.card.radius)
       .bg(this.tok(s.card.bg)).border_1().border_color(this.tok(s.card.line_colour)).overflow_hidden();
     const doc = st && st.doc;
     if (!doc || (doc.store && doc.store !== "read")) {
-      card.child(this.mono(div().h(r.grid.row).flex().items_center().truncate().tooltip(count.text), 13, count.tone).child(count.text));
+      card.child(this.mono(div().h(r.grid.row).flex().items_center().truncate().tooltip(count.text), 13, count.tone).child(readingText(count.text, this.tok("text_muted"), !this.rules.reduced_motion)));
       const tail = st && st.err ? pathNote(r, st.err) : "";
-      if (tail) card.child(this.mono(div().h(r.grid.row * 2).tooltip(tail), 11, "text_muted").child(tail));
+      if (tail) card.child(this.ui(div().h(r.grid.row * 2).tooltip(tail), 11, "text_muted").child(tail));
     } else {
       const counts = compactCounts(r, doc);
       card.child(this.mono(div().h(r.grid.row).flex().items_center().truncate().tooltip(counts), 12, "text").child(counts));
@@ -803,11 +1003,11 @@ export default class ZndFiles extends View {
         const text = compactLine(r, o, now);
         card.child(h_flex().h(r.grid.row).items_center().gap(8)
           .child(this.mono(div().flex_none(), 12, row.token).child(row.mark))
-          .child(this.mono(div().flex_1().truncate().tooltip(text), 12, "text").child(text)));
+          .child(this.ui(div().flex_1().truncate().tooltip(text), 12, "text").child(text)));
       });
     }
-    return v_flex().id("files-panel").size_full().p(12).gap(r.grid.gap).child(head).child(card)
-      .child(this.mono(div().h(plan[2].height).flex().items_center().truncate().tooltip(w.foot_compact), 11, "text_muted").child(w.foot_compact));
+    return v_flex().id("files-panel").size_full().on_scroll_wheel(zoomWheelHandler(settings, this.base.zoom, run)).p(12).gap(r.grid.gap).child(head).child(card)
+      .child(this.ui(div().h(plan[2].height).flex().items_center().truncate().tooltip(w.foot_compact), 11, "text_muted").child(w.foot_compact));
   }
 
   // renderFull: the full view, the shared layout of run B27: the head row (Back, the count line, Refresh), the
@@ -822,19 +1022,27 @@ export default class ZndFiles extends View {
     const tail = st && st.err ? pathNote(r, st.err) : "";
     const busy = isBusy(r, st, now);
     const head = [
-      this.button("files-back", w.back, () => this.back(), true),
-      this.mono(div().flex_1().truncate().tooltip(count.text + (tail ? " | " + tail : "")), 12, count.tone).child(count.text),
+      this.button("files-back", w.back, () => this.back(), true, true),
+      this.mono(div().flex_1().truncate().tooltip(count.text + (tail ? " | " + tail : "")), 12, count.tone).child(readingText(count.text, this.tok("text_muted"), !this.rules.reduced_motion)),
       this.button("files-refresh", w.refresh, (e, cx2) => this.refresh(cx2), !busy, true, w.reading),
     ];
     const sel = this.sel;
     const open = sel ? openState(r, sel, this.peek) : null;
-    const foot = open ? [h_flex().h(r.row_px).flex_none().gap(8).items_center().child(this.button("files-open", w.open, () => this.openFile({ on: open.on, file: sel.path }), open.on, false, open.reason))] : [];
-    const ui = { v_flex: v_flex, h_flex: h_flex, div: div, tok: (n) => this.tok(n) };
+    const target = folderTarget(r, sel);
+    const foot = open ? [h_flex().h(r.row_px).flex_none().gap(8).items_center()
+      .child(this.button("files-open", w.open, () => this.openFile({ on: open.on, file: sel.path }), open.on, false, open.reason))
+      .child(this.button("files-open-folder", w.open_folder, (e, cx2) => this.openFolder(target, cx2), target.on, true, target.reason))] : [];
+    // The outputs of the last 24 h lead; the project files sit behind the filter chip.
+    const filter = h_flex().id("files-filter-row").h(r.chips_px).px(8).items_center().flex_none()
+      .child(this.button("files-filter", w.show_files, (e, cx2) => { this.showFiles = !this.showFiles; cx2.notify(); }, true, !this.showFiles));
+    const body = [this.renderOutputs(st, now), filter].concat(this.showFiles ? [this.renderPath(roots), this.renderFiles(roots, now)] : []);
+    const ui = { v_flex: v_flex, h_flex: h_flex, div: div, tok: (n) => this.tok(n), style: this.rules.style };
     return fullLayout(ui, r.grid, {
-      id: "files", head: head, list: [this.renderOutputs(st, now), this.renderPath(roots), this.renderFiles(roots, now)], detail: this.renderOverview(now),
+      id: "files", head: head, list: body, detail: this.renderOverview(now),
       foot: foot, footRows: r.foot_rows,
-      footEmpty: this.mono(div().h(r.grid.row).flex().items_center().truncate().tooltip(w.foot_empty), 11, "text_muted").child(w.foot_empty),
-      detailPx: r.detail_px,
+      footEmpty: this.ui(div().h(r.grid.row).flex().items_center().truncate().tooltip(w.foot_empty), 11, "text_muted").child(w.foot_empty),
+      listPx: listColumnPx(this.base.layout, logicalWidth(window, settings, this.winW)), onWheel: zoomWheelHandler(settings, this.base.zoom, run), listScroll: this.listScroll, detailScroll: this.detailScroll,
+      onWidth: (w, cx) => { if (Math.abs(w - this.winW) >= 1) { this.winW = w; cx.notify(); } },
     }).track_focus(this.focus)
       .on_mouse_down("back", () => this.back())
       .on_window_mouse_up("back", () => this.back());
@@ -858,7 +1066,14 @@ export default class ZndFiles extends View {
     const doc = st && st.doc;
     const list = v_flex().flex_1().overflow_y_scrollbar();
     const outs = doc && Array.isArray(doc.outputs) ? doc.outputs.slice(0, MAX_ROWS) : [];
-    if (doc && outs.length === 0 && (!doc.store || doc.store === "read")) list.child(this.mono(div().p(10), 13, "text_muted").child(w.no_outputs));
+    if (!doc && st && st.err) {
+      list.child(this.ui(div().px(8).pt(4).tooltip(st.err), 13, "warn").child(r.view_words.error));
+      list.child(this.ui(div().px(8).tooltip(r.view_words.error_todo), 11, "text_muted").child(r.view_words.error_todo));
+    }
+    if (doc && outs.length === 0 && (!doc.store || doc.store === "read")) {
+      list.child(this.ui(div().px(8).pt(4).tooltip(r.view_words.empty), 13, "text_muted").child(r.view_words.empty));
+      list.child(this.ui(div().px(8).tooltip(w.empty_help), 11, "text_muted").child(w.empty_help));
+    }
     outs.forEach((o) => {
       const row = outputRow(r, o, now);
       const selected = this.sel && this.sel.key === row.key;
@@ -870,15 +1085,13 @@ export default class ZndFiles extends View {
         .on_key_down((e, cx2) => {
           if (e.keystroke === "enter") this.clickOutput(row, o, cx2);
         })
-        .child(this.kindCell(row, 100))
-        .child(this.mono(div().flex_1().truncate().tooltip(tip), 13, "text").child(row.name))
-        .child(this.mono(div().w(140).flex_none().truncate().tooltip(row.folder), 12, "text_muted").child(row.folder))
-        .child(this.mono(div().w(100).flex_none().truncate().tooltip(row.agent), 12, "text_muted").child(row.agent))
-        .child(this.mono(div().w(60).flex_none().tooltip(row.ageTitle), 12, "text_muted").child(row.age)));
+        .child(this.mono(div().w(72).flex_none().tooltip(row.word), 11, row.token).child(row.mark + " " + row.word))
+        .child(this.cond(div().flex_1().min_w(0).truncate(), 12, "text").tooltip(hoverText([tip, row.folder, row.agent])).child(row.name))
+        .child(this.mono(div().w(52).flex_none().tooltip(row.ageTitle), 11, "text_muted").child(row.age)));
     });
     return v_flex().id("files-outputs").h(r.outputs_px).w_full().flex_none().overflow_hidden()
       .child(h_flex().h(r.row_px).px(8).items_center().child(this.label(w.outputs_label, "accent")))
-      .child(this.column([[c[0], 100], [c[1]], [c[2], 140], [c[3], 100], [c[4], 60]]))
+      .child(this.column([[c[0], 72], [c[1]], [c[2], 52]]))
       .child(list);
   }
 
@@ -889,7 +1102,7 @@ export default class ZndFiles extends View {
     const w = r.words;
     const row = h_flex().h(r.row_px).px(8).gap(6).items_center().flex_none().overflow_hidden().bg(this.tok("surface_raised"));
     row.child(this.label(w.files_label, "accent"));
-    const part = (id, text, onClick) => this.mono(div().id(id).flex_none().truncate().track_focus(this.fh(id))
+    const part = (id, text, onClick) => this.ui(div().id(id).flex_none().truncate().track_focus(this.fh(id))
       .hover((s) => s.text_color(this.tok("accent")))
       .focus((s) => s.border_1().border_color(this.tok("text")))
       .tooltip(text)
@@ -902,7 +1115,7 @@ export default class ZndFiles extends View {
     }
     if (this.root) {
       pathParts(this.root, this.dir).forEach((p, i) => {
-        row.child(this.mono(div().flex_none(), 12, "text_muted").child("/"));
+        row.child(this.ui(div().flex_none(), 12, "text_muted").child("/"));
         row.child(part("files-path-" + i, p.label, (cx2) => {
           this.sel = null;
           this.peek = null;
@@ -922,7 +1135,7 @@ export default class ZndFiles extends View {
     const c = r.files_columns;
     const list = v_flex().w_full();
     if (roots.length === 0) {
-      list.child(this.mono(div().p(10), 13, "text_muted").child(w.no_project));
+      list.child(this.ui(div().p(10), 13, "text_muted").child(w.no_project));
       list.child(h_flex().px(10).gap(8).items_center()
         .child(this.button("files-pick", w.pick_folder, (e, cx2) => {
           cx2.spawn(async (cx3) => {
@@ -931,7 +1144,7 @@ export default class ZndFiles extends View {
             cx3.notify();
           });
         }, true, true))
-        .child(this.mono(div().flex_1().truncate().tooltip(w.pick_hint), 11, "text_muted").child(w.pick_hint)));
+        .child(this.ui(div().flex_1().truncate().tooltip(w.pick_hint), 11, "text_muted").child(w.pick_hint)));
     } else if (!this.root) {
       roots.slice(0, MAX_ROWS).forEach((p) => {
         list.child(h_flex().id("files-root-" + p.folder).h(r.row_px).px(8).gap(8).items_center().track_focus(this.fh("root-" + p.folder))
@@ -941,12 +1154,12 @@ export default class ZndFiles extends View {
             if (e.keystroke === "enter") this.enterRoot(p.folder, cx2);
           })
           .child(this.mono(div().flex_none(), 12, "text_muted").child(String.fromCodePoint(r.marks.dir)))
-          .child(this.mono(div().flex_1().truncate().tooltip(p.folder), 13, "text").child(p.name)));
+          .child(this.cond(div().flex_1().truncate().tooltip(p.folder), 13, "text").child(p.name)));
       });
     } else if (this.list && this.list.err) {
-      list.child(this.mono(div().p(10).tooltip(this.list.err), 13, "warn").child(this.list.err));
+      list.child(this.ui(div().p(10).tooltip(this.list.err), 13, "warn").child(this.list.err));
     } else if (!this.list || !this.list.doc) {
-      list.child(this.mono(div().p(10), 13, "text_muted").child(w.reading));
+      list.child(this.ui(div().p(10), 13, "text_muted").child(w.reading));
     } else {
       const entries = this.list.doc.entries.slice(0, MAX_ROWS);
       entries.forEach((ent) => {
@@ -961,7 +1174,7 @@ export default class ZndFiles extends View {
             if (e.keystroke === "enter") this.clickEntry(row, ent, cx2);
           })
           .child(this.mono(div().flex_none(), 12, "text_muted").child(row.mark))
-          .child(this.mono(div().flex_1().truncate().tooltip(tip), 13, "text").child(row.name))
+          .child(this.cond(div().flex_1().truncate().tooltip(tip), 13, "text").child(row.name))
           .child(this.mono(div().w(70).flex_none(), 12, "text_muted").child(row.size))
           .child(this.mono(div().w(60).flex_none().tooltip(row.ageTitle), 12, "text_muted").child(row.age)));
       });
@@ -981,16 +1194,16 @@ export default class ZndFiles extends View {
     const box = [];
     const sel = this.sel;
     if (!sel) {
-      for (const l of overviewEmpty(r, this.cur().outputs, now)) box.push(this.mono(div().tooltip(l[0] === w.select_file ? w.detail_hover : l[0]), 12, l[1]).child(l[0]));
+      for (const l of overviewEmpty(r, this.cur().outputs, now)) box.push(this.ui(div().tooltip(l[0] === w.select_file ? w.detail_hover : l[0]), 12, l[1]).child(l[0]));
       return box;
     }
     for (const l of overviewRows(r, sel, now)) {
       box.push(h_flex().min_h(r.row_px).gap(8).items_start()
-        .child(this.mono(div().w(70).flex_none(), 11, "text_muted").child(l[0]))
-        .child(this.mono(div().flex_1().tooltip(l[3] || l[1]), 12, l[2]).child(l[1])));
+        .child(this.ui(div().w(70).flex_none(), 11, "text_muted").child(l[0]))
+        .child(this.ui(div().flex_1().tooltip(l[3] || l[1]), 12, l[2]).child(l[1])));
     }
     const text = previewText(r, this.peek);
-    box.push(this.mono(div().id("files-preview").tooltip(text), 12, this.peek && this.peek.reason ? "text_muted" : "text").child(text));
+    box.push(this.ui(div().id("files-preview").tooltip(text), 12, this.peek && this.peek.reason ? "text_muted" : "text").child(readingText(text, this.tok("text_muted"), !this.rules.reduced_motion)));
     return box;
   }
 }

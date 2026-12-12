@@ -387,7 +387,7 @@ out.count = countLine(rules, [repo(), repo({ published: false })], { kind: "ok",
 	if _, has := rules.Words["too_old"]; has {
 		t.Error("rules.json still has the word too_old")
 	}
-	if rules.Words["git_off"] != "Git reading is off. Turn it on in Settings, Git reading." || rules.Words["no_snapshot"] == "" || rules.Words["no_repos"] != "No repos found under your roots" {
+	if rules.Words["git_off"] != "Git reading is off. Turn it on in Settings, Git reading." || rules.Words["no_snapshot"] == "" || rules.Words["no_repos"] != "No repo in this unit" {
 		t.Errorf("words: %v", rules.Words)
 	}
 	src := readFile(t, "main.js")
@@ -527,7 +527,7 @@ func TestNoWrite(t *testing.T) {
 // "Could not find export 'Input' in module 'gpui-kit'").
 func TestImportsFromTheRightModules(t *testing.T) {
 	src := readFile(t, "main.js")
-	if !strings.Contains(src, `import { v_flex, h_flex, Input, InputState, Checkbox } from "gpui-base";`) {
+	if !strings.Contains(src, `import { v_flex, h_flex, Input, InputState, Checkbox, ScrollHandle } from "gpui-base";`) {
 		t.Error("Input, InputState and Checkbox must come from gpui-base")
 	}
 	if !strings.Contains(src, `import { View, div } from "gpui-kit";`) {

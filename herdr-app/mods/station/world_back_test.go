@@ -39,7 +39,7 @@ func runBack(t *testing.T, scenario string) (calls []string, state map[string]st
 	}
 	src := readFile(t, "main.js")
 	var methods strings.Builder
-	for _, sig := range []string{"goBack() {", "backView(own) {", "keptView(own) {"} {
+	for _, sig := range []string{"goBack() {", "resetScene() {", "restorePanel() {", "backView(own) {", "keptView(own) {"} {
 		methods.WriteString(backMethod(t, src, sig))
 	}
 	js := `const store = {}; const calls = [];
@@ -79,7 +79,8 @@ console.log(JSON.stringify({ calls: calls, store: store }));`
 func TestWorldBackReturnsToKeptView(t *testing.T) {
 	for _, view := range []string{"burn", "settings"} {
 		calls, st := runBack(t, `setShared("znd.view", "world"); setShared("znd.view.before", "`+view+`"); t.goBack();`)
-		want := "layout.select body=cockpit;layout.select centre=" + view
+		// The dock panel comes back with the view (run B42, finding F1).
+		want := "layout.select body=cockpit;layout.select centre=" + view + ";layout.select panels=panel-waits"
 		if st["znd.view"] != view || strings.Join(calls, ";") != want {
 			t.Errorf("%s: view=%q calls=%v, want %s", view, st["znd.view"], calls, want)
 		}
@@ -91,7 +92,7 @@ func TestWorldBackReturnsToKeptView(t *testing.T) {
 func TestWorldBackWithoutKeptViewIsTerminals(t *testing.T) {
 	for _, pre := range []string{``, `setShared("znd.view.before", "world");`, `setShared("znd.view.before", "station");`} {
 		calls, st := runBack(t, pre+`setShared("znd.view", "world"); t.goBack();`)
-		want := "layout.select body=cockpit;layout.select centre=terminals;focus"
+		want := "layout.select body=cockpit;layout.select centre=terminals;layout.select panels=panel-waits;focus"
 		if st["znd.view"] != "terminals" || strings.Join(calls, ";") != want {
 			t.Errorf("%q: view=%q calls=%v, want terminals and %s", pre, st["znd.view"], calls, want)
 		}
@@ -134,7 +135,7 @@ func TestWorldBackLabelsRead_Back(t *testing.T) {
 func TestWorldBackUsesTheRailRule(t *testing.T) {
 	mine := readFile(t, "main.js")
 	rail := readFile(t, "../next-move/main.js")
-	for _, sig := range []string{"keptView(own) {", "backView(own) {"} {
+	for _, sig := range []string{"keptView(own) {", "backView(own) {", "restorePanel() {"} {
 		if a, b := backMethod(t, mine, sig), backMethod(t, rail, sig); a != b {
 			t.Errorf("%s differs from next-move\nstation:\n%s\nnext-move:\n%s", sig, a, b)
 		}

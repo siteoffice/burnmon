@@ -85,7 +85,7 @@ func loadRules(t *testing.T) rules {
 // program with one fixed argument list, a 40 s bound and one run per 30 s.
 func TestRulesData(t *testing.T) {
 	r := loadRules(t)
-	if r.Schema != 1 || r.PollMS != 5000 || r.HiddenPollMS != 60000 || r.DetailRows != 8 {
+	if r.Schema != 1 || r.PollMS != 5000 || r.HiddenPollMS != 60000 || r.DetailRows != 40 {
 		t.Errorf("rules = %+v", r)
 	}
 	if r.StaleFactor != snapshot.StaleAfterTicks {

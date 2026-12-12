@@ -92,6 +92,9 @@ type document struct {
 	// from the meter files of the last 24 hours. The key is left out when there
 	// is no such file.
 	Meter *meter.Block `json:"meter,omitempty"`
+	// BurnSpark is the tokens per session over the last 5 hours, for the sparkline
+	// of the Burn full view. The snapshot file holds the same object as an optional field (run B43).
+	BurnSpark snapshot.BurnSpark `json:"burn_spark"`
 }
 
 // Run prints the live document and returns the exit code.
@@ -146,6 +149,12 @@ func Run(w io.Writer, args []string, env Env) int {
 		fmt.Fprintln(warn, "internal error:", err)
 		return 1
 	}
+	// One more windowed read, 5 hours, for the sparkline series (burn_spark).
+	sparkEvents, err := st.EventsSince(now.Add(-snapshot.SparkWindow))
+	if err != nil {
+		fmt.Fprintln(warn, "internal error:", err)
+		return 1
+	}
 	snap := live.BuildSnapshot(events, &cfg, now)
 	if err := live.ApplySessionTotals(snap.Sessions, st, &cfg); err != nil {
 		fmt.Fprintln(warn, "internal error:", err)
@@ -168,7 +177,7 @@ func Run(w io.Writer, args []string, env Env) int {
 	b, err := json.MarshalIndent(document{
 		SchemaVersion: file.SchemaVersion, WrittenAt: file.WrittenAt, TickSeconds: file.TickSeconds,
 		Snapshot: snap, Burn: file.Burn, BurnUnits: file.BurnUnits, BurnUnitsTotal: file.BurnUnitsTotal,
-		BurnChart: file.BurnChart, Meter: file.Meter,
+		BurnChart: file.BurnChart, Meter: file.Meter, BurnSpark: snapshot.BuildBurnSpark(sparkEvents, now),
 	}, "", " ")
 	if err != nil {
 		fmt.Fprintln(warn, "internal error:", err)

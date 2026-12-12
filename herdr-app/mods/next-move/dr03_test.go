@@ -79,7 +79,7 @@ func TestDR03T11CockpitDividers(t *testing.T) {
 	if p := get("panels"); p.Size.Px != 0 {
 		t.Errorf("panels = %d px, want none: the column takes what the rail leaves", p.Size.Px)
 	}
-	if u := get("units-col"); u.Size.Px != 232 || drFlag(u) != "false" {
-		t.Errorf("units-col = %d px resizable %s, want 232 px that cannot be dragged", u.Size.Px, drFlag(u))
+	if u := get("units-col"); u.Size.Px != 190 || drFlag(u) != "false" {
+		t.Errorf("units-col = %d px resizable %s, want 190 px that cannot be dragged", u.Size.Px, drFlag(u))
 	}
 }

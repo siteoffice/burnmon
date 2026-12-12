@@ -120,8 +120,8 @@ func TestR9InspectorOutsideTheStack(t *testing.T) {
 	if !strings.Contains(lay, `"id": "centre"`) {
 		t.Fatal("layout lacks centre")
 	}
-	if strings.Contains(lay, `"view": "inspector"`) || strings.Contains(lay, `"id": "inspector"`) {
-		t.Error("the inspector is in the layout; DA.03 took it out with the dock")
+	if strings.Count(lay, `"view": "inspector"`) != 1 || !strings.Contains(lay, `"id": "panel-world"`) || strings.Contains(lay, `"id": "inspector"`) {
+		t.Error("the inspector sits once, as the dock child panel-world (run B42)")
 	}
 	if !strings.Contains(readFile(t, "main.js"), `case "inspector": return this.renderInspector(cx);`) {
 		t.Error("main.js no longer draws the view inspector")

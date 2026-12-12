@@ -56,11 +56,11 @@ func TestB22NoHooksIdLeft(t *testing.T) {
 	}
 }
 
-// The low window: entries keep their size and the list scrolls inside the rail, vertical only.
+// The low window: entries keep their size and the work section scrolls inside the rail, vertical only (the fixed group stays, run B37).
 func TestB22RailScrollsVertically(t *testing.T) {
 	src := readFile(t, "main.js")
 	body := fnBody(t, src, "  renderRail(cx) {", "\n  // renderSoon")
-	for _, need := range []string{"min_h(re.min_h)", "flex_none()", "overflow_y_scroll()", "v_flex()"} {
+	for _, need := range []string{"min_h(re.min_h)", "flex_none()", "overflow_y_scrollbar()", "v_flex()"} {
 		if !strings.Contains(body, need) {
 			t.Errorf("renderRail lacks %q", need)
 		}

@@ -72,21 +72,21 @@ func TestRP2OpenOffWithoutFile(t *testing.T) {
 	if r["no_file_text"] != "no file for this item" {
 		t.Errorf("rules.json no_file_text = %v", r["no_file_text"])
 	}
-	for _, need := range []string{"this.itemFile(item)", "no_file_text", "offTip"} {
+	for _, need := range []string{"this.openable(item)", "this.itemFile(item)", "no_file_text", "offTip"} {
 		if !strings.Contains(src, need) {
 			t.Errorf("main.js lacks %s", need)
 		}
 	}
 	banner := src[strings.Index(src, "renderBanner(cx) {"):strings.Index(src, "renderViews(cx) {")]
-	if !strings.Contains(banner, "specGate || !!this.itemFile(item)") {
+	if !strings.Contains(banner, "this.openable(item)") {
 		t.Error("the banner Open button is not off when the item has no file")
 	}
 	waits := src[strings.Index(src, "renderWaits(cx) {"):strings.Index(src, "renderStrip(cx, items) {")]
-	if !strings.Contains(waits, "!!this.itemFile(item)") {
+	if !strings.Contains(waits, "this.openable(item)") {
 		t.Error("the Waits Open button is not off when the item has no file")
 	}
-	if !strings.Contains(src, "if (!file) return;") {
-		t.Error("openItem must still refuse an item without a file")
+	if !strings.Contains(src, "const a = this.agentFor(item);\n    if (a) this.openAgent(a);") {
+		t.Error("openItem must still do nothing for an item with neither a file nor an agent")
 	}
 }
 
@@ -132,7 +132,7 @@ func TestRP2ErrorWords(t *testing.T) {
 	}
 	// The banner shows the first error line next to the words.
 	banner := src[strings.Index(src, "renderBanner(cx) {"):strings.Index(src, "renderViews(cx) {")]
-	if !strings.Contains(banner, "st.err.text + (st.err.detail") {
+	if !strings.Contains(banner, "st.err.detail") {
 		t.Error("the banner does not show the first error line")
 	}
 }

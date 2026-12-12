@@ -54,7 +54,7 @@ func loadDA05(t *testing.T) da05Rules {
 // moved to the Burn panel. It has no tokens-per-minute text of its own.
 func TestDA05T9BurnLine(t *testing.T) {
 	r := loadDA05(t)
-	if r.Words.FiveHourWeek != "5h and week: not measured" {
+	if r.Words.FiveHourWeek != "5 h and week: not measured" {
 		t.Errorf("five_hour_week = %q", r.Words.FiveHourWeek)
 	}
 	if r.Words.WorldView != "World" {
@@ -68,7 +68,9 @@ func TestDA05T9BurnLine(t *testing.T) {
 	}
 	src := readFile(t, "main.js")
 	line := fnSlice(t, src, "  renderLine(cx) {", "\n  // renderStrip is")
-	order := []string{"w.line_label", "five_hour_week", "costText", "w.sessions_line", "headerWord(r, st, now)", "skinLabel(", "w.world_view"}
+	// Run B38: the buttons are made first (the error and loading states draw them too) and drawn last with children(buttons);
+	// the not measured words come from lineState (view.parts), the slots that give way from lineSlots.
+	order := []string{"w.line_label", "skinLabel(", "w.world_view", "view.parts", "costText", "w.sessions_line", "headerWord(r, st, now)", "children(buttons)"}
 	last := -1
 	for _, need := range order {
 		at := strings.Index(line, need)
@@ -92,7 +94,7 @@ func TestDA05T9BurnLine(t *testing.T) {
 	if !strings.Contains(line, "settings()") && !strings.Contains(src, "settings()") {
 		t.Error("the skin name is not read from settings()")
 	}
-	if !strings.Contains(src, `import { appHome, home, exec, readTextFile, checking, theme, run, props, shared, setShared, terminals, window, spaces, panes, focused, agents, settings } from "herdr";`) {
+	if !strings.Contains(src, `import { appHome, home, exec, readTextFile, checking, theme, run, props, shared, setShared, terminals, window, spaces, panes, focused, agents, settings, fonts } from "herdr";`) {
 		t.Error("main.js does not import agents and settings from herdr")
 	}
 	// The cost text gives way first, so nothing overlaps at 60 percent width (R12).
@@ -144,7 +146,7 @@ func TestDA05T10Demo(t *testing.T) {
 // T11: the recipe describes the new line and the demo, and its runs and acts lines are as before.
 func TestDA05T11Recipe(t *testing.T) {
 	rec := readFile(t, "RECIPE.md")
-	for _, need := range []string{"5h and week: not measured", "World", "cockpit demo", "runs: znd live --json", "acts: no"} {
+	for _, need := range []string{"5 h and week: not measured", "World", "cockpit demo", "runs: znd live --json", "acts: no"} {
 		if !strings.Contains(rec, need) {
 			t.Errorf("RECIPE.md does not say %q", need)
 		}

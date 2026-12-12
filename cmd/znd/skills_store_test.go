@@ -5,13 +5,16 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"burnmon/internal/store"
 )
 
 // Blind check F7 of run B7: the three reasons of realSkillsEnv when the BurnMon store cannot answer. Each
 // test points the store folder at a scratch folder, so nothing of this laptop is read or opened.
 
 // storeHome sets every variable that store.DefaultPath reads to one scratch folder and returns the
-// folder the store file would sit in.
+// folder the store file would sit in. The folder comes from store.DefaultPath, because it differs per platform
+// (on macOS it is under HOME/Library/Application Support).
 func storeHome(t *testing.T) string {
 	t.Helper()
 	home := t.TempDir()
@@ -19,7 +22,11 @@ func storeHome(t *testing.T) string {
 	t.Setenv("APPDATA", home)
 	t.Setenv("XDG_CONFIG_HOME", home)
 	t.Setenv("HOME", home)
-	return filepath.Join(home, "burnmon")
+	p, err := store.DefaultPath()
+	if err != nil {
+		t.Fatalf("store.DefaultPath: %v", err)
+	}
+	return filepath.Dir(p)
 }
 
 func TestSkillsEnvMissingStoreSaysOpenBurnMonDev(t *testing.T) {

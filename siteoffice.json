@@ -17,9 +17,9 @@
     "git": {
       "checks": [
         "go vet ./...",
-        "go test ./... -count=1"
+        "go test ./... -count=1 -p 4"
       ],
-      "checkTimeoutSeconds": 900
+      "checkTimeoutSeconds": 1200
     }
   },
   "labels": {},

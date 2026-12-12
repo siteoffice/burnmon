@@ -9,7 +9,7 @@
 // it opens and after each Confirm, with no timer and no folder watch (call C9).
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { appHome, home, exec, readTextFile, checking, theme, run, shared, setShared } from "herdr";
+import { appHome, home, exec, readTextFile, checking, theme, run, shared, setShared, settings, fonts } from "herdr";
 
 // The dock button of next-move puts a stamp here, so a reopened page reads again.
 const OPEN_SLOT = "znd.settings.open";
@@ -59,8 +59,30 @@ function fmtAge(rules, sec) {
   return s + " s";
 }
 
+// saveLabel: the text of the foot button, "Save <tab>" (rule 19: Save names what it saves).
+function saveLabel(template, tab) {
+  return fill(template, { tab: tab });
+}
+
+// saveTabName: the tab Save writes: the tab that holds the waiting change, else the selected tab.
+function saveTabName(pending, tab) {
+  return pending || tab;
+}
+
 function firstLine(text) {
   return String(text || "").split("\n").map((l) => l.trim()).filter((l) => l.length > 0)[0] || "";
+}
+
+// settingsState: which of the five states the Settings view is in (run B43, rule 20) and its sentence. loaded: the first
+// read of znd settings ended; err: it failed; settings: the list of the report or null; versionsRead: znd --version
+// answered. A failed read is an error with its what-to-do; a report whose versions are not read is partial.
+function settingsState(rules, ctx) {
+  const v = rules.view_words;
+  if (ctx.err) return { state: "error", text: v.error, todo: v.error_todo };
+  if (!ctx.loaded) return { state: "loading", text: fill(v.loading, { source: "znd settings" }), todo: "" };
+  if (Array.isArray(ctx.settings) && ctx.settings.length === 0) return { state: "empty", text: v.empty, todo: "" };
+  if (!ctx.versionsRead) return { state: "partial", text: v.partial, todo: "" };
+  return { state: "full", text: "", todo: "" };
 }
 
 // rejectWords picks the plain words of a run that Herdr rejected: a timeout, a
@@ -123,10 +145,131 @@ function columnWidths(r, settings) {
   return { cols: cols, group_w: groupW };
 }
 
+// Base helpers of run B36: sizes, fonts and the button colour come from the ZND token file, never from rules.json.
+// One copy per mod; the Go test TestBaseHelpersAreTheSameInEveryMod keeps the copies equal.
+function pickFont(list, known) {
+  const names = Array.isArray(list) ? list : [];
+  const have = Array.isArray(known) ? known : [];
+  for (const n of names) if (have.indexOf(n) >= 0) return n;
+  return names.length ? names[names.length - 1] : "";
+}
+// BASE_LAYOUT is the fallback for a token file with no layout block (an old znd.json in the app home). A Go test keeps
+// every value equal to the layout block of the token file.
+const BASE_LAYOUT = { grid_row: 22, grid_gap: 8, button_h: 24, button_min_w: 72, button_text: 12, radius_sm: 5, radius_card: 9 };
+// BASE_ZOOM is the fallback for a token file with no zoom block; a Go test keeps it equal to that block.
+const BASE_ZOOM = { min: 80, max: 150, step: 10 };
+function baseOf(tf) {
+  let known = [];
+  try { known = fonts() || []; } catch (e) { known = []; }
+  const f = (tf && tf.fonts) || {};
+  return { layout: Object.assign({}, BASE_LAYOUT, (tf && tf.layout) || {}), zoom: Object.assign({}, BASE_ZOOM, (tf && tf.zoom) || {}), ui: pickFont(f.ui, known), condensed: pickFont(f.condensed, known), mono: pickFont(f.mono, known) };
+}
+function applyBase(rules, base) {
+  const L = base.layout;
+  if (!rules) return;
+  rules.row_px = L.grid_row;
+  rules.chips_px = L.button_h + L.grid_gap;
+  const form = { h: L.button_h, min_h: L.button_h, min_w: L.button_min_w, radius: L.radius_sm, size: L.button_text };
+  const s = rules.style || (rules.style = {});
+  s.button = Object.assign({}, s.button, form);
+  s.chip = Object.assign({}, s.chip, form);
+  if (s.card) s.card.radius = L.radius_card;
+  s.font_mono = base.mono;
+  s.font_ui = base.ui;
+  s.font_cond = base.condensed;
+  if (rules.strip) rules.strip.button_px = L.button_h;
+}
+// Text kinds of the design (run B43, DESIGN.md Type): ui for what people read (sentences, labels, empty sentences),
+// condensed for list titles, mono for numbers, ages, counts, state words and region labels. A mod draws text through
+// one of these three and never names a font itself. style is rules.style, colour a resolved colour.
+function textUi(el, style, size, colour) { return el.text_size(size).font_family(style.font_ui).text_color(colour); }
+function textCond(el, style, size, colour) { return el.text_size(size).font_family(style.font_cond).text_color(colour); }
+function textMono(el, style, size, colour) { return el.text_size(size).font_family(style.font_mono).text_color(colour); }
+function listColumnPx(layout, width) {
+  const cols = (layout && layout.list_column) || [];
+  for (const c of cols) if (c.below === undefined || width < c.below) return c.px;
+  return cols.length ? cols[cols.length - 1].px : 300;
+}
+// logicalWidth: the window width divided by the zoom factor (run B37), the width every list column and the fold rule
+// read. win holds viewport_size, getSettings returns the settings with the zoom factor; fallback serves while the
+// window has no width (herdr-app check).
+function logicalWidth(win, getSettings, fallback) {
+  let w = 0;
+  let z = 1;
+  try { w = win.viewport_size().width; } catch (e) { w = 0; }
+  try { z = Number((getSettings() || {}).zoom); } catch (e) { z = 1; }
+  return (w > 0 ? w : fallback) / (z > 0 ? z : 1);
+}
+// zoomStepCommand: the host command for one Ctrl plus wheel step, or "" at the end of the range. range is the zoom
+// block of the token file (percent); zoom is the host factor (1 is 100 percent).
+function zoomStepCommand(deltaY, ctrl, zoom, range) {
+  if (!ctrl || !deltaY) return "";
+  const lo = ((range && range.min) || 80) / 100;
+  const hi = ((range && range.max) || 150) / 100;
+  if (deltaY > 0) return zoom < hi - 0.001 ? "app.zoom_in" : "";
+  return zoom > lo + 0.001 ? "app.zoom_out" : "";
+}
+// zoomWheelHandler: the wheel handler every root of the cockpit carries, so Ctrl plus wheel zooms the whole cockpit.
+// The deltas are gathered (run B43): one step per notch (a line delta of 1) or per 120 px of pixel delta, at most one
+// step per 100 ms, and a turn of the wheel the other way starts a new count. The count lives outside the handler, keyed
+// by getSettings, because a render makes a new handler. nowFn is the clock; a test passes its own.
+const zoomGathers = new Map();
+function zoomWheelHandler(getSettings, range, runCmd, nowFn) {
+  const clock = nowFn || (() => Date.now());
+  let g = zoomGathers.get(getSettings);
+  if (!g) { g = { sum: 0, lastMs: -1e9 }; zoomGathers.set(getSettings, g); }
+  return (e, cx) => {
+    if (!(e.modifiers && e.modifiers.control)) return;
+    const lines = e.delta_lines ? Number(e.delta_lines.y) : 0;
+    const dy = lines ? lines * 120 : (e.delta ? Number(e.delta.y) || 0 : 0);
+    if (!dy) return;
+    cx.stop_propagation();
+    if (g.sum !== 0 && (g.sum > 0) !== (dy > 0)) g.sum = 0;
+    g.sum += dy;
+    if (Math.abs(g.sum) < 120) return;
+    const dir = g.sum > 0 ? 1 : -1;
+    g.sum = 0;
+    const now = clock();
+    if (now - g.lastMs < 100) return;
+    let z = 1;
+    try { z = Number((getSettings() || {}).zoom); } catch (err) { z = 1; }
+    const c = zoomStepCommand(dir, true, z > 0 ? z : 1, range);
+    if (c) {
+      g.lastMs = now;
+      runCmd(c);
+    }
+  };
+}
+function tint(colour, alpha, fallback) {
+  return /^#[0-9a-fA-F]{6}$/.test(colour || "") ? colour + alpha : fallback;
+}
+function moreBelow(handle, pitch) {
+  if (!handle || !(pitch > 0)) return "";
+  let left = 0;
+  try { left = handle.content_size().height - handle.offset().y - handle.viewport_size().height; } catch (e) { return ""; }
+  if (!(left > 1)) return "";
+  return "{n} more below".replace("{n}", String(Math.ceil(left / pitch)));
+}
+
+// readingMark (run B44): a small mark that moves next to the words "reading <source>" while a read is open. It moves by
+// opacity only, which reduced motion keeps (DESIGN.md, Motion); with reduced motion on it stands still. It sits beside
+// the words and never over a whole section (DESIGN.md, never list). The caller passes its motion flag (this.motion).
+function isReading(text) { return /^reading\b/i.test(String(text || "")); }
+function readingMark(colour, motion) {
+  return div().w(6).h(6).flex_none().rounded(3).bg(colour)
+    .when(!motion, (el) => el.opacity(0.6))
+    // this.motion, passed in
+    .when(motion, (el) => el.opacity(0.25).loop("opacity", { from: 0.25, to: 1, period: 900, easing: "ease-out" }));
+}
+function readingText(text, colour, motion) {
+  return isReading(text) ? h_flex().gap(6).items_center().child(readingMark(colour, motion)).child(String(text)) : text;
+}
+
 export default class ZndSettings extends View {
   init(initProps, cx) {
     this.rules = null;
     this.tokens = {};
+    this.base = baseOf(null);
     this.tokensOk = false;
     this.missingTokens = {};
     this.report = null;
@@ -134,6 +277,7 @@ export default class ZndSettings extends View {
     this.loaded = false;
     this.busy = false;
     this.seenOpen = 0;
+    this.tab = "";
     this.strip = { phase: "empty", text: "", title: "", ok: true };
     this.stripSeq = 0;
     this.fhs = {};
@@ -152,6 +296,8 @@ export default class ZndSettings extends View {
     this.rules = await readJson(appHome() + "/mods/znd-settings/rules.json");
     const tf = await readJson(appHome() + "/tokens/znd.json");
     this.tokens = (tf && tf.tokens) || {};
+    this.base = baseOf(tf);
+    applyBase(this.rules, this.base);
     this.tokensOk = !!(tf && tf.tokens);
     this.tokensRead = true;
   }
@@ -361,16 +507,24 @@ export default class ZndSettings extends View {
   // button has the five looks of UI rule 19: default, hover, pressed (active), a 2 px
   // focus ring, and off. An off button still takes the keyboard focus. Enter or Space
   // on a focused button presses it.
-  button(id, label, onClick, enabled, width) {
+  button(id, label, onClick, enabled, width, offTip, main) {
     const on = enabled !== false;
-    return div().id(id).h(24).px(10).flex().items_center().rounded(4).track_focus(this.fh(id))
+    const other = main !== true;
+    const b = this.rules.style.button;
+    const o = this.rules.style.button_other;
+    const accent = this.tok("accent");
+    const fill = tint(accent, "26", this.tok("surface_hover"));
+    return div().id(id).h(b.h).min_w(b.min_w).px(b.pad_x).flex().items_center().justify_center().flex_none().rounded(b.radius).track_focus(this.fh(id))
       .when(!!width, (el) => el.w(width).flex_none())
-      .bg(on ? this.tok("button") : this.tok("surface_raised"))
-      .text_color(on ? this.tok("button_text") : this.tok("text_dim")).text_size(12)
+      .border_1().border_color(other ? this.tok(o.line_colour) : accent)
+      .when(!other, (el) => el.bg(fill))
+      .when(!on, (el) => el.opacity(this.rules.button_off_opacity))
+      .when(true, (el) => textUi(el, this.rules.style, b.size, other ? this.tok(o.text) : accent))
       .focus((s) => s.border_2().border_color(this.tok("text")))
+      .when(!on && !!offTip, (el) => el.tooltip(offTip))
       .when(on, (el) => el
-        .hover((s) => s.bg(this.tok("accent")))
-        .active((s) => s.bg(this.tok("surface_selected")))
+        .hover((s) => s.bg(other ? this.tok("surface_hover") : tint(accent, "40", this.tok("surface_hover"))))
+        .active((s) => s.bg(other ? this.tok("surface_selected") : tint(accent, "59", this.tok("surface_selected"))))
         .on_click((e, cx) => onClick(e, cx))
         .on_key_down((e, cx) => {
           if (e.keystroke === "enter" || e.keystroke === "space") {
@@ -387,9 +541,9 @@ export default class ZndSettings extends View {
     const isCurrent = setting.valid !== false && v.value === current;
     const on = enabled && !isCurrent;
     const id = "val-" + setting.key + "-" + v.value;
-    return div().id(id).w(width).flex_none().h(24).px(10).flex().items_center().truncate().rounded(4).track_focus(this.fh(id))
+    return div().id(id).w(width).flex_none().h(this.rules.style.button.h).px(this.rules.style.button.pad_x).flex().items_center().truncate().rounded(this.rules.style.button.radius).track_focus(this.fh(id))
       .bg(isCurrent ? this.tok("accent") : on ? this.tok("button") : this.tok("surface_raised"))
-      .text_color(isCurrent ? this.tok("accent_text") : on ? this.tok("button_text") : this.tok("text_dim")).text_size(12)
+      .when(true, (el) => textUi(el, this.rules.style, 12, isCurrent ? this.tok("accent_text") : on ? this.tok("button_text") : this.tok("text_dim")))
       .tooltip(v.label)
       .focus((s) => s.border_2().border_color(this.tok("text")))
       .when(on, (el) => el
@@ -408,37 +562,41 @@ export default class ZndSettings extends View {
   render(cx) {
     this.rcx = cx;
     this.fhRelease();
-    if (!this.rules) {
-      return v_flex().size_full().bg(this.tok("surface")).p(8).child(div().text_size(13).text_color(this.tok("text_dim")).child("Loading"));
-    }
+    // Before the word file is read there is no word to draw; the surface waits empty, as the other mods do.
+    if (!this.rules) return v_flex().size_full().bg(this.tok("surface"));
     this.takeOpen(cx);
     if (!this.tokensOk) return this.renderNoTokens();
     const r = this.rules;
     const rep = this.report;
     const rows = [];
+    const vs = settingsState(r, { loaded: this.loaded, err: !!this.err, settings: rep && Array.isArray(rep.settings) ? rep.settings : null, versionsRead: !!(this.ver && this.ver.zndText) });
     if (this.err) {
-      rows.push(div().id("err-text").px(10).py(4).text_size(13).text_color(this.tok("warn")).tooltip(this.err.text).child(this.err.text));
+      const said = vs.text + ": " + this.err.text;
+      rows.push(div().id("err-text").px(10).py(4).when(true, (el) => textUi(el, this.rules.style, 13, this.tok("warn"))).tooltip(said).child(said));
+      rows.push(div().id("err-todo").px(10).when(true, (el) => textUi(el, this.rules.style, 12, this.tok("text_muted"))).tooltip(vs.todo).child(vs.todo));
       if (this.err.detail) {
-        rows.push(div().id("err-detail").px(10).text_size(12).text_color(this.tok("text_muted")).tooltip(this.err.detail).child(this.err.detail));
+        rows.push(div().id("err-detail").px(10).when(true, (el) => textUi(el, this.rules.style, 12, this.tok("text_muted"))).tooltip(this.err.detail).child(this.err.detail));
       }
     }
     if (rep && Array.isArray(rep.settings)) {
       const enabled = !this.err;
       const cw = columnWidths(r, rep.settings);
-      let group = "";
+      // One tab per settings group, in report order; the rows of the selected tab only.
+      const groups = [];
+      for (const e of rep.settings) if (groups.indexOf(e.group) < 0) groups.push(e.group);
+      if (groups.indexOf(this.tab) < 0) this.tab = groups[0] || "";
+      rows.push(this.renderTabs(groups));
+      if (vs.state === "empty") rows.push(div().id("empty-text").px(10).py(4).when(true, (el) => textUi(el, this.rules.style, 13, this.tok("text_muted"))).child(vs.text));
       for (const e of rep.settings) {
-        if (e.group !== group) {
-          group = e.group;
-          rows.push(div().id("group-" + group).h(r.row_px).px(10).flex().items_center().text_size(12).text_color(this.tok("text_muted")).child(group));
-        }
-        rows.push(this.renderRow(e, enabled, cw));
+        if (e.group === this.tab) rows.push(this.renderRow(e, enabled, cw));
       }
     } else if (!this.err) {
-      rows.push(div().px(10).py(4).text_size(13).text_color(this.tok("text_muted")).child(this.loaded ? "No settings" : "Loading"));
+      rows.push(div().px(10).py(4).when(true, (el) => textUi(el, this.rules.style, 13, this.tok("text_muted"))).child(readingText(vs.text, this.tok("text_muted"), !this.rules.reduced_motion)));
     }
     const vp = versionParts(r, this.ver ? this.ver.zndText : "", this.ver ? this.ver.stamps : {}, String(shared("layout") || ""));
-    rows.unshift(div().id("version-line").h(r.row_px).px(10).flex().items_center().overflow_x_scrollbar().text_size(11).text_color(this.tok(vp.mods.some((x) => x.mark) ? "warn" : "text_muted")).tooltip(vp.text).child(div().flex_none().whitespace_nowrap().child(vp.text)));
-    return v_flex().id("settings-root").size_full().bg(this.tok("surface")).track_focus(this.focus)
+    rows.unshift(div().id("version-line").h(r.row_px).px(10).flex().items_center().overflow_x_scrollbar().when(true, (el) => textMono(el, this.rules.style, 11, this.tok(vp.mods.some((x) => x.mark) ? "warn" : "text_muted"))).tooltip(vp.text).child(div().flex_none().whitespace_nowrap().child(vp.text)));
+    if (vs.state === "partial") rows.splice(1, 0, div().id("partial-text").px(10).when(true, (el) => textUi(el, this.rules.style, 11, this.tok("text_muted"))).tooltip(vs.text).child(vs.text));
+    return v_flex().id("settings-root").size_full().on_scroll_wheel(zoomWheelHandler(settings, this.base.zoom, run)).bg(this.tok("surface")).track_focus(this.focus)
       .on_mouse_down("back", () => this.showCentre("terminals"))
       // Rule 14: the mouse back button acts anywhere in the window while this page shows
       // (on_window_mouse_up, DOCUMENTED in gpui-kit.d.ts; the zone handler above stays).
@@ -450,6 +608,25 @@ export default class ZndSettings extends View {
       .child(this.renderHead())
       .child(v_flex().flex_1().children(rows))
       .child(this.renderStrip());
+  }
+
+  // renderTabs: the tab row, one button per settings group; the selected tab is the main button. A tab with a
+  // change waiting for Save shows it in its tooltip.
+  renderTabs(groups) {
+    const r = this.rules;
+    const pendingTab = this.pendingTab();
+    const row = h_flex().id("settings-tabs").h(r.row_px).px(8).gap(8).items_center().flex_none();
+    groups.forEach((g) => {
+      row.child(this.button("tab-" + g, g, (e, cx2) => { this.tab = g; cx2.notify(); }, true, undefined, g === pendingTab ? r.words.tab_pending : "", g === this.tab));
+    });
+    return row;
+  }
+
+  // pendingTab: the group of the setting with a change waiting for Save, or "".
+  pendingTab() {
+    const key = this.pendingKey();
+    const e = key && this.report && Array.isArray(this.report.settings) ? this.report.settings.find((x) => x.key === key) : null;
+    return e ? e.group : "";
   }
 
   renderHead() {
@@ -470,11 +647,11 @@ export default class ZndSettings extends View {
     if (rep && rep.second_file) file += "  |  " + fill(r.second_file_line, { path: rep.second_file });
     return h_flex().h(r.row_px).px(8).gap(8).items_center()
       .child(this.button("back", "Back", () => this.showCentre("terminals")))
-      .child(div().text_size(13).text_color(this.tok("text")).child(r.title))
-      .child(div().id("file-path").flex_1().truncate().text_size(12).text_color(this.tok("text_muted")).tooltip(file)
+      .child(div().when(true, (el) => textUi(el, this.rules.style, 13, this.tok("text"))).child(r.title))
+      .child(div().id("file-path").flex_1().truncate().when(true, (el) => textMono(el, this.rules.style, 12, this.tok("text_muted"))).tooltip(file)
         .on_click(() => this.openFile())
         .child(file))
-      .child(div().w(60).text_size(12).text_color(this.tok("text_dim")).tooltip(exact).child(age));
+      .child(div().w(60).when(true, (el) => textMono(el, this.rules.style, 12, this.tok("text_dim"))).tooltip(exact).child(age));
   }
 
   // The key of the setting with a change waiting for Confirm, or "".
@@ -512,9 +689,9 @@ export default class ZndSettings extends View {
     const row = h_flex().id("row-" + e.key).h(r.row_px).px(8).gap(8).items_center();
     if (pending) row.bg(this.tok("surface_raised"));
     return row
-      .child(div().w(220).truncate().text_size(13).text_color(recede ? this.tok("text_dim") : this.tok("text")).tooltip(e.title).child(e.title))
+      .child(div().w(220).truncate().when(true, (el) => textCond(el, this.rules.style, 13, recede ? this.tok("text_dim") : this.tok("text"))).tooltip(e.title).child(e.title))
       .child(buttons)
-      .child(div().flex_1().truncate().text_size(12).text_color(warn ? this.tok("warn") : this.tok("text_dim")).tooltip(help).child(help));
+      .child(div().flex_1().truncate().when(true, (el) => textUi(el, this.rules.style, 12, warn ? this.tok("warn") : this.tok("text_dim"))).tooltip(help).child(help));
   }
 
   // The confirm strip: four rows, the same strip as in Waits on you.
@@ -523,22 +700,24 @@ export default class ZndSettings extends View {
     const s = this.strip;
     const box = v_flex().h(r.row_px * r.strip_rows).px(10).py(4).gap(2).bg(this.tok("surface_raised"));
     if (s.phase === "empty") {
-      return box.child(div().text_size(12).text_color(this.tok("text_dim")).child(r.empty_strip));
+      return box.child(div().when(true, (el) => textUi(el, this.rules.style, 12, this.tok("text_dim"))).child(r.empty_strip));
     }
-    box.child(div().truncate().text_size(13).text_color(this.tok("text")).tooltip(s.title).child(s.title));
+    box.child(div().truncate().when(true, (el) => textUi(el, this.rules.style, 13, this.tok("text"))).tooltip(s.title).child(s.title));
     const color = s.ok ? this.tok("text_muted") : this.tok("warn");
     if (s.phase === "dry-running" || s.phase === "running") {
-      box.child(div().text_size(12).text_color(color).child("Working"));
+      box.child(div().when(true, (el) => textMono(el, this.rules.style, 12, color)).child("Working"));
     } else {
       // A dry-run snippet shows its change lines; any other text is one line. The tooltip holds all of it.
       const lines = s.phase === "dry" ? this.snippetLines(s.text) : [];
       for (const l of lines.length > 0 ? lines : [s.text]) {
-        box.child(div().truncate().text_size(12).text_color(color).tooltip(s.text).child(l));
+        box.child(div().truncate().when(true, (el) => textUi(el, this.rules.style, 12, color)).tooltip(s.text).child(l));
       }
     }
+    const w = r.words;
+    const changed = s.phase === "dry";
     const buttons = h_flex().gap(8)
-      .child(this.button("strip-confirm", "Confirm", (e, cx2) => this.confirm(cx2), s.phase === "dry"))
-      .child(this.button("strip-cancel", "Cancel", (e, cx2) => this.cancel(cx2)));
+      .child(this.button("strip-confirm", saveLabel(w.save_tab, saveTabName(this.pendingTab(), this.tab)), (e, cx2) => this.confirm(cx2), changed, undefined, w.save_off, true))
+      .child(this.button("strip-cancel", w.discard, (e, cx2) => this.cancel(cx2), changed, undefined, w.save_off));
     return box.child(buttons);
   }
 }

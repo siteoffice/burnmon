@@ -14,8 +14,8 @@
 // redraw rule, the answer order); the Go tests run them in node. The class below only draws and calls them.
 // Words, limits and the argument list live in rules.json.
 import { View, div } from "gpui-kit";
-import { v_flex, h_flex } from "gpui-base";
-import { appHome, exec, readTextFile, checking, theme, run, props, shared, setShared, spaces, panes, focused, window, pickFolder } from "herdr";
+import { v_flex, h_flex, ScrollHandle } from "gpui-base";
+import { appHome, exec, readTextFile, checking, theme, run, props, shared, setShared, spaces, panes, focused, window, pickFolder, settings, fonts } from "herdr";
 
 const PROGRAM = "znd";
 const VIEW = "plan";
@@ -322,8 +322,17 @@ function detailRows(rules, root, sel, nowMs) {
   }
   const next = root.next_fixed || null;
   const counts = root.counts || { dates: 0, fixed: 0 };
-  return [[w.label_next, next ? dayText(rules, next.date) + ", " + distanceText(rules, next.date, next.time, nowMs) : w.line_none, "text", next ? dateTime(next) : ""],
-    [w.label_counts, fill(w.counts_text, counts), "text"], ["", w.select_date, "text_dim"]];
+  const rows = [[w.label_next, next ? dayText(rules, next.date) + ", " + distanceText(rules, next.date, next.time, nowMs) : w.line_none, "text", next ? dateTime(next) : ""],
+    [w.label_counts, fill(w.counts_text, counts), "text"]];
+  // A project with no plan file of its own reads the company file: the view says so and lists the items of the unit.
+  if (root.from_company) {
+    rows.push([w.label_source, w.company_plan, "text_muted"]);
+    const items = Array.isArray(root.items) ? root.items : [];
+    if (items.length === 0) rows.push([w.label_items, w.no_items, "text_muted"]);
+    items.forEach((it, i) => rows.push([i === 0 ? w.label_items : "", String(it.title || it.id || ""), "text", String(it.note || "")]));
+  }
+  rows.push(["", w.select_date, "text_dim"]);
+  return rows;
 }
 
 // openState: whether Open plan file is on, and the hover when it is off (rule 19). A project with no plan file
@@ -375,6 +384,29 @@ function keepSelection(sel, root) {
   return null;
 }
 
+// planState: which of the five states the Plan view is in (run B43, rule 20) and its sentence. waiting: the first read is
+// going; err: the words of a failed run; doc: an earlier document is still held; root: the shown folder's plan answer;
+// weeksNote: the plan weeks setting could not be used. A held document with a failed run is partial: what was read
+// stays, the rest is not measured. todo is the what-to-do part of an error.
+function planState(rules, ctx) {
+  const v = rules.view_words;
+  if (ctx.err && !ctx.doc) return { state: "error", text: v.error, todo: v.error_todo };
+  if (ctx.err) return { state: "partial", text: v.partial, todo: "" };
+  if (ctx.waiting) return { state: "loading", text: fill(v.loading, { source: "znd plan" }), todo: "" };
+  if (ctx.root && ctx.root.has_plan === false) return { state: "empty", text: v.empty, todo: "" };
+  if (ctx.weeksNote) return { state: "partial", text: v.partial, todo: "" };
+  return { state: "full", text: "", todo: "" };
+}
+
+// planLine: the head line of a view under the state of planState: the first read and a failed first run say their
+// sentence; a partial one adds it to the figures that were read.
+function planLine(rules, line, vs) {
+  if (vs.state === "loading") return Object.assign({}, line, { text: vs.text, token: "text_muted" });
+  if (vs.state === "error") return Object.assign({}, line, { text: vs.text + (vs.todo ? " | " + vs.todo : ""), hover: line.text, token: "warn" });
+  if (vs.state === "partial") return Object.assign({}, line, { text: line.text + " | " + vs.text });
+  return line;
+}
+
 // emptyText: the sentence of an empty view: no project, no plan file, or a refused file. "" means the grid shows
 // or the first read is still going.
 function emptyText(rules, ctx) {
@@ -420,16 +452,165 @@ async function znd(rules, argv) {
 // body with the list left and the detail right, and a foot strip across the whole width at the bottom, footRows
 // grid rows high. The list and the detail each scroll inside themselves, both ways; the page never scrolls
 // (rule 11). parts: id, head (children of the head row), list, detail, foot (children of the foot strip),
-// footEmpty (the one muted line when foot is empty), footRows, detailPx. ui holds the gpui builders and tok.
+// footEmpty (the one muted line when foot is empty), footRows, listPx. ui holds the gpui builders and tok.
 function fullLayout(ui, grid, parts) {
   const foot = parts.foot && parts.foot.length > 0 ? parts.foot : [parts.footEmpty];
+  const more = moreBelow(parts.listScroll, grid.row + grid.gap);
+  const list = ui.v_flex().id(parts.id + "-list").flex_1().min_h(0).w_full().gap(grid.gap).overflow_y_scrollbar().children(parts.list);
+  if (parts.listScroll) list.track_scroll(parts.listScroll).on_scroll_wheel((e, cx) => cx.notify());
+  const detail = ui.v_flex().id(parts.id + "-detail").flex_1().min_w(0).h_full().overflow_y_scrollbar().children(parts.detail);
+  if (parts.detailScroll) detail.track_scroll(parts.detailScroll);
+  const col = ui.v_flex().id(parts.id + "-listcol").w(parts.listPx).flex_none().h_full().min_h(0).child(list);
+  if (more) col.child(textMono(ui.h_flex().id(parts.id + "-more").h(grid.row).flex_none().items_center().px(8), ui.style, 11, ui.tok("text_muted")).child(more));
   return ui.v_flex().id(parts.id + "-root").size_full().bg(ui.tok("surface"))
+    .on_scroll_wheel((e, cx) => { if (parts.onWheel) parts.onWheel(e, cx); })
+    .on_size_change((size, cx) => { if (parts.onWidth) parts.onWidth(size.width, cx); })
     .child(ui.h_flex().id(parts.id + "-head").h(grid.row + grid.gap).flex_none().px(grid.gap).gap(grid.gap).items_center().children(parts.head))
-    .child(ui.h_flex().id(parts.id + "-body").flex_1().min_h(0).gap(grid.gap).px(grid.gap)
-      .child(ui.v_flex().id(parts.id + "-list").flex_1().min_w(0).h_full().overflow_scrollbar().children(parts.list))
-      .child(ui.v_flex().id(parts.id + "-detail").w(parts.detailPx).flex_none().h_full().overflow_scrollbar().children(parts.detail)))
+    .child(ui.h_flex().id(parts.id + "-body").flex_1().min_h(0).gap(grid.gap).px(grid.gap).child(col).child(detail))
     .child(ui.v_flex().id(parts.id + "-foot").w_full().h((parts.footRows || 6) * grid.row).flex_none().px(grid.gap)
       .bg(ui.tok("surface_raised")).overflow_hidden().children(foot));
+}
+
+// planLayout: the Plan view (run B42, rule 9 wins over rule 21). Four parts in this order: a head row, the weeks grid
+// filling the body, the items of the selected day below it (dayRows grid rows high, scrolling inside itself) and a
+// foot strip across the whole width. parts: id, head, grid (children of the grid zone: notes, chips, the grid),
+// day (children), foot, footEmpty, footRows, dayRows, onWheel, onWidth.
+function planLayout(ui, grid, parts) {
+  const foot = parts.foot && parts.foot.length > 0 ? parts.foot : [parts.footEmpty];
+  // The day items scroll inside their section; the count row under them says how many rows hide below.
+  const more = moreBelow(parts.dayScroll, grid.row);
+  const day = ui.v_flex().id(parts.id + "-day").flex_1().min_h(0).w_full().overflow_y_scrollbar().children(parts.day);
+  if (parts.dayScroll) day.track_scroll(parts.dayScroll).on_scroll_wheel((e, cx) => cx.notify());
+  const dayBox = ui.v_flex().id(parts.id + "-daybox").flex_none().h((parts.dayRows || 5) * grid.row).w_full().px(grid.gap).child(day);
+  if (more) dayBox.child(textMono(ui.h_flex().id(parts.id + "-daymore").h(grid.row).flex_none().items_center(), ui.style, 11, ui.tok("text_muted")).child(more));
+  return ui.v_flex().id(parts.id + "-root").size_full().bg(ui.tok("surface"))
+    .on_scroll_wheel((e, cx) => { if (parts.onWheel) parts.onWheel(e, cx); })
+    .on_size_change((size, cx) => { if (parts.onWidth) parts.onWidth(size.width, cx); })
+    .child(ui.h_flex().id(parts.id + "-head").h(grid.row + grid.gap).flex_none().px(grid.gap).gap(grid.gap).items_center().children(parts.head))
+    .child(ui.v_flex().id(parts.id + "-grid").flex_1().min_h(0).w_full().px(grid.gap).gap(grid.gap).children(parts.grid))
+    .child(dayBox)
+    .child(ui.v_flex().id(parts.id + "-foot").w_full().h((parts.footRows || 6) * grid.row).flex_none().px(grid.gap)
+      .bg(ui.tok("surface_raised")).overflow_hidden().children(foot));
+}
+
+// Base helpers of run B36: sizes, fonts and the button colour come from the ZND token file, never from rules.json.
+// One copy per mod; the Go test TestBaseHelpersAreTheSameInEveryMod keeps the copies equal.
+function pickFont(list, known) {
+  const names = Array.isArray(list) ? list : [];
+  const have = Array.isArray(known) ? known : [];
+  for (const n of names) if (have.indexOf(n) >= 0) return n;
+  return names.length ? names[names.length - 1] : "";
+}
+// BASE_LAYOUT is the fallback for a token file with no layout block (an old znd.json in the app home). A Go test keeps
+// every value equal to the layout block of the token file.
+const BASE_LAYOUT = { grid_row: 22, grid_gap: 8, button_h: 24, button_min_w: 72, button_text: 12, radius_sm: 5, radius_card: 9 };
+// BASE_ZOOM is the fallback for a token file with no zoom block; a Go test keeps it equal to that block.
+const BASE_ZOOM = { min: 80, max: 150, step: 10 };
+function baseOf(tf) {
+  let known = [];
+  try { known = fonts() || []; } catch (e) { known = []; }
+  const f = (tf && tf.fonts) || {};
+  return { layout: Object.assign({}, BASE_LAYOUT, (tf && tf.layout) || {}), zoom: Object.assign({}, BASE_ZOOM, (tf && tf.zoom) || {}), ui: pickFont(f.ui, known), condensed: pickFont(f.condensed, known), mono: pickFont(f.mono, known) };
+}
+function applyBase(rules, base) {
+  const L = base.layout;
+  if (!rules) return;
+  rules.row_px = L.grid_row;
+  rules.chips_px = L.button_h + L.grid_gap;
+  const form = { h: L.button_h, min_h: L.button_h, min_w: L.button_min_w, radius: L.radius_sm, size: L.button_text };
+  const s = rules.style || (rules.style = {});
+  s.button = Object.assign({}, s.button, form);
+  s.chip = Object.assign({}, s.chip, form);
+  if (s.card) s.card.radius = L.radius_card;
+  s.font_mono = base.mono;
+  s.font_ui = base.ui;
+  s.font_cond = base.condensed;
+  if (rules.strip) rules.strip.button_px = L.button_h;
+}
+// Text kinds of the design (run B43, DESIGN.md Type): ui for what people read (sentences, labels, empty sentences),
+// condensed for list titles, mono for numbers, ages, counts, state words and region labels. A mod draws text through
+// one of these three and never names a font itself. style is rules.style, colour a resolved colour.
+function textUi(el, style, size, colour) { return el.text_size(size).font_family(style.font_ui).text_color(colour); }
+function textCond(el, style, size, colour) { return el.text_size(size).font_family(style.font_cond).text_color(colour); }
+function textMono(el, style, size, colour) { return el.text_size(size).font_family(style.font_mono).text_color(colour); }
+function listColumnPx(layout, width) {
+  const cols = (layout && layout.list_column) || [];
+  for (const c of cols) if (c.below === undefined || width < c.below) return c.px;
+  return cols.length ? cols[cols.length - 1].px : 300;
+}
+// logicalWidth: the window width divided by the zoom factor (run B37), the width every list column and the fold rule
+// read. win holds viewport_size, getSettings returns the settings with the zoom factor; fallback serves while the
+// window has no width (herdr-app check).
+function logicalWidth(win, getSettings, fallback) {
+  let w = 0;
+  let z = 1;
+  try { w = win.viewport_size().width; } catch (e) { w = 0; }
+  try { z = Number((getSettings() || {}).zoom); } catch (e) { z = 1; }
+  return (w > 0 ? w : fallback) / (z > 0 ? z : 1);
+}
+// zoomStepCommand: the host command for one Ctrl plus wheel step, or "" at the end of the range. range is the zoom
+// block of the token file (percent); zoom is the host factor (1 is 100 percent).
+function zoomStepCommand(deltaY, ctrl, zoom, range) {
+  if (!ctrl || !deltaY) return "";
+  const lo = ((range && range.min) || 80) / 100;
+  const hi = ((range && range.max) || 150) / 100;
+  if (deltaY > 0) return zoom < hi - 0.001 ? "app.zoom_in" : "";
+  return zoom > lo + 0.001 ? "app.zoom_out" : "";
+}
+// zoomWheelHandler: the wheel handler every root of the cockpit carries, so Ctrl plus wheel zooms the whole cockpit.
+// The deltas are gathered (run B43): one step per notch (a line delta of 1) or per 120 px of pixel delta, at most one
+// step per 100 ms, and a turn of the wheel the other way starts a new count. The count lives outside the handler, keyed
+// by getSettings, because a render makes a new handler. nowFn is the clock; a test passes its own.
+const zoomGathers = new Map();
+function zoomWheelHandler(getSettings, range, runCmd, nowFn) {
+  const clock = nowFn || (() => Date.now());
+  let g = zoomGathers.get(getSettings);
+  if (!g) { g = { sum: 0, lastMs: -1e9 }; zoomGathers.set(getSettings, g); }
+  return (e, cx) => {
+    if (!(e.modifiers && e.modifiers.control)) return;
+    const lines = e.delta_lines ? Number(e.delta_lines.y) : 0;
+    const dy = lines ? lines * 120 : (e.delta ? Number(e.delta.y) || 0 : 0);
+    if (!dy) return;
+    cx.stop_propagation();
+    if (g.sum !== 0 && (g.sum > 0) !== (dy > 0)) g.sum = 0;
+    g.sum += dy;
+    if (Math.abs(g.sum) < 120) return;
+    const dir = g.sum > 0 ? 1 : -1;
+    g.sum = 0;
+    const now = clock();
+    if (now - g.lastMs < 100) return;
+    let z = 1;
+    try { z = Number((getSettings() || {}).zoom); } catch (err) { z = 1; }
+    const c = zoomStepCommand(dir, true, z > 0 ? z : 1, range);
+    if (c) {
+      g.lastMs = now;
+      runCmd(c);
+    }
+  };
+}
+function tint(colour, alpha, fallback) {
+  return /^#[0-9a-fA-F]{6}$/.test(colour || "") ? colour + alpha : fallback;
+}
+function moreBelow(handle, pitch) {
+  if (!handle || !(pitch > 0)) return "";
+  let left = 0;
+  try { left = handle.content_size().height - handle.offset().y - handle.viewport_size().height; } catch (e) { return ""; }
+  if (!(left > 1)) return "";
+  return "{n} more below".replace("{n}", String(Math.ceil(left / pitch)));
+}
+
+// readingMark (run B44): a small mark that moves next to the words "reading <source>" while a read is open. It moves by
+// opacity only, which reduced motion keeps (DESIGN.md, Motion); with reduced motion on it stands still. It sits beside
+// the words and never over a whole section (DESIGN.md, never list). The caller passes its motion flag (this.motion).
+function isReading(text) { return /^reading\b/i.test(String(text || "")); }
+function readingMark(colour, motion) {
+  return div().w(6).h(6).flex_none().rounded(3).bg(colour)
+    .when(!motion, (el) => el.opacity(0.6))
+    // this.motion, passed in
+    .when(motion, (el) => el.opacity(0.25).loop("opacity", { from: 0.25, to: 1, period: 900, easing: "ease-out" }));
+}
+function readingText(text, colour, motion) {
+  return isReading(text) ? h_flex().gap(6).items_center().child(readingMark(colour, motion)).child(String(text)) : text;
 }
 
 export default class Plan extends View {
@@ -438,6 +619,11 @@ export default class Plan extends View {
     this.kind = given.view || "plan";
     this.rules = null;
     this.tokens = {};
+    this.base = baseOf(null);
+    this.winW = 1536;
+    this.listScroll = ScrollHandle.new();
+    this.detailScroll = ScrollHandle.new();
+    this.dayScroll = ScrollHandle.new();
     this.tokensOk = false;
     this.tokensRead = false;
     this.missingTokens = {};
@@ -469,6 +655,8 @@ export default class Plan extends View {
     const t = await readText(appHome() + "/tokens/znd.json");
     const tf = t.text ? parseJson(t.text) : null;
     this.tokens = (tf && tf.tokens) || {};
+    this.base = baseOf(tf);
+    applyBase(this.rules, this.base);
     this.tokensOk = !!(tf && tf.tokens);
     this.tokensRead = true;
   }
@@ -579,16 +767,11 @@ export default class Plan extends View {
     if (address) run("pane.focus", { terminal: address });
   }
 
-  // back: the view before this one, else Terminals. The value "world" is the body child; every other value is a
-  // centre child of the cockpit.
+  // back: the view before this one, else Terminals. Every value is a centre child of the cockpit.
   back() {
     const v = String(shared("znd.view.before") || "terminals");
     const child = v !== VIEW && ["terminals", "settings", "burn", "git", "rules", "skills", "machine", "files", "review", "hub-pass", "run", "world"].indexOf(v) >= 0 ? v : "terminals";
     setShared("znd.view", child);
-    if (child === "world") {
-      run("layout.select", { stack: "body", child: "world" });
-      return;
-    }
     run("layout.select", { stack: "body", child: "cockpit" });
     run("layout.select", { stack: "centre", child: child });
     if (child === "terminals") this.focusTerminal();
@@ -610,7 +793,7 @@ export default class Plan extends View {
     this.wasShown = vo.shown;
     if (vo.open) cx.spawn(async (cx2) => { await this.maybeRun(true); cx2.notify(); });
     if (!this.tokensOk) return this.renderNoTokens();
-    if (!this.rules) return v_flex().size_full().bg(this.tok("surface")).p(8).child(div().text_size(13).text_color(this.tok("text_dim")).child("Loading"));
+    if (!this.rules) return v_flex().size_full().bg(this.tok("surface")).p(8).child(div().text_size(13).text_color(this.tok("text_dim")).child("reading plan"));
     const chips = this.chips();
     const sh = this.shown(chips);
     if (sh.doc) this.sel = keepSelection(this.sel, sh.doc);
@@ -625,8 +808,17 @@ export default class Plan extends View {
       .child(div().flex_1().truncate().text_size(12).text_color(t.blocked).tooltip(path).child("The ZND token file is missing: " + path));
   }
 
+  // ui: what people read, cond: a list title, mono: a number, an age, a count or a state word (run B43).
+  ui(el, size, colour) {
+    return textUi(el, this.rules.style, size, this.tok(colour));
+  }
+
+  cond(el, size, colour) {
+    return textCond(el, this.rules.style, size, this.tok(colour));
+  }
+
   mono(el, size, colour) {
-    return el.text_size(size).font_family(this.rules.style.font_mono).text_color(this.tok(colour));
+    return textMono(el, this.rules.style, size, this.tok(colour));
   }
 
   // button: the five looks of UI rule 19 (default, hover, pressed, focus ring, off). An off button shows its
@@ -635,16 +827,18 @@ export default class Plan extends View {
     const on = enabled !== false;
     const b = this.rules.style.button;
     const o = this.rules.style.button_other;
-    return div().id(id).h(b.h).px(b.pad_x).flex().items_center().flex_none().rounded(b.radius).track_focus(this.fh(id))
-      .when(!other, (el) => el.bg(this.tok("button")))
-      .when(!!other, (el) => el.border_1().border_color(this.tok(o.line_colour)))
+    const accent = this.tok("accent");
+    const fill = tint(accent, "26", this.tok("surface_hover"));
+    return div().id(id).h(b.h).min_w(b.min_w).px(b.pad_x).flex().items_center().justify_center().flex_none().rounded(b.radius).track_focus(this.fh(id))
+      .border_1().border_color(other ? this.tok(o.line_colour) : accent)
+      .when(!other, (el) => el.bg(fill))
       .when(!on, (el) => el.opacity(this.rules.button_off_opacity))
-      .text_color(this.tok(other ? o.text : "button_text")).text_size(b.size)
+      .when(true, (el) => textUi(el, this.rules.style, b.size, other ? this.tok(o.text) : accent))
       .focus((s) => s.border_2().border_color(this.tok("text")))
       .when(!on && !!offTip, (el) => el.tooltip(offTip))
       .when(on, (el) => el
-        .hover((s) => s.bg(this.tok(other ? "surface_hover" : "accent")))
-        .active((s) => s.bg(this.tok("surface_selected")))
+        .hover((s) => s.bg(other ? this.tok("surface_hover") : tint(accent, "40", this.tok("surface_hover"))))
+        .active((s) => s.bg(other ? this.tok("surface_selected") : tint(accent, "59", this.tok("surface_selected"))))
         .on_click((e, cx) => onClick(e, cx))
         .on_key_down((e, cx) => {
           if (e.keystroke === "enter" || e.keystroke === "space") {
@@ -671,7 +865,7 @@ export default class Plan extends View {
       .hover((s) => s.bg(this.tok("surface_hover")))
       .active((s) => s.bg(this.tok("surface_selected")))
       .focus((s) => s.border_1().border_color(this.tok("text")))
-      .text_size(c.size).text_color(this.tok(selected ? "text" : "text_dim"))
+      .when(true, (el) => textUi(el, this.rules.style, c.size, this.tok(selected ? "text" : "text_dim")))
       .on_click(() => pick())
       .on_key_down((e) => {
         if (e.keystroke === "enter") pick();
@@ -681,7 +875,7 @@ export default class Plan extends View {
 
   label(text, colour) {
     const s = this.rules.style;
-    return div().flex_none().text_size(s.label.size).font_family(s.font_mono).text_color(this.tok(colour || s.label.colour)).child(String(text).toUpperCase());
+    return textMono(div().flex_none(), s, s.label.size, this.tok(colour || s.label.colour)).child(String(text).toUpperCase());
   }
 
   // renderCompact: the compact panel of the cockpit, as the picture shows it. Three children of whole grid rows:
@@ -698,24 +892,25 @@ export default class Plan extends View {
     const weeks = this.st && this.st.doc ? this.st.doc.weeks : 2;
     if (doc && doc.has_plan) line = countLine(r, sh.chip.name, doc, weeks, this.st.atMs, now);
     else if (doc && !doc.has_plan) line = { text: w.no_plan, token: "text_muted", hover: "" };
+    line = planLine(r, line, planState(r, { waiting: line.text === w.reading, err: this.st ? this.st.err : "", doc: !!(this.st && this.st.doc), root: doc, weeksNote: this.st && this.st.doc ? this.st.doc.weeks_note : "" }));
     const rows = doc && doc.has_plan ? detailRows(r, doc, null, now).slice(0, r.compact.max_rows) : [];
     const cardRows = r.compact.card_rows;
     const head = h_flex().h(r.grid.row).items_center().gap(8)
       .child(this.label(w.panel_label, "accent")).child(div().flex_1())
-      .child(this.mono(div().flex_none().truncate().tooltip(line.text + (line.hover ? " | " + line.hover : "")), 11, "text_muted").child(line.text));
+      .child(this.ui(div().flex_none().truncate().tooltip(line.text + (line.hover ? " | " + line.hover : "")), 11, "text_muted").child(readingText(line.text, this.tok("text_muted"), !this.rules.reduced_motion)));
     const card = v_flex().id("plan-card").h(gridH(r, cardRows)).w_full().flex_none().px(s.card.pad_x).rounded(s.card.radius)
       .bg(this.tok(s.card.bg)).border_1().border_color(this.tok(s.card.line_colour)).overflow_hidden();
     if (note) {
-      card.child(this.mono(div().h(r.grid.row * 2).tooltip(note), 12, "text_muted").child(note));
+      card.child(this.ui(div().h(r.grid.row * 2).tooltip(note), 12, "text_muted").child(note));
     } else {
       rows.forEach((l) => {
         card.child(h_flex().h(r.grid.row).gap(8).items_center()
-          .child(this.mono(div().w(80).flex_none(), 11, "text_muted").child(l[0]))
-          .child(this.mono(div().flex_1().truncate().tooltip(l[3] || l[1]), 12, l[2]).child(l[1])));
+          .child(this.ui(div().w(80).flex_none(), 11, "text_muted").child(l[0]))
+          .child(this.ui(div().flex_1().truncate().tooltip(l[3] || l[1]), 12, l[2]).child(l[1])));
       });
     }
-    return v_flex().id("plan-panel").size_full().p(12).gap(r.grid.gap).overflow_y_scrollbar().child(head).child(card)
-      .child(this.mono(div().h(r.grid.row).flex().items_center().truncate().tooltip(w.foot_compact), 11, "text_muted").child(w.foot_compact));
+    return v_flex().id("plan-panel").size_full().on_scroll_wheel(zoomWheelHandler(settings, this.base.zoom, run)).p(12).gap(r.grid.gap).overflow_y_scrollbar().child(head).child(card)
+      .child(this.ui(div().h(r.grid.row).flex().items_center().truncate().tooltip(w.foot_compact), 11, "text_muted").child(w.foot_compact));
   }
 
   // renderFull: the full view, the shared layout of run B27: the head row (Back, the count line, Refresh), the
@@ -731,17 +926,18 @@ export default class Plan extends View {
     const weeks = this.st && this.st.doc ? this.st.doc.weeks : 2;
     if (doc && doc.has_plan) line = countLine(r, sh.chip.name, doc, weeks, this.st.atMs, now);
     else if (doc && !doc.has_plan) line = { text: w.no_plan, token: "text_muted", hover: "" };
+    line = planLine(r, line, planState(r, { waiting: line.text === w.reading, err: this.st ? this.st.err : "", doc: !!(this.st && this.st.doc), root: doc, weeksNote: this.st && this.st.doc ? this.st.doc.weeks_note : "" }));
     const tail = this.st && this.st.err ? pathNote(r, this.st.err) : "";
     const weeksNote = this.st && this.st.doc && this.st.doc.weeks_note ? this.st.doc.weeks_note + ". " + w.weeks_note_tail : "";
     const refreshTip = busy ? w.reading : "";
     const head = [
-      this.button("plan-back", w.back, () => this.back(), true),
-      this.mono(div().flex_1().truncate().tooltip(line.text + (line.hover ? " | " + line.hover : "") + (tail ? " | " + tail : "")), 12, line.token).child(line.text),
+      this.button("plan-back", w.back, () => this.back(), true, true),
+      this.ui(div().flex_1().truncate().tooltip(line.text + (line.hover ? " | " + line.hover : "") + (tail ? " | " + tail : "")), 12, line.token).child(readingText(line.text, this.tok("text_muted"), !this.rules.reduced_motion)),
       this.button("plan-refresh", w.refresh, (e, cx2) => this.refresh(cx2), !busy, true, refreshTip),
     ];
     const held = errorTail(r, this.st ? this.st.err : "", !!(this.st && this.st.doc));
     const extra = [weeksNote, held, tail].filter((x) => x).join(" ");
-    const extraRow = this.mono(div().h(r.row_px).px(8).flex().items_center().truncate().tooltip(extra), 12, "warn").child(extra);
+    const extraRow = this.ui(div().h(r.row_px).px(8).flex().items_center().truncate().tooltip(extra), 12, "warn").child(extra);
     const chipRow = h_flex().id("plan-chips").h(r.chips_px).px(8).gap(6).items_center().flex_none().overflow_hidden().bg(this.tok("surface_raised"));
     chips.slice(0, MAX_ROOTS).forEach((c) => {
       chipRow.child(this.chipButton(c, !!sh.chip && c.folder === sh.chip.folder && c.name === sh.chip.name, chipState(r, c, sh.docOf(c)), cx));
@@ -760,17 +956,18 @@ export default class Plan extends View {
     const list = [];
     if (extra) list.push(extraRow);
     list.push(chipRow);
-    if (note) list.push(this.mono(div().p(10).tooltip(note), 13, "text_muted").child(note));
+    if (note) list.push(this.ui(div().p(10).tooltip(note), 13, "text_muted").child(note));
     else if (doc && doc.has_plan) list.push(this.renderGrid(doc));
     const open = openState(r, doc);
     const folder = sh.chip ? sh.chip.folder : "";
     const foot = doc && doc.has_plan ? [h_flex().h(r.row_px).flex_none().gap(8).items_center()
       .child(this.button("plan-open", w.open_plan, () => this.openInViewer(planFile(r, folder)), open.on && !!folder, true, open.reason))] : [];
-    const ui = { v_flex: v_flex, h_flex: h_flex, div: div, tok: (n) => this.tok(n) };
-    return fullLayout(ui, r.grid, {
-      id: "plan", head: head, list: list, detail: this.renderDetail(doc, sh, now), foot: foot, footRows: r.foot_rows,
-      footEmpty: this.mono(div().h(r.grid.row).flex().items_center().truncate().tooltip(w.foot_empty), 11, "text_muted").child(w.foot_empty),
-      detailPx: r.detail_px,
+    const ui = { v_flex: v_flex, h_flex: h_flex, div: div, tok: (n) => this.tok(n), style: this.rules.style };
+    return planLayout(ui, r.grid, {
+      id: "plan", head: head, grid: list, day: this.renderDetail(doc, sh, now), foot: foot, footRows: r.foot_rows, dayRows: r.day_rows, dayScroll: this.dayScroll,
+      footEmpty: this.ui(div().h(r.grid.row).flex().items_center().truncate().tooltip(w.foot_empty), 11, "text_muted").child(w.foot_empty),
+      onWheel: zoomWheelHandler(settings, this.base.zoom, run),
+      onWidth: (w, cx) => { if (Math.abs(w - this.winW) >= 1) { this.winW = w; cx.notify(); } },
     }).track_focus(this.focus)
       .on_mouse_down("back", () => this.back())
       .on_window_mouse_up("back", () => this.back())
@@ -854,7 +1051,7 @@ export default class Plan extends View {
         this.sel = { kind: "chip", date: d.date, title: d.title };
         cx2.notify();
       };
-      cell.child(this.mono(div().id("plan-chip-" + day.date + "-" + i).h(r.chip_px).flex_none().px(3).rounded(3).truncate().track_focus(this.fh("dchip-" + day.date + "-" + i))
+      cell.child(this.ui(div().id("plan-chip-" + day.date + "-" + i).h(r.chip_px).flex_none().px(3).rounded(3).truncate().track_focus(this.fh("dchip-" + day.date + "-" + i))
         .bg(picked ? this.tok("surface_raised") : this.tok("surface"))
         .hover((s) => s.bg(this.tok("surface_hover")))
         .tooltip(v.hover)
@@ -874,12 +1071,12 @@ export default class Plan extends View {
     const w = r.words;
     const box = [];
     if (!doc || !doc.has_plan) {
-      box.push(this.mono(div().tooltip(w.detail_hover), 12, "text_dim").child(w.select_date));
+      box.push(this.ui(div().tooltip(w.detail_hover), 12, "text_dim").child(w.select_date));
     } else {
       for (const l of detailRows(r, doc, this.sel, now)) {
         box.push(h_flex().min_h(r.row_px).gap(8).items_start()
-          .child(this.mono(div().w(80).flex_none(), 11, "text_muted").child(l[0]))
-          .child(this.mono(div().flex_1().min_w(0).tooltip(l[3] || l[1]), 12, l[2]).child(l[1])));
+          .child(this.ui(div().w(80).flex_none(), 11, "text_muted").child(l[0]))
+          .child(this.ui(div().flex_1().min_w(0).tooltip(l[3] || l[1]), 12, l[2]).child(l[1])));
       }
     }
     return box;

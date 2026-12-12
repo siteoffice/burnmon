@@ -11,18 +11,15 @@
   "tick_ms": 5000,
   "rerun_ms": 15000,
   "max_file_bytes": 1048576,
-  "row_px": 30,
-  "detail_px": 384,
   "foot_rows": 6,
   "outputs_px": 260,
   "grid": { "row": 22, "gap": 8 },
   "compact": { "max_rows": 5, "card_rows": 7 },
   "button_off_opacity": 0.45,
   "style": {
-    "font_mono": "JetBrains Mono",
     "label": { "size": 11, "colour": "text_muted" },
-    "card": { "radius": 9, "pad_x": 14, "bg": "surface_raised", "line_colour": "line" },
-    "button": { "radius": 4, "pad_x": 10, "h": 24, "size": 12 },
+    "card": { "pad_x": 14, "bg": "surface_raised", "line_colour": "line" },
+    "button": { "pad_x": 10 },
     "button_other": { "text": "text", "line_colour": "line" }
   },
   "file_words": { "written": "written", "edited": "edited", "gone": "gone" },
@@ -39,6 +36,11 @@
     "1": "znd files could not read",
     "2": "znd refused the call",
     "other": "znd stopped with exit {code}"
+  },
+  "view_words": {
+    "loading": "reading {source}", "partial": "Outputs read, some files not measured",
+    "error": "znd files not read", "error_todo": "Install znd from the catalog, then press Refresh",
+    "empty": "No outputs in 24 h"
   },
   "words": {
     "panel_label": "FILES",
@@ -59,7 +61,12 @@
     "znd_failed": "znd could not run",
     "bad_output": "znd printed a document this panel cannot read",
     "no_output": "znd printed nothing",
-    "no_outputs": "No agent wrote a file in the last 24 hours.",
+    "empty_help": "No agent wrote a file in the last 24 hours.",
+    "not_shown": "not shown",
+    "open_folder": "Open folder",
+    "off_no_folder": "no folder for this row",
+    "show_files": "Project files",
+    "label_folder": "FOLDER",
     "no_project": "No project is open. Open a terminal in a project folder.",
     "pick_folder": "Pick a folder",
     "pick_hint": "Herdr gave no project folder; pick one to list its files",
@@ -80,7 +87,7 @@
     "off_binary": "No preview: binary file",
     "off_peek": "znd would not read this file: {reason}",
     "refresh": "Refresh",
-    "foot_compact": "Press again: outputs, files and an overview",
+    "foot_compact": "Press again: full view",
     "foot_empty": "Pick a file or an output, then Open",
     "label_name": "NAME",
     "label_path": "PATH",
@@ -93,6 +100,6 @@
     "compact_line": "{word} | {name} | {age}",
     "count_word": "{n} {word}"
   },
-  "outputs_columns": ["kind", "file", "folder", "agent", "age"],
+  "outputs_columns": ["kind", "file", "age"],
   "files_columns": ["file", "size", "age"]
 }

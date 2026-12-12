@@ -34,7 +34,7 @@ var pureFns = []string{"pad2", "fmtExact", "fmtAge", "fill", "firstLine", "lastP
 	"rejectedText", "errorText", "failText", "pathNote", "isBusy", "runDue", "nextSlot", "acceptAnswer", "rootsOf", "stateView", "lastPassText",
 	"snapshotAgeSec", "stateLine", "projectRows", "briefRows", "listFooter", "detailRows", "openState", "inboxState", "briefFile", "inboxFile",
 	"viewerProps", "viewerSteps", "viewOpened", "keepSelection", "chipState", "emptyText", "ageOfDate", "midnightOf", "exactIso", "countsText", "briefKey", "waitLine", "oldestWaiting", "gridH",
-	"deadlineRows", "nearestDeadline", "deadlineState", "nextDeadlines", "parseDeadlines", "dayOf", "deadlinesStale"}
+	"deadlineRows", "nearestDeadline", "deadlineState", "nextDeadlines", "parseDeadlines", "dayOf", "deadlinesStale", "previewLines", "previewRows", "canPreview"}
 
 func fnSource(t *testing.T, src, name string) string {
 	t.Helper()
@@ -318,7 +318,7 @@ out.problem = emptyText(rules, { spaces: 1, root: root({ problem: "inbox file ov
 out.full = emptyText(rules, { spaces: 1, root: root() });`)
 	same(t, m, "notHub", `"No hub in this project. A hub holds 03_logs\\hub_inbox.md."`)
 	same(t, m, "noSpace", `"No project is open. Open a terminal in the hub folder."`)
-	same(t, m, "nothing", `"Nothing waits for the hub"`)
+	same(t, m, "nothing", `"Nothing new since the last pass"`)
 	same(t, m, "full", `""`)
 	if p := j(m, "problem"); !strings.Contains(p, "inbox file over 1 MiB") || !strings.Contains(p, "Run hub_inbox.py in the hub to write it again.") {
 		t.Errorf("problem text %s", p)
@@ -584,8 +584,8 @@ out.failed = waitLine(rules, { chips: [{ name: "hub", folder: "C:\ZND\hub" }], e
 	if got := j(m, "noFolder"); !strings.Contains(got, "No space has a folder") || strings.Contains(got, "reading") {
 		t.Errorf("folder-less spaces: %s", got)
 	}
-	same(t, m, "reading", `{"text":"reading","token":"text_muted"}`)
-	same(t, m, "failed", `{"text":"znd did not answer in 20 s","token":"warn"}`)
+	same(t, m, "reading", `{"text":"reading znd hub","token":"text_muted"}`)
+	same(t, m, "failed", `{"hover":"Install znd from the catalog, then press Refresh","text":"znd hub not read: znd did not answer in 20 s","token":"warn"}`)
 }
 
 // F3: two briefs of two projects with one file name are two rows with two keys.

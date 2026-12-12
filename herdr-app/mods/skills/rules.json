@@ -8,16 +8,13 @@
   "foot_rows": 6,
   "tick_ms": 5000,
   "rerun_after_ms": 60000,
-  "row_px": 30,
-  "detail_px": 384,
   "grid": { "row": 22, "gap": 8 },
   "compact": { "max_skills": 5, "card_rows": 11 },
   "button_off_opacity": 0.45,
   "style": {
-    "font_mono": "JetBrains Mono",
     "label": { "size": 11, "colour": "text_muted" },
-    "card": { "radius": 9, "pad_x": 14, "bg": "surface_raised", "line_colour": "line" },
-    "button": { "radius": 4, "pad_x": 10, "h": 24, "size": 12 },
+    "card": { "pad_x": 14, "bg": "surface_raised", "line_colour": "line" },
+    "button": { "pad_x": 10 },
     "button_other": { "text": "text", "line_colour": "line" }
   },
   "verdict_words": { "in use": "in use", "idle": "idle", "unused": "unused", "no data": "no data" },
@@ -46,6 +43,11 @@
     "idle": "Idle: no call inside the window, but one before it, or the file is newer than the window.",
     "unused": "Never called in the store, and the file is older than the window.",
     "no data": "No data: BurnMon's store could not be read, so no verdict is given."
+  },
+  "view_words": {
+    "loading": "reading {source}", "partial": "Skills read, some usage not measured",
+    "error": "znd skills not read", "error_todo": "Install znd from the catalog, then press Refresh",
+    "empty": "No skills found"
   },
   "words": {
     "disable": "Disable",
@@ -81,8 +83,8 @@
     "znd_failed": "znd could not run",
     "bad_output": "znd printed a document this panel cannot read",
     "no_output": "znd printed nothing",
-    "empty": "No skills found. Add one under .claude\\skills, or check the plugin list.",
-    "foot_compact": "Press again: every skill, its cost and use",
+    "empty_help": "Add one under .claude\\skills, or check the plugin list.",
+    "foot_compact": "Press again: full view",
     "open_skill": "Open skill",
     "no_path": "private skill, no path shown",
     "no_file": "no file for this skill",
@@ -107,5 +109,5 @@
     "label_all": "ALL TIME",
     "detail_hover": "Click a skill to see its path, its cost and its use"
   },
-  "columns": ["verdict", "skill", "source", "tokens", "calls", "sessions"]
+  "columns": ["verdict", "skill", "tokens"]
 }

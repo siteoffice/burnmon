@@ -29,7 +29,7 @@ func runRail(t *testing.T, scenario string) (calls []string, state map[string]st
 	src := readFile(t, "main.js")
 	var methods strings.Builder
 	for _, sig := range []string{"showCentre(child) {", "showPanel(panel, child) {", "pressRail(e, cx) {",
-		"toggleView(own, open) {", "backView(own) {", "keptView(own) {"} {
+		"toggleView(own, open) {", "backView(own) {", "keptView(own) {", "restorePanel() {"} {
 		methods.WriteString(method(t, src, sig))
 	}
 	js := `const store = {}; const calls = [];
@@ -120,21 +120,22 @@ func TestB22b4ThemeSettingsTwoPresses(t *testing.T) {
 // World: first press the world view, second press back to the cockpit and the view before it.
 func TestB22b4WorldTwoPresses(t *testing.T) {
 	calls, st := runRail(t, `press(SETTINGS); press(WORLD); press(WORLD);`)
-	if st["znd.view"] != "settings" || lastCall(calls) != "layout.select centre=settings" {
+	// Back ends with the dock panel put back (run B42, finding F1).
+	if st["znd.view"] != "settings" || lastCall(calls) != "layout.select panels=panel-waits" {
 		t.Errorf("view=%q last=%q, want back to settings", st["znd.view"], lastCall(calls))
 	}
 }
 
-// F2: the banner opens a panel while the world view shows. The cockpit shows again, so the view is the
-// one kept before the world view, and the next World press opens the world view (it is not lost).
-func TestB22b4BannerPanelOutOfWorldView(t *testing.T) {
-	calls, st := runRail(t, `press(SETTINGS); press(WORLD); t.showPanel("waits", "panel-waits"); press(WORLD);`)
-	if st["znd.view"] != "world" || lastCall(calls) != "layout.select body=world" {
-		t.Errorf("view=%q last=%q, want the world view shown again", st["znd.view"], lastCall(calls))
+// F2 (run B42): World is a centre child, so the banner opening a panel changes the dock only. The view stays
+// the world view, and the next World press goes back to the view kept before it.
+func TestB22b4BannerPanelBesideWorldView(t *testing.T) {
+	_, st := runRail(t, `press(SETTINGS); press(WORLD); t.showPanel("waits", "panel-waits");`)
+	if st["znd.view"] != "world" {
+		t.Errorf("after the banner press view=%q, want the world view to keep showing", st["znd.view"])
 	}
-	_, st = runRail(t, `press(SETTINGS); press(WORLD); t.showPanel("waits", "panel-waits");`)
-	if st["znd.view"] != "settings" {
-		t.Errorf("after the banner press view=%q, want settings (the centre child that shows)", st["znd.view"])
+	calls, st := runRail(t, `press(SETTINGS); press(WORLD); t.showPanel("waits", "panel-waits"); press(WORLD);`)
+	if st["znd.view"] != "settings" || lastCall(calls) != "layout.select panels=panel-waits" {
+		t.Errorf("view=%q last=%q, want back to settings", st["znd.view"], lastCall(calls))
 	}
 }
 

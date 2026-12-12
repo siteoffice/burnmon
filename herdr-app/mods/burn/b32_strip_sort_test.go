@@ -39,7 +39,7 @@ func runStripRows(t *testing.T, sessions string) stripOut {
 	js := `const rules = JSON.parse(require("fs").readFileSync("rules.json", "utf8"));
 ` + fns.String() + `
 const data = {units: [{project: "p", sessions: ` + sessions + `}], sessions: []};
-const out = stripRows(rules, detailRows(data, "p"));
+const out = stripRows(Object.assign({}, rules, {detail_rows: 8}), detailRows(data, "p"));
 console.log(JSON.stringify({shown: out.shown.map((s) => ({id: s.id, state: s.state, tokens: s.tokens, live: s.live})), more: out.more}));`
 	out, err := testexec.Command(node, "-e", js).CombinedOutput()
 	if err != nil {
@@ -107,8 +107,8 @@ func TestStripGroupOrderAndTokensInsideAGroup(t *testing.T) {
 func TestStripMoreLineCountsHiddenLiveRows(t *testing.T) {
 	// 3 hidden rows, all ended: "+3 more" with no live count.
 	o := runStripRows(t, b32Ten)
-	if o.More != "+3 more" {
-		t.Errorf("more = %q, want %q (the 3 hidden rows are ended)", o.More, "+3 more")
+	if o.More != "3 more below" {
+		t.Errorf("more = %q, want %q (the 3 hidden rows are ended)", o.More, "3 more below")
 	}
 	// 10 rows: 1 waiting, 8 live idle and 1 ended with the most tokens. The 3 hidden rows are 2 live and the
 	// ended one, so the line counts 2 live and no ended row shows.
@@ -119,8 +119,8 @@ func TestStripMoreLineCountsHiddenLiveRows(t *testing.T) {
 	}
 	sb.WriteString(`,{"id":"gone","state":"dormant","tokens":9999}]`)
 	o = runStripRows(t, sb.String())
-	if o.More != "+3 more (2 live)" {
-		t.Errorf("more = %q, want %q", o.More, "+3 more (2 live)")
+	if o.More != "3 more below (2 live)" {
+		t.Errorf("more = %q, want %q", o.More, "3 more below (2 live)")
 	}
 	for _, s := range o.Shown {
 		if s.ID == "gone" {

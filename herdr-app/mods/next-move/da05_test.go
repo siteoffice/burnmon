@@ -99,7 +99,7 @@ func TestDA05HeadLine(t *testing.T) {
 	}
 	for _, need := range []string{
 		"focused()", "agents()", "space_name", "agentName(", "head_words", "head_no_agent", "this.tok(",
-		"s.label", "toUpperCase()", "border_b(1)", `"line"`, ".truncate()", ".tooltip(", "font_family(s.font_mono)", ".px(12)",
+		"s.label", "toUpperCase()", "border_b(1)", `"line"`, ".truncate()", ".tooltip(", "textMono(", ".px(12)",
 	} {
 		if !strings.Contains(body, need) {
 			t.Errorf("renderHead lacks %q", need)

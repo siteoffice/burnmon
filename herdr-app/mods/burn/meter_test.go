@@ -109,7 +109,7 @@ func TestMeterViewOldFiguresCarryAsOf(t *testing.T) {
 func TestMeterViewNoFile(t *testing.T) {
 	for _, m := range []string{"null", "undefined"} {
 		r := runMeterView(t, m, "2026-12-10T10:10:00Z")
-		if len(r.Bars) != 0 || r.None != "5h and week: not measured" {
+		if len(r.Bars) != 0 || r.None != "5 h and week: not measured" {
 			t.Errorf("%s: %+v", m, r)
 		}
 		for _, want := range []string{"znd meter install --dry-run", "znd meter install --yes"} {
@@ -123,7 +123,7 @@ func TestMeterViewNoFile(t *testing.T) {
 // Files with no limit figure (a team or API account, spec A3) read "not measured" with a hover that says why.
 func TestMeterViewFilesWithoutLimits(t *testing.T) {
 	r := runMeterView(t, `{files: 2, sessions: [{session_id: "s", project: "p", context_pct: 5}]}`, "2026-12-10T10:10:00Z")
-	if len(r.Bars) != 0 || r.None != "5h and week: not measured" || !strings.Contains(r.Tip, "Pro, Max or Ultra") {
+	if len(r.Bars) != 0 || r.None != "5 h and week: not measured" || !strings.Contains(r.Tip, "Pro, Max or Ultra") {
 		t.Errorf("%+v", r)
 	}
 }

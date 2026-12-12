@@ -112,8 +112,8 @@ func TestDA03T1LayoutTree(t *testing.T) {
 			t.Errorf("node %q = type %s mod %s view %s px %d, want %s %s %s %d", w.id, x.Type, m, v, x.Size["px"], w.typ, w.mod, w.view, w.px)
 		}
 	}
-	if b := by["body"]; b.Type != "stack" || b.Active != "cockpit" || daKids(b) != "cockpit,world" {
-		t.Errorf("body = %s active %s children %s, want a stack on cockpit with cockpit,world", b.Type, b.Active, daKids(b))
+	if b := by["body"]; b.Type != "stack" || b.Active != "cockpit" || daKids(b) != "cockpit" {
+		t.Errorf("body = %s active %s children %s, want a stack on cockpit with cockpit only (World is a centre child, run B42)", b.Type, b.Active, daKids(b))
 	}
 	// DR.03 (F12): work and the right side sit in the row main, so one line is left to drag
 	if c := by["cockpit"]; c.Type != "row" || daKids(c) != "units-col,main" || parent["cockpit"] != "body" {
@@ -125,7 +125,7 @@ func TestDA03T1LayoutTree(t *testing.T) {
 	if w := by["work"]; w.Type != "column" || daKids(w) != "tabs,centre" {
 		t.Errorf("work = %s children %s, want a column of tabs,centre", w.Type, daKids(w))
 	}
-	if c := by["centre"]; c.Type != "stack" || c.Active != "terminals" || daKids(c) != "terminals,settings,waits,burn,git,rules,skills,machine,files,review,plan,hub-pass,run,themes" {
+	if c := by["centre"]; c.Type != "stack" || c.Active != "terminals" || daKids(c) != "terminals,settings,waits,burn,git,rules,skills,machine,files,review,plan,hub-pass,run,themes,world" {
 		t.Errorf("centre = %s active %s children %s", c.Type, c.Active, daKids(c))
 	}
 	if x := by["terminals"]; x.Type != "column" || daKids(x) != "head,term" || parent["terminals"] != "centre" {
@@ -134,7 +134,7 @@ func TestDA03T1LayoutTree(t *testing.T) {
 	if x := by["term"]; x.Content["tab"] != "active" {
 		t.Errorf("term content = %v, want the active tab", x.Content)
 	}
-	if p := by["panels"]; p.Type != "stack" || p.Active != "panel-waits" || p.Size["px"] != 0 || daKids(p) != "panel-waits,panel-burn,panel-git,panel-rules,panel-skills,panel-machine,panel-files,panel-review,panel-plan,panel-pass,panel-run,panel-soon" {
+	if p := by["panels"]; p.Type != "stack" || p.Active != "panel-waits" || p.Size["px"] != 0 || daKids(p) != "panel-waits,panel-burn,panel-git,panel-rules,panel-skills,panel-machine,panel-files,panel-review,panel-plan,panel-pass,panel-run,panel-soon,panel-world,panel-theme" {
 		t.Errorf("panels = %s active %s px %d children %s", p.Type, p.Active, p.Size["px"], daKids(p))
 	}
 	for _, id := range []string{"units-col", "rail", "panels"} {
@@ -199,16 +199,14 @@ func styleOf(t *testing.T, mod string) map[string]any {
 func TestDA03T2StyleBlock(t *testing.T) {
 	var want map[string]any
 	const spec = `{
-	  "font_mono": "JetBrains Mono",
-	  "font_ui": "",
 	  "label":    { "size": 11, "mono": true, "caps": true, "colour": "text_muted" },
 	  "sentence": { "size": 20, "weight": 600 },
 	  "question": { "size": 14 },
 	  "body":     { "size": 13 },
 	  "meta":     { "size": 11, "mono": true, "colour": "text_muted" },
 	  "unit":     { "size": 14, "weight": 500 },
-	  "card":     { "line": 1, "radius": 9, "pad_y": 12, "pad_x": 14, "gap": 8, "bg": "surface_raised", "line_colour": "line" },
-	  "button":   { "radius": 9, "pad_x": 12, "min_h": 32, "size": 13, "weight": 600, "focus_ring": 2 },
+	  "card":     { "line": 1, "pad_y": 12, "pad_x": 14, "gap": 8, "bg": "surface_raised", "line_colour": "line" },
+	  "button":   { "pad_x": 12, "weight": 600, "focus_ring": 2 },
 	  "button_main":  { "bg": "button", "text": "button_text" },
 	  "button_other": { "bg": "", "text": "text", "line_colour": "line" },
 	  "rail_entry":   { "min_h": 44, "radius": 6, "size": 11, "mono": true }
@@ -300,9 +298,9 @@ func TestDA03T6Banner(t *testing.T) {
 	src := readFile(t, "main.js")
 	body := fnBody(t, src, "  renderBanner(cx) {", "\n  // slowChild:")
 	for _, need := range []string{
-		"this.label(this.rules.banner_label)", "sentence_form", "s.sentence", "s.meta", "s.body",
-		"this.wordFor(item)", "fmtAge(", `"banner-act"`, "this.bannerBar(", `colour: "warn"`,
-		"this.rules.empty_banner", "longestWaiting(",
+		"this.label(this.rules.banner_label)", "s.sentence", "s.meta", "s.body",
+		"this.wordFor(raw)", `"banner-act"`, "this.bannerBar(", `colour: "warn"`,
+		"bannerState(", "longestWaiting(",
 	} {
 		if !strings.Contains(body, need) {
 			t.Errorf("renderBanner lacks %q", need)

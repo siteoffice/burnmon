@@ -33,6 +33,16 @@ func TestR12StripButtonSize(t *testing.T) {
 	if err := json.Unmarshal([]byte(readFile(t, "rules.json")), &r); err != nil {
 		t.Fatal(err)
 	}
+	// Run B36: the button height is the token file's, applyBase copies it into strip.button_px.
+	var tf struct {
+		Layout struct {
+			ButtonH int `json:"button_h"`
+		} `json:"layout"`
+	}
+	if err := json.Unmarshal([]byte(readFile(t, "../../tokens/znd.json")), &tf); err != nil {
+		t.Fatal(err)
+	}
+	r.Strip.ButtonPX = tf.Layout.ButtonH
 	if r.Strip.ButtonPX < 24 {
 		t.Errorf("strip.button_px = %d, want at least 24", r.Strip.ButtonPX)
 	}

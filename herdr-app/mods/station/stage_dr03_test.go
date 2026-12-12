@@ -60,8 +60,8 @@ func TestDR03DemoButtonReadsTheStageData(t *testing.T) {
 	if strings.Contains(pick, `t.kind === "place"`) {
 		t.Error("the demo button must not depend on the kind place alone")
 	}
-	if !strings.Contains(pick, ".when(t.demo,") {
-		t.Error("the demo button must follow the card flag t.demo")
+	if !strings.Contains(pick, "selScene.demo") {
+		t.Error("the demo button must follow the card flag demo of the selected scene")
 	}
 	for _, name := range []string{"building-site", "orbital-yard", "site-place"} {
 		if strings.Contains(load, name) || strings.Contains(pick, name) {

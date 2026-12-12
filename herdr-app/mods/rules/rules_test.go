@@ -362,7 +362,7 @@ func TestRunsOnlyZndRulesJSON(t *testing.T) {
 			t.Errorf("main.js names %s", bad)
 		}
 	}
-	if !strings.Contains(src, `import { View, div } from "gpui-kit";`) || !strings.Contains(src, `import { v_flex, h_flex } from "gpui-base";`) {
+	if !strings.Contains(src, `import { View, div } from "gpui-kit";`) || !strings.Contains(src, `import { v_flex, h_flex, ScrollHandle } from "gpui-base";`) {
 		t.Error("View and div come from gpui-kit, the flex helpers from gpui-base")
 	}
 }
@@ -470,8 +470,8 @@ func TestWiring(t *testing.T) {
 	if !strings.Contains(readFile(t, "main.js"), `["terminals", "settings", "burn", "git", "skills", "machine", "files", "run", "world"].indexOf(v)`) {
 		t.Error("Back must know the views it can return to, world included, and not rules")
 	}
-	if !regexp.MustCompile(`child === "world"[\s\S]{0,120}layout\.select", \{ stack: "body", child: "world"`).MatchString(readFile(t, "main.js")) {
-		t.Error("Back to the world view must select the body child world")
+	if strings.Contains(readFile(t, "main.js"), `child === "world"`) {
+		t.Error("Back to the world view goes through the centre path, with no body branch (run B42)")
 	}
 }
 
@@ -501,13 +501,13 @@ out.n2 = noticeOf(rules, s2).head; out.n1 = noticeOf(rules, s1); out.n0 = notice
 	if j("s4") != `["",70000,70000]` {
 		t.Errorf("a good run clears the error: %s", j("s4"))
 	}
-	if got := str(t, m, "n2"); got != "znd not found; install it from the catalog: program not found" {
+	if got := str(t, m, "n2"); got != "znd rules not read" {
 		t.Errorf("the notice must show the error with a report held: %q", got)
 	}
 	if m["n1"] != nil {
 		t.Errorf("a good report with rules has no notice: %v", m["n1"])
 	}
-	if got := str(t, m, "n0"); got != loadRules(t).Words["reading"] {
+	if got := str(t, m, "n0"); got != "reading znd rules" {
 		t.Errorf("no slot reads %q", got)
 	}
 }

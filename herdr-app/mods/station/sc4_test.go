@@ -737,7 +737,7 @@ func TestPickerSourceAndCalls(t *testing.T) {
 		t.Error("the picker asks no confirm: a look is undone with one more click")
 	}
 	th := fnBody(t, src, "  renderThemes(")
-	for _, need := range []string{"this.button(\"back\"", "on_window_mouse_up", "preview.png", "renderSkins(", "scene_current", "tooltip("} {
+	for _, need := range []string{"this.button(\"back\"", "on_window_mouse_up", "image(c.image)", "miniCockpit(", "theme_in_use", "tooltip("} {
 		if !strings.Contains(th, need) {
 			t.Errorf("renderThemes lacks %q (Back, mouse back, preview, skins section, current mark, hover)", need)
 		}
@@ -768,7 +768,7 @@ func TestLayoutHasThemesChild(t *testing.T) {
 	for _, c := range centre.Children {
 		ids = append(ids, c.ID)
 	}
-	if centre.Active != "terminals" || strings.Join(ids, ",") != "terminals,settings,waits,burn,git,rules,skills,machine,files,review,plan,hub-pass,run,themes" {
+	if centre.Active != "terminals" || strings.Join(ids, ",") != "terminals,settings,waits,burn,git,rules,skills,machine,files,review,plan,hub-pass,run,themes,world" {
 		t.Errorf("centre = active %q, children %v", centre.Active, ids)
 	}
 }

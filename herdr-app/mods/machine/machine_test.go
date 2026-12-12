@@ -329,8 +329,7 @@ out.n2 = noticeOf(rules, { quick: { doc: {os:"windows"}, err: "boom" } }).head; 
 	if str(t, m, "a") != "from znd machine, read 8 s ago, slow checks 4 min ago" || str(t, m, "b") != "from znd machine, read 8 s ago, slow checks not read yet" {
 		t.Errorf("source lines %q | %q", m["a"], m["b"])
 	}
-	w := loadRules(t).Words
-	if str(t, m, "n0") != w["reading"] || str(t, m, "n1") != "znd not found" || str(t, m, "n2") != "boom" || m["n3"] != nil {
+	if str(t, m, "n0") != "reading znd machine" || str(t, m, "n1") != "znd machine not read" || str(t, m, "n2") != "znd machine not read" || m["n3"] != nil {
 		t.Errorf("notices %v", m)
 	}
 }
@@ -436,7 +435,7 @@ func TestRunsOnlyTheTwoZndMachineCommands(t *testing.T) {
 			t.Errorf("main.js names %s", bad)
 		}
 	}
-	if !strings.Contains(src, `import { View, div } from "gpui-kit";`) || !strings.Contains(src, `import { v_flex, h_flex } from "gpui-base";`) {
+	if !strings.Contains(src, `import { View, div } from "gpui-kit";`) || !strings.Contains(src, `import { v_flex, h_flex, ScrollHandle } from "gpui-base";`) {
 		t.Error("View and div come from gpui-kit, the flex helpers from gpui-base")
 	}
 	for _, bad := range []string{".cmdline", "Cmdline", ".terms"} {
@@ -465,17 +464,16 @@ func TestFullViewSource(t *testing.T) {
 	}
 	// Rule 6 (run B27): the detail section keeps its fixed width from rules.json and the foot strip its rows, whatever
 	// they hold; both come from the shared layout.
-	for _, need := range []string{`detailPx: r.detail_px`, `footRows: r.foot_rows`, `fullLayout(ui, r.grid, {`} {
+	for _, need := range []string{`listPx: listColumnPx(`, `footRows: r.foot_rows`, `fullLayout(ui, r.grid, {`} {
 		if !strings.Contains(src, need) {
 			t.Errorf("main.js lacks the fixed size piece %q", need)
 		}
 	}
 	var fixed struct {
-		DetailPX int `json:"detail_px"`
 		FootRows int `json:"foot_rows"`
 	}
-	if err := json.Unmarshal([]byte(readFile(t, "rules.json")), &fixed); err != nil || fixed.DetailPX <= 0 || fixed.FootRows <= 0 {
-		t.Errorf("rules.json needs detail_px and foot_rows above zero: %+v %v", fixed, err)
+	if err := json.Unmarshal([]byte(readFile(t, "rules.json")), &fixed); err != nil || fixed.FootRows <= 0 {
+		t.Errorf("rules.json needs foot_rows above zero: %+v %v", fixed, err)
 	}
 }
 
@@ -498,14 +496,13 @@ out.ok = sourceLine(rules, q, { doc: {}, err: "", atMs: 60000 }, 300000);`)
 
 // Blind check B8.3 F9: the PATH sentence shows only when znd was not found.
 func TestPathSentenceOnlyWhenZndIsNotFound(t *testing.T) {
-	w := loadRules(t).Words
 	m := runJS(t, `out.a = noticeOf(rules, { quick: { doc: null, err: rules.words.no_znd + ": cannot find" } }).tail;
 out.b = noticeOf(rules, { quick: { doc: null, err: "znd stopped with exit 1: boom" } }).tail;
 out.c = noticeOf(rules, { quick: { doc: null, err: rules.words.timeout } }).tail;`)
-	if str(t, m, "a") != w["needs"] {
-		t.Errorf("a missing znd keeps the PATH sentence, got %q", m["a"])
+	if !strings.Contains(str(t, m, "a"), "Install znd from the catalog") {
+		t.Errorf("a missing znd keeps its to-do, got %q", m["a"])
 	}
-	if str(t, m, "b") != "" || str(t, m, "c") != "" {
+	if strings.Contains(str(t, m, "b"), "Install znd") || strings.Contains(str(t, m, "c"), "Install znd") {
 		t.Errorf("an exit or a timeout must not say znd is missing from the PATH: %q %q", m["b"], m["c"])
 	}
 }

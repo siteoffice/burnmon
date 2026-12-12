@@ -33,7 +33,7 @@ func readFile(t *testing.T, rel string) string {
 var pureFns = []string{"pad2", "fmtExact", "fmtAge", "fill", "firstLine", "lastPart", "parseDoc", "rejectedText", "errorText", "failText",
 	"isSetup", "isBusy", "runDue", "nextSlot", "acceptAnswer", "rowState", "rowsOf", "countsOf", "countLine", "runnerLine", "compactRows",
 	"emptyText", "detailRows", "textState", "projectsOf", "quickState", "startState", "openState", "argvOf", "confirmText", "actNotice",
-	"viewerSteps", "viewOpened", "gridH", "keepSelection"}
+	"viewerSteps", "viewOpened", "gridH", "keepSelection", "refusalReason", "noProjectText"}
 
 func fnSource(t *testing.T, src, name string) string {
 	t.Helper()
@@ -106,16 +106,16 @@ func TestWordsAndTokensAreTheOneFile(t *testing.T) {
 	if err := json.Unmarshal([]byte(readFile(t, "rules.json")), &r); err != nil {
 		t.Fatal(err)
 	}
-	for _, w := range []string{"ready", "working", "needs you", "done"} {
+	for _, w := range []string{"not built", "built", "working", "needs you", "done"} {
 		if r.StateWords[w] != w {
 			t.Errorf("state word %q reads %q in rules.json", w, r.StateWords[w])
 		}
 	}
-	if statewords.Word("ready") != r.StateWords["ready"] || statewords.Word("blocked") != r.StateWords["needs you"] {
-		t.Errorf("the word file reads ready %q and blocked %q", statewords.Word("ready"), statewords.Word("blocked"))
+	if statewords.Word("blocked") != r.StateWords["needs you"] {
+		t.Errorf("the word file reads blocked %q", statewords.Word("blocked"))
 	}
-	if len(r.StateWords) != 4 {
-		t.Errorf("%d state words, want 4", len(r.StateWords))
+	if len(r.StateWords) != 5 {
+		t.Errorf("%d state words, want 5", len(r.StateWords))
 	}
 	var tf struct {
 		Tokens map[string]string `json:"tokens"`
@@ -145,7 +145,7 @@ out.counts = countsOf(rules, l);
 out.tokens = [l.ready[0].token, l.flows[0].token, l.flows[1].token];
 `)
 	same(t, m, "flows", `[["needs you","lamp"],["working","kettle"]]`)
-	same(t, m, "ready", `[["ready","kettle","Kettle spec"],["ready","lamp","Lamp spec"]]`)
+	same(t, m, "ready", `[["not built","kettle","Kettle spec"],["not built","lamp","Lamp spec"]]`)
 	same(t, m, "counts", `{"needs":1,"ready":2,"working":1}`)
 	same(t, m, "tokens", `["state_idle","state_needs_you","state_working"]`)
 }
@@ -157,7 +157,7 @@ const c = countLine(rules, doc(), l, NOW - 12000, NOW);
 out.text = c.text; out.hover = c.hover.indexOf("read at 2026-12-11") === 0;
 out.aged = l.ready[0].age;
 `)
-	same(t, m, "text", `"Foreman at C:\\hub, read 12 s ago. 2 ready, 1 working, 1 needs you"`)
+	same(t, m, "text", `"Foreman at C:\\hub, read 12 s ago. 2 not built, 1 working, 1 needs you"`)
 	same(t, m, "hover", `true`)
 	same(t, m, "aged", `612`)
 }
@@ -170,7 +170,7 @@ out.paused = runnerLine(rules, doc({ runner: "paused" }));
 out.on = runnerLine(rules, doc());
 out.unknown = runnerLine(rules, doc({ runner: "unknown" }));
 `)
-	same(t, m, "top", `["needs you","ready","ready"]`)
+	same(t, m, "top", `["needs you","not built","not built"]`)
 	same(t, m, "paused", `"Foreman's runner is paused: the sprint starts after you resume it"`)
 	same(t, m, "on", `""`)
 }
@@ -242,7 +242,7 @@ out.openNone = openState(rules, null);
 out.openFlow = openState(rules, l.flows[1]);
 `)
 	same(t, m, "ready", `{"on":true,"reason":""}`)
-	if !strings.Contains(j(m, "none"), "select a ready spec first") || !strings.Contains(j(m, "flow"), `"on":false`) || !strings.Contains(j(m, "setup"), "Foreman is not set up") {
+	if !strings.Contains(j(m, "none"), "select a spec that is not built first") || !strings.Contains(j(m, "flow"), `"on":false`) || !strings.Contains(j(m, "setup"), "Foreman is not set up") {
 		t.Errorf("none %s flow %s setup %s", j(m, "none"), j(m, "flow"), j(m, "setup"))
 	}
 	same(t, m, "openReady", `{"on":true,"reason":""}`)
@@ -323,7 +323,7 @@ out.setup = [isSetup({ code: 5 }), isSetup({ code: 1 }), isSetup({ code: -1, rej
 	if !strings.Contains(j(m, "okStart"), "Flow started") || !strings.Contains(j(m, "okPaused"), "runner is paused") {
 		t.Errorf("okStart %s okPaused %s", j(m, "okStart"), j(m, "okPaused"))
 	}
-	if r := j(m, "refused"); !strings.Contains(r, "Foreman refused: refused: the project x has an active sprint (s)") || strings.Contains(r, "more") || !strings.Contains(r, `"refresh":false`) {
+	if r := j(m, "refused"); !strings.Contains(r, "Foreman refused: the project x has an active sprint (s)") || strings.Contains(r, "more") || !strings.Contains(r, `"refresh":false`) {
 		t.Errorf("refused = %s", r)
 	}
 	if r := j(m, "stopped"); !strings.Contains(r, "Foreman stopped the chain") || !strings.Contains(r, `"refresh":true`) || !strings.Contains(r, `"stop":"stopped: the chain stopped at gate"`) {
@@ -411,7 +411,7 @@ out.empty = emptyText(rules, doc({ ready: [], flows: [] }), rowsOf(rules, doc({ 
 out.full = emptyText(rules, doc(), rowsOf(rules, doc(), NOW, NOW));
 out.nodoc = emptyText(rules, null, { ready: [], flows: [] });
 `)
-	same(t, m, "empty", `"No spec is ready and no flow runs. Write a spec, or start a quick job below."`)
+	same(t, m, "empty", `"Every approved spec is built"`)
 	same(t, m, "full", `""`)
 	same(t, m, "nodoc", `""`)
 }
@@ -533,8 +533,9 @@ func TestFullViewHasHeadBodyAndAFootStripOfSixRowsWithTheQuickJobBar(t *testing.
 	if n := strings.Count(confirm, "rows.push("); n != 3 {
 		t.Errorf("the confirm strip pushes %d rows, want 3", n)
 	}
-	if n := strings.Count(rest, "rows.push("); n != 3 {
-		t.Errorf("the idle strip pushes %d rows, want 3", n)
+	// Run B43: the idle strip is one notice row three grid rows high, so a refusal of Foreman is read in full.
+	if n := strings.Count(rest, "rows.push("); n != 1 || !strings.Contains(rest, "h(g * 3)") {
+		t.Errorf("the idle strip pushes %d rows, want one notice row of three grid rows", n)
 	}
 	if !strings.Contains(foot, "h(g)") || !strings.Contains(foot, "const g = r.grid.row") {
 		t.Error("every foot row is one grid row high")

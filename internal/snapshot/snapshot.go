@@ -16,6 +16,7 @@ import (
 	"burnmon/internal/graph"
 	"burnmon/internal/live"
 	"burnmon/internal/meter"
+	"burnmon/internal/schema"
 	"burnmon/internal/sysmon"
 	"burnmon/internal/waits"
 )
@@ -170,6 +171,12 @@ type Snapshot struct {
 	// draws bars without the raw chart (which the file does not carry).
 	BurnChart BurnChart `json:"burn_chart"`
 
+	// Run B43, repair A6r, added to version 1 as an optional field only: the 5 hour token series per
+	// session (the shape of "znd live --json"), so the Herdr Burn sparklines work from the file in daily
+	// use. Left out when the writer read no events for it, and in files written before B43; a reader
+	// that does not know the field ignores it, and one that finds it missing says "not measured".
+	BurnSpark *BurnSpark `json:"burn_spark,omitempty"`
+
 	// Run B24, added to version 1 as a new field only: the plan limit figures and
 	// the context fill per session that "znd meter write" keeps. Left out when
 	// the writer read no meter file of the last 24 hours.
@@ -244,6 +251,10 @@ type Input struct {
 
 	// B24: the meter files of the last 24 hours (meter.Read); nil leaves meter out.
 	Meter *meter.Block
+
+	// Run B43: the events of the last SparkWindow, for burn_spark. nil leaves the field out; an empty,
+	// non-nil list writes burn_spark with no sessions (measured: none).
+	SparkEvents []schema.Event
 }
 
 func cost(usd, fx float64) Cost {
@@ -315,6 +326,10 @@ func Build(in Input) Snapshot {
 	s.BurnUnitsTotal = BurnUnitsTotal(s.BurnUnits)
 	s.BurnChart = BuildBurnChart(in.Live)
 	s.Meter = in.Meter
+	if in.SparkEvents != nil {
+		bs := BuildBurnSpark(in.SparkEvents, in.Now)
+		s.BurnSpark = &bs
+	}
 
 	var tokens, tokens30 int64
 	var usd, usd30 float64

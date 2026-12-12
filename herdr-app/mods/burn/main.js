@@ -9,8 +9,8 @@
 // factor, collector bound and interval, age and token units, words) live in
 // rules.json, which the Go tests check; this file only applies them.
 import { View, div } from "gpui-kit";
-import { v_flex, h_flex } from "gpui-base";
-import { appHome, home, exec, readTextFile, checking, theme, run, props, shared, setShared, terminals, window, spaces, panes, focused, agents, settings } from "herdr";
+import { v_flex, h_flex, ScrollHandle } from "gpui-base";
+import { appHome, home, exec, readTextFile, checking, theme, run, props, shared, setShared, terminals, window, spaces, panes, focused, agents, settings, fonts } from "herdr";
 
 // One slot holds the data of the whole mod, so the burn line and the Burn view
 // share one read and one collector run.
@@ -54,6 +54,15 @@ function fmtCost(rules, eur, noPrice) {
   const fig = rules.words.currency + " " + n.toFixed(2);
   if (!noPrice) return fig;
   return n > 0 ? fig + " + " + rules.words.no_price : rules.words.no_price;
+}
+
+// costShort is the cost as the cell of a row draws it (run B41): the figure whole, and the remark of a missing
+// price as one mark. The hover holds fmtCost, the full text.
+function costShort(rules, eur, noPrice) {
+  const n = Number(eur) || 0;
+  const fig = rules.words.currency + " " + n.toFixed(2);
+  if (!noPrice) return fig;
+  return n > 0 ? fig + " " + rules.words.no_price_mark : rules.words.no_price;
 }
 
 // costLabel is the label of a cost: the one BurnMon wrote, else the rules word.
@@ -119,6 +128,61 @@ function meterView(rules, meter, nowMs) {
     });
   }
   return out;
+}
+
+// lineSlots: which slots of the burn line fit (run B38). widths holds the estimated px of each slot; the order and the
+// slots that give way come from rules.json (line_slots, line_cut). When the slots are wider than the room, the source
+// text is cut first, then EUR per hour; the sessions and needs-you slot is never cut. hidden names what was cut.
+function lineSlots(rules, room, widths) {
+  const hidden = [];
+  let total = rules.line_slots.reduce((n, k) => n + (widths[k] || 0), 0);
+  for (const k of rules.line_cut) {
+    if (total > room) {
+      total -= widths[k] || 0;
+      hidden.push(k);
+    }
+  }
+  return { shown: rules.line_slots.filter((k) => hidden.indexOf(k) < 0), hidden: hidden };
+}
+
+// lineState: the burn line in five states (run B38). No data and an error: BurnMon Dev is closed (with what to do).
+// No data yet: "reading BurnMon". No session: "No sessions". A missing 5 h or week figure: the part that is not
+// measured. Else full. n is the number of sessions Herdr lists, nowMs the time of the draw.
+function lineState(rules, st, n, nowMs) {
+  const w = rules.chrome_words;
+  if (!st.data) {
+    // The cause is the collector's own words (znd missing, timed out), so the line never names the wrong program.
+    if (st.err && !isCollecting(rules, st, nowMs)) return { state: "error", text: w.burn_error, todo: w.burn_error_todo, cause: String(st.err), closed: "", parts: "" };
+    return { state: "loading", text: w.burn_loading, todo: "", cause: "", closed: "", parts: "" };
+  }
+  // Data that is not from a fresh BurnMon Dev snapshot (the collector gave it): BurnMon Dev is closed. The sentence
+  // is a part of the line that is never cut, whatever state the figures are in.
+  const closed = st.source === "file" ? "" : w.burn_error + ": " + w.burn_closed_todo;
+  const meter = st.data.meter;
+  const missing = Object.keys(rules.line_parts).filter((k) => !(meter && meter[k] && isFinite(Number(meter[k].pct))));
+  const parts = missing.length === 0 ? "" : missing.length === Object.keys(rules.line_parts).length ? w.burn_partial : fill(rules.line_part_one, { part: rules.line_parts[missing[0]] });
+  if (n === 0) return { state: "empty", text: w.burn_empty, todo: "", cause: "", closed: closed, parts: parts };
+  if (parts) return { state: "partial", text: parts, todo: "", cause: "", closed: closed, parts: parts };
+  return { state: "full", text: "", todo: "", cause: "", closed: closed, parts: "" };
+}
+
+// hostScale: the zoom factor of the host settings (1 when unreadable), the factor logicalWidth divides by.
+function hostScale(getSettings) {
+  try { return Number((getSettings() || {}).zoom) > 0 ? Number(getSettings().zoom) : 1; } catch (e) { return 1; }
+}
+
+// lineRoom: the px the slots of the burn line share. The window width is divided by the zoom factor (run B37 reads
+// the same logical width), then the padding and the gaps are taken off.
+function lineRoom(rules, winW, zoom) {
+  const z = Number(zoom) > 0 ? Number(zoom) : 1;
+  return winW / z - 2 * rules.line.pad - 8 * rules.line.gap;
+}
+
+// lineFixedPx: the estimated px of the parts that never give way: the two buttons and gaps, the BURN label, the text
+// of a missing 5 h or week figure and the closed sentence (estimate from the text length, line_char_px a character).
+function lineFixedPx(rules, label, parts, closed) {
+  const cp = rules.line_char_px;
+  return 2 * 80 + 2 * rules.line.gap + (String(label).length + String(parts).length + String(closed).length) * cp;
 }
 
 // stateWord is the word of a stage, from rules.json (UI rule 15); a stage the
@@ -298,6 +362,59 @@ function stripRows(rules, all) {
   return { shown: shown, more: more };
 }
 
+// orderUnits: the units of the Burn list, the top spender first (run B41). Cost in euro high first, a tie by tokens
+// high first, then the order of the input; a unit with no cost figure sorts last. Returns a new list.
+function orderUnits(units) {
+  const eur = (u) => (u.cost && isFinite(Number(u.cost.eur)) ? Number(u.cost.eur) : -Infinity);
+  const sorted = units.map((u, i) => ({ u: u, i: i }));
+  sorted.sort((a, b) => (eur(b.u) === eur(a.u) ? 0 : eur(b.u) > eur(a.u) ? 1 : -1) || (Number(b.u.tokens) || 0) - (Number(a.u.tokens) || 0) || a.i - b.i);
+  return sorted.map((x) => x.u);
+}
+
+// pickUnit: the unit the detail shows. The one picked, while it is still in the list; else the top unit, so the
+// detail is never empty while units exist; else "" (run B41).
+function pickUnit(ordered, selected) {
+  if (ordered.some((u) => u.project === selected)) return selected;
+  return ordered.length ? ordered[0].project : "";
+}
+
+// unitCells: the optional cells of a unit row by the width of the list column (run B41). State word, name and cost
+// always fit 232 px; the session count needs 300 px, the tokens per minute 360 px. What is left out is on the hover.
+function unitCells(listPx) {
+  return { sessions: listPx >= 300, tpm: listPx >= 360 };
+}
+
+// sparkFor: the 5 h token series of one session from burn_spark, or null when the document has none (an older znd) or
+// no entry for the session (run B41).
+function sparkFor(spark, id) {
+  const s = spark && spark.sessions ? spark.sessions[id] : null;
+  return Array.isArray(s) ? s : null;
+}
+
+// sparkBars: the bar heights in px for a series, scaled to the busiest bucket; a bucket with tokens is at least 1 px.
+// A missing series is null, which the row draws as the word "not measured". The mod scales, BurnMon counts (rule 16).
+function sparkBars(series, maxPx) {
+  if (!Array.isArray(series)) return null;
+  const max = Math.max.apply(null, series.map((v) => Number(v) || 0).concat([0]));
+  return series.map((v) => {
+    const n = Number(v) || 0;
+    return n > 0 && max > 0 ? Math.max(1, Math.round((n / max) * maxPx)) : 0;
+  });
+}
+
+// emptyWord: the sentence of a Burn list with no unit. "5 h" only when the 5 h series holds no session either, so the
+// sentence is never false; with no series (an older znd) the list is a 30 minute list and says so (run B41).
+function emptyWord(rules, spark) {
+  const none = spark && spark.sessions && Object.keys(spark.sessions).length === 0;
+  return none ? rules.words.no_sessions_5h : rules.words.no_sessions;
+}
+
+// barText: the text of a plan bar in the Burn detail: the value against its limit, then the reset time and, for an
+// old figure, its age (run B41). b is one bar of meterView.
+function barText(rules, b) {
+  return [fill(rules.words.bar_text, { name: b.name, pct: b.pct }), b.resets, b.as_of].filter((x) => x).join(", ");
+}
+
 // burnReads: whether a view of this mod shows, so the data timer may read. The burn line shows all the
 // time and keeps its timer, so the needs-you colour needs no panel open. The compact panel shows while the
 // panel column holds Burn; the full view shows while the centre stack holds Burn (run B26, step 6).
@@ -328,6 +445,10 @@ function normDoc(doc) {
     meter: doc.meter || null,
     // burn_chart: BurnMon's token total per 60 s slot of the last 30 minutes; the strip draws it as it is.
     chart: (doc.burn_chart && Array.isArray(doc.burn_chart.tokens)) ? doc.burn_chart.tokens : null,
+    // burn_spark: tokens per session over the last 5 h in 10 minute buckets, in the snapshot file (run B43) and in the
+    // document of "znd live --json"; null without it (an older file or znd). The Burn detail draws one sparkline per
+    // session from it.
+    spark: (doc.burn_spark && doc.burn_spark.sessions) ? doc.burn_spark : null,
     sessions: flatten(doc),
   };
 }
@@ -336,16 +457,143 @@ function normDoc(doc) {
 // body with the list left and the detail right, and a foot strip across the whole width at the bottom, footRows
 // grid rows high. The list and the detail each scroll inside themselves, both ways; the page never scrolls
 // (rule 11). parts: id, head (children of the head row), list, detail, foot (children of the foot strip),
-// footEmpty (the one muted line when foot is empty), footRows, detailPx. ui holds the gpui builders and tok.
+// footEmpty (the one muted line when foot is empty), footRows, listPx. ui holds the gpui builders and tok.
 function fullLayout(ui, grid, parts) {
   const foot = parts.foot && parts.foot.length > 0 ? parts.foot : [parts.footEmpty];
+  const more = moreBelow(parts.listScroll, grid.row + grid.gap);
+  const list = ui.v_flex().id(parts.id + "-list").flex_1().min_h(0).w_full().gap(grid.gap).overflow_y_scrollbar().children(parts.list);
+  if (parts.listScroll) list.track_scroll(parts.listScroll).on_scroll_wheel((e, cx) => cx.notify());
+  const detail = ui.v_flex().id(parts.id + "-detail").flex_1().min_w(0).h_full().overflow_y_scrollbar().children(parts.detail);
+  if (parts.detailScroll) detail.track_scroll(parts.detailScroll);
+  const col = ui.v_flex().id(parts.id + "-listcol").w(parts.listPx).flex_none().h_full().min_h(0).child(list);
+  if (more) col.child(textMono(ui.h_flex().id(parts.id + "-more").h(grid.row).flex_none().items_center().px(8), ui.style, 11, ui.tok("text_muted")).child(more));
   return ui.v_flex().id(parts.id + "-root").size_full().bg(ui.tok("surface"))
+    .on_scroll_wheel((e, cx) => { if (parts.onWheel) parts.onWheel(e, cx); })
+    .on_size_change((size, cx) => { if (parts.onWidth) parts.onWidth(size.width, cx); })
     .child(ui.h_flex().id(parts.id + "-head").h(grid.row + grid.gap).flex_none().px(grid.gap).gap(grid.gap).items_center().children(parts.head))
-    .child(ui.h_flex().id(parts.id + "-body").flex_1().min_h(0).gap(grid.gap).px(grid.gap)
-      .child(ui.v_flex().id(parts.id + "-list").flex_1().min_w(0).h_full().overflow_scrollbar().children(parts.list))
-      .child(ui.v_flex().id(parts.id + "-detail").w(parts.detailPx).flex_none().h_full().overflow_scrollbar().children(parts.detail)))
+    .child(ui.h_flex().id(parts.id + "-body").flex_1().min_h(0).gap(grid.gap).px(grid.gap).child(col).child(detail))
     .child(ui.v_flex().id(parts.id + "-foot").w_full().h((parts.footRows || 6) * grid.row).flex_none().px(grid.gap)
       .bg(ui.tok("surface_raised")).overflow_hidden().children(foot));
+}
+
+// Base helpers of run B36: sizes, fonts and the button colour come from the ZND token file, never from rules.json.
+// One copy per mod; the Go test TestBaseHelpersAreTheSameInEveryMod keeps the copies equal.
+function pickFont(list, known) {
+  const names = Array.isArray(list) ? list : [];
+  const have = Array.isArray(known) ? known : [];
+  for (const n of names) if (have.indexOf(n) >= 0) return n;
+  return names.length ? names[names.length - 1] : "";
+}
+// BASE_LAYOUT is the fallback for a token file with no layout block (an old znd.json in the app home). A Go test keeps
+// every value equal to the layout block of the token file.
+const BASE_LAYOUT = { grid_row: 22, grid_gap: 8, button_h: 24, button_min_w: 72, button_text: 12, radius_sm: 5, radius_card: 9 };
+// BASE_ZOOM is the fallback for a token file with no zoom block; a Go test keeps it equal to that block.
+const BASE_ZOOM = { min: 80, max: 150, step: 10 };
+function baseOf(tf) {
+  let known = [];
+  try { known = fonts() || []; } catch (e) { known = []; }
+  const f = (tf && tf.fonts) || {};
+  return { layout: Object.assign({}, BASE_LAYOUT, (tf && tf.layout) || {}), zoom: Object.assign({}, BASE_ZOOM, (tf && tf.zoom) || {}), ui: pickFont(f.ui, known), condensed: pickFont(f.condensed, known), mono: pickFont(f.mono, known) };
+}
+function applyBase(rules, base) {
+  const L = base.layout;
+  if (!rules) return;
+  rules.row_px = L.grid_row;
+  rules.chips_px = L.button_h + L.grid_gap;
+  const form = { h: L.button_h, min_h: L.button_h, min_w: L.button_min_w, radius: L.radius_sm, size: L.button_text };
+  const s = rules.style || (rules.style = {});
+  s.button = Object.assign({}, s.button, form);
+  s.chip = Object.assign({}, s.chip, form);
+  if (s.card) s.card.radius = L.radius_card;
+  s.font_mono = base.mono;
+  s.font_ui = base.ui;
+  s.font_cond = base.condensed;
+  if (rules.strip) rules.strip.button_px = L.button_h;
+}
+// Text kinds of the design (run B43, DESIGN.md Type): ui for what people read (sentences, labels, empty sentences),
+// condensed for list titles, mono for numbers, ages, counts, state words and region labels. A mod draws text through
+// one of these three and never names a font itself. style is rules.style, colour a resolved colour.
+function textUi(el, style, size, colour) { return el.text_size(size).font_family(style.font_ui).text_color(colour); }
+function textCond(el, style, size, colour) { return el.text_size(size).font_family(style.font_cond).text_color(colour); }
+function textMono(el, style, size, colour) { return el.text_size(size).font_family(style.font_mono).text_color(colour); }
+function listColumnPx(layout, width) {
+  const cols = (layout && layout.list_column) || [];
+  for (const c of cols) if (c.below === undefined || width < c.below) return c.px;
+  return cols.length ? cols[cols.length - 1].px : 300;
+}
+// logicalWidth: the window width divided by the zoom factor (run B37), the width every list column and the fold rule
+// read. win holds viewport_size, getSettings returns the settings with the zoom factor; fallback serves while the
+// window has no width (herdr-app check).
+function logicalWidth(win, getSettings, fallback) {
+  let w = 0;
+  let z = 1;
+  try { w = win.viewport_size().width; } catch (e) { w = 0; }
+  try { z = Number((getSettings() || {}).zoom); } catch (e) { z = 1; }
+  return (w > 0 ? w : fallback) / (z > 0 ? z : 1);
+}
+// zoomStepCommand: the host command for one Ctrl plus wheel step, or "" at the end of the range. range is the zoom
+// block of the token file (percent); zoom is the host factor (1 is 100 percent).
+function zoomStepCommand(deltaY, ctrl, zoom, range) {
+  if (!ctrl || !deltaY) return "";
+  const lo = ((range && range.min) || 80) / 100;
+  const hi = ((range && range.max) || 150) / 100;
+  if (deltaY > 0) return zoom < hi - 0.001 ? "app.zoom_in" : "";
+  return zoom > lo + 0.001 ? "app.zoom_out" : "";
+}
+// zoomWheelHandler: the wheel handler every root of the cockpit carries, so Ctrl plus wheel zooms the whole cockpit.
+// The deltas are gathered (run B43): one step per notch (a line delta of 1) or per 120 px of pixel delta, at most one
+// step per 100 ms, and a turn of the wheel the other way starts a new count. The count lives outside the handler, keyed
+// by getSettings, because a render makes a new handler. nowFn is the clock; a test passes its own.
+const zoomGathers = new Map();
+function zoomWheelHandler(getSettings, range, runCmd, nowFn) {
+  const clock = nowFn || (() => Date.now());
+  let g = zoomGathers.get(getSettings);
+  if (!g) { g = { sum: 0, lastMs: -1e9 }; zoomGathers.set(getSettings, g); }
+  return (e, cx) => {
+    if (!(e.modifiers && e.modifiers.control)) return;
+    const lines = e.delta_lines ? Number(e.delta_lines.y) : 0;
+    const dy = lines ? lines * 120 : (e.delta ? Number(e.delta.y) || 0 : 0);
+    if (!dy) return;
+    cx.stop_propagation();
+    if (g.sum !== 0 && (g.sum > 0) !== (dy > 0)) g.sum = 0;
+    g.sum += dy;
+    if (Math.abs(g.sum) < 120) return;
+    const dir = g.sum > 0 ? 1 : -1;
+    g.sum = 0;
+    const now = clock();
+    if (now - g.lastMs < 100) return;
+    let z = 1;
+    try { z = Number((getSettings() || {}).zoom); } catch (err) { z = 1; }
+    const c = zoomStepCommand(dir, true, z > 0 ? z : 1, range);
+    if (c) {
+      g.lastMs = now;
+      runCmd(c);
+    }
+  };
+}
+function tint(colour, alpha, fallback) {
+  return /^#[0-9a-fA-F]{6}$/.test(colour || "") ? colour + alpha : fallback;
+}
+function moreBelow(handle, pitch) {
+  if (!handle || !(pitch > 0)) return "";
+  let left = 0;
+  try { left = handle.content_size().height - handle.offset().y - handle.viewport_size().height; } catch (e) { return ""; }
+  if (!(left > 1)) return "";
+  return "{n} more below".replace("{n}", String(Math.ceil(left / pitch)));
+}
+
+// readingMark (run B44): a small mark that moves next to the words "reading <source>" while a read is open. It moves by
+// opacity only, which reduced motion keeps (DESIGN.md, Motion); with reduced motion on it stands still. It sits beside
+// the words and never over a whole section (DESIGN.md, never list). The caller passes its motion flag (this.motion).
+function isReading(text) { return /^reading\b/i.test(String(text || "")); }
+function readingMark(colour, motion) {
+  return div().w(6).h(6).flex_none().rounded(3).bg(colour)
+    .when(!motion, (el) => el.opacity(0.6))
+    // this.motion, passed in
+    .when(motion, (el) => el.opacity(0.25).loop("opacity", { from: 0.25, to: 1, period: 900, easing: "ease-out" }));
+}
+function readingText(text, colour, motion) {
+  return isReading(text) ? h_flex().gap(6).items_center().child(readingMark(colour, motion)).child(String(text)) : text;
 }
 
 export default class Burn extends View {
@@ -356,6 +604,11 @@ export default class Burn extends View {
     this.kind = given.view || "burn";
     this.rules = null;
     this.tokens = {};
+    this.base = baseOf(null);
+    this.winW = 1536;
+    this.lineW = 1536;
+    this.listScroll = ScrollHandle.new();
+    this.detailScroll = ScrollHandle.new();
     this.skins = {};
     this.radiusRef = 9;
     this.tokensOk = false;
@@ -363,7 +616,6 @@ export default class Burn extends View {
     this.busy = false;
     this.lastReadMs = 0;
     this.selected = "";
-    this.detail = "";
     this.fhs = {};
     this.fhSeen = {};
     this.fhPool = [];
@@ -382,6 +634,8 @@ export default class Burn extends View {
     this.rules = await readJson(appHome() + "/mods/burn/rules.json");
     const tf = await readJson(appHome() + "/tokens/znd.json");
     this.tokens = (tf && tf.tokens) || {};
+    this.base = baseOf(tf);
+    applyBase(this.rules, this.base);
     this.skins = (tf && tf.skins) || {};
     this.radiusRef = Number(tf && tf.radius_ref) || 9;
     this.tokensOk = !!(tf && tf.tokens);
@@ -528,7 +782,9 @@ export default class Burn extends View {
   // showWorld: the Station floor over the whole body, as the rail entry World does (plan 4.8).
   showWorld() {
     setShared("znd.view", "world");
-    run("layout.select", { stack: "body", child: "world" });
+    run("layout.select", { stack: "body", child: "cockpit" });
+    run("layout.select", { stack: "centre", child: "world" });
+    run("layout.select", { stack: "panels", child: "panel-world" });
   }
 
   // pressWorld: the World button toggles. It opens the world view; pressed while the world view shows, it
@@ -564,14 +820,16 @@ export default class Burn extends View {
   backView(own) {
     const child = this.keptView(own);
     setShared("znd.view", child);
-    // The value "world" is the body child; every other value is a centre child of the cockpit.
-    if (child === "world") {
-      run("layout.select", { stack: "body", child: "world" });
-      return;
-    }
     run("layout.select", { stack: "body", child: "cockpit" });
     run("layout.select", { stack: "centre", child: child });
+    if (own === "world" || own === "themes") this.restorePanel();
     if (child === "terminals") focusTerminal();
+  }
+
+  // restorePanel: the dock shows the panel the rail had before World or Theme took it (znd.panel.child, kept by the
+  // next-move mod when a panel entry is pressed). A copy of the method in the next-move and station mods.
+  restorePanel() {
+    run("layout.select", { stack: "panels", child: String(shared("znd.panel.child") || "panel-waits") });
   }
 
   // showThemes: the theme picker in the centre stack. Back there returns to the view that showed before it.
@@ -646,12 +904,12 @@ export default class Burn extends View {
   // label: a group label in the shared "label" style (rules.json style): mono capitals, 11 px.
   label(text, colour) {
     const s = this.rules.style;
-    return div().flex_none().text_size(s.label.size).font_family(s.font_mono).text_color(this.tok(colour || s.label.colour)).child(String(text).toUpperCase());
+    return textMono(div().flex_none(), s, s.label.size, this.tok(colour || s.label.colour)).child(String(text).toUpperCase());
   }
 
   // renderPanel: the compact Burn panel of the cockpit (cockpit plan 4.6). Head "BURN" with the source
   // word and age of the data. Card 1: one row per unit with its cost, at most panel_rows rows then
-  // "+N more". Card 2: "5h and week: not measured" (BurnMon has no such field) and the 30 minute strip,
+  // "+N more". Card 2: "5 h and week: not measured" (BurnMon has no such field) and the 30 minute strip,
   // which opens the full Burn view. It reads the same shared slot as the burn line; it never scrolls.
   renderPanel(cx) {
     const r = this.rules;
@@ -661,7 +919,9 @@ export default class Burn extends View {
     const now = Date.now();
     const card = () => v_flex().w_full().flex_none().px(s.card.pad_x).py(s.card.pad_y).gap(s.card.gap).rounded(this.rad(s.card.radius))
       .bg(this.tok(s.card.bg)).border_1().border_color(this.tok(s.card.line_colour));
-    const mono = (el, size, colour) => el.text_size(size).font_family(s.font_mono).text_color(this.tok(colour));
+    const mono = (el, size, colour) => textMono(el, s, size, this.tok(colour));
+    const ui = (el, size, colour) => textUi(el, s, size, this.tok(colour));
+    const cond = (el, size, colour) => textCond(el, s, size, this.tok(colour));
     const units = st.data ? st.data.units : [];
     const shown = units.slice(0, r.panel_rows);
     const rows = shown.map((u) => {
@@ -671,14 +931,16 @@ export default class Burn extends View {
       const name = u.project + (who ? ", " + who : "");
       const cost = fmtCost(r, u.cost && u.cost.eur, u.no_price);
       return h_flex().id("unit-row-" + u.project).h(r.row_px).gap(8).items_center()
-        .child(mono(div().flex_1().truncate().tooltip(name), 12, "text").child(name))
+        .child(div().w(8).h(8).flex_none().rounded(2).bg(this.tok(this.stateToken(u.state))))
+        .child(mono(div().w(r.state_cell_px).flex_none().truncate().tooltip(stateWord(r, u.state)), 11, "text_muted").child(stateWord(r, u.state)))
+        .child(cond(div().flex_1().truncate().tooltip(name), 12, "text").child(name))
         .child(mono(div().flex_none().tooltip(cost + " (" + costLabel(r, u.cost) + ")"), 12, "text").child(cost));
     });
     let unitsBody;
     if (!st.data) {
-      unitsBody = [mono(div().tooltip(st.err || ""), 12, "text_muted").child(isCollecting(r, st, now) ? w.collecting : w.no_burn_data)];
+      unitsBody = [ui(div().tooltip(st.err || ""), 12, "text_muted").child(isCollecting(r, st, now) ? w.collecting : w.no_burn_data)];
     } else if (units.length === 0) {
-      unitsBody = [mono(div(), 12, "text_muted").child(w.no_sessions)];
+      unitsBody = [ui(div(), 12, "text_muted").child(w.no_sessions)];
     } else {
       unitsBody = rows;
       if (units.length > shown.length) {
@@ -686,17 +948,19 @@ export default class Burn extends View {
       }
     }
     const word = headerWord(r, st, now);
-    return v_flex().id("burn-panel").size_full().p(12).gap(10)
+    return v_flex().id("burn-panel").size_full().on_scroll_wheel(zoomWheelHandler(settings, this.base.zoom, run)).p(12).gap(10)
       .child(h_flex().items_center().gap(8)
         .child(this.label(w.panel_label, "accent"))
         .child(div().flex_1())
         .child(mono(div().flex_none().truncate().tooltip(hoverText(st, st.data ? fmtExact(st.data.atMs) : "")), 11, "text_muted").child(word)))
       .child(card().children(unitsBody))
       .child(card()
-        .child(mono(div().truncate().tooltip(w.five_hour_week), 12, "text_muted").child(w.five_hour_week))
+        .child(ui(div().truncate().tooltip(w.five_hour_week), 12, "text_muted").child(w.five_hour_week))
         .child(mono(div().truncate().tooltip(st.data && st.data.burn ? fmtTokens(r, burnFigures(st.data.burn, w).perMin) + " " + w.tokens_per_minute + ", " + burnFigures(st.data.burn, w).word : ""), 12, "text").child(st.data && st.data.burn ? fmtTokens(r, burnFigures(st.data.burn, w).perMin) + " " + w.tokens_per_minute + ", " + burnFigures(st.data.burn, w).word : ""))
         // The strip has its own row, so the longer 30 minute words never push it past the card (Wilco, 2026-12-10).
-        .child(this.renderStrip(st.data ? st.data.chart : null)));
+        .child(this.renderStrip(st.data ? st.data.chart : null)))
+      // The hint that the strip above opens the full view, on one line (run B41).
+      .child(ui(div().flex_none().truncate().tooltip(w.press_again), 11, "text_muted").child(w.press_again));
   }
 
   // renderNoTokens: without the token file every tok() is the theme foreground,
@@ -718,17 +982,20 @@ export default class Burn extends View {
   // offTip on hover (the cockpit demo says "demo").
   button(id, label, onClick, enabled, other, offTip) {
     const on = enabled !== false;
+    const b = this.rules.style.button;
     const o = this.rules.style.button_other;
-    return div().id(id).h(24).px(10).flex().items_center().rounded(this.rad(4)).track_focus(this.fh(id))
-      .when(!other, (el) => el.bg(this.tok("button")))
-      .when(!!other, (el) => el.border_1().border_color(this.tok(o.line_colour)))
+    const accent = this.tok("accent");
+    const fill = tint(accent, "26", this.tok("surface_hover"));
+    return div().id(id).h(b.h).min_w(b.min_w).px(b.pad_x).flex().items_center().justify_center().flex_none().rounded(this.rad(b.radius)).track_focus(this.fh(id))
+      .border_1().border_color(other ? this.tok(o.line_colour) : accent)
+      .when(!other, (el) => el.bg(fill))
       .when(!on, (el) => el.opacity(this.rules.button_off_opacity))
-      .text_color(this.tok(other ? o.text : "button_text")).text_size(12)
+      .when(true, (el) => textUi(el, this.rules.style, b.size, other ? this.tok(o.text) : accent))
       .focus((s) => s.border_2().border_color(this.tok("text")))
       .when(!on && !!offTip, (el) => el.tooltip(offTip))
       .when(on, (el) => el
-        .hover((s) => s.bg(this.tok(other ? "surface_hover" : "accent")))
-        .active((s) => s.bg(this.tok("surface_selected")))
+        .hover((s) => s.bg(other ? this.tok("surface_hover") : tint(accent, "40", this.tok("surface_hover"))))
+        .active((s) => s.bg(other ? this.tok("surface_selected") : tint(accent, "59", this.tok("surface_selected"))))
         .on_click((e, cx) => onClick(e, cx))
         .on_key_down((e, cx) => {
           if (e.keystroke === "enter" || e.keystroke === "space") {
@@ -748,31 +1015,50 @@ export default class Burn extends View {
     const demo = this.demoOn();
     const dm = r.cockpit_demo;
     const now = Date.now();
-    const mono = (el, size, colour) => el.text_size(size).font_family(r.style.font_mono).text_color(this.tok(colour));
+    const mono = (el, size, colour) => textMono(el, r.style, size, this.tok(colour));
+    const ui = (el, size, colour) => textUi(el, r.style, size, this.tok(colour));
+    const cond = (el, size, colour) => textCond(el, r.style, size, this.tok(colour));
+    // The window width gives the room the slots share; a change redraws (run B38).
     const bar = h_flex().size_full().items_center().gap(r.line.gap).px(r.line.pad).bg(this.tok("surface"))
+      .on_size_change((size, cx2) => { if (Math.abs(size.width - this.lineW) >= 1) { this.lineW = size.width; cx2.notify(); } })
       .child(this.label(w.line_label));
-    // The 5h and week figure: the bars of the `meter` block (meterView), or the words w.five_hour_week
-    // ("not measured") with the hover that says how to switch the meter on. The cockpit demo draws the two
+    // The skin name opens the theme picker, "World" toggles the Station floor. Off in the demo. Nothing else sits on the right.
+    const buttons = [
+      div().flex_1().min_w(0),
+      this.button("line-skin", demo ? dm.skin : this.skinLabel(), () => this.showThemes(), !demo, true, w.demo).tooltip(demo ? w.demo : w.skin_tip),
+      // The World button shows its pressed look while the world view shows.
+      this.button("line-world", w.world_view, () => this.pressWorld(), !demo, true, w.demo)
+        .when(!demo && shared("znd.view") === "world", (el) => el.bg(this.tok("surface_selected")))
+        .tooltip(demo ? w.demo : w.world_tip),
+    ];
+    // "<N> sessions, <M> needs you" from Herdr's agents; the second part is red while M is above 0.
+    const list = agents() || [];
+    const n = demo ? dm.sessions : list.length;
+    const m = demo ? dm.needs_you : list.filter((a) => a.status === "blocked").length;
+    const view = demo ? { state: "full", text: "", todo: "", parts: "" } : lineState(r, st, n, now);
+    if (view.state === "error" || view.state === "loading") {
+      const said = view.state === "error" ? view.text + ": " + view.todo + (view.cause ? " (" + view.cause + ")" : "") : view.text;
+      return bar.child(ui(div().flex_1().min_w(0).truncate().tooltip(st.err || said), 12, view.state === "error" ? "warn" : "text_muted").child(readingText(said, this.tok("text_muted"), !this.rules.reduced_motion))).children(buttons.slice(1));
+    }
+    // The 5h and week figure: the bars of the `meter` block (meterView), and for a part that is not measured the
+    // words of lineState with the hover that says how to switch the meter on. The cockpit demo draws the two
     // fixed bars of Main.png in the accent colour.
     const pct = (name, value, note) => h_flex().flex_none().items_center().gap(8)
-      .child(mono(div(), 12, "text_muted").child(name))
+      .child(ui(div(), 12, "text_muted").child(name))
       .child(h_flex().w(r.bar.w).h(r.bar.h).flex_none().rounded(r.bar.h / 2).bg(this.tok("line"))
         .child(div().h(r.bar.h).w(Math.round((r.bar.w * value) / 100)).rounded(r.bar.h / 2).bg(this.tok("accent"))))
       .child(mono(div(), 12, "text").child(value + "%"))
-      .when(!!note, (el) => el.child(mono(div().flex_none().tooltip(note), 12, "text_dim").child(note)));
+      .when(!!note, (el) => el.child(ui(div().flex_none().tooltip(note), 12, "text_dim").child(note)));
     if (demo) {
       bar.child(pct(w.five_hour_short, dm.five_hour_pct)).child(pct(w.week_short, dm.week_pct));
     } else {
       const mv = meterView(r, st.data ? st.data.meter : null, now);
-      if (mv.bars.length === 0) {
-        bar.child(mono(div().flex_none().tooltip(mv.tip), 12, "text_muted").child(mv.none));
-      }
       for (const b of mv.bars) {
         bar.child(pct(b.name, b.pct, [b.resets, b.as_of].filter((x) => x).join(", ")));
       }
+      if (view.parts) bar.child(ui(div().flex_none().tooltip(mv.tip), 12, "text_muted").child(view.parts));
     }
-    // The cost with its label, as before. With no data the line says so, in the warn colour. The cost text
-    // gives way first, so nothing overlaps at 60 percent width (R12).
+    // The cost with its label. With no data the line says so, in the warn colour.
     let costText;
     if (demo) {
       costText = dm.cost;
@@ -780,29 +1066,39 @@ export default class Burn extends View {
       const bf = burnFigures(st.data.burn, w);
       costText = fmtCost(r, bf.cost && bf.cost.eur) + " " + bf.word + " (" + costLabel(r, bf.cost) + ")";
     }
-    if (costText) {
-      bar.child(mono(div().min_w(0).truncate().tooltip(costText), 12, "text_muted").child(costText));
-    } else {
-      const text = isCollecting(r, st, now) ? w.collecting : w.no_burn_data;
-      bar.child(mono(div().min_w(0).truncate().tooltip(st.err || text), 12, "warn").child(text));
-    }
-    // "<N> sessions, <M> needs you" from Herdr's agents; the second part is red while M is above 0.
-    const list = agents() || [];
-    const n = demo ? dm.sessions : list.length;
-    const m = demo ? dm.needs_you : list.filter((a) => a.status === "blocked").length;
-    bar.child(h_flex().flex_none().items_center()
-      .child(mono(div(), 12, "text_muted").child(fill(n === 1 ? w.session_line : w.sessions_line, { n: n })))
-      .child(mono(div(), 12, m > 0 ? "state_needs_you" : "text_muted").child(fill(w.needs_you_line, { m: m }))));
+    const sessionsText = view.state === "empty" ? view.text + ", " : fill(n === 1 ? w.session_line : w.sessions_line, { n: n });
+    const needsText = fill(w.needs_you_line, { m: m });
     const word = demo ? w.demo : headerWord(r, st, now);
-    bar.child(mono(div().flex_none().tooltip(hoverText(st, st.data ? fmtExact(st.data.atMs) : "")), 12, "text_dim").child(word));
-    // Right: the skin name opens the theme picker, "World" toggles the Station floor. Off in the demo.
-    return bar
-      .child(div().flex_1().min_w(0))
-      .child(this.button("line-skin", demo ? dm.skin : this.skinLabel(), () => this.showThemes(), !demo, true, w.demo).tooltip(demo ? w.demo : w.skin_tip))
-      // The World button shows its pressed look while the world view shows.
-      .child(this.button("line-world", w.world_view, () => this.pressWorld(), !demo, true, w.demo)
-        .when(!demo && shared("znd.view") === "world", (el) => el.bg(this.tok("surface_selected")))
-        .tooltip(demo ? w.demo : w.world_tip));
+    // When the slots do not fit, the source text is cut first, then EUR per hour; the needs-you count never (run B38).
+    // Widths are estimates from the text length (inferred: no text measure in the host API).
+    const cp = r.line_char_px;
+    const bars = demo ? 2 : meterView(r, st.data ? st.data.meter : null, now).bars.length;
+    const widths = {
+      bar5: bars >= 1 ? r.bar.w + 60 : 0, barWeek: bars >= 2 ? r.bar.w + 60 : 0,
+      eur: String(costText || "").length * cp, sessions: (sessionsText.length + needsText.length) * cp, source: String(word).length * cp,
+      fixed: lineFixedPx(r, w.line_label, view.parts, view.closed),
+    };
+    // The width from the host is in window px; the host scale makes the text wider than the estimate (run B37).
+    const room = lineRoom(r, this.lineW || 1536, hostScale(settings));
+    const fit = lineSlots(r, room, widths);
+    const hiddenTip = fit.hidden.map((k) => (k === "source" ? word : costText)).filter((x) => x).join(" | ");
+    if (fit.shown.indexOf("eur") >= 0) {
+      if (costText) {
+        bar.child(mono(div().min_w(0).truncate().tooltip(costText), 12, "text_muted").child(costText));
+      } else {
+        const text = isCollecting(r, st, now) ? w.collecting : w.no_burn_data;
+        bar.child(ui(div().min_w(0).truncate().tooltip(st.err || text), 12, "warn").child(text));
+      }
+    }
+    bar.child(h_flex().flex_none().items_center().tooltip(hiddenTip)
+      .child(mono(div(), 12, "text_muted").child(sessionsText))
+      .child(mono(div(), 12, m > 0 ? "state_needs_you" : "text_muted").child(needsText)));
+    // BurnMon Dev closed and what to do: never cut, next to the needs-you count.
+    if (view.closed) bar.child(ui(div().flex_none().tooltip(view.closed), 12, "warn").child(view.closed));
+    if (fit.shown.indexOf("source") >= 0) {
+      bar.child(mono(div().flex_none().tooltip(hoverText(st, st.data ? fmtExact(st.data.atMs) : "")), 12, "text_dim").child(word));
+    }
+    return bar.children(buttons);
   }
 
   // renderStrip is the 30 minute strip of the burn line: strip.bars bars drawn as
@@ -832,9 +1128,9 @@ export default class Burn extends View {
     let inner;
     if (chart === null) {
       // No burn_chart in the document: an older BurnMon or znd wrote it (UI rule 20).
-      inner = box.items_center().child(div().flex_1().truncate().text_size(11).text_color(this.tok("warn")).tooltip(r.words.history_needs_newer).child(r.words.history_needs_newer));
+      inner = box.items_center().child(div().flex_1().truncate().when(true, (el) => textUi(el, this.rules.style, 11, this.tok("warn"))).tooltip(r.words.history_needs_newer).child(r.words.history_needs_newer));
     } else if (points < s.min_points) {
-      inner = box.items_center().child(div().flex_1().truncate().text_size(11).text_color(this.tok("text_dim")).tooltip(hover).child(r.words.collecting_history));
+      inner = box.items_center().child(div().flex_1().truncate().when(true, (el) => textUi(el, this.rules.style, 11, this.tok("text_dim"))).tooltip(hover).child(r.words.collecting_history));
     } else {
       const max = Math.max.apply(null, list.map((v) => Number(v) || 0));
       const bars = [];
@@ -846,7 +1142,7 @@ export default class Burn extends View {
       inner = box.children(bars);
     }
     return div().id("burn-strip").w_full().max_w(s.bars * (s.bar_px + s.gap_px) + 12).px(4).h(s.button_px).flex_none().flex().items_center().justify_center()
-      .rounded(4).track_focus(this.fh("burn-strip")).tab_index(0).border_2()
+      .rounded(this.rules.style.button.radius).track_focus(this.fh("burn-strip")).tab_index(0).border_2()
       .border_color(this.tok(on ? "surface_raised" : "surface"))
       .bg(this.tok(on ? "surface_raised" : "surface")).opacity(on ? 1 : 0.6)
       .focus((st) => st.border_color(this.tok("text")))
@@ -871,6 +1167,11 @@ export default class Burn extends View {
     const now = Date.now();
     const units = st.data ? st.data.units : [];
     const counts = st.data ? this.terminalCounts(units) : {};
+    // The top spender first, and the top unit picked on open, so the detail is never empty (run B41).
+    const ordered = orderUnits(units);
+    this.selected = pickUnit(ordered, this.selected);
+    const listPx = listColumnPx(this.base.layout, logicalWidth(window, settings, this.winW));
+    const cells = unitCells(listPx);
     // The total is BurnMon's burn_units_total (Q9); the mod sums nothing. A file from a
     // BurnMon that does not write it has no total, and the header then says there is no data.
     const tot = st.data ? st.data.total : null;
@@ -883,128 +1184,133 @@ export default class Burn extends View {
       ? w.total + ": " + fmtTokens(r, tokens) + " tokens  |  " + fmtCost(r, eur, anyNoPrice) + " (" + label + ")"
       : (isCollecting(r, st, Date.now()) ? w.collecting : w.no_burn_data) + " (" + label + ")";
     const head = [
-      this.button("back", w.back, () => this.showTerminals()),
-      div().flex_1().truncate().text_size(13).text_color(this.tok("text")).tooltip(headText).child(headText),
-      div().text_size(12).text_color(this.tok("text_dim")).tooltip(hoverText(st, st.data ? fmtExact(st.data.atMs) : "")).child(headerWord(r, st, now)),
+      this.button("back", w.back, () => this.showTerminals(), true, true),
+      div().flex_1().truncate().when(true, (el) => textUi(el, this.rules.style, 13, this.tok("text"))).tooltip(headText).child(headText),
+      div().when(true, (el) => textMono(el, this.rules.style, 12, this.tok("text_dim"))).tooltip(hoverText(st, st.data ? fmtExact(st.data.atMs) : "")).child(headerWord(r, st, now)),
     ];
 
     let body;
     if (!st.data) {
       body = [
-        div().p(10).text_size(13).text_color(this.tok("warn")).child(isCollecting(r, st, Date.now()) ? w.collecting : w.no_burn_data),
-        div().px(10).text_size(12).text_color(this.tok("text_muted")).tooltip(st.err || "").child(
+        div().p(10).when(true, (el) => textUi(el, this.rules.style, 13, this.tok("warn"))).child(isCollecting(r, st, Date.now()) ? w.collecting : w.no_burn_data),
+        div().px(10).when(true, (el) => textUi(el, this.rules.style, 12, this.tok("text_muted"))).tooltip(st.err || "").child(
           w.needs + "  |  " + home() + "/.burnmon/snapshot.json  |  " + r.collector.program + " " + r.collector.argv.join(" ") + (st.err ? "  |  " + st.err : "")),
       ];
     } else if (units.length === 0) {
-      body = [div().p(10).text_size(13).text_color(this.tok("text_muted")).child(w.no_sessions)];
+      body = [div().p(10).when(true, (el) => textUi(el, this.rules.style, 13, this.tok("text_muted"))).child(emptyWord(r, st.data.spark))];
     } else {
-      body = [this.renderColumns()].concat(units.map((u) => this.renderUnit(u, counts[u.project] || 0, st, now)));
+      body = ordered.map((u) => this.renderUnit(u, counts[u.project] || 0, st, now, cells));
     }
-    // The shared layout of run B27: the head row, the unit rows left, the figures of the window right, and the
-    // foot strip across the full width (the sessions of the picked unit, or the one muted line).
-    const ui = { v_flex: v_flex, h_flex: h_flex, div: div, tok: (n) => this.tok(n) };
+    // The shared layout of run B27: the head row, the unit rows left, the sessions of the picked unit right, and the
+    // foot strip across the full width (run B41: only the button that names BurnMon Dev).
+    const ui = { v_flex: v_flex, h_flex: h_flex, div: div, tok: (n) => this.tok(n), style: this.rules.style };
     return fullLayout(ui, r.grid, {
-      id: "burn", head: head, list: body, detail: this.renderWindow(st, now), foot: this.renderDetail(st), footRows: r.foot_rows,
-      footEmpty: div().h(r.grid.row).flex().items_center().text_size(11).text_color(this.tok("text_muted")).tooltip(w.foot_empty).child(w.foot_empty),
-      detailPx: r.detail_px,
+      id: "burn", head: head, list: body, detail: this.renderWindow(st, now), foot: this.renderFoot(), footRows: r.foot_rows,
+      footEmpty: div().h(r.grid.row).flex().items_center().when(true, (el) => textUi(el, this.rules.style, 11, this.tok("text_muted"))).tooltip(w.foot_empty).child(w.foot_empty),
+      listPx: listPx, onWheel: zoomWheelHandler(settings, this.base.zoom, run), listScroll: this.listScroll, detailScroll: this.detailScroll,
+      onWidth: (w, cx) => { if (Math.abs(w - this.winW) >= 1) { this.winW = w; cx.notify(); } },
     }).track_focus(this.focus)
       .on_mouse_down("back", () => this.showTerminals())
       // Rule 14: the mouse back button acts anywhere in the window while this view shows
       // (on_window_mouse_up, DOCUMENTED in gpui-kit.d.ts; the zone handler above stays).
       .on_window_mouse_up("back", () => this.showTerminals())
       .on_key_down((e, cx2) => {
+        // Escape goes back to the top unit.
         if (e.keystroke === "escape") {
           this.selected = "";
-          this.detail = "";
           cx2.notify();
         }
       });
   }
 
-  // renderWindow: the children of the detail section, the figures of the 30 minute window: the rate, the cost and
-  // the number of units, each as a label and a value. A document of an older BurnMon names its 5 minute window.
+  // renderWindow: the children of the detail section (run B41). The 5 h bar and the week bar over the full detail
+  // width, each with its value against its limit; under them the sessions of the selected unit (renderDetail). With
+  // no meter block the one line "5 h and week: not measured" with the hover that says how to switch the meter on.
   renderWindow(st, now) {
     const r = this.rules;
     const w = r.words;
-    const line = (a, b, tip) => h_flex().min_h(r.row_px).gap(8).items_start()
-      .child(div().w(70).flex_none().text_size(11).text_color(this.tok("text_muted")).child(a))
-      .child(div().flex_1().text_size(12).text_color(this.tok("text")).tooltip(tip || b).child(b));
-    if (!st.data || !st.data.burn) return [div().text_size(12).text_color(this.tok("text_dim")).child(w.no_burn_data)];
-    const bf = burnFigures(st.data.burn, w);
-    const rows = [
-      line(bf.word, fmtTokens(r, bf.perMin) + " " + w.tokens_per_minute),
-      line(w.cost_short, fmtCost(r, bf.cost && bf.cost.eur, st.data.total && st.data.total.no_price), costLabel(r, bf.cost)),
-      line(w.units, String(st.data.units.length)),
-    ];
-    return rows;
+    if (!st.data) return [div().when(true, (el) => textUi(el, this.rules.style, 12, this.tok("text_dim"))).child(w.no_burn_data)];
+    const mv = meterView(r, st.data.meter, now);
+    const bars = mv.bars.map((b) => {
+      const text = barText(r, b);
+      return v_flex().id("burn-bar-" + b.name).w_full().flex_none().gap(2).py(4)
+        .child(div().w_full().truncate().when(true, (el) => textMono(el, this.rules.style, 12, this.tok("text"))).tooltip(text).child(text))
+        .child(h_flex().w_full().h(r.bar.h).rounded(r.bar.h / 2).bg(this.tok("line"))
+          .child(div().h(r.bar.h).w(b.pct + "%").rounded(r.bar.h / 2).bg(this.tok("accent"))));
+    });
+    const top = bars.length > 0 ? bars : [div().w_full().h(r.row_px).flex().items_center().truncate().when(true, (el) => textUi(el, this.rules.style, 12, this.tok("text_muted"))).tooltip(mv.tip).child(mv.none)];
+    return top.concat(this.renderDetail(st));
   }
 
-  renderColumns() {
-    const r = this.rules;
-    const cell = (text, width) => {
-      const d = div().text_size(12).text_color(this.tok("text_dim")).child(text);
-      return width ? d.w(width) : d.flex_1();
-    };
-    const c = r.columns;
-    return h_flex().h(r.row_px).px(8).gap(8).items_center().bg(this.tok("surface_raised"))
-      .child(div().w(8))
-      .child(cell(c[1]))
-      .child(cell(c[2], 110))
-      .child(cell(c[3], 70))
-      .child(cell(c[4], 112))
-      .child(cell(c[5], 96))
-      .child(cell(c[6], 90));
-  }
-
-  renderUnit(u, count, st, now) {
+  renderUnit(u, count, st, now, cells) {
     const r = this.rules;
     const w = r.words;
     const ageSec = (Number(u.age_seconds) || 0) + Math.max(0, (now - st.data.atMs) / 1000);
     const terms = count >= 2 ? count + " " + w.shared : String(count);
     const costText = fmtCost(r, u.cost && u.cost.eur, u.no_price);
-    return h_flex().id("unit-" + u.project).h(r.row_px).px(8).gap(8).items_center()
+    const perMinFig = fmtTokens(r, (Number(u.tokens) || 0) / 30);
+    const perMin = perMinFig + " " + w.tokens_per_minute;
+    const perMinShort = perMinFig + w.per_min_short;
+    // What a narrow list leaves out of the row is on the hover: sessions, terminals, tokens per minute, last activity.
+    const tip = [u.project, costText + " (" + ((u.cost && u.cost.label) || "") + ")", perMin, u.session_count + " " + w.sessions, terms + " " + w.terminals, fmtAge(r, ageSec)].join(" | ");
+    return h_flex().id("unit-" + u.project).h(r.row_px).px(8).gap(8).items_center().tooltip(tip)
       .bg(this.selected === u.project ? this.tok("surface_selected") : this.tok("surface"))
       .hover((s) => s.bg(this.tok("surface_hover")))
-      // A single click opens the sessions of the unit; a second click closes them (rule 13).
+      // A single click shows the sessions of the unit in the detail (rule 13).
       .on_click((e, cx2) => {
         this.selected = u.project;
         this.focus.focus();
-        this.detail = this.detail === u.project ? "" : u.project;
         cx2.notify();
       })
-      .child(div().w(8).h(8).rounded(2).bg(this.tok(this.stateToken(u.state))).tooltip(stateWord(r, u.state)))
-      .child(div().flex_1().truncate().text_size(13).text_color(this.tok("text")).tooltip(u.project).child(u.project))
-      .child(div().w(110).truncate().text_size(12).text_color(this.tok("text_muted")).tooltip(terms).child(terms))
-      .child(div().w(70).text_size(12).text_color(this.tok("text_muted")).child(String(u.session_count)))
-      .child(div().w(112).text_size(12).text_color(this.tok("text")).tooltip(String(u.tokens)).child(fmtTokens(r, u.tokens)))
-      .child(div().w(96).truncate().text_size(12).text_color(this.tok("text")).tooltip(costText + " (" + ((u.cost && u.cost.label) || "") + ")").child(costText))
-      .child(div().w(90).text_size(12).text_color(this.tok("text_dim")).tooltip(fmtExact(Date.parse(u.last_activity))).child(fmtAge(r, ageSec)));
+      .child(div().w(8).h(8).flex_none().rounded(2).bg(this.tok(this.stateToken(u.state))))
+      .child(div().w(r.state_cell_px).flex_none().when(true, (el) => textMono(el, this.rules.style, 11, this.tok("text_muted"))).child(stateWord(r, u.state)))
+      .child(textCond(div().flex_1().min_w(0).truncate(), this.rules.style, 13, this.tok("text")).tooltip(u.project).child(u.project))
+      .when(cells.tpm, (el) => el.child(div().w(r.tpm_cell_px).flex_none().truncate().when(true, (el) => textMono(el, this.rules.style, 12, this.tok("text_muted"))).tooltip(perMin).child(perMinShort)))
+      .when(cells.sessions, (el) => el.child(div().w(r.sessions_cell_px).flex_none().when(true, (el) => textMono(el, this.rules.style, 12, this.tok("text_muted"))).child(String(u.session_count))))
+      .child(div().w(r.cost_cell_px).flex_none().truncate().when(true, (el) => textMono(el, this.rules.style, 12, this.tok("text"))).tooltip(costText).child(costShort(r, u.cost && u.cost.eur, u.no_price)));
   }
 
-  // The children of the foot strip: the sessions of the picked unit, at most detail_rows rows. Empty, the one
-  // muted line of the strip says what to do.
+  // renderFoot: the children of the foot strip (run B41). Empty since run B43: no mod starts a program besides the
+  // collector, so the old "Open BurnMon Dev" button did nothing and left. A closed BurnMon Dev is said by the burn
+  // line and the Burn empty sentence; the strip shows its one muted line (footEmpty).
+  renderFoot() {
+    return [];
+  }
+
+  // The session rows of the detail (run B41): the sessions of the selected unit in the B32 order, each as one row:
+  // the state word first, the sparkline of its tokens over the last 5 h, the tokens and the cost of the last 30
+  // minutes. The vendor, agent and model are on the hover. The section ends with "{n} more below" when rows are
+  // hidden. With no unit selected, or no session, the one muted sentence.
   renderDetail(st) {
     const r = this.rules;
     const w = r.words;
-    if (!this.detail || !st.data) {
-      return [div().h(r.grid.row).flex().items_center().text_size(12).text_color(this.tok("text_dim")).child(w.detail_empty)];
+    if (!this.selected || !st.data) {
+      return [div().h(r.grid.row).flex().items_center().when(true, (el) => textUi(el, this.rules.style, 12, this.tok("text_dim"))).child(w.detail_empty)];
     }
-    const strip = stripRows(r, detailRows(st.data, this.detail));
+    const strip = stripRows(r, detailRows(st.data, this.selected));
+    if (strip.shown.length === 0) {
+      return [div().h(r.grid.row).flex().items_center().when(true, (el) => textUi(el, this.rules.style, 12, this.tok("text_muted"))).child(emptyWord(r, st.data.spark))];
+    }
     const rows = strip.shown.map((s) => {
       const cost = fmtCost(r, s.eur, s.noPrice);
       // The hover of a figure holds the lifetime total with the words "since start" when BurnMon wrote one.
       const tokTip = s.sinceTokens === null ? String(s.tokens) : String(s.tokens) + " (" + fmtTokens(r, s.sinceTokens) + " " + w.since_start + ")";
       const costTip = s.sinceEur === null ? cost : cost + " (" + fmtCost(r, s.sinceEur, s.noPrice) + " " + w.since_start + ")";
-      return h_flex().h(r.row_px).gap(8).items_center()
-        .child(div().w(90).truncate().text_size(12).text_color(this.tok("text_muted")).tooltip(s.vendor).child(s.vendor))
-        .child(div().w(110).truncate().text_size(12).text_color(this.tok("text_muted")).tooltip(s.agent).child(s.agent))
-        .child(div().flex_1().truncate().text_size(12).text_color(this.tok("text")).tooltip(s.model).child(s.model))
-        .child(div().w(90).text_size(12).text_color(this.tok("text_muted")).child(stateWord(r, s.state)))
-        .child(div().w(80).text_size(12).text_color(this.tok("text")).tooltip(tokTip).child(fmtTokens(r, s.tokens)))
-        .child(div().w(90).truncate().text_size(12).text_color(this.tok("text")).tooltip(costTip).child(cost));
+      const heights = sparkBars(sparkFor(st.data.spark, s.id), r.spark.max_px);
+      const who = [s.vendor, s.agent, s.model].filter((x) => x).join(" | ");
+      const spark = heights === null
+        ? div().flex_1().min_w(0).truncate().when(true, (el) => textUi(el, this.rules.style, 11, this.tok("text_dim"))).tooltip(w.spark_none).child(w.spark_none)
+        : h_flex().flex_1().min_w(0).h(r.spark.max_px).items_end().gap(r.spark.gap_px).tooltip(w.spark_hover)
+          .children(heights.map((px) => div().flex_1().h(px).bg(this.tok("accent"))));
+      return h_flex().h(r.row_px).gap(8).items_center().tooltip(who)
+        .child(div().w(8).h(8).flex_none().rounded(2).bg(this.tok(this.stateToken(s.state))))
+        .child(div().w(r.state_cell_px).flex_none().when(true, (el) => textMono(el, this.rules.style, 12, this.tok("text_muted"))).child(stateWord(r, s.state)))
+        .child(spark)
+        .child(div().w(r.tokens_cell_px).flex_none().when(true, (el) => textMono(el, this.rules.style, 12, this.tok("text"))).tooltip(tokTip).child(fmtTokens(r, s.tokens)))
+        .child(div().w(r.cost_cell_px).flex_none().truncate().when(true, (el) => textMono(el, this.rules.style, 12, this.tok("text"))).tooltip(costTip).child(costShort(r, s.eur, s.noPrice)));
     });
     if (strip.more) {
-      rows.push(div().h(r.row_px).flex().items_center().text_size(12).text_color(this.tok("text_dim")).child(strip.more));
+      rows.push(div().h(r.row_px).flex().items_center().when(true, (el) => textMono(el, this.rules.style, 12, this.tok("text_dim"))).child(strip.more));
     }
     return rows;
   }

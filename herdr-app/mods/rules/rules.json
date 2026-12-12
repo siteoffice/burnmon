@@ -7,17 +7,14 @@
   "switch_timeout_ms": 20000,
   "tick_ms": 5000,
   "rerun_after_ms": 60000,
-  "row_px": 30,
-  "detail_px": 384,
   "foot_rows": 6,
   "grid": { "row": 22, "gap": 8 },
   "compact": { "max_rules": 5, "card_rows": 11 },
   "button_off_opacity": 0.45,
   "style": {
-    "font_mono": "JetBrains Mono",
     "label": { "size": 11, "colour": "text_muted" },
-    "card": { "radius": 9, "pad_x": 14, "bg": "surface_raised", "line_colour": "line" },
-    "button": { "radius": 4, "pad_x": 10, "h": 24, "size": 12 },
+    "card": { "pad_x": 14, "bg": "surface_raised", "line_colour": "line" },
+    "button": { "pad_x": 10 },
     "button_other": { "text": "text", "line_colour": "line" }
   },
   "state_words": { "guarded": "guarded", "by hand": "by hand", "hook missing": "hook missing", "off": "off" },
@@ -40,6 +37,11 @@
     "2": "Not switched: {stderr}",
     "5": "Refused: {stderr}",
     "other": "znd failed with exit {code}: {stderr}"
+  },
+  "view_words": {
+    "loading": "reading {source}", "partial": "Rules read, some hooks not measured",
+    "error": "znd rules not read", "error_todo": "Install znd from the catalog, then press Refresh",
+    "empty": "No rules found"
   },
   "words": {
     "disable": "Disable",
@@ -64,8 +66,8 @@
     "znd_failed": "znd could not run",
     "bad_output": "znd printed a document this panel cannot read",
     "no_output": "znd printed nothing",
-    "empty": "No rules. Add a rules.json next to znd.json, or update znd.",
-    "foot_compact": "Press again: every rule, its source and catches",
+    "empty_help": "Add a rules.json next to znd.json, or update znd.",
+    "foot_compact": "Press again: full view",
     "foot_empty": "Pick a rule, then Open source, Disable or Enable",
     "open_source": "Open source",
     "no_source": "no source file for this rule",
@@ -89,5 +91,5 @@
     "label_note": "NOTE",
     "detail_hover": "Click a rule to see its source, its guards and its catches"
   },
-  "columns": ["state", "rule", "kind", "guard", "catches", "last"]
+  "columns": ["state", "rule"]
 }

@@ -4,9 +4,9 @@
 // It reads files and runs one program, znd. It writes no file and makes no
 // network call. The pure rules (stale factor, argv, exit texts, age units, words)
 // live in rules.json, which the Go tests check; this file only applies them.
-import { View, div } from "gpui-kit";
-import { v_flex, h_flex } from "gpui-base";
-import { appHome, home, exec, readTextFile, watchFolder, checking, theme, run, props, shared, setShared, agents, spaces, panes, focused, settings } from "herdr";
+import { View, div, svg } from "gpui-kit";
+import { v_flex, h_flex, ScrollHandle } from "gpui-base";
+import { appHome, home, exec, readTextFile, watchFolder, checking, theme, run, props, shared, setShared, agents, terminals, spaces, panes, focused, settings, fonts } from "herdr";
 
 const CMD_SLOT = "znd.next-move.command";
 const SEL_SLOT = "znd.next-move.selected";
@@ -59,7 +59,7 @@ function longestWaiting(list) {
 }
 
 // unitLine: the state line of one unit and the token of its colour, from the statuses of its
-// agents (cockpit plan 4.2). Parts in the order working, "<n> needs you", done, each only above 0;
+// agents (cockpit plan 4.2). Parts in the order "<n> needs you", working, done, each only above 0;
 // all idle reads idle, no agent reads no agents. The colour is the strongest state: needs you
 // (Herdr's blocked), then working, then done, then idle. Words and tokens come from rules.json.
 function unitLine(rules, statuses) {
@@ -69,11 +69,115 @@ function unitLine(rules, statuses) {
   const n = { working: 0, blocked: 0, done: 0, idle: 0 };
   for (const s of statuses) n[s] = (n[s] || 0) + 1;
   const parts = [];
-  if (n.working > 0) parts.push(w.working);
   if (n.blocked > 0) parts.push(fill(w.blocked, { n: n.blocked }));
+  if (n.working > 0) parts.push(w.working);
   if (n.done > 0) parts.push(w.done);
   const token = n.blocked > 0 ? k.blocked : n.working > 0 ? k.working : n.done > 0 ? k.done : k.idle;
   return { text: parts.length ? parts.join(", ") : w.idle, token: token };
+}
+
+// bannerState: what the banner draws, in one of five states (run B38, rule 15 words from chrome_words).
+// item is the move the Foreman list names, last the move drawn before (kept while the list is read again).
+// error: the sentence and what to do, never a hidden wait. loading: the last move with "reading Foreman".
+// empty: the muted sentence and the next gate or date when the list gives one (st.nextLine). partial: the move
+// with its buttons off and the reason as hover. full: move, unit, age and the buttons (a spec gate: the
+// verdict buttons of rules.json, Approve the one main action; any other item: Open).
+function bannerState(rules, st, item, last) {
+  const w = rules.chrome_words;
+  const sentence = (m) => (m.project && m.project !== m.title ? fill(rules.sentence_form, { project: m.project, title: m.title }) : m.title);
+  // The head stays "Foreman not reached"; what to do comes from the cause (znd missing, timed out), the fixed words only when there is none.
+  if (st.err) return { state: "error", text: w.banner_error, todo: st.err.text || w.banner_error_todo, secondary: "", off: true, tip: st.err.text || "", buttons: [] };
+  if (!st.loaded) return { state: "loading", text: last ? sentence(last) : "", todo: "", secondary: w.banner_loading, off: true, tip: "", buttons: [] };
+  if (!item) return { state: "empty", text: w.banner_empty, todo: "", secondary: st.nextLine || "", off: false, tip: "", buttons: [] };
+  const spec = new RegExp(rules.gate_id_pattern).test(String(item.id));
+  const buttons = spec ? rules.verdicts.map((v) => ({ id: v.id, label: v.label, main: v.id === "approve" })) : [{ id: "open", label: "Open", main: true }];
+  const reason = st.slowNote || st.staleNote || "";
+  return {
+    state: reason ? "partial" : "full", text: sentence(item), todo: "", off: !!reason, tip: reason,
+    secondary: (item.kind_word || "") + ", " + fmtAge(rules, item.age_seconds), buttons: buttons,
+  };
+}
+
+// orderUnits: the units column order (run B38, chosen by the hub chat, rule 8): needs you, working, done, idle;
+// inside a state the unit whose agent has been in that state longest first. A unit with no agent counts as idle
+// and comes last among the idle ones, in host order. The folded strip draws the same list.
+function orderUnits(units, agents) {
+  const rank = { blocked: 0, working: 1, done: 2, idle: 3 };
+  const list = agents || [];
+  const keyed = units.map((u, i) => {
+    const mine = list.filter((a) => a.space === u.id);
+    let best = 3;
+    for (const a of mine) if (rank[a.status] !== undefined && rank[a.status] < best) best = rank[a.status];
+    let since = Infinity;
+    for (const a of mine) if (rank[a.status] === best && a.since != null && a.since < since) since = a.since;
+    return { u: u, i: i, best: best, since: since };
+  });
+  keyed.sort((x, y) => x.best - y.best || (x.since === y.since ? 0 : x.since < y.since ? -1 : 1) || x.i - y.i);
+  return keyed.map((k) => k.u);
+}
+
+// unitsView: the units column in five states (run B38). spaces null: the Herdr snapshot is not read (error, with
+// what to do). No spaces: empty. Agents not read yet: the names with the state "reading". An agent with a status
+// outside the four: that unit shows "not measured" (partial). Else the ordered rows, each with its word and the
+// token of its mark.
+function unitsView(rules, sps, ags) {
+  const w = rules.chrome_words;
+  const k = rules.unit_tokens;
+  if (sps == null) return { state: "error", text: w.units_error, todo: w.units_error_todo, rows: [] };
+  if (sps.length === 0) return { state: "empty", text: w.units_empty, todo: "", rows: [] };
+  if (ags == null) {
+    return { state: "loading", text: "", todo: "", rows: sps.map((sp) => ({ id: sp.id, sp: sp, state: "reading", text: w.units_loading, token: k.none })) };
+  }
+  let partial = false;
+  const rows = orderUnits(sps, ags).map((sp) => {
+    const sts = ags.filter((a) => a.space === sp.id).map((a) => a.status);
+    if (sts.some((s) => rules.state_order.indexOf(s) < 0)) {
+      partial = true;
+      return { id: sp.id, sp: sp, state: "not measured", text: w.units_partial, token: k.none };
+    }
+    const line = unitLine(rules, sts);
+    const state = sts.indexOf("blocked") >= 0 ? "blocked" : sts.indexOf("working") >= 0 ? "working" : sts.indexOf("done") >= 0 ? "done" : "idle";
+    return { id: sp.id, sp: sp, state: state, text: line.text, token: line.token };
+  });
+  return { state: partial ? "partial" : "full", text: "", todo: "", rows: rows };
+}
+
+// agentsView: the agents list of the selected unit in five states (run B38). src says which sources were read:
+// panes (the unit's terminals) and agents (their states). No panes: the Herdr snapshot is not read. No rows: empty.
+// No agents source: every row "reading". Else the agent that has needed you longest first, then working, done,
+// idle, a status outside the four ("unknown") and last a terminal with no agent. Each row gets its word and mark.
+function agentsView(rules, rows, src) {
+  const w = rules.chrome_words;
+  if (!src.panes) return { state: "error", text: w.units_error, todo: w.units_error_todo, rows: [] };
+  if (rows.length === 0) return { state: "empty", text: w.agents_empty, todo: "", rows: [] };
+  if (!src.agents) {
+    return { state: "loading", text: "", todo: "", rows: rows.map((r) => Object.assign({}, r, { word: w.agents_loading, token: "text_muted" })) };
+  }
+  const rank = { blocked: 0, working: 1, done: 2, idle: 3 };
+  const keyed = rows.map((r, i) => {
+    if (r.noAgent) return { r: Object.assign({}, r, { word: "", token: "text_muted" }), rk: 5, i: i };
+    const hw = rules.head_words[r.status];
+    if (!hw || rank[r.status] === undefined) return { r: Object.assign({}, r, { word: w.agents_unknown, token: "text_muted" }), rk: 4, i: i };
+    return { r: Object.assign({}, r, { word: hw.word, token: hw.colour }), rk: rank[r.status], i: i };
+  });
+  const age = (r) => (r.age == null ? -1 : r.age);
+  keyed.sort((x, y) => x.rk - y.rk || age(y.r) - age(x.r) || x.i - y.i);
+  return { state: "full", text: "", todo: "", rows: keyed.map((k) => k.r) };
+}
+
+// orderWaits: the waits of the Waits view, oldest first (run B39): the largest age first, a wait with no age last,
+// the host order kept among equal ages.
+function orderWaits(items) {
+  const age = (i) => (i.age_seconds == null ? -1 : Number(i.age_seconds) || 0);
+  return (items || []).map((it, n) => ({ it: it, n: n })).sort((a, b) => age(b.it) - age(a.it) || a.n - b.n).map((x) => x.it);
+}
+
+// firstSelection: the id kept when it is still listed, else the first id, else "" (run B39: a view with rows
+// never shows "No ... selected"). Each view mod holds its copy.
+function firstSelection(ids, current) {
+  const list = ids || [];
+  if (current && list.indexOf(current) >= 0) return current;
+  return list.length ? list[0] : "";
 }
 
 // pad2 and hhmm: a local clock time, 24 hours, for the hover of a context figure (UI rule 17).
@@ -230,16 +334,172 @@ function viewerSteps(view) {
 // body with the list left and the detail right, and a foot strip across the whole width at the bottom, footRows
 // grid rows high. The list and the detail each scroll inside themselves, both ways; the page never scrolls
 // (rule 11). parts: id, head (children of the head row), list, detail, foot (children of the foot strip),
-// footEmpty (the one muted line when foot is empty), footRows, detailPx. ui holds the gpui builders and tok.
+// footEmpty (the one muted line when foot is empty), footRows, listPx. ui holds the gpui builders and tok.
 function fullLayout(ui, grid, parts) {
   const foot = parts.foot && parts.foot.length > 0 ? parts.foot : [parts.footEmpty];
+  const more = moreBelow(parts.listScroll, grid.row + grid.gap);
+  const list = ui.v_flex().id(parts.id + "-list").flex_1().min_h(0).w_full().gap(grid.gap).overflow_y_scrollbar().children(parts.list);
+  if (parts.listScroll) list.track_scroll(parts.listScroll).on_scroll_wheel((e, cx) => cx.notify());
+  const detail = ui.v_flex().id(parts.id + "-detail").flex_1().min_w(0).h_full().overflow_y_scrollbar().children(parts.detail);
+  if (parts.detailScroll) detail.track_scroll(parts.detailScroll);
+  const col = ui.v_flex().id(parts.id + "-listcol").w(parts.listPx).flex_none().h_full().min_h(0).child(list);
+  if (more) col.child(textMono(ui.h_flex().id(parts.id + "-more").h(grid.row).flex_none().items_center().px(8), ui.style, 11, ui.tok("text_muted")).child(more));
   return ui.v_flex().id(parts.id + "-root").size_full().bg(ui.tok("surface"))
+    .on_scroll_wheel((e, cx) => { if (parts.onWheel) parts.onWheel(e, cx); })
+    .on_size_change((size, cx) => { if (parts.onWidth) parts.onWidth(size.width, cx); })
     .child(ui.h_flex().id(parts.id + "-head").h(grid.row + grid.gap).flex_none().px(grid.gap).gap(grid.gap).items_center().children(parts.head))
-    .child(ui.h_flex().id(parts.id + "-body").flex_1().min_h(0).gap(grid.gap).px(grid.gap)
-      .child(ui.v_flex().id(parts.id + "-list").flex_1().min_w(0).h_full().overflow_scrollbar().children(parts.list))
-      .child(ui.v_flex().id(parts.id + "-detail").w(parts.detailPx).flex_none().h_full().overflow_scrollbar().children(parts.detail)))
+    .child(ui.h_flex().id(parts.id + "-body").flex_1().min_h(0).gap(grid.gap).px(grid.gap).child(col).child(detail))
     .child(ui.v_flex().id(parts.id + "-foot").w_full().h((parts.footRows || 6) * grid.row).flex_none().px(grid.gap)
       .bg(ui.tok("surface_raised")).overflow_hidden().children(foot));
+}
+
+// foldPx: the width of the units column for a window (run B37). The logical width is the window width divided by the
+// zoom factor; under the fold line the column is the folded strip, else the full one. layout is the layout block of the
+// token file, fold its breakpoint (1400).
+function foldPx(layout, fold, windowPx, zoom) {
+  const z = zoom > 0 ? zoom : 1;
+  const logical = windowPx / z;
+  const folded = logical < fold;
+  return { logical: logical, folded: folded, px: folded ? layout.units_folded || 48 : layout.units || 190 };
+}
+
+// foldCrossing: "folded" or "wide" when the fold result is on the other side of the line than side, else "".
+// The units view sends one layout.resize per crossing, never one per frame.
+function foldCrossing(f, side) {
+  const now = f.folded ? "folded" : "wide";
+  return now === side ? "" : now;
+}
+
+// initialsOf: one or two capital letters of a unit name for the folded strip; "?" for a name with none.
+function initialsOf(name) {
+  const words = String(name || "").match(/[A-Za-z0-9]+/g) || [];
+  return words.length ? words.slice(0, 2).map((w) => w.charAt(0).toUpperCase()).join("") : "?";
+}
+
+// railWidths: the width of the rail and of the side column (rail plus dock) with the icons-only toggle on or off.
+function railWidths(layout, iconsOnly) {
+  const rail = iconsOnly ? layout.rail_icons_only : layout.rail;
+  return { rail: rail, side: rail + layout.dock };
+}
+
+// Base helpers of run B36: sizes, fonts and the button colour come from the ZND token file, never from rules.json.
+// One copy per mod; the Go test TestBaseHelpersAreTheSameInEveryMod keeps the copies equal.
+function pickFont(list, known) {
+  const names = Array.isArray(list) ? list : [];
+  const have = Array.isArray(known) ? known : [];
+  for (const n of names) if (have.indexOf(n) >= 0) return n;
+  return names.length ? names[names.length - 1] : "";
+}
+// BASE_LAYOUT is the fallback for a token file with no layout block (an old znd.json in the app home). A Go test keeps
+// every value equal to the layout block of the token file.
+const BASE_LAYOUT = { grid_row: 22, grid_gap: 8, button_h: 24, button_min_w: 72, button_text: 12, radius_sm: 5, radius_card: 9 };
+// BASE_ZOOM is the fallback for a token file with no zoom block; a Go test keeps it equal to that block.
+const BASE_ZOOM = { min: 80, max: 150, step: 10 };
+function baseOf(tf) {
+  let known = [];
+  try { known = fonts() || []; } catch (e) { known = []; }
+  const f = (tf && tf.fonts) || {};
+  return { layout: Object.assign({}, BASE_LAYOUT, (tf && tf.layout) || {}), zoom: Object.assign({}, BASE_ZOOM, (tf && tf.zoom) || {}), ui: pickFont(f.ui, known), condensed: pickFont(f.condensed, known), mono: pickFont(f.mono, known) };
+}
+function applyBase(rules, base) {
+  const L = base.layout;
+  if (!rules) return;
+  rules.row_px = L.grid_row;
+  rules.chips_px = L.button_h + L.grid_gap;
+  const form = { h: L.button_h, min_h: L.button_h, min_w: L.button_min_w, radius: L.radius_sm, size: L.button_text };
+  const s = rules.style || (rules.style = {});
+  s.button = Object.assign({}, s.button, form);
+  s.chip = Object.assign({}, s.chip, form);
+  if (s.card) s.card.radius = L.radius_card;
+  s.font_mono = base.mono;
+  s.font_ui = base.ui;
+  s.font_cond = base.condensed;
+  if (rules.strip) rules.strip.button_px = L.button_h;
+}
+// Text kinds of the design (run B43, DESIGN.md Type): ui for what people read (sentences, labels, empty sentences),
+// condensed for list titles, mono for numbers, ages, counts, state words and region labels. A mod draws text through
+// one of these three and never names a font itself. style is rules.style, colour a resolved colour.
+function textUi(el, style, size, colour) { return el.text_size(size).font_family(style.font_ui).text_color(colour); }
+function textCond(el, style, size, colour) { return el.text_size(size).font_family(style.font_cond).text_color(colour); }
+function textMono(el, style, size, colour) { return el.text_size(size).font_family(style.font_mono).text_color(colour); }
+function listColumnPx(layout, width) {
+  const cols = (layout && layout.list_column) || [];
+  for (const c of cols) if (c.below === undefined || width < c.below) return c.px;
+  return cols.length ? cols[cols.length - 1].px : 300;
+}
+// logicalWidth: the window width divided by the zoom factor (run B37), the width every list column and the fold rule
+// read. win holds viewport_size, getSettings returns the settings with the zoom factor; fallback serves while the
+// window has no width (herdr-app check).
+function logicalWidth(win, getSettings, fallback) {
+  let w = 0;
+  let z = 1;
+  try { w = win.viewport_size().width; } catch (e) { w = 0; }
+  try { z = Number((getSettings() || {}).zoom); } catch (e) { z = 1; }
+  return (w > 0 ? w : fallback) / (z > 0 ? z : 1);
+}
+// zoomStepCommand: the host command for one Ctrl plus wheel step, or "" at the end of the range. range is the zoom
+// block of the token file (percent); zoom is the host factor (1 is 100 percent).
+function zoomStepCommand(deltaY, ctrl, zoom, range) {
+  if (!ctrl || !deltaY) return "";
+  const lo = ((range && range.min) || 80) / 100;
+  const hi = ((range && range.max) || 150) / 100;
+  if (deltaY > 0) return zoom < hi - 0.001 ? "app.zoom_in" : "";
+  return zoom > lo + 0.001 ? "app.zoom_out" : "";
+}
+// zoomWheelHandler: the wheel handler every root of the cockpit carries, so Ctrl plus wheel zooms the whole cockpit.
+// The deltas are gathered (run B43): one step per notch (a line delta of 1) or per 120 px of pixel delta, at most one
+// step per 100 ms, and a turn of the wheel the other way starts a new count. The count lives outside the handler, keyed
+// by getSettings, because a render makes a new handler. nowFn is the clock; a test passes its own.
+const zoomGathers = new Map();
+function zoomWheelHandler(getSettings, range, runCmd, nowFn) {
+  const clock = nowFn || (() => Date.now());
+  let g = zoomGathers.get(getSettings);
+  if (!g) { g = { sum: 0, lastMs: -1e9 }; zoomGathers.set(getSettings, g); }
+  return (e, cx) => {
+    if (!(e.modifiers && e.modifiers.control)) return;
+    const lines = e.delta_lines ? Number(e.delta_lines.y) : 0;
+    const dy = lines ? lines * 120 : (e.delta ? Number(e.delta.y) || 0 : 0);
+    if (!dy) return;
+    cx.stop_propagation();
+    if (g.sum !== 0 && (g.sum > 0) !== (dy > 0)) g.sum = 0;
+    g.sum += dy;
+    if (Math.abs(g.sum) < 120) return;
+    const dir = g.sum > 0 ? 1 : -1;
+    g.sum = 0;
+    const now = clock();
+    if (now - g.lastMs < 100) return;
+    let z = 1;
+    try { z = Number((getSettings() || {}).zoom); } catch (err) { z = 1; }
+    const c = zoomStepCommand(dir, true, z > 0 ? z : 1, range);
+    if (c) {
+      g.lastMs = now;
+      runCmd(c);
+    }
+  };
+}
+function tint(colour, alpha, fallback) {
+  return /^#[0-9a-fA-F]{6}$/.test(colour || "") ? colour + alpha : fallback;
+}
+function moreBelow(handle, pitch) {
+  if (!handle || !(pitch > 0)) return "";
+  let left = 0;
+  try { left = handle.content_size().height - handle.offset().y - handle.viewport_size().height; } catch (e) { return ""; }
+  if (!(left > 1)) return "";
+  return "{n} more below".replace("{n}", String(Math.ceil(left / pitch)));
+}
+
+// readingMark (run B44): a small mark that moves next to the words "reading <source>" while a read is open. It moves by
+// opacity only, which reduced motion keeps (DESIGN.md, Motion); with reduced motion on it stands still. It sits beside
+// the words and never over a whole section (DESIGN.md, never list). The caller passes its motion flag (this.motion).
+function isReading(text) { return /^reading\b/i.test(String(text || "")); }
+function readingMark(colour, motion) {
+  return div().w(6).h(6).flex_none().rounded(3).bg(colour)
+    .when(!motion, (el) => el.opacity(0.6))
+    // this.motion, passed in
+    .when(motion, (el) => el.opacity(0.25).loop("opacity", { from: 0.25, to: 1, period: 900, easing: "ease-out" }));
+}
+function readingText(text, colour, motion) {
+  return isReading(text) ? h_flex().gap(6).items_center().child(readingMark(colour, motion)).child(String(text)) : text;
 }
 
 export default class NextMove extends View {
@@ -252,6 +512,14 @@ export default class NextMove extends View {
     if (typeof given.cockpit_demo === "boolean" && !checking()) this.toggleDemo(given.cockpit_demo);
     this.rules = null;
     this.tokens = {};
+    this.base = baseOf(null);
+    this.winW = 1536;
+    // The side of the fold line and the rail width the layout file starts with; a resize goes out only on a change.
+    this.foldSide = "";
+    this.railSide = "";
+    this.fold = 1400;
+    this.listScroll = ScrollHandle.new();
+    this.detailScroll = ScrollHandle.new();
     this.grid = {};
     this.skins = {};
     this.radiusRef = 9;
@@ -295,6 +563,55 @@ export default class NextMove extends View {
     });
   }
 
+  // zoomNow: the zoom factor of the window (1 is 100 percent).
+  zoomNow() {
+    try {
+      const z = Number((settings() || {}).zoom);
+      return z > 0 ? z : 1;
+    } catch (e) {
+      return 1;
+    }
+  }
+
+  // windowPx: the window width in window pixels, read in render; 0 when there is no window (herdr-app check).
+  windowPx() {
+    try {
+      const w = window.viewport_size().width;
+      return w > 0 ? w : 0;
+    } catch (e) {
+      return 0;
+    }
+  }
+
+  // logicalW: the window width divided by the zoom. It is the width the fold rule and the list column read, so a zoom
+  // step re-applies both. Before the first frame it falls back to the width the waits list last measured.
+  logicalW() {
+    const w = this.windowPx() || this.winW;
+    return w / this.zoomNow();
+  }
+
+  // zoomWheel: Ctrl plus wheel runs the host zoom command. Over a terminal the host decides; the keys are bound by
+  // the host already (keys.json), so this mod binds only the wheel.
+  zoomWheel() {
+    return zoomWheelHandler(settings, this.base.zoom, run);
+  }
+
+  // foldNow: the fold result of this window, or null while the window has no width.
+  foldNow() {
+    const w = this.windowPx();
+    return w > 0 ? foldPx(this.base.layout, this.fold, w, this.zoomNow()) : null;
+  }
+
+  // syncFold: the units view sends layout.resize on units-col once when the window crosses the fold line.
+  syncFold(f, cx) {
+    const side = foldCrossing(f, this.foldSide);
+    if (!side || checking()) return;
+    this.foldSide = side;
+    cx.spawn(async () => {
+      run("layout.resize", { id: "units-col", px: f.px });
+    });
+  }
+
   // rad: a corner radius of the shared style block scaled to the radius the shown skin sets in the
   // skins table of the token file (night 9, paper 9, arcade 0). A skin with no entry keeps the block's radius.
   rad(base) {
@@ -317,6 +634,9 @@ export default class NextMove extends View {
     this.rules = await readJson(appHome() + "/mods/next-move/rules.json");
     const tf = await readJson(appHome() + "/tokens/znd.json");
     this.tokens = (tf && tf.tokens) || {};
+    this.base = baseOf(tf);
+    this.fold = Number(tf && tf.breakpoints && tf.breakpoints.fold) || 1400;
+    applyBase(this.rules, this.base);
     // The two grid numbers sit at the top level of the token file; snapRows(this.grid, h) reads them.
     this.grid = {
       grid_row: tf ? tf.grid_row : undefined,
@@ -417,7 +737,7 @@ export default class NextMove extends View {
     try {
       const snap = await readJson(home() + "/.burnmon/snapshot.json");
       const now = Date.now();
-      const st = { items: [], counts: null, nextMove: null, source: "", staleNote: "", slowNote: "", err: null, loaded: true };
+      const st = { items: [], counts: null, nextMove: null, source: "", staleNote: "", slowNote: "", err: null, loaded: true, readAtMs: now };
       let failed = false;
       let runId = now;
       if (pickSource(this.rules, snap, now) === "snapshot") {
@@ -538,10 +858,45 @@ export default class NextMove extends View {
     return item.spec_path || item.result_path || "";
   }
 
+  // agentFor: the Herdr agent a wait belongs to, for a wait that has no file. An agentview wait carries the pid of its
+  // session in its id: the agent whose terminal runs that pid. Any other wait that names a project finds an agent
+  // in the unit of that project (its folder or its name), the one that needs you first.
+  agentFor(item) {
+    if (!item) return null;
+    const list = agents() || [];
+    const id = String(item.id || "");
+    const prefix = this.rules.agentview_prefix;
+    if (id.indexOf(prefix) === 0) {
+      const pid = id.slice(prefix.length);
+      for (const a of list) {
+        const t = (terminals() || []).find((x) => x.address === a.address);
+        if (t && ((t.foreground && String(t.foreground.pid) === pid) || String(t.pid) === pid)) return a;
+      }
+    }
+    const project = String(item.project || "").toLowerCase();
+    if (!project) return null;
+    const mine = list.filter((a) => {
+      const sp = (spaces() || []).find((x) => x.id === a.space);
+      const folder = sp && sp.folder ? String(sp.folder).replace(/[\\/]+$/, "").split(/[\\/]/).pop() : "";
+      return folder.toLowerCase() === project || String(a.space_name || "").toLowerCase() === project;
+    });
+    return mine.find((a) => a.status === "blocked") || mine[0] || null;
+  }
+
+  // openable: Open does something for this wait: it has a file for the viewer, or an agent to focus.
+  openable(item) {
+    return !!item && (!!this.itemFile(item) || !!this.agentFor(item));
+  }
+
+  // openItem: a wait with a file opens it in the viewer; any other wait focuses the terminal of its agent.
   openItem(item) {
     const file = this.itemFile(item);
-    if (!file) return;
-    this.openInViewer("znd-viewer", file);
+    if (file) {
+      this.openInViewer("znd-viewer", file);
+      return;
+    }
+    const a = this.agentFor(item);
+    if (a) this.openAgent(a);
   }
 
   // openInViewer: show Terminals first when a centre view covers them, then open the viewer beside a terminal.
@@ -634,7 +989,7 @@ export default class NextMove extends View {
     this.seenCmd = cmd.n;
     if (this.kind !== "panel" || !this.rules) return;
     const item = this.state.items.find((i) => i.id === cmd.id);
-    if (item && this.isSpecGate(item)) this.pressVerdict(item, "approve", cx);
+    if (item && this.isSpecGate(item)) this.pressVerdict(item, cmd.verdict || "approve", cx);
   }
 
   // fh gives one focus handle per button id. Handles are made in init only, as herdr's
@@ -665,6 +1020,11 @@ export default class NextMove extends View {
     if (!this.rules) {
       return v_flex().size_full().bg(this.tok("surface")).p(8).child(div().text_size(13).text_color(this.tok("text_dim")).child("Loading"));
     }
+    // Ctrl plus wheel zooms from every root of the cockpit (run B37, F3): one handler on the root of each view.
+    return this.renderKind(cx).on_scroll_wheel(this.zoomWheel());
+  }
+
+  renderKind(cx) {
     switch (this.kind) {
       case "banner": return this.renderBanner(cx);
       case "views": return this.renderViews(cx);
@@ -725,19 +1085,21 @@ export default class NextMove extends View {
   // The size, radius, weight and the two fills come from the shared style block (cockpit plan 5).
   button(id, label, onClick, enabled, offTip, main) {
     const on = enabled !== false;
-    const other = main === false;
+    const other = main !== true;
     const b = this.rules.style.button;
     const o = this.rules.style.button_other;
     const m = this.rules.style.button_main;
-    return div().id(id).min_h(b.min_h).px(b.pad_x).flex().items_center().rounded(this.rad(b.radius)).track_focus(this.fh(id))
-      .when(!other, (el) => el.bg(this.tok(m.bg)))
+    const accent = this.tok("accent");
+    const fill = tint(accent, "26", this.tok("surface_hover"));
+    return div().id(id).min_h(b.min_h).min_w(b.min_w).px(b.pad_x).flex().items_center().justify_center().rounded(this.rad(b.radius)).track_focus(this.fh(id))
+      .when(!other, (el) => el.bg(fill).border_1().border_color(accent))
       .when(other, (el) => el.border_1().border_color(this.tok(o.line_colour)))
       .when(!on, (el) => el.opacity(this.rules.button_off_opacity))
-      .text_color(this.tok(other ? o.text : m.text)).text_size(b.size).font_weight(b.weight)
+      .when(true, (el) => textUi(el, this.rules.style, b.size, other ? this.tok(o.text) : accent)).font_weight(b.weight)
       .focus((s) => s.border(b.focus_ring).border_color(this.tok("text")))
       .when(on, (el) => el
-        .hover((s) => s.bg(this.tok(other ? "surface_hover" : "accent")))
-        .active((s) => s.bg(this.tok("surface_selected")))
+        .hover((s) => s.bg(other ? this.tok("surface_hover") : tint(accent, "40", this.tok("surface_hover"))))
+        .active((s) => s.bg(other ? this.tok("surface_selected") : tint(accent, "59", this.tok("surface_selected"))))
         .on_click((e, cx) => onClick(e, cx))
         .on_key_down((e, cx) => {
           if (e.keystroke === "enter" || e.keystroke === "space") {
@@ -747,6 +1109,11 @@ export default class NextMove extends View {
         }))
       .when(!on && !!offTip, (el) => el.tooltip(offTip))
       .child(label);
+  }
+
+  // mark: the 8 px square that goes with a state word (rule 15: a state is a word and a mark, never colour alone).
+  mark(token) {
+    return div().w(8).h(8).flex_none().rounded(4).bg(this.tok(token));
   }
 
   // bannerLine: the colour of the 2 px line under the banner. state_needs_you while a wait or an
@@ -768,47 +1135,57 @@ export default class NextMove extends View {
     // The cockpit demo draws the banner of Main.png: the oldest wait of the cast, no error, no slow note.
     const demo = this.demoOn();
     const dm = this.rules.cockpit_demo;
-    const st = demo ? Object.assign({}, this.state, { err: null, slowNote: "", loaded: true }) : this.state;
+    const st = demo ? Object.assign({}, this.state, { err: null, slowNote: "", staleNote: "", loaded: true }) : this.state;
     const s = this.rules.style;
     const bar = this.bannerBar().child(this.label(this.rules.banner_label));
-    const item = demo ? Object.assign({ id: dm.waits[0].id, detail: "" }, dm.banner) : st.nextMove ? st.items.find((i) => i.id === st.nextMove) : null;
-    if (!item) {
+    const raw = demo ? Object.assign({ id: dm.waits[0].id, detail: "" }, dm.banner) : st.nextMove ? st.items.find((i) => i.id === st.nextMove) : null;
+    if (!raw) {
       // No Foreman item: an agent that needs you comes first, also when the list failed, so an
       // error never hides it (F7); the empty words only show when nobody waits (R11).
       const need = longestWaiting(agents() || []);
       if (need) return this.renderAgentsNeedYou(bar, need);
     }
-    if (st.err) {
-      // The words and the first error line (UI rule 20); the hover holds the same.
-      const msg = st.err.text + (st.err.detail ? ": " + st.err.detail : "");
-      return bar.child(this.styled(div().flex_1().truncate().tooltip(msg), Object.assign({}, s.body, { colour: "warn" })).child(msg));
+    const item = raw ? Object.assign({}, raw, { kind_word: raw.kind_word || this.wordFor(raw) }) : null;
+    // The five states and their sentences come from bannerState (run B38); the last move stays while the list is read again.
+    const view = bannerState(this.rules, st, item, this.lastMove || null);
+    if (item && view.state !== "error") this.lastMove = item;
+    if (view.state === "error") {
+      // The words, what to do and the first error line (UI rule 20); the hover holds the same.
+      const msg = view.text + ": " + view.todo + (st.err.detail ? " | " + st.err.detail : "");
+      return bar.child(this.styled(div().flex_1().truncate().tooltip(msg), Object.assign({}, s.body, { colour: "warn" })).child(view.text + ": " + view.todo));
     }
-    if (!item) {
-      const words = st.loaded ? this.rules.empty_banner : "Loading";
-      return bar.child(this.styled(div().flex_1().truncate().tooltip(words), Object.assign({}, s.sentence, { colour: "text_muted" })).child(words))
+    if (view.state === "loading" || view.state === "empty") {
+      const head = view.text || view.secondary;
+      const sub = view.text ? view.secondary : "";
+      return bar
+        .child(this.styled(div().flex_1().truncate().tooltip(head), Object.assign({}, s.sentence, { colour: "text_muted" })).child(readingText(head, this.tok("text_muted"), !this.rules.reduced_motion)))
+        .when(!!sub, (el) => el.child(this.styled(div().flex_none().tooltip(sub), Object.assign({}, s.meta, { colour: "text_muted" })).child(readingText(sub, this.tok("text_muted"), !this.rules.reduced_motion))))
         .when(!!st.slowNote, (el) => el.child(this.slowChild()));
     }
-    const specGate = this.isSpecGate(item);
     // The sentence "<project> asks: <title>", or the title alone with no project; the kind word
     // and the age after it, muted (R3: a label, not a wait colour).
-    const sentence = item.project ? fill(this.rules.sentence_form, { project: item.project, title: item.title }) : item.title;
-    const kindAge = (item.kind_word || this.wordFor(item)) + ", " + fmtAge(this.rules, item.age_seconds);
+    const buttons = view.buttons.map((b) => {
+      const id = b.id === "open" ? "banner-act" : "banner-" + b.id;
+      const press = () => {
+        if (b.id === "open") return this.openItem(item);
+        // The banner answers through the Waits panel: select the row, the panel makes the dry run and shows its confirm strip. One press never records a verdict.
+        setShared(SEL_SLOT, item.id);
+        setShared(CMD_SLOT, { n: Date.now(), id: item.id, verdict: b.id });
+        this.showPanel("waits", "panel-waits");
+      };
+      const spec = this.isSpecGate(item);
+      const on = !demo && !view.off && (b.id === "open" ? this.openable(item) : spec || !!this.itemFile(item));
+      const tip = demo ? this.rules.demo_tip : view.off ? view.tip : this.rules.no_file_text;
+      return this.button(id, b.label, press, on, tip, b.main);
+    });
     return bar
-      .child(this.styled(div().flex_1().truncate().tooltip(sentence + " | " + (item.detail || "")), Object.assign({}, s.sentence, { colour: "text" })).child(sentence))
-      .child(this.styled(div().flex_none().tooltip(item.since || ""), Object.assign({}, s.meta, { size: 12 })).child(kindAge))
+      .child(this.styled(div().flex_1().truncate().tooltip(view.text + " | " + (item.detail || "")), Object.assign({}, s.sentence, { colour: "text" })).child(view.text))
+      .child(this.styled(div().flex_none().tooltip(view.tip || item.since || ""), Object.assign({}, s.meta, { size: 12 })).child(view.secondary))
       .when(!!st.slowNote, (el) => el.child(this.slowChild()))
       .when(demo, (el) => el.child(this.demoTag()))
-      // Open is off, with its reason on hover, when the item has no file (Q4, rule 19 off look). The demo
-      // turns it off with the hover "demo".
-      .child(this.button("banner-act", specGate ? "Answer" : "Open", () => {
-        if (specGate) {
-          setShared(SEL_SLOT, item.id);
-          setShared(CMD_SLOT, { n: Date.now(), id: item.id });
-          this.showPanel("waits", "panel-waits");
-        } else {
-          this.openItem(item);
-        }
-      }, !demo && (specGate || !!this.itemFile(item)), demo ? this.rules.demo_tip : this.rules.no_file_text));
+      // A button is off, with its reason on hover, when the item has no file (Q4, rule 19 off look), when the move is
+      // partial, or in the demo ("demo").
+      .children(buttons);
   }
 
   // demoTag: the word "demo" in muted mono, drawn in each view that shows the cockpit demo cast (plan 7).
@@ -834,7 +1211,7 @@ export default class NextMove extends View {
   // slowChild: "znd is slow, <age>" in the muted colour (C1), next to the last good banner.
   slowChild() {
     const text = this.state.slowNote;
-    return div().flex_none().truncate().text_size(12).text_color(this.tok("text_muted")).tooltip(text).child(text);
+    return div().flex_none().truncate().when(true, (el) => textUi(el, this.rules.style, 12, this.tok("text_muted"))).tooltip(text).child(text);
   }
 
   // renderAgentsNeedYou: "<n> agent(s) need you: <name>, <age>" for the agent waiting
@@ -847,9 +1224,9 @@ export default class NextMove extends View {
     const text = words + ": " + agentName(a, r.words.no_name) + (age ? ", " + age : "");
     return bar
       .child(div().w(8).h(8).rounded(2).bg(this.tok("state_needs_you")))
-      .child(div().flex_1().truncate().text_size(13).text_color(this.tok("text")).tooltip(text).child(text))
+      .child(div().flex_1().truncate().when(true, (el) => textUi(el, this.rules.style, 13, this.tok("text"))).tooltip(text).child(text))
       .when(!!this.state.slowNote, (el) => el.child(this.slowChild()))
-      .child(this.button("banner-open-agent", r.words.open_terminal, () => this.openAgent(a)));
+      .child(this.button("banner-open-agent", r.words.open_terminal, () => this.openAgent(a), true, "", true));
   }
 
   // renderUnits: the units rail (cockpit plan 4.2). One entry per Herdr space: the name, and under it
@@ -861,10 +1238,18 @@ export default class NextMove extends View {
     const s = r.style;
     // The cockpit demo lists the cast of Main.png: entries that do nothing, a "+" that is off.
     const demo = this.demoOn();
-    const list = agents() || [];
-    const all = demo ? this.rules.cockpit_demo.units : spaces() || [];
+    // The ordered rows with their words and marks come from unitsView (run B38): needs you, working, done, idle.
+    // The demo cast keeps its own statuses and order.
+    const view = demo ? null : unitsView(r, spaces(), agents());
+    const all = demo ? this.rules.cockpit_demo.units : view.rows.map((x) => x.sp);
+    const rowOf = {};
+    if (view) for (const x of view.rows) rowOf[x.id] = x;
     const shown = all.slice(0, r.units_max);
     const rest = all.slice(r.units_max);
+    // Under the fold line the column is 48 px and draws initials with the state mark (run B37, D7), in the same order.
+    const fold = this.foldNow();
+    if (fold) this.syncFold(fold, cx);
+    if (fold && fold.folded) return this.renderUnitsFolded(shown, demo, rowOf, view);
     // Two units with one name get a second mark after the name (U1); the demo cast has unique names.
     const marks = demo ? {} : unitMarks(all);
     // The meter block the Burn mod keeps in its slot: the context fill per unit (run B24). The demo has none.
@@ -873,7 +1258,7 @@ export default class NextMove extends View {
     const entries = shown.map((sp) => {
       const mark = marks[sp.id] || "";
       const ctx = demo ? null : unitContext(r, meter, sp.folder, Date.now());
-      const line = unitLine(r, demo ? sp.statuses : list.filter((a) => a.space === sp.id).map((a) => a.status));
+      const line = demo ? unitLine(r, sp.statuses) : rowOf[sp.id];
       const id = "unit-" + (demo ? "demo-" + sp.name : sp.id);
       const go = () => {
         if (!demo) run("space.select", { id: sp.id });
@@ -893,17 +1278,65 @@ export default class NextMove extends View {
           .child(this.styled(div().flex_1().truncate().tooltip(sp.name + (mark ? ", " + mark : "")), Object.assign({}, this.rules.style.unit, { colour: "text" })).child(sp.name))
           .when(!!mark, (el) => el.child(this.styled(div().flex_none().tooltip(sp.folder || mark), { size: 12, mono: true, colour: "text_muted" }).child(mark)))
           .when(!!ctx, (el) => el.child(this.styled(div().flex_none().tooltip(ctx.tip), { size: 11, mono: true, colour: ctx.warn ? "warn" : "text_muted" }).child(ctx.text))))
-        .child(this.styled(div().truncate().tooltip(line.text), { size: 11, mono: true, colour: line.token }).child(line.text));
+        .child(h_flex().w_full().items_center().gap(6)
+          .child(this.mark(line.token))
+          .child(this.styled(div().flex_1().min_w(0).tooltip(line.text), { size: 11, mono: true, colour: line.token }).child(readingText(line.text, this.tok("text_muted"), !this.rules.reduced_motion))));
     });
+    // Empty and error: the sentence of the word file in place of the rows, with what to do (rule 20).
+    const note = view && (view.state === "empty" || view.state === "error")
+      ? [this.styled(div().flex_none().tooltip(view.text + (view.todo ? ": " + view.todo : "")), Object.assign({}, s.body, { colour: view.state === "error" ? "warn" : "text_muted" }))
+        .child(view.text + (view.todo ? ": " + view.todo : ""))]
+      : [];
     const more = rest.length
       ? [this.styled(div().truncate().tooltip(rest.map((sp) => sp.name).join(", ")), Object.assign({}, s.meta, { size: 12 })).child(fill(r.unit_more, { n: rest.length }))]
       : [];
     return v_flex().size_full().px(10).py(12).gap(6)
       .child(h_flex().items_center().gap(8).child(this.label(this.rules.units_label)).child(div().flex_1()).when(demo, (el) => el.child(this.demoTag())))
+      .children(note)
       .children(entries)
       .children(more)
       .child(div().flex_1())
       .child(h_flex().child(this.button("units-new", "+", () => run("space.new", {}), !demo, r.demo_tip, false).tooltip(demo ? r.demo_tip : r.new_space_tip)));
+  }
+
+  // renderUnitsFolded: the 48 px strip of the units view. One cell per unit: its initials and the state mark in the
+  // colour of its strongest state; the name and the state word are the hover. A click selects the unit.
+  renderUnitsFolded(shown, demo, rowOf, view) {
+    const r = this.rules;
+    // Empty and error: one cell with the mark and the sentence (with what to do) on hover; 48 px has no room for the words.
+    const said = view && (view.state === "empty" || view.state === "error") ? view.text + (view.todo ? ": " + view.todo : "") : "";
+    const note = said
+      ? [h_flex().w_full().min_h(40).flex_none().items_center().justify_center().tooltip(said).child(this.mark(view.state === "error" ? "warn" : "text_muted"))]
+      : [];
+    const cells = shown.map((sp) => {
+      const line = demo ? unitLine(r, sp.statuses) : rowOf[sp.id];
+      const id = "unit-fold-" + (demo ? "demo-" + sp.name : sp.id);
+      const go = () => {
+        if (!demo) run("space.select", { id: sp.id });
+      };
+      return v_flex().id(id).w_full().min_h(40).flex_none().items_center().justify_center().gap(2).rounded(this.rad(r.style.card.radius)).track_focus(this.fh(id))
+        .tooltip(sp.name + ": " + line.text)
+        .when(sp.active, (el) => el.bg(this.tok("surface_raised")).border_1().border_color(this.tok(r.style.card.line_colour)))
+        .when(!demo, (el) => el.hover((st) => st.bg(this.tok("surface_hover"))).active((st) => st.bg(this.tok("surface_selected"))))
+        .focus((st) => st.border_2().border_color(this.tok("text")))
+        .on_click(go)
+        .on_key_down((e, cx2) => {
+          if (e.keystroke === "enter" || e.keystroke === "space") {
+            cx2.stop_propagation();
+            go();
+          }
+        })
+        .child(this.styled(div().flex_none(), Object.assign({}, r.style.unit, { colour: "text" })).child(initialsOf(sp.name)))
+        .child(this.mark(line.token));
+    });
+    return v_flex().size_full().px(4).py(10).gap(4)
+      .children(note)
+      .children(cells)
+      .child(div().flex_1())
+      .child(div().id("units-new-fold").w_full().h(32).flex_none().flex().items_center().justify_center().rounded(this.rad(r.style.card.radius))
+        .tooltip(demo ? r.demo_tip : r.new_space_tip)
+        .when(!demo, (el) => el.hover((st) => st.bg(this.tok("surface_hover"))).on_click(() => run("space.new", {})))
+        .child(this.styled(div(), { size: 14, mono: true, colour: demo ? "text_dim" : "text_muted" }).child("+")));
   }
 
   // openTerminal: the space and the tab of a terminal, then Terminals, then the focus, so the keyboard
@@ -941,9 +1374,14 @@ export default class NextMove extends View {
   // A click shows that terminal with the keyboard in it. The cockpit demo lists the cast of the design.
   renderAgents(cx) {
     const r = this.rules;
+    // The folded strip (48 px) has no room for the agents list; the units view shows the state mark (run B37).
+    const fold = this.foldNow();
+    if (fold && fold.folded) return v_flex().size_full();
     const demo = this.demoOn();
     const sp = (spaces() || []).find((x) => x.active);
     const list = agents() || [];
+    // Which sources were read: the unit's terminals (panes) and the states of their agents (run B38).
+    const src = { panes: demo || (spaces() != null && panes() != null), agents: demo || agents() != null };
     let rows = [];
     if (demo) {
       rows = r.cockpit_demo.agents.map((d, i) => ({ id: "demo-" + i, name: d.name, status: d.no_agent ? "" : d.status, age: d.no_agent ? null : d.age_seconds, noAgent: !!d.no_agent }));
@@ -957,11 +1395,13 @@ export default class NextMove extends View {
         return Object.assign(base, { name: name, status: a.status, age: a.since == null ? null : (Date.now() - a.since) / 1000, noAgent: false });
       });
     }
+    // The longest need first, then the words and marks (agentsView, run B38).
+    const view = agentsView(r, rows, src);
+    rows = view.rows;
     const shown = rows.slice(0, r.agents_max);
     const rest = rows.length - shown.length;
     const entries = shown.map((row) => {
       const id = "agent-row-" + row.id;
-      const hw = row.status ? r.head_words[row.status] : null;
       const text = row.noAgent ? fill(r.agents_no_agent, { name: row.name }) : row.name;
       const go = () => {
         if (!demo) this.openTerminal(row);
@@ -977,13 +1417,16 @@ export default class NextMove extends View {
           }
         })
         .child(this.styled(div().flex_1().truncate().tooltip(text), Object.assign({}, r.style.body, { colour: row.noAgent ? "text_muted" : "text" })).child(text))
-        .when(!row.noAgent, (el) => el
-          .child(this.styled(div().flex_none().tooltip(hw ? hw.word : row.status), Object.assign({}, r.style.label, { colour: hw ? hw.colour : "text_muted" })).child(String(hw ? hw.word : row.status).toUpperCase()))
+        .when(!row.noAgent || view.state === "loading", (el) => el
+          .child(this.mark(row.token))
+          .child(this.styled(div().flex_none().tooltip(row.word), Object.assign({}, r.style.label, { colour: row.token })).child(readingText(String(row.word).toUpperCase(), this.tok("text_muted"), !this.rules.reduced_motion)))
           .when(row.age != null, (e2) => e2.child(this.styled(div().flex_none(), r.style.meta).child(fmtAge(r, row.age)))));
     });
     const body = [];
-    if (rows.length === 0) body.push(this.styled(div().flex_none(), Object.assign({}, r.style.body, { colour: "text_muted" })).child(r.agents_none));
-    else body.push(...entries);
+    if (view.state === "empty" || view.state === "error") {
+      const said = view.text + (view.todo ? ": " + view.todo : "");
+      body.push(this.styled(div().flex_none().tooltip(said), Object.assign({}, r.style.body, { colour: view.state === "error" ? "warn" : "text_muted" })).child(said));
+    } else body.push(...entries);
     if (rest > 0) body.push(this.styled(div().flex_none().truncate().tooltip(rows.slice(r.agents_max).map((x) => x.name).join(", ")), Object.assign({}, r.style.meta, { size: 12 })).child(fill(r.agents_more, { n: rest })));
     return v_flex().size_full().px(10).py(12).gap(4)
       .child(h_flex().items_center().gap(8).child(this.label(r.agents_label)).child(div().flex_1()).when(demo, (el) => el.child(this.demoTag())))
@@ -1008,7 +1451,7 @@ export default class NextMove extends View {
     const word = a ? (hw ? hw.word : a.status) : r.head_no_agent;
     const token = hw ? hw.colour : "text_muted";
     return h_flex().size_full().items_center().gap(8).px(12).bg(this.tok("surface")).border_b(1).border_color(this.tok("line"))
-      .child(div().flex_1().truncate().text_size(12).font_family(s.font_mono).text_color(this.tok("text")).tooltip(left).child(left))
+      .child(div().flex_1().truncate().when(true, (el) => textMono(el, this.rules.style, 12, this.tok("text"))).tooltip(left).child(left))
       .child(this.styled(div().flex_none().tooltip(word), Object.assign({}, s.label, { colour: token })).child(String(word).toUpperCase()));
   }
 
@@ -1028,10 +1471,10 @@ export default class NextMove extends View {
     // In the demo every button is off with the hover "demo" (the cast is not your waits).
     if (spec) {
       for (const v of r.verdicts) {
-        buttons.child(this.button("btn-" + v.id + "-" + item.id, v.label, (e, cx2) => this.pressVerdict(item, v.id, cx2), !demo, demo ? r.demo_tip : "", v.id === "approve" ? undefined : false));
+        buttons.child(this.button("btn-" + v.id + "-" + item.id, v.label, (e, cx2) => this.pressVerdict(item, v.id, cx2), !demo, demo ? r.demo_tip : "", v.id === "approve"));
       }
     }
-    buttons.child(this.button("btn-open-" + item.id, "Open", () => this.openItem(item), !demo && !!this.itemFile(item), demo ? r.demo_tip : r.no_file_text, spec ? false : undefined));
+    buttons.child(this.button("btn-open-" + item.id, "Open", () => this.openItem(item), !demo && this.openable(item), demo ? r.demo_tip : r.no_file_text, !spec));
     return v_flex().id("card-" + item.id).w_full().flex_none().px(c.pad_x).py(c.pad_y).gap(c.gap).rounded(this.rad(c.radius))
       .bg(this.tok(c.bg)).border_1().border_color(this.tok(sel ? "accent" : c.line_colour))
       .on_click(() => {
@@ -1079,8 +1522,9 @@ export default class NextMove extends View {
           .child(this.styled(div().flex_1(), Object.assign({}, s.label, { colour: "accent" })).child(r.panel_title))
           .when(demo, (el) => el.child(this.demoTag()))
           .child(this.styled(div().flex_none(), s.meta).child(String(st.items.length))))
-        .child(this.styled(div().truncate().tooltip(this.countLine()), Object.assign({}, s.meta, { colour: "text_dim" })).child(this.countLine()))
-        .children(body))
+        .child(this.styled(div().truncate().tooltip(this.countLine()), Object.assign({}, s.meta, { colour: "text_dim" })).child(readingText(this.countLine(), this.tok("text_muted"), !this.rules.reduced_motion)))
+        .children(body)
+        .child(this.styled(div().truncate().tooltip(r.words.press_again), Object.assign({}, s.meta, { colour: "text_muted" })).child(r.words.press_again)))
       .child(this.renderStrip(cx, st.items));
   }
 
@@ -1093,12 +1537,22 @@ export default class NextMove extends View {
     const panel = String(shared("znd.panel") || "waits");
     const view = String(shared("znd.view") || "terminals");
     const views = { world: "world", theme: "themes", settings: "settings" };
-    const rows = this.rules.rail.map((e) => {
-      if (e.id === "divider") return div().w_full().h(1).flex_none().bg(this.tok("line"));
+    const iconsOnly = shared("znd.rail.icons") === "on";
+    const want = iconsOnly ? "icons" : "text";
+    // The layout file starts the rail at 72 px; the stored choice sizes it once per change (run B37).
+    if (this.railSide !== want && !checking()) {
+      this.railSide = want;
+      const w = railWidths(this.base.layout, iconsOnly);
+      cx.spawn(async () => {
+        run("layout.resize", { id: "rail", px: w.rail });
+        run("layout.resize", { id: "side", px: w.side });
+      });
+    }
+    const entry = (e) => {
       const on = this.railOn(e);
-      const chosen = e.act ? views[e.act] === view : panel === e.id;
+      const chosen = this.railLit(e, panel, view);
       const id = "rail-" + e.id;
-      return div().id(id).w_full().min_h(re.min_h).flex_none().flex().items_center().justify_center().rounded(this.rad(re.radius)).track_focus(this.fh(id))
+      return v_flex().id(id).w_full().min_h(re.min_h).flex_none().items_center().justify_center().gap(2).rounded(this.rad(re.radius)).track_focus(this.fh(id))
         .when(chosen, (el) => el.bg(this.tok("surface_raised")).border_1().border_color(this.tok("line")))
         .focus((st) => st.border_2().border_color(this.tok("text")))
         .when(on, (el) => el
@@ -1112,10 +1566,36 @@ export default class NextMove extends View {
             }
           }))
         .when(!on, (el) => el.tooltip(fill(r.not_installed, { mod: e.mod })))
-        .child(this.styled(div(), Object.assign({}, re, { colour: !on ? "text_dim" : chosen ? "accent" : "text_muted" })).child(e.label));
-    });
-    // Entries keep their 44 px; on a low window the list scrolls inside the rail, vertical only.
-    return v_flex().id("rail-list").size_full().px(6).py(10).gap(4).overflow_y_scroll().children(rows);
+        .when(on && iconsOnly, (el) => el.tooltip(e.label))
+        .child(svg("mods/next-move/icons/" + e.id + ".svg").w(18).h(18).flex_none().text_color(this.tok(!on ? "text_dim" : chosen ? "accent" : "text_muted")))
+        .when(!iconsOnly, (el) => el.child(this.styled(div(), Object.assign({}, re, { colour: !on ? "text_dim" : chosen ? "accent" : "text_muted" })).child(e.label)));
+    };
+    const cut = this.rules.rail.findIndex((e) => e.id === "divider");
+    const work = this.rules.rail.slice(0, cut < 0 ? this.rules.rail.length : cut).map(entry);
+    const fixed = cut < 0 ? [] : this.rules.rail.slice(cut + 1).map(entry);
+    const tip = iconsOnly ? r.rail_toggle_tips.text : r.rail_toggle_tips.icons;
+    const flip = (cx2) => {
+      setShared("znd.rail.icons", iconsOnly ? "off" : "on");
+      cx2.notify();
+    };
+    const toggle = div().id("rail-toggle").w_full().h(32).flex_none().flex().items_center().justify_center().rounded(this.rad(re.radius)).track_focus(this.fh("rail-toggle"))
+      .tooltip(tip)
+      .hover((st) => st.bg(this.tok("surface_hover")))
+      .focus((st) => st.border_2().border_color(this.tok("text")))
+      .on_click((ev, cx2) => flip(cx2))
+      .on_key_down((ev, cx2) => {
+        if (ev.keystroke === "enter" || ev.keystroke === "space") {
+          cx2.stop_propagation();
+          flip(cx2);
+        }
+      })
+      .child(svg("mods/next-move/icons/toggle.svg").w(16).h(16).flex_none().text_color(this.tok("text_muted")));
+    // The eleven work entries scroll inside the rail with the thin bar; World, Theme and Settings, and the toggle, are a
+    // fixed group under them that never scrolls away (run B37).
+    return v_flex().id("rail-list").size_full()
+      .child(v_flex().id("rail-scroll").flex_1().min_h(0).px(6).pt(10).pb(4).gap(4).overflow_y_scrollbar().children(work))
+      .child(div().w_full().h(1).flex_none().bg(this.tok("line")))
+      .child(v_flex().id("rail-fixed").flex_none().px(6).py(6).gap(4).children(fixed).child(toggle));
   }
 
   // renderSoon: the panel of an entry that is not built: its name and the run it comes with.
@@ -1131,13 +1611,27 @@ export default class NextMove extends View {
   }
 
   // showPanel: the panel column shows one child and remembers it in znd.panel. It shows the cockpit
-  // first, so the banner button also works while the world view covers the body.
+  // first. The world view is a centre child, so it keeps showing beside the dock.
   showPanel(panel, child) {
     setShared("znd.panel", panel);
-    // Showing the cockpit ends the world view, so znd.view names the centre child that shows again.
-    if (shared("znd.view") === "world") setShared("znd.view", this.keptView("world"));
+    setShared("znd.panel.child", child);
     run("layout.select", { stack: "body", child: "cockpit" });
     run("layout.select", { stack: "panels", child: child });
+  }
+
+  // restorePanel: the dock shows the panel the rail had before World or Theme took it (znd.panel.child, kept by
+  // showPanel). A copy of the method in the burn and station mods.
+  restorePanel() {
+    run("layout.select", { stack: "panels", child: String(shared("znd.panel.child") || "panel-waits") });
+  }
+
+  // railLit: whether the rail entry is the lit one. Exactly one entry is lit: the one whose view is open. World, Theme and
+  // Settings are views of their own and keep their panel entry dark while they show; a panel entry is lit when its
+  // panel is the one in the dock and none of those three views covers the centre.
+  railLit(e, panel, view) {
+    const views = { world: "world", theme: "themes", settings: "settings" };
+    if (e.act) return views[e.act] === view;
+    return panel === e.id && Object.values(views).indexOf(view) < 0;
   }
 
   railOn(e) {
@@ -1146,18 +1640,21 @@ export default class NextMove extends View {
 
   // pressRail: a panel entry shows its panel (the Soon panel for the ones not built). An entry with the
   // field centre, pressed a second time while its panel shows, opens that full view in the stack centre
-  // (Burn is the first user). World shows the body child world; Theme and Settings show
+  // (Burn is the first user). World shows its centre child world and the world panel; Theme and Settings show
   // their centre child, as the dock buttons did.
   pressRail(e, cx) {
     if (e.act === "world") {
       this.toggleView("world", () => {
         setShared("znd.view", "world");
-        run("layout.select", { stack: "body", child: "world" });
+        run("layout.select", { stack: "body", child: "cockpit" });
+        run("layout.select", { stack: "centre", child: "world" });
+        run("layout.select", { stack: "panels", child: "panel-world" });
       });
     } else if (e.act === "theme") {
       this.toggleView("themes", () => {
         run("layout.select", { stack: "body", child: "cockpit" });
         this.showCentre("themes");
+        run("layout.select", { stack: "panels", child: "panel-theme" });
       });
     } else if (e.act === "settings") {
       this.toggleView("settings", () => {
@@ -1204,13 +1701,9 @@ export default class NextMove extends View {
   backView(own) {
     const child = this.keptView(own);
     setShared("znd.view", child);
-    // The value "world" is the body child; every other value is a centre child of the cockpit.
-    if (child === "world") {
-      run("layout.select", { stack: "body", child: "world" });
-      return;
-    }
     run("layout.select", { stack: "body", child: "cockpit" });
     run("layout.select", { stack: "centre", child: child });
+    if (own === "world" || own === "themes") this.restorePanel();
     if (child === "terminals") focusTerminal();
   }
 
@@ -1220,10 +1713,10 @@ export default class NextMove extends View {
           h_flex().id("view-" + v.id).h(this.rules.row_px).px(10).items_center()
             .hover((s) => s.bg(this.tok("surface_hover")))
             .on_click(() => this.showCentre(v.child))
-            .child(div().flex_1().truncate().text_size(13).text_color(this.tok("text")).tooltip(v.title).child(v.title)))
-      : [div().px(10).text_size(12).text_color(this.tok("text_dim")).child("No views installed")];
+            .child(div().flex_1().truncate().when(true, (el) => textCond(el, this.rules.style, 13, this.tok("text"))).tooltip(v.title).child(v.title)))
+      : [div().px(10).when(true, (el) => textUi(el, this.rules.style, 12, this.tok("text_dim"))).child("No views installed")];
     return v_flex().size_full().bg(this.tok("surface_raised"))
-      .child(div().h(this.rules.row_px).px(10).flex().items_center().text_size(12).text_color(this.tok("text_muted")).child("Views"))
+      .child(div().h(this.rules.row_px).px(10).flex().items_center().when(true, (el) => textUi(el, this.rules.style, 12, this.tok("text_muted"))).child("Views"))
       .children(rows);
   }
 
@@ -1247,7 +1740,7 @@ export default class NextMove extends View {
 
   renderBurn(cx) {
     return h_flex().size_full().items_center().px(12).bg(this.tok("surface"))
-      .child(div().text_size(12).text_color(this.tok("text_dim")).child(this.rules.burn_line_text));
+      .child(div().when(true, (el) => textUi(el, this.rules.style, 12, this.tok("text_dim"))).child(this.rules.burn_line_text));
   }
 
   countLine() {
@@ -1266,7 +1759,8 @@ export default class NextMove extends View {
     const parts = c ? [cw.blocked + " " + c.blocked, cw.your_turn + " " + c.your_turn, cw.done + " " + c.done] : ["no counts"];
     if (this.state.staleNote) parts.push(this.state.staleNote);
     if (this.state.slowNote) parts.push(this.state.slowNote);
-    parts.push(src);
+    // The source and the age of the last read (run B39).
+    parts.push(this.state.readAtMs ? src + ", " + fmtAge(this.rules, Math.max(0, (Date.now() - this.state.readAtMs) / 1000)) : src);
     return parts.join("  |  ");
   }
 
@@ -1277,9 +1771,11 @@ export default class NextMove extends View {
     this.takeCommand(cx);
     const st = this.state;
     const r = this.rules;
-    const sel = shared(SEL_SLOT);
-    const chosen = st.items.find((i) => i.id === sel) || null;
-    const rows = st.items.map((item) => {
+    // Oldest first, and a first selection: the oldest wait, so the detail never says "No wait selected" while waits exist.
+    const ordered = orderWaits(st.items);
+    const sel = firstSelection(ordered.map((i) => i.id), shared(SEL_SLOT));
+    const chosen = ordered.find((i) => i.id === sel) || null;
+    const rows = ordered.map((item) => {
       return h_flex().id("row-" + item.id).h(r.row_px).px(8).gap(8).items_center()
         .bg(sel === item.id ? this.tok("surface_selected") : this.tok("surface"))
         .hover((s) => s.bg(this.tok("surface_hover")))
@@ -1289,31 +1785,34 @@ export default class NextMove extends View {
           this.focus.focus();
         })
         .child(this.groupMark(item))
-        .child(div().w(120).truncate().text_size(12).text_color(this.tok("text_muted")).tooltip(this.wordFor(item)).child(this.wordFor(item)))
-        .child(div().flex_1().truncate().text_size(13).text_color(this.tok("text")).tooltip(item.title + " | " + (item.detail || "")).child(item.title))
-        .child(div().w(140).truncate().text_size(12).text_color(this.tok("text_muted")).tooltip(item.project || "").child(item.project || ""))
-        .child(div().w(60).text_size(12).text_color(this.tok("text_dim")).tooltip(item.since || "").child(fmtAge(r, item.age_seconds)));
+        // The kind word and the age are never cut: only the title gives way. The unit leads the title.
+        .child(div().flex_none().when(true, (el) => textMono(el, this.rules.style, 12, this.tok("text_muted"))).tooltip(this.wordFor(item)).child(this.wordFor(item)))
+        .child(div().flex_1().min_w(0).truncate().when(true, (el) => textCond(el, this.rules.style, 13, this.tok("text"))).tooltip((item.project ? item.project + " | " : "") + item.title + " | " + (item.detail || "")).child((item.project ? item.project + "  " : "") + item.title))
+        .child(div().flex_none().when(true, (el) => textMono(el, this.rules.style, 12, this.tok("text_dim"))).tooltip(item.since || "").child(fmtAge(r, item.age_seconds)));
     });
     let list;
     if (st.err) {
-      list = [div().p(10).text_size(13).text_color(this.tok("warn")).child(st.err.text),
-        div().px(10).text_size(12).text_color(this.tok("text_muted")).child("znd waits --json: " + (st.err.detail || ""))];
+      list = [div().p(10).when(true, (el) => textUi(el, this.rules.style, 13, this.tok("warn"))).child(r.view_words.error + ": " + st.err.text),
+        div().px(10).when(true, (el) => textUi(el, this.rules.style, 12, this.tok("text_muted"))).child(r.view_words.error_todo),
+        div().px(10).when(true, (el) => textUi(el, this.rules.style, 12, this.tok("text_muted"))).child("znd waits --json: " + (st.err.detail || ""))];
     } else if (rows.length === 0) {
-      list = [div().p(10).text_size(13).text_color(this.tok("text_muted")).child(st.loaded ? r.empty_banner : "Loading")];
+      list = [div().p(10).when(true, (el) => textUi(el, this.rules.style, 13, this.tok("text_muted"))).child(readingText(st.loaded ? r.empty_banner : fill(r.view_words.loading, { source: "Foreman" }), this.tok("text_muted"), !this.rules.reduced_motion))];
     } else {
       list = rows;
     }
-    const ui = { v_flex: v_flex, h_flex: h_flex, div: div, tok: (n) => this.tok(n) };
+    const ui = { v_flex: v_flex, h_flex: h_flex, div: div, tok: (n) => this.tok(n), style: this.rules.style };
     const count = this.countLine();
     const head = [
       this.button("back", "Back", () => this.showCentre("terminals")),
-      div().flex_1().truncate().text_size(13).text_color(this.tok("text")).tooltip(count).child(count),
+      div().flex_none().when(true, (el) => textUi(el, this.rules.style, 13, this.tok("text"))).child(r.words.title),
+      div().flex_1().truncate().when(true, (el) => textMono(el, this.rules.style, 13, this.tok("text"))).tooltip(count).child(readingText(count, this.tok("text_muted"), !this.rules.reduced_motion)),
       this.button("waits-refresh", r.refresh_label, (e, cx2) => { cx2.spawn(async (cx3) => { await this.refresh(true); cx3.notify(); }); }, !this.busy, r.refresh_tip),
     ];
     return fullLayout(ui, r.grid, {
       id: "waits", head: head, list: list, detail: this.renderWaitDetail(chosen), foot: this.renderWaitsFoot(cx, chosen), footRows: r.foot_rows,
-      footEmpty: div().h(r.grid.row).flex().items_center().truncate().text_size(11).text_color(this.tok("text_muted")).tooltip(r.empty_strip).child(r.empty_strip),
-      detailPx: r.detail_px,
+      footEmpty: div().h(r.grid.row).flex().items_center().truncate().when(true, (el) => textUi(el, this.rules.style, 11, this.tok("text_muted"))).tooltip(r.empty_strip).child(r.empty_strip),
+      listPx: listColumnPx(this.base.layout, this.logicalW()), listScroll: this.listScroll, detailScroll: this.detailScroll,
+      onWidth: (w, cx) => { if (Math.abs(w - this.winW) >= 1) { this.winW = w; cx.notify(); } },
     }).track_focus(this.focus)
       .on_mouse_down("back", () => this.showCentre("terminals"))
       // Rule 14: the mouse back button acts anywhere in the window while this view shows
@@ -1328,10 +1827,10 @@ export default class NextMove extends View {
   // renderWaitDetail: the children of the detail section: the selected wait, line by line.
   renderWaitDetail(item) {
     const r = this.rules;
-    if (!item) return [div().text_size(12).text_color(this.tok("text_dim")).child(r.pick_wait)];
+    if (!item) return [div().when(true, (el) => textUi(el, this.rules.style, 12, this.tok("text_dim"))).child(r.pick_wait)];
     const line = (label, text, colour) => h_flex().min_h(r.row_px).gap(8).items_start()
-      .child(div().w(70).flex_none().text_size(11).text_color(this.tok("text_muted")).child(label))
-      .child(div().flex_1().text_size(12).text_color(this.tok(colour || "text")).tooltip(text).child(text));
+      .child(div().w(70).flex_none().when(true, (el) => textMono(el, this.rules.style, 11, this.tok("text_muted"))).child(label))
+      .child(div().flex_1().when(true, (el) => textUi(el, this.rules.style, 12, this.tok(colour || "text"))).tooltip(text).child(text));
     const kids = [line("KIND", this.wordFor(item)), line("PROJECT", item.project || "-"), line("TITLE", item.title),
       line("WAITS", fmtAge(r, item.age_seconds), "text_muted")];
     if (item.detail) kids.push(line("DETAIL", item.detail, "text_muted"));
@@ -1346,20 +1845,21 @@ export default class NextMove extends View {
     const s = this.strip;
     const spec = !!item && this.isSpecGate(item);
     const buttons = h_flex().h(r.row_px).flex_none().gap(8).items_center();
-    if (item) buttons.child(this.button("btn-open-" + item.id, "Open", () => this.openItem(item), !!this.itemFile(item), r.no_file_text, spec ? false : undefined));
-    else buttons.child(this.button("btn-open-none", "Open", () => {}, false, r.pick_wait));
+    // Foot order of run B39: Approve, Send back, then Open.
     if (spec) {
       for (const v of r.verdicts) {
-        buttons.child(this.button("btn-" + v.id + "-" + item.id, v.label, (e, cx2) => this.pressVerdict(item, v.id, cx2), true, "", v.id === "approve" ? undefined : false));
+        buttons.child(this.button("btn-" + v.id + "-" + item.id, v.label, (e, cx2) => this.pressVerdict(item, v.id, cx2), true, "", v.id === "approve"));
       }
     }
+    if (item) buttons.child(this.button("btn-open-" + item.id, "Open", () => this.openItem(item), this.openable(item), r.no_file_text, !spec));
+    else buttons.child(this.button("btn-open-none", "Open", () => {}, false, r.pick_wait));
     const kids = [buttons];
     if (s.phase === "empty") return kids;
-    kids.push(div().h(18).flex_none().truncate().text_size(13).text_color(this.tok("text")).tooltip(s.title).child(s.title));
+    kids.push(div().h(18).flex_none().truncate().when(true, (el) => textUi(el, this.rules.style, 13, this.tok("text"))).tooltip(s.title).child(s.title));
     const text = s.phase === "dry-running" || s.phase === "running" ? "Working" : s.text;
-    kids.push(div().h(18).flex_none().truncate().text_size(12).text_color(s.ok ? this.tok("text_muted") : this.tok("warn")).tooltip(s.text).child(text));
+    kids.push(div().h(18).flex_none().truncate().when(true, (el) => textUi(el, this.rules.style, 12, s.ok ? this.tok("text_muted") : this.tok("warn"))).tooltip(s.text).child(text));
     kids.push(h_flex().h(r.row_px).flex_none().gap(8).items_center()
-      .child(this.button("strip-confirm", "Confirm", (e, cx2) => this.confirm(cx2), s.phase === "dry"))
+      .child(this.button("strip-confirm", "Confirm", (e, cx2) => this.confirm(cx2), s.phase === "dry", "", true))
       .child(this.button("strip-cancel", "Cancel", (e, cx2) => this.cancel(cx2))));
     return kids;
   }
@@ -1372,13 +1872,13 @@ export default class NextMove extends View {
     const box = v_flex().h(r.row_px * r.strip_rows).px(10).py(4).gap(2).border_t_1().border_color(this.tok(r.style.card.line_colour));
     if (s.phase === "empty") {
       if (!(items || []).some((i) => this.isSpecGate(i))) return box;
-      return box.child(div().text_size(12).text_color(this.tok("text_dim")).child(r.empty_strip));
+      return box.child(div().when(true, (el) => textUi(el, this.rules.style, 12, this.tok("text_dim"))).child(r.empty_strip));
     }
-    box.child(div().truncate().text_size(13).text_color(this.tok("text")).tooltip(s.title).child(s.title));
-    box.child(div().truncate().text_size(12).text_color(s.ok ? this.tok("text_muted") : this.tok("warn")).tooltip(s.text).child(
+    box.child(div().truncate().when(true, (el) => textUi(el, this.rules.style, 13, this.tok("text"))).tooltip(s.title).child(s.title));
+    box.child(div().truncate().when(true, (el) => textUi(el, this.rules.style, 12, s.ok ? this.tok("text_muted") : this.tok("warn"))).tooltip(s.text).child(
       s.phase === "dry-running" || s.phase === "running" ? "Working" : s.text));
     const buttons = h_flex().gap(8)
-      .child(this.button("strip-confirm", "Confirm", (e, cx2) => this.confirm(cx2), s.phase === "dry"))
+      .child(this.button("strip-confirm", "Confirm", (e, cx2) => this.confirm(cx2), s.phase === "dry", "", true))
       .child(this.button("strip-cancel", "Cancel", (e, cx2) => this.cancel(cx2)));
     return box.child(buttons);
   }

@@ -28,7 +28,7 @@ func TestStateWordsFile(t *testing.T) {
 
 func TestInjectCarriesTheStateWords(t *testing.T) {
 	out := Inject("a " + StateWordsMarker + " b")
-	if !strings.Contains(out, `var BM_STATE_WORDS={"blocked":"needs you","ready":"ready"};`) {
+	if !strings.Contains(out, `var BM_STATE_WORDS={`) || !strings.Contains(out, `"blocked":"needs you"`) || !strings.Contains(out, `"ready":"ready"`) || !strings.Contains(out, `"not built":"not built"`) {
 		t.Errorf("the word table is not injected: %q", out)
 	}
 	if strings.Contains(out, StateWordsMarker) {

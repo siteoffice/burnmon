@@ -12,13 +12,13 @@
 // calls them. Words, limits and the argument lists live in rules.json. The mod never reads a command line or a
 // wall term: znd prints a private lane with its wall name only, and the mod shows "private lane" for it.
 import { View, div } from "gpui-kit";
-import { v_flex, h_flex } from "gpui-base";
-import { appHome, exec, readTextFile, checking, theme, run, props, shared, setShared, spaces, panes, focused, window } from "herdr";
+import { v_flex, h_flex, ScrollHandle } from "gpui-base";
+import { appHome, exec, readTextFile, checking, theme, run, props, shared, setShared, spaces, panes, focused, window, settings, fonts } from "herdr";
 
 // The shared slot: the last quick and the last full report, both views read it, with the run bookkeeping.
 const SLOT = "znd.machine.state";
 const PROGRAM = "znd";
-// LANE_BAR_COLOUR: the colour name of the lane bars (a named const keeps the save scan quiet).
+// LANE_BAR_COLOUR: the colour name of the lane bars in the lane detail (a named const keeps the save scan quiet).
 const LANE_BAR_COLOUR = "state_working";
 const MAX_ROWS = 220;
 // One focus handle per listed row and one per button, so Tab reaches every row (a row past the pool would
@@ -165,6 +165,22 @@ function barModel(rules, check) {
   return { on: true, fill: pct(value), watch: pct(watch), fail: pct(fail), word: verdictWord(rules, check.verdict), token: verdictToken(rules, check.verdict) };
 }
 
+// shortValue: the value against its limit for the list row ("12.7/7"); the limit is the fail line, or the watch
+// line when lower is worse. A check with no bar reads "-". The bar itself sits in the detail.
+function shortValue(rules, check) {
+  if (!barModel(rules, check).on) return rules.words.no_value;
+  const line = rules.lower_worse.indexOf(check.id) >= 0 ? check.threshold_watch : check.threshold_critical;
+  return numText(check.value) + "/" + numText(line);
+}
+
+// valueCellPx: the width of the value cell of the checks list: wide enough for the longest value against its limit
+// on one line ("139.3/150"), never less than the least cell. A value that wraps onto two lines breaks the dense row.
+function valueCellPx(rules, checks) {
+  let chars = 0;
+  for (const c of checks || []) chars = Math.max(chars, shortValue(rules, c).length);
+  return Math.max(rules.value_cell_min_px, Math.ceil(chars * rules.value_char_px) + 4);
+}
+
 // laneBarModel: the pair of bars of a lane, CPU cores and memory, each scaled to the biggest lane of the list
 // (at least 1 core and 100 MB, so a small machine load never fills a bar). chosen by lane A, for the gate: a
 // lane has no line of its own, so its bars compare lanes.
@@ -210,6 +226,12 @@ function checkKey(check) {
 
 function laneKey(lane) {
   return "lane|" + lane.pid + "|" + lane.started_at;
+}
+
+// allOk: true when there is a check, none is off and no lane runs; the list then says "All checks ok" (run B40).
+function allOk(checks, lanes) {
+  const list = checks || [];
+  return list.length > 0 && list.every((c) => c.verdict === "ok") && (lanes || []).length === 0;
 }
 
 function pickCheck(list, key) {
@@ -322,8 +344,9 @@ function noticeOf(rules, state) {
   const w = rules.words;
   const q = state ? state.quick : null;
   // The PATH sentence fits only a znd that was not found; an exit or a timeout has its own words in the head.
-  if (q && q.err) return { head: q.err, tail: String(q.err).indexOf(w.no_znd) === 0 ? w.needs : "", token: "warn" };
-  if (!q || !q.doc) return { head: w.reading, tail: w.needs, token: "text_muted" };
+  // An error shows the five-state words: the heading, the reason, and the to-do only when znd was not found.
+  if (q && q.err) return { head: rules.view_words.error, tail: String(q.err).indexOf(w.no_znd) === 0 ? q.err + " | " + rules.view_words.error_todo : q.err, token: "warn" };
+  if (!q || !q.doc) return { head: fill(rules.view_words.loading, { source: "znd machine" }), tail: w.needs, token: "text_muted" };
   return null;
 }
 
@@ -412,6 +435,14 @@ function laneDetail(rules, lane) {
   return out;
 }
 
+// firstSelection: the id kept when it is still listed, else the first id, else "" (run B39: a view with rows
+// never shows "No ... selected"). Each view mod holds its copy.
+function firstSelection(ids, current) {
+  const list = ids || [];
+  if (current && list.indexOf(current) >= 0) return current;
+  return list.length ? list[0] : "";
+}
+
 async function readText(path) {
   try {
     const text = await readTextFile(path);
@@ -447,16 +478,143 @@ async function znd(rules, kind) {
 // body with the list left and the detail right, and a foot strip across the whole width at the bottom, footRows
 // grid rows high. The list and the detail each scroll inside themselves, both ways; the page never scrolls
 // (rule 11). parts: id, head (children of the head row), list, detail, foot (children of the foot strip),
-// footEmpty (the one muted line when foot is empty), footRows, detailPx. ui holds the gpui builders and tok.
+// footEmpty (the one muted line when foot is empty), footRows, listPx. ui holds the gpui builders and tok.
 function fullLayout(ui, grid, parts) {
   const foot = parts.foot && parts.foot.length > 0 ? parts.foot : [parts.footEmpty];
+  const more = moreBelow(parts.listScroll, grid.row + grid.gap);
+  const list = ui.v_flex().id(parts.id + "-list").flex_1().min_h(0).w_full().gap(grid.gap).overflow_y_scrollbar().children(parts.list);
+  if (parts.listScroll) list.track_scroll(parts.listScroll).on_scroll_wheel((e, cx) => cx.notify());
+  const detail = ui.v_flex().id(parts.id + "-detail").flex_1().min_w(0).h_full().overflow_y_scrollbar().children(parts.detail);
+  if (parts.detailScroll) detail.track_scroll(parts.detailScroll);
+  const col = ui.v_flex().id(parts.id + "-listcol").w(parts.listPx).flex_none().h_full().min_h(0).child(list);
+  if (more) col.child(textMono(ui.h_flex().id(parts.id + "-more").h(grid.row).flex_none().items_center().px(8), ui.style, 11, ui.tok("text_muted")).child(more));
   return ui.v_flex().id(parts.id + "-root").size_full().bg(ui.tok("surface"))
+    .on_scroll_wheel((e, cx) => { if (parts.onWheel) parts.onWheel(e, cx); })
+    .on_size_change((size, cx) => { if (parts.onWidth) parts.onWidth(size.width, cx); })
     .child(ui.h_flex().id(parts.id + "-head").h(grid.row + grid.gap).flex_none().px(grid.gap).gap(grid.gap).items_center().children(parts.head))
-    .child(ui.h_flex().id(parts.id + "-body").flex_1().min_h(0).gap(grid.gap).px(grid.gap)
-      .child(ui.v_flex().id(parts.id + "-list").flex_1().min_w(0).h_full().overflow_scrollbar().children(parts.list))
-      .child(ui.v_flex().id(parts.id + "-detail").w(parts.detailPx).flex_none().h_full().overflow_scrollbar().children(parts.detail)))
+    .child(ui.h_flex().id(parts.id + "-body").flex_1().min_h(0).gap(grid.gap).px(grid.gap).child(col).child(detail))
     .child(ui.v_flex().id(parts.id + "-foot").w_full().h((parts.footRows || 6) * grid.row).flex_none().px(grid.gap)
       .bg(ui.tok("surface_raised")).overflow_hidden().children(foot));
+}
+
+// Base helpers of run B36: sizes, fonts and the button colour come from the ZND token file, never from rules.json.
+// One copy per mod; the Go test TestBaseHelpersAreTheSameInEveryMod keeps the copies equal.
+function pickFont(list, known) {
+  const names = Array.isArray(list) ? list : [];
+  const have = Array.isArray(known) ? known : [];
+  for (const n of names) if (have.indexOf(n) >= 0) return n;
+  return names.length ? names[names.length - 1] : "";
+}
+// BASE_LAYOUT is the fallback for a token file with no layout block (an old znd.json in the app home). A Go test keeps
+// every value equal to the layout block of the token file.
+const BASE_LAYOUT = { grid_row: 22, grid_gap: 8, button_h: 24, button_min_w: 72, button_text: 12, radius_sm: 5, radius_card: 9 };
+// BASE_ZOOM is the fallback for a token file with no zoom block; a Go test keeps it equal to that block.
+const BASE_ZOOM = { min: 80, max: 150, step: 10 };
+function baseOf(tf) {
+  let known = [];
+  try { known = fonts() || []; } catch (e) { known = []; }
+  const f = (tf && tf.fonts) || {};
+  return { layout: Object.assign({}, BASE_LAYOUT, (tf && tf.layout) || {}), zoom: Object.assign({}, BASE_ZOOM, (tf && tf.zoom) || {}), ui: pickFont(f.ui, known), condensed: pickFont(f.condensed, known), mono: pickFont(f.mono, known) };
+}
+function applyBase(rules, base) {
+  const L = base.layout;
+  if (!rules) return;
+  rules.row_px = L.grid_row;
+  rules.chips_px = L.button_h + L.grid_gap;
+  const form = { h: L.button_h, min_h: L.button_h, min_w: L.button_min_w, radius: L.radius_sm, size: L.button_text };
+  const s = rules.style || (rules.style = {});
+  s.button = Object.assign({}, s.button, form);
+  s.chip = Object.assign({}, s.chip, form);
+  if (s.card) s.card.radius = L.radius_card;
+  s.font_mono = base.mono;
+  s.font_ui = base.ui;
+  s.font_cond = base.condensed;
+  if (rules.strip) rules.strip.button_px = L.button_h;
+}
+// Text kinds of the design (run B43, DESIGN.md Type): ui for what people read (sentences, labels, empty sentences),
+// condensed for list titles, mono for numbers, ages, counts, state words and region labels. A mod draws text through
+// one of these three and never names a font itself. style is rules.style, colour a resolved colour.
+function textUi(el, style, size, colour) { return el.text_size(size).font_family(style.font_ui).text_color(colour); }
+function textCond(el, style, size, colour) { return el.text_size(size).font_family(style.font_cond).text_color(colour); }
+function textMono(el, style, size, colour) { return el.text_size(size).font_family(style.font_mono).text_color(colour); }
+function listColumnPx(layout, width) {
+  const cols = (layout && layout.list_column) || [];
+  for (const c of cols) if (c.below === undefined || width < c.below) return c.px;
+  return cols.length ? cols[cols.length - 1].px : 300;
+}
+// logicalWidth: the window width divided by the zoom factor (run B37), the width every list column and the fold rule
+// read. win holds viewport_size, getSettings returns the settings with the zoom factor; fallback serves while the
+// window has no width (herdr-app check).
+function logicalWidth(win, getSettings, fallback) {
+  let w = 0;
+  let z = 1;
+  try { w = win.viewport_size().width; } catch (e) { w = 0; }
+  try { z = Number((getSettings() || {}).zoom); } catch (e) { z = 1; }
+  return (w > 0 ? w : fallback) / (z > 0 ? z : 1);
+}
+// zoomStepCommand: the host command for one Ctrl plus wheel step, or "" at the end of the range. range is the zoom
+// block of the token file (percent); zoom is the host factor (1 is 100 percent).
+function zoomStepCommand(deltaY, ctrl, zoom, range) {
+  if (!ctrl || !deltaY) return "";
+  const lo = ((range && range.min) || 80) / 100;
+  const hi = ((range && range.max) || 150) / 100;
+  if (deltaY > 0) return zoom < hi - 0.001 ? "app.zoom_in" : "";
+  return zoom > lo + 0.001 ? "app.zoom_out" : "";
+}
+// zoomWheelHandler: the wheel handler every root of the cockpit carries, so Ctrl plus wheel zooms the whole cockpit.
+// The deltas are gathered (run B43): one step per notch (a line delta of 1) or per 120 px of pixel delta, at most one
+// step per 100 ms, and a turn of the wheel the other way starts a new count. The count lives outside the handler, keyed
+// by getSettings, because a render makes a new handler. nowFn is the clock; a test passes its own.
+const zoomGathers = new Map();
+function zoomWheelHandler(getSettings, range, runCmd, nowFn) {
+  const clock = nowFn || (() => Date.now());
+  let g = zoomGathers.get(getSettings);
+  if (!g) { g = { sum: 0, lastMs: -1e9 }; zoomGathers.set(getSettings, g); }
+  return (e, cx) => {
+    if (!(e.modifiers && e.modifiers.control)) return;
+    const lines = e.delta_lines ? Number(e.delta_lines.y) : 0;
+    const dy = lines ? lines * 120 : (e.delta ? Number(e.delta.y) || 0 : 0);
+    if (!dy) return;
+    cx.stop_propagation();
+    if (g.sum !== 0 && (g.sum > 0) !== (dy > 0)) g.sum = 0;
+    g.sum += dy;
+    if (Math.abs(g.sum) < 120) return;
+    const dir = g.sum > 0 ? 1 : -1;
+    g.sum = 0;
+    const now = clock();
+    if (now - g.lastMs < 100) return;
+    let z = 1;
+    try { z = Number((getSettings() || {}).zoom); } catch (err) { z = 1; }
+    const c = zoomStepCommand(dir, true, z > 0 ? z : 1, range);
+    if (c) {
+      g.lastMs = now;
+      runCmd(c);
+    }
+  };
+}
+function tint(colour, alpha, fallback) {
+  return /^#[0-9a-fA-F]{6}$/.test(colour || "") ? colour + alpha : fallback;
+}
+function moreBelow(handle, pitch) {
+  if (!handle || !(pitch > 0)) return "";
+  let left = 0;
+  try { left = handle.content_size().height - handle.offset().y - handle.viewport_size().height; } catch (e) { return ""; }
+  if (!(left > 1)) return "";
+  return "{n} more below".replace("{n}", String(Math.ceil(left / pitch)));
+}
+
+// readingMark (run B44): a small mark that moves next to the words "reading <source>" while a read is open. It moves by
+// opacity only, which reduced motion keeps (DESIGN.md, Motion); with reduced motion on it stands still. It sits beside
+// the words and never over a whole section (DESIGN.md, never list). The caller passes its motion flag (this.motion).
+function isReading(text) { return /^reading\b/i.test(String(text || "")); }
+function readingMark(colour, motion) {
+  return div().w(6).h(6).flex_none().rounded(3).bg(colour)
+    .when(!motion, (el) => el.opacity(0.6))
+    // this.motion, passed in
+    .when(motion, (el) => el.opacity(0.25).loop("opacity", { from: 0.25, to: 1, period: 900, easing: "ease-out" }));
+}
+function readingText(text, colour, motion) {
+  return isReading(text) ? h_flex().gap(6).items_center().child(readingMark(colour, motion)).child(String(text)) : text;
 }
 
 export default class Machine extends View {
@@ -465,6 +623,10 @@ export default class Machine extends View {
     this.kind = given.view || "machine";
     this.rules = null;
     this.tokens = {};
+    this.base = baseOf(null);
+    this.winW = 1536;
+    this.listScroll = ScrollHandle.new();
+    this.detailScroll = ScrollHandle.new();
     this.tokensOk = false;
     this.tokensRead = false;
     this.missingTokens = {};
@@ -490,6 +652,8 @@ export default class Machine extends View {
     const t = await readText(appHome() + "/tokens/znd.json");
     const tf = t.text ? parseJson(t.text) : null;
     this.tokens = (tf && tf.tokens) || {};
+    this.base = baseOf(tf);
+    applyBase(this.rules, this.base);
     this.tokensOk = !!(tf && tf.tokens);
     this.tokensRead = true;
   }
@@ -589,6 +753,13 @@ export default class Machine extends View {
     this.openInViewer("znd-viewer", s.text, s.title);
   }
 
+  // copyFix: the fix snippet goes to the clipboard. A host with no clipboard call opens the snippet in the viewer.
+  copyFix(s, cx) {
+    if (!s.on) return;
+    if (cx && typeof cx.write_to_clipboard === "function") cx.write_to_clipboard(s.text);
+    else this.openSnippet(s);
+  }
+
   // openInViewer: show Terminals first when a centre view covers them, then open the viewer beside a terminal.
   openInViewer(mod, text, title) {
     const p = viewerSteps(shared("znd.view"));
@@ -618,11 +789,6 @@ export default class Machine extends View {
     const v = String(shared("znd.view.before") || "terminals");
     const child = v !== "machine" && ["terminals", "settings", "burn", "git", "rules", "skills", "files", "run", "world"].indexOf(v) >= 0 ? v : "terminals";
     setShared("znd.view", child);
-    // The value "world" is the body child; every other value is a centre child of the cockpit.
-    if (child === "world") {
-      run("layout.select", { stack: "body", child: "world" });
-      return;
-    }
     run("layout.select", { stack: "body", child: "cockpit" });
     run("layout.select", { stack: "centre", child: child });
     if (child === "terminals") this.focusTerminal();
@@ -648,13 +814,22 @@ export default class Machine extends View {
       .child(div().flex_1().truncate().text_size(12).text_color(t.blocked).tooltip(path).child("The ZND token file is missing: " + path));
   }
 
+  // ui: what people read, cond: a list title, mono: a number, an age, a count or a state word (run B43).
+  ui(el, size, colour) {
+    return textUi(el, this.rules.style, size, this.tok(colour));
+  }
+
+  cond(el, size, colour) {
+    return textCond(el, this.rules.style, size, this.tok(colour));
+  }
+
   mono(el, size, colour) {
-    return el.text_size(size).font_family(this.rules.style.font_mono).text_color(this.tok(colour));
+    return textMono(el, this.rules.style, size, this.tok(colour));
   }
 
   label(text, colour) {
     const s = this.rules.style;
-    return div().flex_none().text_size(s.label.size).font_family(s.font_mono).text_color(this.tok(colour || s.label.colour)).child(String(text).toUpperCase());
+    return textMono(div().flex_none(), s, s.label.size, this.tok(colour || s.label.colour)).child(String(text).toUpperCase());
   }
 
   // button: the five looks of UI rule 19 (default, hover, pressed, focus ring, off). An off button shows its
@@ -663,16 +838,18 @@ export default class Machine extends View {
     const on = enabled !== false;
     const b = this.rules.style.button;
     const o = this.rules.style.button_other;
-    return div().id(id).h(b.h).px(b.pad_x).flex().items_center().flex_none().rounded(b.radius).track_focus(this.fh(id))
-      .when(!other, (el) => el.bg(this.tok("button")))
-      .when(!!other, (el) => el.border_1().border_color(this.tok(o.line_colour)))
+    const accent = this.tok("accent");
+    const fill = tint(accent, "26", this.tok("surface_hover"));
+    return div().id(id).h(b.h).min_w(b.min_w).px(b.pad_x).flex().items_center().justify_center().flex_none().rounded(b.radius).track_focus(this.fh(id))
+      .border_1().border_color(other ? this.tok(o.line_colour) : accent)
+      .when(!other, (el) => el.bg(fill))
       .when(!on, (el) => el.opacity(this.rules.button_off_opacity))
-      .text_color(this.tok(other ? o.text : "button_text")).text_size(b.size)
+      .when(true, (el) => textUi(el, this.rules.style, b.size, other ? this.tok(o.text) : accent))
       .focus((s) => s.border_2().border_color(this.tok("text")))
       .when(!on && !!offTip, (el) => el.tooltip(offTip))
       .when(on, (el) => el
-        .hover((s) => s.bg(this.tok(other ? "surface_hover" : "accent")))
-        .active((s) => s.bg(this.tok("surface_selected")))
+        .hover((s) => s.bg(other ? this.tok("surface_hover") : tint(accent, "40", this.tok("surface_hover"))))
+        .active((s) => s.bg(other ? this.tok("surface_selected") : tint(accent, "59", this.tok("surface_selected"))))
         .on_click((e, cx) => onClick(e, cx))
         .on_key_down((e, cx) => {
           if (e.keystroke === "enter" || e.keystroke === "space") {
@@ -717,29 +894,29 @@ export default class Machine extends View {
       .bg(this.tok(s.card.bg)).border_1().border_color(this.tok(s.card.line_colour)).overflow_hidden();
     const note = noticeOf(r, st);
     if (note) {
-      card.child(this.mono(div().h(r.grid.row).flex().items_center().truncate().tooltip(note.head), 13, note.token).child(note.head));
-      if (note.tail) card.child(this.mono(div().h(r.grid.row * 2).tooltip(note.tail), 11, "text_muted").child(note.tail));
+      card.child(this.ui(div().h(r.grid.row).flex().items_center().truncate().tooltip(note.head), 13, note.token).child(readingText(note.head, this.tok("text_muted"), !this.rules.reduced_motion)));
+      if (note.tail) card.child(this.ui(div().h(r.grid.row * 2).tooltip(note.tail), 11, "text_muted").child(note.tail));
     } else {
       const line = headline(r, m.checks, m.wv);
       card.child(h_flex().h(r.grid.row).items_center().gap(8)
         .child(this.verdictCell(m.wv.verdict))
-        .child(this.mono(div().flex_1().truncate().tooltip(line), 12, "text").child(line)));
+        .child(this.ui(div().flex_1().truncate().tooltip(line), 12, "text").child(line)));
       worstBars(r, m.checks, r.compact.max_checks).forEach((c) => {
         const bm = barModel(r, c);
         card.child(h_flex().h(r.grid.row).items_center().gap(8)
-          .child(this.mono(div().w(r.compact.name_px).flex_none().truncate().tooltip(compactCheck(r, c)), 12, "text").child(c.id + " " + c.name))
+          .child(this.cond(div().w(r.compact.name_px).flex_none().truncate().tooltip(compactCheck(r, c)), 12, "text").child(c.id + " " + c.name))
           .child(this.bar(bm, r.bar.w, r.bar.h))
           .child(this.mono(div().flex_none().tooltip(compactCheck(r, c)), 12, bm.token).child(bm.word)));
       });
       const count = laneCount(r, m.laneDoc);
-      card.child(this.mono(div().h(r.grid.row).flex().items_center().truncate().tooltip(count), 12, "text_muted").child(w.lanes_label + " | " + count));
+      card.child(this.ui(div().h(r.grid.row).flex().items_center().truncate().tooltip(count), 12, "text_muted").child(w.lanes_label + " | " + count));
       m.lanes.slice(0, r.compact.max_lanes).forEach((l) => {
         const text = compactLane(r, l);
-        card.child(this.mono(div().h(r.grid.row).flex().items_center().truncate().tooltip(text), 12, "text").child(text));
+        card.child(this.ui(div().h(r.grid.row).flex().items_center().truncate().tooltip(text), 12, "text").child(text));
       });
     }
-    return v_flex().id("machine-panel").size_full().p(12).gap(r.grid.gap).overflow_y_scrollbar().child(head).child(card)
-      .child(this.mono(div().h(plan[2].height).flex().items_center().truncate().tooltip(w.foot_compact), 11, "text_muted").child(w.foot_compact));
+    return v_flex().id("machine-panel").size_full().on_scroll_wheel(zoomWheelHandler(settings, this.base.zoom, run)).p(12).gap(r.grid.gap).overflow_y_scrollbar().child(head).child(card)
+      .child(this.ui(div().h(plan[2].height).flex().items_center().truncate().tooltip(w.foot_compact), 11, "text_muted").child(w.foot_compact));
   }
 
   // renderFull: the full view, the shared layout of run B27: the head row (Back, the verdict with the counts, the
@@ -753,38 +930,41 @@ export default class Machine extends View {
     const m = this.merged();
     const note = noticeOf(r, st);
     const age = m.ready ? sourceLine(r, st.quick, st.full, Date.now()) : "";
-    const check = pickCheck(m.checks, this.selCheck);
+    const firstKey = firstSelection(m.checks.map(checkKey), this.selCheck);
+    const check = firstKey ? m.checks.find((c) => checkKey(c) === firstKey) : null;
     const lane = pickLane(m.lanes, this.selLane);
     const fix = showFix(r, check, m.doc);
     const showLane = this.detailOf === "lane" && lane;
     const stop = showStop(r, showLane ? lane : null);
-    const ui = { v_flex: v_flex, h_flex: h_flex, div: div, tok: (n) => this.tok(n) };
+    const ui = { v_flex: v_flex, h_flex: h_flex, div: div, tok: (n) => this.tok(n), style: this.rules.style };
     const count = m.ready ? fill(w.full_count, { checks: m.checks.length, lanes: m.lanes.length }) : "";
     const head = [
-      this.button("machine-back", w.back, () => this.back(), true),
+      this.button("machine-back", w.back, () => this.back(), true, true),
       this.mono(div().flex_1().truncate().tooltip(count), 13, "text").child(count),
       this.mono(div().flex_none().truncate().tooltip(age + (st.quick && st.quick.atMs ? " | " + fmtExact(st.quick.atMs) : "")), 12, "text_dim").child(age),
       this.button("machine-refresh", w.refresh, (e, cx2) => { cx2.spawn(async (cx3) => { await this.maybeRun("quick", true); cx2.notify(); await this.maybeRun("full", true); cx3.notify(); }); }, !st.running, true, w.reading),
     ];
     let list;
     if (note) {
-      list = [this.mono(div().p(10).truncate().tooltip(note.head), 13, note.token).child(note.head),
-        this.mono(div().px(10).truncate().tooltip(note.tail), 12, "text_muted").child(note.tail)];
+      list = [this.ui(div().p(10).truncate().tooltip(note.head), 13, note.token).child(readingText(note.head, this.tok("text_muted"), !this.rules.reduced_motion)),
+        this.ui(div().px(10).truncate().tooltip(note.tail), 12, "text_muted").child(note.tail)];
     } else {
-      const line = headline(r, m.checks, m.wv);
-      list = [h_flex().h(r.row_px).px(8).gap(12).items_center().flex_none()
-        .child(this.mono(div().flex_none(), 20, verdictToken(r, m.wv.verdict)).child(verdictMark(r, m.wv.verdict) + " " + verdictWord(r, m.wv.verdict)))
-        .child(this.mono(div().flex_1().truncate().tooltip(line), 13, "text").child(line))]
+      const line = allOk(m.checks, m.lanes) ? r.view_words.empty : headline(r, m.checks, m.wv);
+      list = [h_flex().h(r.row_px).px(8).gap(8).items_center().flex_none()
+        .child(this.mono(div().flex_none(), 12, verdictToken(r, m.wv.verdict)).child(verdictMark(r, m.wv.verdict) + " " + verdictWord(r, m.wv.verdict)))
+        .child(this.ui(div().flex_1().min_w(0).truncate().tooltip(line), 12, "text").child(line))]
         .concat(this.renderChecks(m.checks, check), this.renderLanes(m, lane));
     }
     return fullLayout(ui, r.grid, {
       id: "machine", head: head, list: list, detail: this.renderDetail(check, lane, m),
       foot: [h_flex().h(r.row_px).flex_none().gap(8).items_center()
         .child(this.button("machine-show-fix", w.show_fix, () => this.openSnippet(fix), fix.on, true, fix.reason))
+        .child(this.button("machine-copy-fix", w.copy_fix, (e, cx2) => this.copyFix(fix, cx2), fix.on, false, fix.reason))
         .child(this.button("machine-show-stop", w.show_stop, () => this.openSnippet(stop), stop.on, true, stop.reason))],
       footRows: r.foot_rows,
-      footEmpty: this.mono(div().h(r.grid.row).flex().items_center().truncate().tooltip(w.foot_empty), 11, "text_muted").child(w.foot_empty),
-      detailPx: r.detail_px,
+      footEmpty: this.ui(div().h(r.grid.row).flex().items_center().truncate().tooltip(w.foot_empty), 11, "text_muted").child(w.foot_empty),
+      listPx: listColumnPx(this.base.layout, logicalWidth(window, settings, this.winW)), onWheel: zoomWheelHandler(settings, this.base.zoom, run), listScroll: this.listScroll, detailScroll: this.detailScroll,
+      onWidth: (w, cx) => { if (Math.abs(w - this.winW) >= 1) { this.winW = w; cx.notify(); } },
     }).track_focus(this.focus)
       .on_mouse_down("back", () => this.back())
       .on_window_mouse_up("back", () => this.back());
@@ -793,7 +973,7 @@ export default class Machine extends View {
   column(headText, cols) {
     const r = this.rules;
     const cell = (text, width) => {
-      const d = this.mono(div(), 12, "text_dim").child(text);
+      const d = this.ui(div(), 12, "text_dim").child(text);
       return width ? d.w(width) : d.flex_1();
     };
     const row = h_flex().h(r.row_px).px(8).gap(8).items_center().bg(this.tok("surface_raised"));
@@ -806,11 +986,11 @@ export default class Machine extends View {
   renderChecks(checks, sel) {
     const r = this.rules;
     const c = r.checks_columns;
+    const cell = valueCellPx(r, checks);
     const rows = checks.map((check) => {
       const key = checkKey(check);
       const selected = sel && checkKey(sel) === key && this.detailOf === "check";
       const value = valueText(r, check);
-      const bm = barModel(r, check);
       return h_flex().id("machine-check-" + check.id).h(r.row_px).px(8).gap(8).items_center().track_focus(this.fh("row-" + key))
         .bg(selected ? this.tok("surface_selected") : this.tok("surface"))
         .hover((s) => s.bg(this.tok("surface_hover")))
@@ -818,12 +998,12 @@ export default class Machine extends View {
         .on_key_down((e, cx2) => {
           if (e.keystroke === "enter") this.selectRow("check", key, cx2);
         })
-        .child(this.verdictCell(check.verdict, 110))
-        .child(this.mono(div().flex_1().truncate().tooltip(check.id + " " + check.name), 13, "text").child(check.id + " " + check.name))
-        .child(bm.on ? this.bar(bm, r.bar.w, r.bar.h) : div().w(r.bar.w).h(r.bar.h).flex_none())
-        .child(this.mono(div().w(110).flex_none().truncate().tooltip(lineText(r, check) ? value + " | " + lineText(r, check) : value), 12, "text_muted").child(value));
+        .tooltip(lineText(r, check) ? value + " | " + lineText(r, check) : value)
+        .child(this.mono(div().w(104).flex_none().tooltip(check.verdict), 11, verdictToken(r, check.verdict)).child(verdictMark(r, check.verdict) + " " + verdictWord(r, check.verdict)))
+        .child(this.cond(div().flex_1().min_w(0).truncate(), 12, "text").child(check.id + " " + check.name))
+        .child(this.mono(div().w(cell).flex_none().whitespace_nowrap().tooltip(value), 11, "text_muted").child(shortValue(r, check)));
     });
-    return [this.column(c, [[c[0].toUpperCase(), 110], [c[1].toUpperCase()], ["", r.bar.w], [c[2].toUpperCase(), 110]])].concat(rows);
+    return [this.column(c, [[c[0].toUpperCase(), 104], [c[1].toUpperCase()], [c[2].toUpperCase(), cell]])].concat(rows);
   }
 
   // renderLanes: one dense row per lane, the most cores first. The list scrolls inside itself.
@@ -831,13 +1011,12 @@ export default class Machine extends View {
     const r = this.rules;
     const w = r.words;
     const cols = r.lanes_columns;
-    const head = this.column(cols, [[cols[0].toUpperCase(), 100], [cols[1].toUpperCase(), 120], [cols[2].toUpperCase()], [cols[3].toUpperCase(), 110], [cols[4].toUpperCase(), 60], [cols[5].toUpperCase(), r.bar.w + 60], [cols[6].toUpperCase(), r.bar.w + 70]]);
+    const head = this.column(cols, [[cols[0].toUpperCase(), 104], [cols[1].toUpperCase()], [cols[2].toUpperCase(), 44]]);
     const list = [];
     if (m.lanes.length === 0) {
-      list.push(this.mono(div().p(10), 13, "text_muted").child(w.no_lanes));
+      list.push(this.ui(div().p(10), 13, "text_muted").child(w.no_lanes));
     }
     m.lanes.forEach((l) => {
-      const lb = laneBarModel(r, l, m.lanes);
       const key = laneKey(l);
       const selected = sel && laneKey(sel) === key && this.detailOf === "lane";
       const name = laneName(r, l);
@@ -849,15 +1028,10 @@ export default class Machine extends View {
         .on_key_down((e, cx2) => {
           if (e.keystroke === "enter") this.selectRow("lane", key, cx2);
         })
-        .child(this.verdictCell(l.verdict, 100))
-        .child(this.mono(div().w(120).flex_none().truncate().tooltip(l.kind), 12, "text_muted").child(l.kind))
-        .child(this.mono(div().flex_1().truncate().tooltip(name), 13, "text").child(name))
-        .child(this.mono(div().w(110).flex_none().truncate().tooltip(l.owner), 12, "text_muted").child(l.owner))
-        .child(this.mono(div().w(60).flex_none().tooltip(l.started_at ? fmtExact(Date.parse(l.started_at)) : ""), 12, "text_muted").child(age))
-        .child(h_flex().w(r.bar.w + 60).flex_none().gap(6).items_center().child(this.bar({ fill: lb.cpu.pct, watch: 100, fail: 100, token: LANE_BAR_COLOUR }, r.bar.w, r.bar.h))
-          .child(this.mono(div().flex_none().tooltip(lb.cpu.text), 12, "text_muted").child(coresText(l.cpu_cores))))
-        .child(h_flex().w(r.bar.w + 70).flex_none().gap(6).items_center().child(this.bar({ fill: lb.mem.pct, watch: 100, fail: 100, token: LANE_BAR_COLOUR }, r.bar.w, r.bar.h))
-          .child(this.mono(div().flex_none().tooltip(lb.mem.text), 12, "text_muted").child(numText(l.mem_mb)))));
+        .tooltip(l.kind + " | " + l.owner + " | " + age)
+        .child(this.mono(div().w(104).flex_none().tooltip(l.verdict), 11, verdictToken(r, l.verdict)).child(verdictMark(r, l.verdict) + " " + verdictWord(r, l.verdict)))
+        .child(this.cond(div().flex_1().min_w(0).truncate(), 12, "text").child(name))
+        .child(this.mono(div().w(44).flex_none().tooltip(l.started_at ? fmtExact(Date.parse(l.started_at)) : ""), 11, "text_muted").child(coresText(l.cpu_cores))));
     });
     return [head].concat(list);
   }
@@ -869,9 +1043,30 @@ export default class Machine extends View {
     const w = r.words;
     const showLane = this.detailOf === "lane" && lane;
     const item = showLane ? lane : check;
-    if (!item) return [this.mono(div().tooltip(w.detail_hover), 12, "text_dim").child(w.no_pick)];
-    return (showLane ? laneDetail(r, lane) : checkDetail(r, check)).map((l) => h_flex().min_h(r.row_px).gap(8).items_start()
-      .child(this.mono(div().w(70).flex_none(), 11, "text_muted").child(l[0]))
-      .child(this.mono(div().flex_1().tooltip(l[1]), 12, l[2]).child(l[1])));
+    if (!item) return [this.ui(div().tooltip(w.detail_hover), 12, "text_dim").child(w.no_pick)];
+    const rows = (showLane ? laneDetail(r, lane) : checkDetail(r, check)).map((l) => h_flex().min_h(r.row_px).gap(8).items_start()
+      .child(this.ui(div().w(70).flex_none(), 11, "text_muted").child(l[0]))
+      .child(this.ui(div().flex_1().tooltip(l[1]), 12, l[2]).child(l[1])));
+    if (!showLane) {
+      // The bar of a check left the list row (the value text took its place); it sits in the detail.
+      const bm = barModel(r, check);
+      if (bm.on) {
+        rows.push(h_flex().min_h(r.row_px).gap(8).items_center()
+          .child(this.ui(div().w(70).flex_none(), 11, "text_muted").child(w.label_value))
+          .child(this.bar(bm, r.bar.w, r.bar.h))
+          .child(this.mono(div().flex_none().tooltip(valueText(r, check)), 12, "text_muted").child(shortValue(r, check))));
+      }
+    }
+    if (showLane) {
+      // The CPU and memory bars of a lane left the list row (a 232 px column has no room); they sit in its detail.
+      const lb = laneBarModel(r, lane, m.lanes);
+      for (const [label, part, shown] of [[w.label_cpu, lb.cpu, coresText(lane.cpu_cores)], [w.label_mem, lb.mem, numText(lane.mem_mb)]]) {
+        rows.push(h_flex().min_h(r.row_px).gap(8).items_center()
+          .child(this.ui(div().w(70).flex_none(), 11, "text_muted").child(label))
+          .child(this.bar({ fill: part.pct, watch: 100, fail: 100, token: LANE_BAR_COLOUR }, r.bar.w, r.bar.h))
+          .child(this.mono(div().flex_none().tooltip(part.text), 12, "text_muted").child(shown)));
+      }
+    }
+    return rows;
   }
 }

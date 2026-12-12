@@ -3,11 +3,22 @@
 // a screen shows the word. It imports nothing, so every package can read it.
 package statewords
 
-import "strings"
+import (
+	"strconv"
+	"strings"
+)
 
 // Words maps a state name to the word a person reads. Gate 3 of 2026-12-06: the state the code
 // calls "blocked" reads "needs you", in red. Run B9 adds "ready": a spec in the Run panel that waits to be started.
-var Words = map[string]string{"blocked": "needs you", "ready": "ready"}
+var Words = map[string]string{"blocked": "needs you", "ready": "ready",
+	"not built": "not built", "built": "built", "not measured": "not measured", "unknown": "unknown", "reading": "reading", "in use": "in use"}
+
+// MoreBelowPattern is the count row at the end of a list that does not fit (run B36, rule 15): "{n}" is the
+// number of rows below the visible part. The mods draw it from the scroll position.
+const MoreBelowPattern = "{n} more below"
+
+// MoreBelow is the count row text for n rows below the view.
+func MoreBelow(n int) string { return strings.Replace(MoreBelowPattern, "{n}", strconv.Itoa(n), 1) }
 
 // Word is the word for a state name, or the name itself when it has no entry.
 func Word(state string) string {
@@ -66,3 +77,38 @@ var PlanWords = map[string]string{"fixed": "fixed", "planned": "planned"}
 // the "+N more (k live)" line (rule 15). It is not a state of an agent. The Burn mod's rules.json holds the
 // same word; a test keeps the two files equal.
 var BurnWords = map[string]string{"live": "live"}
+
+// AgentWords are the names of the six vendors a unit or session shows (run B36: the word test reads them from the
+// agent_words block of burn and next-move). They are names, not states.
+var AgentWords = map[string]string{"Claude Code": "Claude Code", "Codex": "Codex", "Copilot CLI": "Copilot CLI",
+	"Copilot in VS Code": "Copilot in VS Code", "Cowork": "Cowork", "Hermes": "Hermes"}
+
+// ActivityWords are the words a mod shows for what an agent or a unit is doing (run B43: the word test has no
+// allow-list, so these live in the word file). The code names the states; the vendor trail names the activity.
+var ActivityWords = map[string]string{"waiting": "waiting", "arriving": "arriving", "fetching": "fetching", "planning": "planning",
+	"coding": "coding", "running": "running", "thinking": "thinking", "delegating": "delegating", "compacting": "compacting",
+	"dormant": "dormant", "working": "working", "done": "done", "idle": "idle"}
+
+// FiveHourWeek is the one sentence for a missing plan meter, in the burn line, the Burn view and the Station
+// (run B43, rule 15: one word per meaning). The inventory spells the hour "5 h".
+const FiveHourWeek = "5 h and week: not measured"
+
+// ViewWords are the words of a Git stage, the Hub pass count line and the units line that the word test found in
+// the mods' rules.json and no other map held (run B36). "{n} needs you" is the count form of "needs you".
+var ViewWords = map[string]string{"to do": "to do", "open": "open", "look": "look", "nothing waits": "nothing waits",
+	"no agents": "no agents", "{n} needs you": "{n} needs you"}
+
+// ChromeWords are the sentences of the four chrome regions in their five states (run B38, rule 15): the banner,
+// the units column, the agents list and the burn line. A key ending in _todo is the what-to-do part of an error
+// sentence (rule 20). The next-move and burn mods' rules.json hold the same lines in a chrome_words block; a test
+// keeps them equal. "units_error" also serves the agents list: one word for one meaning.
+var ChromeWords = map[string]string{
+	"banner_empty": "Nothing waits on you", "banner_loading": "reading Foreman",
+	"banner_error": "Foreman not reached", "banner_error_todo": "Start BurnMon, or set foreman_root in burnmon.json",
+	"units_empty": "No units yet. Add one with +", "units_loading": "reading", "units_partial": "not measured",
+	"units_error": "Herdr snapshot not read", "units_error_todo": "Restart Herdr, then reload this mod",
+	"agents_empty": "No agents in this unit", "agents_unknown": "unknown", "agents_loading": "reading",
+	"burn_empty": "No sessions", "burn_loading": "reading BurnMon", "burn_partial": "5 h and week: not measured",
+	"burn_error": "BurnMon Dev closed", "burn_error_todo": "Start BurnMon Dev, or put znd on the PATH",
+	"burn_closed_todo": "Start BurnMon Dev for live figures",
+}

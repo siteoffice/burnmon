@@ -239,7 +239,7 @@ func TestDA04T8Panel(t *testing.T) {
 	}
 	// The button looks: a main button is filled, the others carry a line.
 	btn := fnBody(t, src, "  button(id, label, onClick, enabled, offTip, main) {", "\n  }\n")
-	for _, need := range []string{"main === false", "button_other", "line_colour"} {
+	for _, need := range []string{"main !== true", "button_other", "line_colour"} {
 		if !strings.Contains(btn, need) {
 			t.Errorf("button lacks %q", need)
 		}
@@ -268,8 +268,8 @@ func TestDA04AnswerGoesToPanel(t *testing.T) {
 func TestDA04BurnPanel(t *testing.T) {
 	src := readFile(t, "../burn/main.js")
 	rules := readFile(t, "../burn/rules.json")
-	if !strings.Contains(rules, `"five_hour_week": "5h and week: not measured"`) {
-		t.Error("burn rules.json lacks the words 5h and week: not measured")
+	if !strings.Contains(rules, `"five_hour_week": "5 h and week: not measured"`) {
+		t.Error("burn rules.json lacks the words 5 h and week: not measured")
 	}
 	body := fnBody(t, src, "  renderPanel(cx) {", "\n  // renderNoTokens")
 	for _, need := range []string{
@@ -324,7 +324,7 @@ func TestDA04StationBack(t *testing.T) {
 		t.Error("pickPlace must show body child world, the centre child station left the layout")
 	}
 	gt := fnBody(t, src, "  goBackThemes() {", "\n  }\n")
-	if !strings.Contains(gt, `"world"`) || !strings.Contains(gt, `child: "world"`) {
-		t.Error("goBackThemes must return to body child world when the picker was opened from the world")
+	if strings.Contains(gt, `stack: "body", child: "world"`) || !strings.Contains(gt, `stack: "centre", child: child`) {
+		t.Error("goBackThemes must return to the centre child, the world view included (run B42)")
 	}
 }

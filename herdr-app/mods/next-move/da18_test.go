@@ -20,8 +20,8 @@ func TestDA18LayoutAgentsStack(t *testing.T) {
 		t.Errorf("cockpit children = %s, want units-col,main", daKids(c))
 	}
 	col := by["units-col"]
-	if col.Type != "column" || col.Size["px"] != 232 || col.Background != "chrome" || daKids(col) != "units,unit-agents" {
-		t.Errorf("units-col = %s px %d bg %s children %s, want a chrome column of 232 px with units,unit-agents", col.Type, col.Size["px"], col.Background, daKids(col))
+	if col.Type != "column" || col.Size["px"] != 190 || col.Background != "chrome" || daKids(col) != "units,unit-agents" {
+		t.Errorf("units-col = %s px %d bg %s children %s, want a chrome column of 190 px with units,unit-agents", col.Type, col.Size["px"], col.Background, daKids(col))
 	}
 	if m, v := daView(by["units"]); m != "next-move" || v != "units" || by["units"].Size["px"] != 0 || parent["units"] != "units-col" {
 		t.Errorf("units = %s %s px %d parent %s, want the view units filling the column above the stack", m, v, by["units"].Size["px"], parent["units"])
@@ -79,7 +79,7 @@ func loadDA18Rules(t *testing.T) da18Rules {
 // The words: the label, the empty line, the no agent form and the cut are rules, not code.
 func TestDA18Rules(t *testing.T) {
 	r := loadDA18Rules(t)
-	if r.AgentsLabel != "AGENTS" || r.AgentsNone != "no agents" || r.AgentsNoAgent != "{name}, no agent" || r.AgentsMore != "+{n} more" {
+	if r.AgentsLabel != "AGENTS" || r.AgentsNone != "" || r.AgentsNoAgent != "{name}, no agent" || r.AgentsMore != "+{n} more" {
 		t.Errorf("agent words = %q %q %q %q", r.AgentsLabel, r.AgentsNone, r.AgentsNoAgent, r.AgentsMore)
 	}
 	// Rule 6: the stack is 224 px. The label, the padding and gaps take about 56 px, a row is row_px,
@@ -135,8 +135,8 @@ func TestDA18AgentsViewSource(t *testing.T) {
 	body := src[i:]
 	body = body[:strings.Index(body, "\n  }\n")]
 	for _, need := range []string{
-		"r.agents_label", "r.agents_max", "r.agents_none", "r.agents_no_agent", "r.agents_more",
-		"r.head_words", "r.agent_words", "panes()", "agents()", "spaces()", "this.demoOn()", "r.cockpit_demo.agents",
+		"r.agents_label", "r.agents_max", "agentsView(", "r.agents_no_agent", "r.agents_more",
+		"r.agent_words", "panes()", "agents()", "spaces()", "this.demoOn()", "r.cockpit_demo.agents",
 		"this.demoTag()", "this.openTerminal(", ".track_focus(", ".hover(", ".active(", ".focus(", `"enter"`, "this.tok(", ".tooltip(",
 	} {
 		if !strings.Contains(body, need) {

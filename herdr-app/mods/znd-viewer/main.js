@@ -81,11 +81,6 @@ export default class ZndViewer extends View {
     if (!child) return;
     setShared("znd.view.before", "");
     setShared("znd.view", child);
-    // The value "world" is the body child; every other value is a centre child of the cockpit.
-    if (child === "world") {
-      run("layout.select", { stack: "body", child: "world" });
-      return;
-    }
     run("layout.select", { stack: "body", child: "cockpit" });
     run("layout.select", { stack: "centre", child: child });
   }

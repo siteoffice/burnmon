@@ -8,18 +8,15 @@
   "tick_ms": 5000,
   "rerun_quick_ms": 60000,
   "rerun_full_ms": 600000,
-  "row_px": 30,
-  "detail_px": 384,
   "foot_rows": 6,
   "bar": { "w": 120, "h": 8 },
   "grid": { "row": 22, "gap": 8 },
   "compact": { "max_checks": 3, "max_lanes": 3, "card_rows": 9, "name_px": 150 },
   "button_off_opacity": 0.45,
   "style": {
-    "font_mono": "JetBrains Mono",
     "label": { "size": 11, "colour": "text_muted" },
-    "card": { "radius": 9, "pad_x": 14, "bg": "surface_raised", "line_colour": "line" },
-    "button": { "radius": 4, "pad_x": 10, "h": 24, "size": 12 },
+    "card": { "pad_x": 14, "bg": "surface_raised", "line_colour": "line" },
+    "button": { "pad_x": 10 },
     "button_other": { "text": "text", "line_colour": "line" }
   },
   "slow_checks": ["W5", "W9", "W10"],
@@ -43,6 +40,11 @@
     "1": "znd machine could not read",
     "2": "znd refused the call (usage)",
     "other": "znd stopped with exit {code}"
+  },
+  "view_words": {
+    "loading": "reading {source}", "partial": "Machine read, the slow checks not measured yet",
+    "error": "znd machine not read", "error_todo": "Install znd from the catalog, then press Refresh",
+    "empty": "All checks ok"
   },
   "words": {
     "panel_label": "MACHINE",
@@ -70,7 +72,8 @@
     "lanes_n": "{n} lanes",
     "lanes_one": "1 lane",
     "lanes_label": "LANES",
-    "foot_compact": "Press again: all checks, lanes and fixes",
+    "foot_compact": "Press again: full view",
+    "copy_fix": "Copy fix",
     "show_fix": "Show fix",
     "show_stop": "Show stop",
     "no_pick": "No check or lane selected",
@@ -101,6 +104,8 @@
     "mem": "{n} MB",
     "detail_hover": "Click a check or a lane to see its fields"
   },
+  "value_char_px": 7,
+  "value_cell_min_px": 56,
   "checks_columns": ["verdict", "check", "value"],
-  "lanes_columns": ["verdict", "kind", "label", "owner", "age", "cores", "memory"]
+  "lanes_columns": ["verdict", "label", "cores"]
 }

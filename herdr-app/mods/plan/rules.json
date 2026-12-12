@@ -1,17 +1,15 @@
 {
   "schema": 1,
   "program": "znd",
-  "argv": ["plan", "show", "--json"],
+  "argv": ["plan", "show", "--json", "--company"],
   "reads": ["catalog.json", "tokens/znd.json"],
   "herdr_commands": ["pane.split", "pane.close"],
   "plan_file": "siteoffice.plan.json",
   "timeout_ms": 20000,
   "tick_ms": 5000,
   "rerun_ms": 60000,
-  "row_px": 30,
-  "chips_px": 32,
-  "detail_px": 344,
-  "foot_rows": 6,
+  "foot_rows": 2,
+  "day_rows": 5,
   "grid": { "row": 22, "gap": 8 },
   "compact": { "max_rows": 3, "card_rows": 4 },
   "week_label_px": 150,
@@ -23,12 +21,11 @@
   "max_roots": 12,
   "button_off_opacity": 0.45,
   "style": {
-    "font_mono": "JetBrains Mono",
     "label": { "size": 11, "colour": "text_muted" },
-    "card": { "radius": 9, "pad_x": 14, "bg": "surface_raised", "line_colour": "line" },
-    "button": { "radius": 4, "pad_x": 10, "h": 24, "size": 12 },
+    "card": { "pad_x": 14, "bg": "surface_raised", "line_colour": "line" },
+    "button": { "pad_x": 10 },
     "button_other": { "text": "text", "line_colour": "line" },
-    "chip": { "radius": 4, "pad_x": 10, "h": 24, "size": 12 }
+    "chip": { "pad_x": 10 }
   },
   "age_units": [
     { "min": 172800, "div": 86400, "unit": "d" },
@@ -46,6 +43,13 @@
     "1": "znd plan show could not read",
     "2": "znd refused the call",
     "other": "znd stopped with exit {code}"
+  },
+  "view_words": {
+    "loading": "reading {source}",
+    "partial": "Plan read, some of it not measured",
+    "error": "znd plan not read",
+    "error_todo": "Install znd from the catalog, then press Refresh",
+    "empty": "No plan file in this project"
   },
   "words": {
     "back": "Back",
@@ -86,6 +90,9 @@
     "label_week": "WEEK NOTE",
     "label_next": "NEXT FIXED",
     "label_counts": "IN VIEW",
+    "label_items": "ITEMS",
+    "company_plan": "The company plan file, no plan file in this folder",
+    "no_items": "No item of this unit in the company plan file",
     "counts_text": "{dates} dates, {fixed} fixed",
     "nothing_on": "Nothing planned on {date}",
     "no_week_note": "No note for this week",
@@ -95,7 +102,7 @@
     "refresh": "Refresh",
     "foot_empty": "No plan file to open for this space",
     "panel_label": "PLAN",
-    "foot_compact": "Press again: the full grid. With no plan file: one sentence",
+    "foot_compact": "Press again: full view",
     "off_plan": "no plan file in this project",
     "week_prefix": "W",
     "no_value": "-"

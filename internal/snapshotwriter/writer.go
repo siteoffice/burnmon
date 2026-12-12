@@ -8,6 +8,7 @@ import (
 	"errors"
 	"log"
 	"path/filepath"
+	"sort"
 	"time"
 
 	"burnmon/internal/gitrefs"
@@ -293,6 +294,13 @@ func (w *Writer) Run(lock *Lock, exe string, stop <-chan struct{}) {
 	}
 }
 
+// eventsFrom returns the events at or after from, in the given order (events are sorted oldest first, so this is a
+// suffix). The result never aliases the caller's slice, so a later append cannot change the 5 h series.
+func eventsFrom(events []schema.Event, from time.Time) []schema.Event {
+	i := sort.Search(len(events), func(i int) bool { return !events[i].At.Before(from) })
+	return append([]schema.Event{}, events[i:]...)
+}
+
 // Once builds one tick's snapshot from the store and the process sampler and
 // writes it to w.Path. A failing input does not stop the write: the file
 // then carries that source as not ok with its error, so a reader sees the
@@ -313,7 +321,13 @@ func (w *Writer) Once() error {
 
 	var snap live.Snapshot
 	var list []live.ListRow
-	events, err := st.EventsSince(now.Add(-live.ChartWindow))
+	var sparkEvents []schema.Event // run B43: the last 5 h for burn_spark; nil leaves the field out
+	// One read of the last 5 h (the longer window); the 30 minute chart window is cut from it, oldest first (B43.3 F3).
+	wide, err := st.EventsSince(now.Add(-snapshot.SparkWindow))
+	var events []schema.Event
+	if err == nil {
+		events = eventsFrom(wide, now.Add(-live.ChartWindow))
+	}
 	if err != nil {
 		storeSrc.OK, storeSrc.Error = false, err.Error()
 	} else {
@@ -327,6 +341,7 @@ func (w *Writer) Once() error {
 		if list, err = live.BuildSessionsList(events, snap, st, &cfg, now); err != nil {
 			storeSrc.OK, storeSrc.Error = false, err.Error()
 		}
+		sparkEvents = wide
 	}
 
 	groups, err := w.Procs()
@@ -365,7 +380,8 @@ func (w *Writer) Once() error {
 		SessionsList:  list,
 		SessionCounts: live.CountSessions(list, now, cfg.RunningWindowSeconds()),
 
-		Meter: readMeter(w.MeterDir, now),
+		Meter:       readMeter(w.MeterDir, now),
+		SparkEvents: sparkEvents,
 	}))
 }
 

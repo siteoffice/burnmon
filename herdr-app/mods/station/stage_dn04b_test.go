@@ -118,7 +118,7 @@ func TestDN04LampOffAndOn(t *testing.T) {
 
 func TestDN04MeterInsideTheBoard(t *testing.T) {
 	S := dn4bLoad(t)
-	if S.Meter.None != "not measured" || S.Meter.SubWords != "5h and week: not measured" {
+	if S.Meter.None != "not measured" || S.Meter.SubWords != "5 h and week: not measured" {
 		t.Errorf("meter words = %+v", S.Meter)
 	}
 	for _, light := range []string{"day", "night"} {
@@ -136,7 +136,7 @@ func TestDN04MeterInsideTheBoard(t *testing.T) {
 		if M.LabelY < B.Y || M.LabelY+lh(M.LabelPx) > M.ValueY || M.ValueY+valueH > M.SubY {
 			t.Errorf("%s: label, value and line overlap or leave the board", light)
 		}
-		// the line under the figure: two lines of "5h and week: not measured" fit in the board
+		// the line under the figure: two lines of "5 h and week: not measured" fit in the board
 		if end := M.SubY + 2*lh(M.SubPx); end > B.Y+B.H {
 			t.Errorf("%s: the two lines of the sub text end at %.1f, the board ends at %.1f", light, end, B.Y+B.H)
 		}

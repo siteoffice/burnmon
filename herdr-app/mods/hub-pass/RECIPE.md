@@ -52,7 +52,7 @@ The command only reads. It takes no `--dry-run` and no `--yes`, changes nothing 
 
 Depends on: `znd` on the PATH of Herdr, the viewer mod `znd-viewer` for the two Open buttons (choice L6), and a hub folder with `03_logs\hub_inbox.md` and `SESSION_LOG.md`.
 
-Files the mod reads: `catalog.json` and `tokens\znd.json` in the Herdr app home (both from ZND, under 1 MiB), and its own `rules.json`. Files `znd hub show` reads: `03_logs\hub_inbox.md` of each root (at most 1 MiB), the last 8 KiB of `03_logs\hub_update_ledger.tsv`, the existence of `SESSION_LOG.md`, and the key `wall_terms` of `znd.json`. Files `znd hub deadlines` reads: the first 256 KiB of `DEADLINES.md` of the one root and the key `wall_terms` of `znd.json`. Files the mod writes: none.
+Files the mod reads: `catalog.json` and `tokens\znd.json` in the Herdr app home (both from ZND, under 1 MiB), its own `rules.json`, and the one brief that is selected in the full view (run B43: `readTextFile`, read only, the first 40 lines or 8 KiB of it shown under the headline; the brief is the file named by `rel` of `znd hub show`, nothing else is opened). Files `znd hub show` reads: `03_logs\hub_inbox.md` of each root (at most 1 MiB), the last 8 KiB of `03_logs\hub_update_ledger.tsv`, the existence of `SESSION_LOG.md`, and the key `wall_terms` of `znd.json`. Files `znd hub deadlines` reads: the first 256 KiB of `DEADLINES.md` of the one root and the key `wall_terms` of `znd.json`. Files the mod writes: none.
 
 Host calls: `exec` for `znd`, `pane.split` for the viewer, `pane.close`, `spaces()` for the project names and folders, `shared` for the view names only.
 
@@ -129,3 +129,4 @@ Herdr facts:
 - L14 The tests of `znd hub deadlines` use made-up rows that copy the shapes of lines 21, 36 and 40 of the hub file, not a copy of the file, because the wall keeps hub text out of this repo. The real file is read once, read only, per run (finding F6 of B33.3).
 - L15 L11 is narrowed: a closed word counts only as the first word of the first cell after marks, emoji, bold marks and spaces, so "nothing sent" later in an open row does not close it. The done mark counts anywhere in the cell (finding F1 of B33.3).
 - L8 The document stays in the instance of the mod, not in a shared slot, so no other mod can read a headline.
+- L16 The detail of a brief shows its headline and, under it, the first lines of the brief (run B43, repair A6r, Wilco's call after finding F2 of B40.3): the first 40 lines or 8 KiB, whichever is shorter, read once when the brief is selected through `readTextFile` of the file in `rel`, read only. While the read runs the detail says "reading brief"; a file that cannot be read says "Brief not read: <reason>". The look of the preview waits on Wilco's eyes.
