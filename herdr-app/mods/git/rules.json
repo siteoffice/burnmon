@@ -88,6 +88,8 @@
     "open_review_off": "No open change to open",
     "review_repo_label": "REPO",
     "review_prs_label": "OPEN",
+    "review_pr_label": "PULL REQUEST",
+    "review_files_label": "CHANGES",
     "git_refresh": "Refresh",
     "no_repos_why": "Roots are set in the Control Centre (Settings, root)",
     "pick": "Pick a button on a repo",

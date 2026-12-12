@@ -30,6 +30,7 @@ let made = 0;
 let sizeHandlers = [];
 let ids = [];
 let marks = 0;
+let timers = [];
 function el(tag) {
   made++;
   const self = { tag, [OPEN]: null };
@@ -75,7 +76,7 @@ const colors = new Proxy({}, { get: (t, k) => (typeof k === "string" ? "#336699"
 function makeHost(state, view, c0) {
   const calls = [];
   const store = {};
-  const fx = (fixtures[mod] || {})[state] || [];
+  const fx = (fixtures[mod] || {})[c0.fx || state] || [];
   const never = new Promise(() => {});
   const world = !c0.bare && (state === "full" || state === "partial" || state === "loading");
   function answer(argv) {
@@ -91,6 +92,11 @@ function makeHost(state, view, c0) {
     run: (name, args) => { calls.push({ name, args }); return null; },
     exec: (cmd, args) => (state === "loading" ? never : Promise.resolve(answer([cmd, ...(args || [])]))),
     readTextFile: async (p) => {
+      // The burn snapshot file the writer keeps: fresh in the full and partial states, absent otherwise.
+      if (p.endsWith("/.burnmon/snapshot.json")) {
+        const snap = (fixtures.burn || {}).snapshot;
+        return snap && (state === "full" || state === "partial") ? JSON.stringify(snap).replace("{now}", new Date().toISOString()) : null;
+      }
       if (state === "loading" && (!p.startsWith(appHome) || !/(rules\.json|znd\.json|mod\.json|catalog\.json)$/.test(p))) return never;
       try { return fs.readFileSync(p, "utf8"); } catch (e) { return null; }
     },
@@ -106,7 +112,7 @@ function cxStub(pending) {
   const cx = {
     notify() {}, stop_propagation() {}, write_to_clipboard() {}, focus_handle: () => ({ focus() {}, is_focused: () => false }),
     spawn(fn) { pending.push(Promise.resolve().then(() => fn(cx))); },
-    timer: { every() {} },
+    timer: { every(ms, fn) { timers.push(fn); } },
   };
   return cx;
 }
@@ -121,7 +127,7 @@ function loadClass(host) {
 
 (async () => {
   for (const c of cases) {
-    let error = ""; made = 0; marks = 0; let inst0 = null; let host0 = null; let cx0 = null;
+    let error = ""; made = 0; marks = 0; timers = []; let inst0 = null; let host0 = null; let cx0 = null;
     // A mod catches a draw failure and says it in the view (rule 20); the refusal still counts here.
     const logged = [];
     console.log = (...a) => { logged.push(a.join(" ")); };
@@ -138,6 +144,14 @@ function loadClass(host) {
       sizeHandlers = [];
       let out = inst.render(cx);
       if (!out) throw new Error("render returned nothing");
+      // A live case lets the poll timer fire once after the first draw, as the host does, so the reads run and the
+      // rows draw from the fixture data.
+      if (c.live) {
+        for (const f of timers.slice()) f(cx);
+        await Promise.race([Promise.allSettled(pending.slice()), new Promise((r) => setTimeout(r, 150))]);
+        await new Promise((r) => setTimeout(r, 20));
+        out = inst.render(cx);
+      }
       // The host reports the size of a sized element after its first draw, then the view draws again.
       for (const size of (c.sizes || [{ width: 1000, height: 600 }, { width: 380, height: 260 }, { width: 380, height: 260 }])) {
         const hs = sizeHandlers.slice();

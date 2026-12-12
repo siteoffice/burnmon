@@ -322,8 +322,17 @@ function detailRows(rules, root, sel, nowMs) {
   }
   const next = root.next_fixed || null;
   const counts = root.counts || { dates: 0, fixed: 0 };
-  return [[w.label_next, next ? dayText(rules, next.date) + ", " + distanceText(rules, next.date, next.time, nowMs) : w.line_none, "text", next ? dateTime(next) : ""],
-    [w.label_counts, fill(w.counts_text, counts), "text"], ["", w.select_date, "text_dim"]];
+  const rows = [[w.label_next, next ? dayText(rules, next.date) + ", " + distanceText(rules, next.date, next.time, nowMs) : w.line_none, "text", next ? dateTime(next) : ""],
+    [w.label_counts, fill(w.counts_text, counts), "text"]];
+  // A project with no plan file of its own reads the company file: the view says so and lists the items of the unit.
+  if (root.from_company) {
+    rows.push([w.label_source, w.company_plan, "text_muted"]);
+    const items = Array.isArray(root.items) ? root.items : [];
+    if (items.length === 0) rows.push([w.label_items, w.no_items, "text_muted"]);
+    items.forEach((it, i) => rows.push([i === 0 ? w.label_items : "", String(it.title || it.id || ""), "text", String(it.note || "")]));
+  }
+  rows.push(["", w.select_date, "text_dim"]);
+  return rows;
 }
 
 // openState: whether Open plan file is on, and the hover when it is off (rule 19). A project with no plan file
@@ -597,8 +606,8 @@ function isReading(text) { return /^reading\b/i.test(String(text || "")); }
 function readingMark(colour, motion) {
   return div().w(6).h(6).flex_none().rounded(3).bg(colour)
     .when(!motion, (el) => el.opacity(0.6))
-    // this.motion
-    .when(motion, (el) => el.opacity(0.25).loop("opacity", { from: 0.25, to: 1, period: 900, easing: "ease-in-out" }));
+    // this.motion, passed in
+    .when(motion, (el) => el.opacity(0.25).loop("opacity", { from: 0.25, to: 1, period: 900, easing: "ease-out" }));
 }
 function readingText(text, colour, motion) {
   return isReading(text) ? h_flex().gap(6).items_center().child(readingMark(colour, motion)).child(String(text)) : text;

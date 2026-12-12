@@ -121,7 +121,7 @@ func TestEveryModBuildsEveryViewInEveryState(t *testing.T) {
 		var cases []renderCase
 		for _, v := range views[m] {
 			for _, s := range states {
-				cases = append(cases, renderCase{View: v, State: s})
+				cases = append(cases, renderCase{View: v, State: s}, renderCase{View: v, State: s, Live: true, Shared: shows(m, v, views[m])})
 				if m == "station" && v == "floor" {
 					for _, sc := range scenes(t, home) {
 						cases = append(cases, renderCase{View: v, State: s, Scene: sc})
@@ -169,4 +169,59 @@ func scenes(t *testing.T, home string) []string {
 		}
 	}
 	return out
+}
+
+// shows names the shared keys that make a mod show the view: the full view while znd.view is its name, the
+// compact panel while znd.panel is its full view's name. A live case then reads and draws the fixture rows.
+func shows(mod, view string, all []string) map[string]string {
+	full := ""
+	for _, v := range all {
+		if v != "" && v != "panel" && v != "line" {
+			full = v
+			break
+		}
+	}
+	if mod == "station" || full == "" {
+		return nil
+	}
+	if view == "panel" || view == "line" {
+		return map[string]string{"znd.view": "terminals", "znd.panel": full}
+	}
+	return map[string]string{"znd.view": view}
+}
+
+// TestFixtureRowsReachTheViews proves that the fixture data is drawn: a word of each fixture shows in the text of
+// the view after the read ran. Without this a mod that stops reading its data would still pass the render check
+// on an empty view (blind check B44.3, finding F2).
+func TestFixtureRowsReachTheViews(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node is not installed")
+	}
+	home := appHome(t)
+	driver, _ := filepath.Abs(filepath.Join("testdata", "driver.js"))
+	fixtures, _ := filepath.Abs(filepath.Join("testdata", "fixtures.json"))
+	want := []struct{ mod, view, word string }{
+		{"burn", "burn", "project-a"},
+		{"hub-pass", "hub-pass", "Second brief headline"},
+		{"machine", "machine", "139"},
+		{"plan", "plan", "A planned item"},
+		{"rules", "rules", "Never do the first thing."},
+		{"run", "run", "First spec"},
+		{"skills", "skills", "skill-one"},
+		{"znd-files", "files", "out.md"},
+	}
+	for _, w := range want {
+		cj, _ := json.Marshal([]renderCase{{View: w.view, State: "full", Live: true, Shared: map[string]string{"znd.view": w.view}}})
+		cmd := testexec.Command(node, driver, home, w.mod, string(cj), fixtures)
+		cmd.Env = append(os.Environ(), "MODRENDER_TEXT=1")
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Errorf("%s: node: %v\n%s", w.mod, err, out)
+			continue
+		}
+		if !strings.Contains(string(out), w.word) {
+			t.Errorf("%s view %s: the fixture word %q is not drawn", w.mod, w.view, w.word)
+		}
+	}
 }

@@ -127,7 +127,7 @@
       "named": false
      }
     ],
-    "folder": "C:/fixture/other"
+    "folder": "C:/fixture/project-b"
    }
   ],
   "agents": [
@@ -628,6 +628,373 @@
    {
     "match": "git list --json",
     "stdout": "{\"read_at\":\"2027-12-11T22:36:11.971Z\",\"repos\":[{\"id\":\"r1\",\"name\":\"repo-one\",\"path\":\"C:/fixture/repo-one\",\"github\":true,\"prs\":2,\"missing\":false},{\"id\":\"r2\",\"name\":\"repo-two\",\"path\":\"C:/fixture/repo-two\",\"github\":true,\"prs\":1,\"missing\":false},{\"id\":\"r3\",\"name\":\"repo-three\",\"path\":\"C:/fixture/repo-three\",\"github\":true,\"prs\":0,\"missing\":false}]}"
+   }
+  ],
+  "read": [
+   {
+    "match": "review show",
+    "stdout": "{\"pr\":{\"number\":7,\"title\":\"A pull request title\",\"branch\":\"feature-x\",\"base\":\"main\",\"state\":\"OPEN\",\"draft\":false,\"head_sha\":\"abc1234\",\"review\":\"\",\"checks\":\"pass\"},\"files\":[{\"path\":\"src/a.go\",\"layer\":\"code\",\"adds\":3,\"dels\":1,\"secret\":false,\"binary\":false,\"acting_lines\":[]},{\"path\":\"src/a_test.go\",\"layer\":\"tests\",\"adds\":5,\"dels\":0,\"secret\":false,\"binary\":false,\"acting_lines\":[]}],\"layer_counts\":{\"code\":1,\"tests\":1},\"totals\":{\"files\":2,\"adds\":8,\"dels\":1},\"receipt\":{},\"reports\":{},\"source\":{},\"diff_note\":\"\"}"
+   },
+   {
+    "match": "git list --json",
+    "stdout": "{\"read_at\":\"2027-12-11T22:36:11.971Z\",\"repos\":[{\"id\":\"r1\",\"name\":\"repo-one\",\"path\":\"C:/fixture/repo-one\",\"github\":true,\"prs\":2,\"missing\":false},{\"id\":\"r2\",\"name\":\"repo-two\",\"path\":\"C:/fixture/repo-two\",\"github\":true,\"prs\":1,\"missing\":false},{\"id\":\"r3\",\"name\":\"repo-three\",\"path\":\"C:/fixture/repo-three\",\"github\":true,\"prs\":0,\"missing\":false}]}"
+   }
+  ]
+ },
+ "burn": {
+  "full": [
+   {
+    "match": "live --json",
+    "stdout": "{\"schema_version\":1,\"written_at\":\"2027-12-11T22:30:00Z\",\"tick_seconds\":5,\"generated_at\":\"2027-12-11T22:30:00Z\",\"running_window_seconds\":900,\"sessions\":[{\"vendor\":\"claude\",\"session_id\":\"sess-0\",\"agent\":\"agent-0\",\"surface\":\"cli\",\"model\":\"model-x\",\"project\":\"project-a\",\"client\":\"\",\"start\":\"2027-12-11T20:00:00Z\",\"last_turn\":\"2027-12-11T22:20:00Z\",\"turn_count\":10,\"context\":90000,\"tokens\":120000,\"cost\":1.5,\"business_cost\":{\"basis\":\"api\",\"label\":\"API price\",\"usd\":1.5},\"cache_hit_ratio\":0.8,\"findings\":[],\"runway\":\"\",\"unattended\":false,\"stage\":\"tool\",\"stage_since\":\"2027-12-11T22:00:00Z\",\"stage_tool\":\"Bash\"},{\"vendor\":\"codex\",\"session_id\":\"sess-1\",\"agent\":\"agent-1\",\"surface\":\"cli\",\"model\":\"model-x\",\"project\":\"project-b\",\"client\":\"\",\"start\":\"2027-12-11T20:00:00Z\",\"last_turn\":\"2027-12-11T22:21:00Z\",\"turn_count\":11,\"context\":90001,\"tokens\":240000,\"cost\":3.0,\"business_cost\":{\"basis\":\"api\",\"label\":\"API price\",\"usd\":3.0},\"cache_hit_ratio\":0.8,\"findings\":[],\"runway\":\"\",\"unattended\":true,\"stage\":\"waiting\",\"stage_since\":\"2027-12-11T22:00:00Z\",\"stage_tool\":\"Bash\"},{\"vendor\":\"claude\",\"session_id\":\"sess-2\",\"agent\":\"agent-2\",\"surface\":\"cli\",\"model\":\"model-x\",\"project\":\"project-a\",\"client\":\"\",\"start\":\"2027-12-11T20:00:00Z\",\"last_turn\":\"2027-12-11T22:22:00Z\",\"turn_count\":12,\"context\":90002,\"tokens\":360000,\"cost\":4.5,\"business_cost\":{\"basis\":\"api\",\"label\":\"API price\",\"usd\":4.5},\"cache_hit_ratio\":0.8,\"findings\":[],\"runway\":\"\",\"unattended\":false,\"stage\":\"idle\",\"stage_since\":\"2027-12-11T22:00:00Z\",\"stage_tool\":\"Bash\"}],\"window_start\":\"2027-12-11T17:30:00Z\",\"bucket_seconds\":300,\"chart\":[{\"at\":\"2027-12-11T20:00:00Z\",\"cost\":0},{\"at\":\"2027-12-11T21:00:00Z\",\"cost\":1},{\"at\":\"2027-12-11T22:00:00Z\",\"cost\":2}],\"turns\":[{\"vendor\":\"claude\",\"agent\":\"agent-0\",\"session_id\":\"sess-0\",\"model\":\"model-x\",\"turn\":0,\"at\":\"2027-12-11T22:00:00Z\",\"fresh\":1000,\"cache_write\":2000,\"cache_read\":30000,\"output\":500},{\"vendor\":\"claude\",\"agent\":\"agent-0\",\"session_id\":\"sess-0\",\"model\":\"model-x\",\"turn\":1,\"at\":\"2027-12-11T22:01:00Z\",\"fresh\":1000,\"cache_write\":2000,\"cache_read\":30000,\"output\":500},{\"vendor\":\"claude\",\"agent\":\"agent-0\",\"session_id\":\"sess-0\",\"model\":\"model-x\",\"turn\":2,\"at\":\"2027-12-11T22:02:00Z\",\"fresh\":1000,\"cache_write\":2000,\"cache_read\":30000,\"output\":500},{\"vendor\":\"claude\",\"agent\":\"agent-0\",\"session_id\":\"sess-0\",\"model\":\"model-x\",\"turn\":3,\"at\":\"2027-12-11T22:03:00Z\",\"fresh\":1000,\"cache_write\":2000,\"cache_read\":30000,\"output\":500},{\"vendor\":\"claude\",\"agent\":\"agent-0\",\"session_id\":\"sess-0\",\"model\":\"model-x\",\"turn\":4,\"at\":\"2027-12-11T22:04:00Z\",\"fresh\":1000,\"cache_write\":2000,\"cache_read\":30000,\"output\":500}],\"chart_agents\":{\"sess-0\":\"agent-0\"},\"chart_projects\":{\"sess-0\":\"project-a\"}}"
+   }
+  ],
+  "partial": [
+   {
+    "match": "live --json",
+    "stdout": "{\"schema_version\":1,\"written_at\":\"2027-12-11T22:30:00Z\",\"tick_seconds\":5,\"generated_at\":\"2027-12-11T22:30:00Z\",\"running_window_seconds\":900,\"sessions\":[{\"vendor\":\"claude\",\"session_id\":\"sess-0\",\"agent\":\"agent-0\",\"surface\":\"cli\",\"model\":\"model-x\",\"project\":\"project-a\",\"client\":\"\",\"start\":\"2027-12-11T20:00:00Z\",\"last_turn\":\"2027-12-11T22:20:00Z\",\"turn_count\":10,\"context\":90000,\"tokens\":120000,\"cost\":1.5,\"business_cost\":{\"basis\":\"api\",\"label\":\"API price\",\"usd\":1.5},\"cache_hit_ratio\":0.8,\"findings\":[],\"runway\":\"\",\"unattended\":false,\"stage\":\"tool\",\"stage_since\":\"2027-12-11T22:00:00Z\",\"stage_tool\":\"Bash\"},{\"vendor\":\"codex\",\"session_id\":\"sess-1\",\"agent\":\"agent-1\",\"surface\":\"cli\",\"model\":\"model-x\",\"project\":\"project-b\",\"client\":\"\",\"start\":\"2027-12-11T20:00:00Z\",\"last_turn\":\"2027-12-11T22:21:00Z\",\"turn_count\":11,\"context\":90001,\"tokens\":240000,\"cost\":3.0,\"business_cost\":{\"basis\":\"api\",\"label\":\"API price\",\"usd\":3.0},\"cache_hit_ratio\":0.8,\"findings\":[],\"runway\":\"\",\"unattended\":true,\"stage\":\"waiting\",\"stage_since\":\"2027-12-11T22:00:00Z\",\"stage_tool\":\"Bash\"},{\"vendor\":\"claude\",\"session_id\":\"sess-2\",\"agent\":\"agent-2\",\"surface\":\"cli\",\"model\":\"model-x\",\"project\":\"project-a\",\"client\":\"\",\"start\":\"2027-12-11T20:00:00Z\",\"last_turn\":\"2027-12-11T22:22:00Z\",\"turn_count\":12,\"context\":90002,\"tokens\":360000,\"cost\":4.5,\"business_cost\":{\"basis\":\"api\",\"label\":\"API price\",\"usd\":4.5},\"cache_hit_ratio\":0.8,\"findings\":[],\"runway\":\"\",\"unattended\":false,\"stage\":\"idle\",\"stage_since\":\"2027-12-11T22:00:00Z\",\"stage_tool\":\"Bash\"}],\"window_start\":\"2027-12-11T17:30:00Z\",\"bucket_seconds\":300,\"chart\":[{\"at\":\"2027-12-11T20:00:00Z\",\"cost\":0},{\"at\":\"2027-12-11T21:00:00Z\",\"cost\":1},{\"at\":\"2027-12-11T22:00:00Z\",\"cost\":2}],\"turns\":[{\"vendor\":\"claude\",\"agent\":\"agent-0\",\"session_id\":\"sess-0\",\"model\":\"model-x\",\"turn\":0,\"at\":\"2027-12-11T22:00:00Z\",\"fresh\":1000,\"cache_write\":2000,\"cache_read\":30000,\"output\":500},{\"vendor\":\"claude\",\"agent\":\"agent-0\",\"session_id\":\"sess-0\",\"model\":\"model-x\",\"turn\":1,\"at\":\"2027-12-11T22:01:00Z\",\"fresh\":1000,\"cache_write\":2000,\"cache_read\":30000,\"output\":500},{\"vendor\":\"claude\",\"agent\":\"agent-0\",\"session_id\":\"sess-0\",\"model\":\"model-x\",\"turn\":2,\"at\":\"2027-12-11T22:02:00Z\",\"fresh\":1000,\"cache_write\":2000,\"cache_read\":30000,\"output\":500},{\"vendor\":\"claude\",\"agent\":\"agent-0\",\"session_id\":\"sess-0\",\"model\":\"model-x\",\"turn\":3,\"at\":\"2027-12-11T22:03:00Z\",\"fresh\":1000,\"cache_write\":2000,\"cache_read\":30000,\"output\":500},{\"vendor\":\"claude\",\"agent\":\"agent-0\",\"session_id\":\"sess-0\",\"model\":\"model-x\",\"turn\":4,\"at\":\"2027-12-11T22:04:00Z\",\"fresh\":1000,\"cache_write\":2000,\"cache_read\":30000,\"output\":500}],\"chart_agents\":{\"sess-0\":\"agent-0\"},\"chart_projects\":{\"sess-0\":\"project-a\"}}"
+   }
+  ],
+  "snapshot": {
+   "schema_version": 1,
+   "written_at": "{now}",
+   "tick_seconds": 5,
+   "burn_units": [
+    {
+     "project": "project-a",
+     "session_count": 2,
+     "tokens": 400000,
+     "cost": {
+      "usd": 1.2,
+      "eur": 1.08,
+      "label": "api price"
+     },
+     "last_activity": "2027-12-11T22:20:00Z",
+     "state": "tool",
+     "source": "live",
+     "age_seconds": 20,
+     "sessions": [
+      {
+       "id": "sess-00",
+       "vendor": "claude",
+       "agent": "agent-0",
+       "model": "model-x",
+       "state": "tool",
+       "tokens": 200000,
+       "cost": {
+        "usd": 0.6,
+        "eur": 0.54,
+        "label": "api price"
+       }
+      },
+      {
+       "id": "sess-01",
+       "vendor": "claude",
+       "agent": "agent-1",
+       "model": "model-x",
+       "state": "idle",
+       "tokens": 200000,
+       "cost": {
+        "usd": 0.6,
+        "eur": 0.54,
+        "label": "api price"
+       }
+      }
+     ]
+    },
+    {
+     "project": "project-b",
+     "session_count": 2,
+     "tokens": 800000,
+     "cost": {
+      "usd": 2.4,
+      "eur": 2.16,
+      "label": "api price"
+     },
+     "last_activity": "2027-12-11T22:21:00Z",
+     "state": "tool",
+     "source": "live",
+     "age_seconds": 20,
+     "sessions": [
+      {
+       "id": "sess-10",
+       "vendor": "claude",
+       "agent": "agent-0",
+       "model": "model-x",
+       "state": "tool",
+       "tokens": 200000,
+       "cost": {
+        "usd": 0.6,
+        "eur": 0.54,
+        "label": "api price"
+       }
+      },
+      {
+       "id": "sess-11",
+       "vendor": "claude",
+       "agent": "agent-1",
+       "model": "model-x",
+       "state": "idle",
+       "tokens": 200000,
+       "cost": {
+        "usd": 0.6,
+        "eur": 0.54,
+        "label": "api price"
+       }
+      }
+     ]
+    }
+   ],
+   "burn_units_total": {
+    "tokens": 1200000,
+    "cost": {
+     "usd": 3.6,
+     "eur": 3.24,
+     "label": "api price"
+    }
+   },
+   "burn": {
+    "tokens_last_5min": 50000,
+    "tokens_per_minute": 10000.0,
+    "cost": {
+     "usd": 0.05,
+     "eur": 0.045000000000000005,
+     "label": "api price"
+    },
+    "source": "live",
+    "age_seconds": 3,
+    "window_minutes": 30,
+    "tokens_last_30min": 300000,
+    "tokens_per_minute_30min": 10000.0,
+    "cost_30min": {
+     "usd": 0.3,
+     "eur": 0.27,
+     "label": "api price"
+    }
+   },
+   "burn_chart": {
+    "bucket_seconds": 60,
+    "window_start": "2027-12-11T21:00:00Z",
+    "tokens": [
+     0,
+     1000,
+     2000,
+     3000,
+     4000,
+     5000,
+     6000,
+     7000,
+     8000,
+     9000,
+     10000,
+     11000,
+     12000,
+     13000,
+     14000,
+     15000,
+     16000,
+     17000,
+     18000,
+     19000,
+     20000,
+     21000,
+     22000,
+     23000,
+     24000,
+     25000,
+     26000,
+     27000,
+     28000,
+     29000
+    ]
+   },
+   "burn_spark": {
+    "bucket_seconds": 600,
+    "window_start": "2027-12-11T17:30:00Z",
+    "sessions": {
+     "sess-00": [
+      0,
+      1000,
+      2000,
+      3000,
+      4000,
+      5000,
+      6000,
+      7000,
+      8000,
+      9000,
+      10000,
+      11000,
+      12000,
+      13000,
+      14000,
+      15000,
+      16000,
+      17000,
+      18000,
+      19000,
+      20000,
+      21000,
+      22000,
+      23000,
+      24000,
+      25000,
+      26000,
+      27000,
+      28000,
+      29000
+     ],
+     "sess-01": [
+      500,
+      500,
+      500,
+      500,
+      500,
+      500,
+      500,
+      500,
+      500,
+      500,
+      500,
+      500,
+      500,
+      500,
+      500,
+      500,
+      500,
+      500,
+      500,
+      500,
+      500,
+      500,
+      500,
+      500,
+      500,
+      500,
+      500,
+      500,
+      500,
+      500
+     ]
+    }
+   },
+   "sessions": [
+    {
+     "vendor": "claude",
+     "agent": "agent-0",
+     "id": "sess-00",
+     "project": "project-a",
+     "model": "model-x",
+     "state": "tool",
+     "tokens": 200000,
+     "cost": 0.6,
+     "age_seconds": 20
+    }
+   ]
+  }
+ },
+ "hub-pass": {
+  "full": [
+   {
+    "match": "hub show",
+    "stdout": "{\"now\":\"2027-12-11T22:30:00Z\",\"roots\":[{\"name\":\"hub-one\",\"has_hub\":true,\"problem\":\"\",\"generated_at\":\"2027-12-11T22:30:00Z\",\"snapshot_age_seconds\":30,\"counts\":{\"new\":2,\"changed\":1,\"processed\":5,\"on_disk\":8},\"projects\":[{\"project\":\"project-a\",\"new\":2,\"changed\":1,\"oldest\":\"2027-12-09\"}],\"new\":[{\"date\":\"2027-12-10\",\"project\":\"project-a\",\"file\":\"hub_agent_update_2027-12-10_x.md\",\"rel\":\"project-a/04_assets/hub_agent_update_2027-12-10_x.md\",\"headline\":\"First brief headline\"},{\"date\":\"2027-12-11\",\"project\":\"project-a\",\"file\":\"hub_agent_update_2027-12-11_y.md\",\"rel\":\"project-a/04_assets/hub_agent_update_2027-12-11_y.md\",\"headline\":\"Second brief headline\"}],\"changed\":[],\"oldest_new_days\":2,\"oldest_new\":\"2027-12-09\",\"last_pass\":\"pass-1\",\"last_pass_at\":\"2027-12-09T10:00:00Z\",\"pass_state\":\"due\"}]}"
+   },
+   {
+    "match": "hub deadlines",
+    "stdout": "{\"now\":\"2027-12-11T22:30:00Z\",\"name\":\"hub-one\",\"problem\":\"\",\"total\":2,\"rows\":[{\"date\":\"2027-12-11\",\"state\":\"today\",\"project\":\"project-a\",\"item\":\"Ship the first thing\",\"line\":3},{\"date\":\"2027-12-20\",\"state\":\"future\",\"project\":\"project-b\",\"item\":\"Decide the second thing\",\"line\":9}]}"
+   }
+  ],
+  "partial": [
+   {
+    "match": "hub show",
+    "stdout": "{\"now\":\"2027-12-11T22:30:00Z\",\"roots\":[{\"name\":\"hub-one\",\"has_hub\":true,\"problem\":\"\",\"generated_at\":\"2027-12-11T22:30:00Z\",\"snapshot_age_seconds\":30,\"counts\":{\"new\":2,\"changed\":1,\"processed\":5,\"on_disk\":8},\"projects\":[{\"project\":\"project-a\",\"new\":2,\"changed\":1,\"oldest\":\"2027-12-09\"}],\"new\":[{\"date\":\"2027-12-10\",\"project\":\"project-a\",\"file\":\"hub_agent_update_2027-12-10_x.md\",\"rel\":\"project-a/04_assets/hub_agent_update_2027-12-10_x.md\",\"headline\":\"First brief headline\"},{\"date\":\"2027-12-11\",\"project\":\"project-a\",\"file\":\"hub_agent_update_2027-12-11_y.md\",\"rel\":\"project-a/04_assets/hub_agent_update_2027-12-11_y.md\",\"headline\":\"Second brief headline\"}],\"changed\":[],\"oldest_new_days\":2,\"oldest_new\":\"2027-12-09\",\"last_pass\":\"pass-1\",\"last_pass_at\":\"2027-12-09T10:00:00Z\",\"pass_state\":\"due\"}]}"
+   },
+   {
+    "match": "hub deadlines",
+    "stdout": "{\"now\":\"2027-12-11T22:30:00Z\",\"name\":\"hub-one\",\"problem\":\"\",\"total\":2,\"rows\":[{\"date\":\"2027-12-11\",\"state\":\"today\",\"project\":\"project-a\",\"item\":\"Ship the first thing\",\"line\":3},{\"date\":\"2027-12-20\",\"state\":\"future\",\"project\":\"project-b\",\"item\":\"Decide the second thing\",\"line\":9}]}"
+   }
+  ]
+ },
+ "plan": {
+  "full": [
+   {
+    "match": "plan show",
+    "stdout": "{\"weeks\":2,\"weeks_note\":\"\",\"now\":\"2027-12-11T22:30:00Z\",\"roots\":[{\"name\":\"project-a\",\"has_plan\":true,\"plan_file\":\"C:/fixture/project-a/siteoffice.plan.json\",\"problem\":\"\",\"planning\":{\"weeks\":2,\"monday\":\"2027-12-06\",\"today\":\"2027-12-11\",\"rows\":[{\"week\":\"W49\",\"label\":\"Week 49\",\"notes\":[],\"days\":[{\"date\":\"2027-12-10\",\"label\":\"10\",\"weekday\":\"Mon\",\"today\":false,\"weekend\":false,\"dates\":[]},{\"date\":\"2027-12-11\",\"label\":\"11\",\"weekday\":\"Mon\",\"today\":true,\"weekend\":false,\"dates\":[]},{\"date\":\"2027-12-12\",\"label\":\"12\",\"weekday\":\"Mon\",\"today\":false,\"weekend\":false,\"dates\":[]},{\"date\":\"2027-12-13\",\"label\":\"13\",\"weekday\":\"Mon\",\"today\":false,\"weekend\":false,\"dates\":[]},{\"date\":\"2027-12-14\",\"label\":\"14\",\"weekday\":\"Mon\",\"today\":false,\"weekend\":false,\"dates\":[]}]},{\"week\":\"W50\",\"label\":\"Week 50\",\"notes\":[],\"days\":[{\"date\":\"2027-12-17\",\"label\":\"17\",\"weekday\":\"Mon\",\"today\":false,\"weekend\":false,\"dates\":[]},{\"date\":\"2027-12-18\",\"label\":\"18\",\"weekday\":\"Mon\",\"today\":false,\"weekend\":false,\"dates\":[]},{\"date\":\"2027-12-19\",\"label\":\"19\",\"weekday\":\"Mon\",\"today\":false,\"weekend\":false,\"dates\":[]},{\"date\":\"2027-12-20\",\"label\":\"20\",\"weekday\":\"Mon\",\"today\":false,\"weekend\":false,\"dates\":[]},{\"date\":\"2027-12-21\",\"label\":\"21\",\"weekday\":\"Mon\",\"today\":false,\"weekend\":false,\"dates\":[]}]}]},\"next_fixed\":{\"date\":\"2027-12-20\",\"title\":\"A fixed date\",\"short\":\"Fixed\",\"note\":\"\",\"ids\":[\"a1\"],\"fixed\":true,\"source\":\"plan\"},\"counts\":{\"dates\":1,\"fixed\":1},\"from_company\":true,\"items\":[{\"id\":\"a1\",\"title\":\"A planned item\",\"kind\":\"item\",\"note\":\"\",\"unit\":\"project-a\"}]}]}"
+   }
+  ],
+  "partial": [
+   {
+    "match": "plan show",
+    "stdout": "{\"weeks\":2,\"weeks_note\":\"\",\"now\":\"2027-12-11T22:30:00Z\",\"roots\":[{\"name\":\"project-a\",\"has_plan\":true,\"plan_file\":\"C:/fixture/project-a/siteoffice.plan.json\",\"problem\":\"\",\"planning\":{\"weeks\":2,\"monday\":\"2027-12-06\",\"today\":\"2027-12-11\",\"rows\":[{\"week\":\"W49\",\"label\":\"Week 49\",\"notes\":[],\"days\":[{\"date\":\"2027-12-10\",\"label\":\"10\",\"weekday\":\"Mon\",\"today\":false,\"weekend\":false,\"dates\":[]},{\"date\":\"2027-12-11\",\"label\":\"11\",\"weekday\":\"Mon\",\"today\":true,\"weekend\":false,\"dates\":[]},{\"date\":\"2027-12-12\",\"label\":\"12\",\"weekday\":\"Mon\",\"today\":false,\"weekend\":false,\"dates\":[]},{\"date\":\"2027-12-13\",\"label\":\"13\",\"weekday\":\"Mon\",\"today\":false,\"weekend\":false,\"dates\":[]},{\"date\":\"2027-12-14\",\"label\":\"14\",\"weekday\":\"Mon\",\"today\":false,\"weekend\":false,\"dates\":[]}]},{\"week\":\"W50\",\"label\":\"Week 50\",\"notes\":[],\"days\":[{\"date\":\"2027-12-17\",\"label\":\"17\",\"weekday\":\"Mon\",\"today\":false,\"weekend\":false,\"dates\":[]},{\"date\":\"2027-12-18\",\"label\":\"18\",\"weekday\":\"Mon\",\"today\":false,\"weekend\":false,\"dates\":[]},{\"date\":\"2027-12-19\",\"label\":\"19\",\"weekday\":\"Mon\",\"today\":false,\"weekend\":false,\"dates\":[]},{\"date\":\"2027-12-20\",\"label\":\"20\",\"weekday\":\"Mon\",\"today\":false,\"weekend\":false,\"dates\":[]},{\"date\":\"2027-12-21\",\"label\":\"21\",\"weekday\":\"Mon\",\"today\":false,\"weekend\":false,\"dates\":[]}]}]},\"next_fixed\":{\"date\":\"2027-12-20\",\"title\":\"A fixed date\",\"short\":\"Fixed\",\"note\":\"\",\"ids\":[\"a1\"],\"fixed\":true,\"source\":\"plan\"},\"counts\":{\"dates\":1,\"fixed\":1},\"from_company\":true,\"items\":[{\"id\":\"a1\",\"title\":\"A planned item\",\"kind\":\"item\",\"note\":\"\",\"unit\":\"project-a\"}]}]}"
+   }
+  ]
+ },
+ "machine": {
+  "full": [
+   {
+    "match": "machine --json",
+    "stdout": "{\"os\":\"windows\",\"read_at\":\"2027-12-11T22:30:00Z\",\"full\":true,\"verdict\":\"watch\",\"worst\":\"disk\",\"checks\":[{\"id\":\"cpu\",\"name\":\"CPU load\",\"verdict\":\"ok\",\"value\":40,\"unit\":\"%\",\"threshold_watch\":80,\"threshold_critical\":95,\"source\":\"os\",\"detail\":\"fine\",\"fix_snippet_id\":\"\"},{\"id\":\"mem\",\"name\":\"Memory used\",\"verdict\":\"watch\",\"value\":139,\"unit\":\"GB\",\"threshold_watch\":120,\"threshold_critical\":150,\"source\":\"os\",\"detail\":\"high\",\"fix_snippet_id\":\"mem\"},{\"id\":\"disk\",\"name\":\"Disk free\",\"verdict\":\"ok\",\"value\":200,\"unit\":\"GB\",\"threshold_watch\":50,\"threshold_critical\":20,\"source\":\"os\",\"detail\":\"fine\",\"fix_snippet_id\":\"\"}],\"lanes\":[{\"kind\":\"claude\",\"label\":\"agent lane\",\"private\":false,\"owner\":\"me\",\"pid\":4200,\"started_at\":\"2027-12-11T20:00:00Z\",\"cpu_cores\":1,\"mem_mb\":512.0,\"verdict\":\"ok\",\"stop_snippet\":\"\"}],\"lane_total\":1,\"snippets\":{\"mem\":\"# runs in: PowerShell\\nGet-Process\"}}"
+   }
+  ],
+  "partial": [
+   {
+    "match": "machine --json",
+    "stdout": "{\"os\":\"windows\",\"read_at\":\"2027-12-11T22:30:00Z\",\"full\":true,\"verdict\":\"watch\",\"worst\":\"disk\",\"checks\":[{\"id\":\"cpu\",\"name\":\"CPU load\",\"verdict\":\"ok\",\"value\":40,\"unit\":\"%\",\"threshold_watch\":80,\"threshold_critical\":95,\"source\":\"os\",\"detail\":\"fine\",\"fix_snippet_id\":\"\"},{\"id\":\"mem\",\"name\":\"Memory used\",\"verdict\":\"watch\",\"value\":139,\"unit\":\"GB\",\"threshold_watch\":120,\"threshold_critical\":150,\"source\":\"os\",\"detail\":\"high\",\"fix_snippet_id\":\"mem\"},{\"id\":\"disk\",\"name\":\"Disk free\",\"verdict\":\"ok\",\"value\":200,\"unit\":\"GB\",\"threshold_watch\":50,\"threshold_critical\":20,\"source\":\"os\",\"detail\":\"fine\",\"fix_snippet_id\":\"\"}],\"lanes\":[{\"kind\":\"claude\",\"label\":\"agent lane\",\"private\":false,\"owner\":\"me\",\"pid\":4200,\"started_at\":\"2027-12-11T20:00:00Z\",\"cpu_cores\":1,\"mem_mb\":512.0,\"verdict\":\"ok\",\"stop_snippet\":\"\"}],\"lane_total\":1,\"snippets\":{\"mem\":\"# runs in: PowerShell\\nGet-Process\"}}"
+   }
+  ]
+ },
+ "rules": {
+  "full": [
+   {
+    "match": "rules --json",
+    "stdout": "{\"schema\":1,\"generated_at\":\"2027-12-11T22:30:00Z\",\"counts\":{\"rules\":2,\"guarded\":1,\"by_hand\":1,\"hook_missing\":0,\"off\":0},\"rules\":[{\"id\":\"r-one\",\"sentence\":\"Never do the first thing.\",\"kind\":\"never\",\"source\":\"C:/fixture/AGENTS.md\",\"source_line\":5,\"guards\":[{\"scope\":\"user\",\"event\":\"PreToolUse\",\"match\":\"Bash\",\"found\":true,\"where\":\"C:/fixture/settings.json\"}],\"wall\":\"\",\"term_count\":0,\"state\":\"guarded\",\"guarded_by\":\"hook\",\"catches\":{\"state\":\"measured\",\"count\":2,\"last\":\"2027-12-10T10:00:00Z\",\"recent\":[]},\"note\":\"\",\"disabled\":false,\"switchable\":true,\"switch_file\":\"C:/fixture/rules-disabled.json\"},{\"id\":\"r-two\",\"sentence\":\"Always do the second thing.\",\"kind\":\"always\",\"source\":\"C:/fixture/AGENTS.md\",\"source_line\":9,\"guards\":[],\"wall\":\"\",\"term_count\":0,\"state\":\"by hand\",\"guarded_by\":\"\",\"catches\":{\"state\":\"not measured\",\"count\":0,\"last\":\"\",\"recent\":[]},\"note\":\"\",\"disabled\":false,\"switchable\":false,\"switch_file\":\"\"}],\"truncated\":false,\"rules_file\":\"C:/fixture/rules.json\",\"rules_file_error\":null,\"log\":{\"read\":true,\"looked\":[]},\"harness\":\"claude\",\"notes\":[]}"
+   }
+  ],
+  "partial": [
+   {
+    "match": "rules --json",
+    "stdout": "{\"schema\":1,\"generated_at\":\"2027-12-11T22:30:00Z\",\"counts\":{\"rules\":2,\"guarded\":1,\"by_hand\":1,\"hook_missing\":0,\"off\":0},\"rules\":[{\"id\":\"r-one\",\"sentence\":\"Never do the first thing.\",\"kind\":\"never\",\"source\":\"C:/fixture/AGENTS.md\",\"source_line\":5,\"guards\":[{\"scope\":\"user\",\"event\":\"PreToolUse\",\"match\":\"Bash\",\"found\":true,\"where\":\"C:/fixture/settings.json\"}],\"wall\":\"\",\"term_count\":0,\"state\":\"guarded\",\"guarded_by\":\"hook\",\"catches\":{\"state\":\"measured\",\"count\":2,\"last\":\"2027-12-10T10:00:00Z\",\"recent\":[]},\"note\":\"\",\"disabled\":false,\"switchable\":true,\"switch_file\":\"C:/fixture/rules-disabled.json\"},{\"id\":\"r-two\",\"sentence\":\"Always do the second thing.\",\"kind\":\"always\",\"source\":\"C:/fixture/AGENTS.md\",\"source_line\":9,\"guards\":[],\"wall\":\"\",\"term_count\":0,\"state\":\"by hand\",\"guarded_by\":\"\",\"catches\":{\"state\":\"not measured\",\"count\":0,\"last\":\"\",\"recent\":[]},\"note\":\"\",\"disabled\":false,\"switchable\":false,\"switch_file\":\"\"}],\"truncated\":false,\"rules_file\":\"C:/fixture/rules.json\",\"rules_file_error\":null,\"log\":{\"read\":true,\"looked\":[]},\"harness\":\"claude\",\"notes\":[]}"
+   }
+  ]
+ },
+ "skills": {
+  "full": [
+   {
+    "match": "skills --json",
+    "stdout": "{\"schema\":1,\"generated_at\":\"2027-12-11T22:30:00Z\",\"window_days\":30,\"total_tokens\":900,\"count\":2,\"truncated\":false,\"by_verdict\":{\"idle\":0,\"in use\":1,\"no data\":0,\"unused\":1},\"store\":\"C:/fixture/store\",\"skills\":[{\"id\":\"skill-one\",\"source\":\"user\",\"path\":\"C:/fixture/skills/one/SKILL.md\",\"desc\":\"Does the first thing.\",\"desc_bytes\":21,\"est_tokens\":400,\"capped\":false,\"calls_window\":5,\"sessions_window\":3,\"calls_total\":9,\"verdict\":\"in use\",\"private\":false},{\"id\":\"skill-two\",\"source\":\"plugin\",\"path\":\"C:/fixture/skills/two/SKILL.md\",\"desc\":\"Does the second thing.\",\"desc_bytes\":22,\"est_tokens\":500,\"capped\":false,\"calls_window\":0,\"sessions_window\":0,\"calls_total\":0,\"verdict\":\"unused\",\"private\":false}],\"notes\":[]}"
+   }
+  ],
+  "partial": [
+   {
+    "match": "skills --json",
+    "stdout": "{\"schema\":1,\"generated_at\":\"2027-12-11T22:30:00Z\",\"window_days\":30,\"total_tokens\":900,\"count\":2,\"truncated\":false,\"by_verdict\":{\"idle\":0,\"in use\":1,\"no data\":0,\"unused\":1},\"store\":\"C:/fixture/store\",\"skills\":[{\"id\":\"skill-one\",\"source\":\"user\",\"path\":\"C:/fixture/skills/one/SKILL.md\",\"desc\":\"Does the first thing.\",\"desc_bytes\":21,\"est_tokens\":400,\"capped\":false,\"calls_window\":5,\"sessions_window\":3,\"calls_total\":9,\"verdict\":\"in use\",\"private\":false},{\"id\":\"skill-two\",\"source\":\"plugin\",\"path\":\"C:/fixture/skills/two/SKILL.md\",\"desc\":\"Does the second thing.\",\"desc_bytes\":22,\"est_tokens\":500,\"capped\":false,\"calls_window\":0,\"sessions_window\":0,\"calls_total\":0,\"verdict\":\"unused\",\"private\":false}],\"notes\":[]}"
+   }
+  ]
+ },
+ "run": {
+  "full": [
+   {
+    "match": "run list",
+    "stdout": "{\"built\":1,\"drafts\":1,\"not_built\":1,\"flows\":[],\"last_project\":\"project-a\",\"read_at\":\"2027-12-11T22:30:00Z\",\"runner\":\"foreman\",\"source\":\"fixture\",\"projects\":[{\"allowed\":true,\"name\":\"project-a\",\"reason\":\"\"},{\"allowed\":false,\"name\":\"project-b\",\"reason\":\"not allowed in the fixture\"}],\"ready\":[{\"age\":2,\"path\":\"C:/fixture/specs/one.md\",\"project\":\"project-a\",\"state\":\"not built\",\"title\":\"First spec\"}],\"specs\":[{\"age\":2,\"path\":\"C:/fixture/specs/one.md\",\"project\":\"project-a\",\"state\":\"not built\",\"title\":\"First spec\"},{\"age\":5,\"path\":\"C:/fixture/specs/two.md\",\"project\":\"project-a\",\"state\":\"draft\",\"title\":\"Second spec\"}]}"
+   }
+  ],
+  "partial": [
+   {
+    "match": "run list",
+    "stdout": "{\"built\":1,\"drafts\":1,\"not_built\":1,\"flows\":[],\"last_project\":\"project-a\",\"read_at\":\"2027-12-11T22:30:00Z\",\"runner\":\"foreman\",\"source\":\"fixture\",\"projects\":[{\"allowed\":true,\"name\":\"project-a\",\"reason\":\"\"},{\"allowed\":false,\"name\":\"project-b\",\"reason\":\"not allowed in the fixture\"}],\"ready\":[{\"age\":2,\"path\":\"C:/fixture/specs/one.md\",\"project\":\"project-a\",\"state\":\"not built\",\"title\":\"First spec\"}],\"specs\":[{\"age\":2,\"path\":\"C:/fixture/specs/one.md\",\"project\":\"project-a\",\"state\":\"not built\",\"title\":\"First spec\"},{\"age\":5,\"path\":\"C:/fixture/specs/two.md\",\"project\":\"project-a\",\"state\":\"draft\",\"title\":\"Second spec\"}]}"
+   }
+  ]
+ },
+ "znd-files": {
+  "full": [
+   {
+    "match": "files outputs",
+    "stdout": "{\"schema\":1,\"since_hours\":24,\"limit\":50,\"total\":2,\"truncated\":false,\"store\":\"C:/fixture/store\",\"outputs\":[{\"path\":\"C:/fixture/project-a/out.md\",\"name\":\"out.md\",\"dir\":\"C:/fixture/project-a\",\"kind\":\"md\",\"at\":\"2027-12-11T22:00:00Z\",\"agent\":\"agent-0\",\"session_id\":\"sess-0\",\"calls\":1,\"exists\":true,\"size\":1200,\"secret\":false,\"private\":false},{\"path\":\"C:/fixture/project-a/gone.md\",\"name\":\"gone.md\",\"dir\":\"C:/fixture/project-a\",\"kind\":\"md\",\"at\":\"2027-12-11T21:00:00Z\",\"agent\":\"agent-0\",\"session_id\":\"sess-0\",\"calls\":1,\"exists\":false,\"size\":0,\"secret\":false,\"private\":false}]}"
+   }
+  ],
+  "partial": [
+   {
+    "match": "files outputs",
+    "stdout": "{\"schema\":1,\"since_hours\":24,\"limit\":50,\"total\":2,\"truncated\":false,\"store\":\"C:/fixture/store\",\"outputs\":[{\"path\":\"C:/fixture/project-a/out.md\",\"name\":\"out.md\",\"dir\":\"C:/fixture/project-a\",\"kind\":\"md\",\"at\":\"2027-12-11T22:00:00Z\",\"agent\":\"agent-0\",\"session_id\":\"sess-0\",\"calls\":1,\"exists\":true,\"size\":1200,\"secret\":false,\"private\":false},{\"path\":\"C:/fixture/project-a/gone.md\",\"name\":\"gone.md\",\"dir\":\"C:/fixture/project-a\",\"kind\":\"md\",\"at\":\"2027-12-11T21:00:00Z\",\"agent\":\"agent-0\",\"session_id\":\"sess-0\",\"calls\":1,\"exists\":false,\"size\":0,\"secret\":false,\"private\":false}]}"
    }
   ]
  }

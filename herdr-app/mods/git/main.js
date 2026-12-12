@@ -703,8 +703,8 @@ function isReading(text) { return /^reading\b/i.test(String(text || "")); }
 function readingMark(colour, motion) {
   return div().w(6).h(6).flex_none().rounded(3).bg(colour)
     .when(!motion, (el) => el.opacity(0.6))
-    // this.motion
-    .when(motion, (el) => el.opacity(0.25).loop("opacity", { from: 0.25, to: 1, period: 900, easing: "ease-in-out" }));
+    // this.motion, passed in
+    .when(motion, (el) => el.opacity(0.25).loop("opacity", { from: 0.25, to: 1, period: 900, easing: "ease-out" }));
 }
 function readingText(text, colour, motion) {
   return isReading(text) ? h_flex().gap(6).items_center().child(readingMark(colour, motion)).child(String(text)) : text;
@@ -968,7 +968,7 @@ export default class Git extends View {
       const r = res.rejected ? { code: -1, stderr: rejectedText(this.rules, res.stderr) } : res;
       if (this.strip && this.strip.repoId === s.repoId) this.strip = stripDone(this.rules, this.strip, r);
       // After a result the panel forces one redraw from a fresh read; Review reads the pull request again.
-      if (this.kind === "review" && this.rv) await this.loadShow(this.rv.key);
+      if (this.kind === "review" && this.rv) await this.loadShow(this.rv.key, this.rv.auto);
       else await this.refresh(true);
       cx2.notify();
     });
@@ -1072,11 +1072,13 @@ export default class Git extends View {
     return { doc: doc, err: "" };
   }
 
-  async loadShow(key) {
+  // loadShow reads one pull request. auto is true for the background read of the selected row of the list: it
+  // fills the detail beside the list and never turns the view into the file layers (only Open review does).
+  async loadShow(key, auto) {
     const k = parseReviewKey(key);
     if (!k || !this.rules) return;
     const same = this.rv && this.rv.key === key;
-    this.rv = { key: key, repo: k.repo, doc: same ? this.rv.doc : null, err: "", loading: true, readAtMs: same ? this.rv.readAtMs : 0 };
+    this.rv = { key: key, repo: k.repo, doc: same ? this.rv.doc : null, err: "", loading: true, readAtMs: same ? this.rv.readAtMs : 0, auto: !!auto };
     if (this.rcx) this.rcx.notify();
     const got = await this.readShow(k.repo, k.pr);
     if (!this.rv || this.rv.key !== key) return;
@@ -1099,8 +1101,9 @@ export default class Git extends View {
   refreshReview(cx) {
     if (!this.rv) return;
     const key = this.rv.key;
+    const auto = this.rv.auto;
     cx.spawn(async (cx2) => {
-      await this.loadShow(key);
+      await this.loadShow(key, auto);
       cx2.notify();
     });
   }
@@ -1449,7 +1452,8 @@ export default class Git extends View {
     const w = r.words;
     const rw = r.review_words;
     const rv = this.rv;
-    const doc = rv ? rv.doc : null;
+    // A background read of the list (rv.auto) fills the detail beside the list; the file layers show only after Open review.
+    const doc = rv && !rv.auto ? rv.doc : null;
     const ui = { v_flex: v_flex, h_flex: h_flex, div: div, tok: (n) => this.tok(n), style: this.rules.style };
     // The shared layout of run B27: the head row, the layers list left, the detail right (the accept card and
     // the diff of the picked file), and the Land strip across the full width at the foot.
@@ -1546,10 +1550,10 @@ export default class Git extends View {
     // The selected repo's detail is read in the background, once per selection (the same read as Open review).
     const pick = open.find((x) => x.id === this.reviewPick);
     const pickKey = pick ? reviewKey(pick.path, "") : "";
-    if (pickKey && this.autoKey !== pickKey && !(rv && rv.loading)) {
+    if (pickKey && this.autoKey !== pickKey && !(rv && rv.loading && !rv.auto)) {
       this.autoKey = pickKey;
       cx.spawn(async (cx2) => {
-        await this.loadShow(pickKey);
+        await this.loadShow(pickKey, true);
         cx2.notify();
       });
     }
@@ -1580,10 +1584,19 @@ export default class Git extends View {
     const w = r.words;
     const repo = this.openChanges().find((x) => x.id === this.reviewPick);
     if (!repo) return [];
+    const rv = this.rv;
+    const peek = rv && rv.auto && rv.doc && rv.repo === repo.path ? rv.doc : null;
     const line = (a, b, c) => h_flex().min_h(r.row_px).gap(8).items_start()
       .child(this.ui(div().w(70).flex_none(), 11, "text_muted").child(a))
       .child(this.ui(div().flex_1().min_w(0).tooltip(b), 12, c || "text").child(b));
-    return [line(w.review_repo_label, repo.name), line(w.path_label, repo.path, "text_muted"), line(w.review_prs_label, fill(w.land_prs, { n: repo.prs }))];
+    const rows = [line(w.review_repo_label, repo.name), line(w.path_label, repo.path, "text_muted"), line(w.review_prs_label, fill(w.land_prs, { n: repo.prs }))];
+    // The detail read in the background: the pull request on this repo's branch, with its title and file count.
+    if (peek) {
+      const rw = this.rules.review_words;
+      rows.push(line(w.review_pr_label, fill(rw.head, { n: peek.pr.number, title: peek.pr.title })));
+      rows.push(line(w.review_files_label, fill(rw.totals, { n: peek.totals.files, a: peek.totals.adds, d: peek.totals.dels }), "text_muted"));
+    }
+    return rows;
   }
 
   // renderReviewEmptyFoot: the foot of the Review view while no pull request is open on screen: Open review (the
@@ -1637,7 +1650,7 @@ export default class Git extends View {
     if (!sel) {
       kids.push(this.ui(div().p(10), 12, "text_dim").child(rw.pick_file));
     } else if (!dd) {
-      kids.push(this.ui(div().p(10), 12, "text_muted").child(rw.diff_reading));
+      kids.push(this.ui(div().p(10), 12, "text_muted").child(readingText(rw.diff_reading, this.tok("text_muted"), !this.rules.reduced_motion)));
     } else if (dd.reason) {
       kids.push(this.ui(div().p(10).tooltip(dd.reason), 12, "warn").child(dd.reason));
     } else {

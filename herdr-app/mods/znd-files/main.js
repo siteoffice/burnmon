@@ -616,8 +616,8 @@ function isReading(text) { return /^reading\b/i.test(String(text || "")); }
 function readingMark(colour, motion) {
   return div().w(6).h(6).flex_none().rounded(3).bg(colour)
     .when(!motion, (el) => el.opacity(0.6))
-    // this.motion
-    .when(motion, (el) => el.opacity(0.25).loop("opacity", { from: 0.25, to: 1, period: 900, easing: "ease-in-out" }));
+    // this.motion, passed in
+    .when(motion, (el) => el.opacity(0.25).loop("opacity", { from: 0.25, to: 1, period: 900, easing: "ease-out" }));
 }
 function readingText(text, colour, motion) {
   return isReading(text) ? h_flex().gap(6).items_center().child(readingMark(colour, motion)).child(String(text)) : text;
@@ -1203,7 +1203,7 @@ export default class ZndFiles extends View {
         .child(this.ui(div().flex_1().tooltip(l[3] || l[1]), 12, l[2]).child(l[1])));
     }
     const text = previewText(r, this.peek);
-    box.push(this.ui(div().id("files-preview").tooltip(text), 12, this.peek && this.peek.reason ? "text_muted" : "text").child(text));
+    box.push(this.ui(div().id("files-preview").tooltip(text), 12, this.peek && this.peek.reason ? "text_muted" : "text").child(readingText(text, this.tok("text_muted"), !this.rules.reduced_motion)));
     return box;
   }
 }

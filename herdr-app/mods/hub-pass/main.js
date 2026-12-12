@@ -739,8 +739,8 @@ function isReading(text) { return /^reading\b/i.test(String(text || "")); }
 function readingMark(colour, motion) {
   return div().w(6).h(6).flex_none().rounded(3).bg(colour)
     .when(!motion, (el) => el.opacity(0.6))
-    // this.motion
-    .when(motion, (el) => el.opacity(0.25).loop("opacity", { from: 0.25, to: 1, period: 900, easing: "ease-in-out" }));
+    // this.motion, passed in
+    .when(motion, (el) => el.opacity(0.25).loop("opacity", { from: 0.25, to: 1, period: 900, easing: "ease-out" }));
 }
 function readingText(text, colour, motion) {
   return isReading(text) ? h_flex().gap(6).items_center().child(readingMark(colour, motion)).child(String(text)) : text;
@@ -1262,7 +1262,7 @@ export default class HubPass extends View {
       for (const l of detailRows(r, doc, this.sel, now, this.preview)) {
         box.push(h_flex().min_h(r.row_px).gap(8).items_start()
           .child(this.ui(div().w(110).flex_none(), 11, "text_muted").child(l[0]))
-          .child(this.ui(div().flex_1().tooltip(l[3] || l[1]), 12, l[2]).child(l[1])));
+          .child(this.ui(div().flex_1().tooltip(l[3] || l[1]), 12, l[2]).child(readingText(l[1], this.tok("text_muted"), !this.rules.reduced_motion))));
       }
     }
     return box;

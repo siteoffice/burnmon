@@ -20,6 +20,7 @@ type actCase struct {
 	Shared map[string]string `json:"shared,omitempty"`
 	Act    string            `json:"act"`
 	Live   bool              `json:"live,omitempty"`
+	Fx     string            `json:"fx,omitempty"`
 }
 
 type actResult struct {
