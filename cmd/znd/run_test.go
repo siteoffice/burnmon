@@ -78,7 +78,9 @@ func wantArgv(t *testing.T, got []string, want ...string) {
 	}
 }
 
-const quickScript = `C:\hub\flows\_lib\quick_job.py`
+// quickScript is built with filepath.Join like runScript, so the separator matches the platform the test runs on
+// (on macOS the rig root `C:\hub` is joined with a slash).
+var quickScript = filepath.Join(`C:\hub`, "flows", "_lib", "quick_job.py")
 
 func TestRunListPassesForemanJSONWithSource(t *testing.T) {
 	r := newRunRig(t)
