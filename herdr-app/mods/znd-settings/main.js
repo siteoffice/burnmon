@@ -615,7 +615,9 @@ export default class ZndSettings extends View {
   renderTabs(groups) {
     const r = this.rules;
     const pendingTab = this.pendingTab();
-    const row = h_flex().id("settings-tabs").h(r.row_px).px(8).gap(8).items_center().flex_none();
+    // Look 2026-12-13: the tab row is one button row high (24 px button plus the 8 px gap) and keeps 8 px from the
+    // version line above, so the tabs no longer touch it.
+    const row = h_flex().id("settings-tabs").h(r.chips_px).mt(8).px(8).gap(8).items_center().flex_none();
     groups.forEach((g) => {
       row.child(this.button("tab-" + g, g, (e, cx2) => { this.tab = g; cx2.notify(); }, true, undefined, g === pendingTab ? r.words.tab_pending : "", g === this.tab));
     });
@@ -686,7 +688,7 @@ export default class ZndSettings extends View {
     // Rule 8: the row with a pending change leads, the Theme rows recede.
     const pending = e.key === this.pendingKey();
     const recede = !pending && e.group === r.recede_group;
-    const row = h_flex().id("row-" + e.key).h(r.row_px).px(8).gap(8).items_center();
+    const row = h_flex().id("row-" + e.key).h(r.chips_px).px(8).gap(8).items_center();
     if (pending) row.bg(this.tok("surface_raised"));
     return row
       .child(div().w(220).truncate().when(true, (el) => textCond(el, this.rules.style, 13, recede ? this.tok("text_dim") : this.tok("text"))).tooltip(e.title).child(e.title))

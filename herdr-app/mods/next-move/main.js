@@ -1296,6 +1296,8 @@ export default class NextMove extends View {
       .children(entries)
       .children(more)
       .child(div().flex_1())
+      // Look 2026-12-13: a divider above the "+", the same 1 px line as the rail divider.
+      .child(div().w_full().h(1).flex_none().bg(this.tok("line")))
       .child(h_flex().child(this.button("units-new", "+", () => run("space.new", {}), !demo, r.demo_tip, false).tooltip(demo ? r.demo_tip : r.new_space_tip)));
   }
 
@@ -1428,7 +1430,9 @@ export default class NextMove extends View {
       body.push(this.styled(div().flex_none().tooltip(said), Object.assign({}, r.style.body, { colour: view.state === "error" ? "warn" : "text_muted" })).child(said));
     } else body.push(...entries);
     if (rest > 0) body.push(this.styled(div().flex_none().truncate().tooltip(rows.slice(r.agents_max).map((x) => x.name).join(", ")), Object.assign({}, r.style.meta, { size: 12 })).child(fill(r.agents_more, { n: rest })));
-    return v_flex().size_full().px(10).py(12).gap(4)
+    // Look 2026-12-13: a divider above the AGENTS label, the same 1 px line as the rail divider.
+    return v_flex().size_full().px(10).pb(12).gap(4)
+      .child(div().w_full().h(1).flex_none().mb(8).bg(this.tok("line")))
       .child(h_flex().items_center().gap(8).child(this.label(r.agents_label)).child(div().flex_1()).when(demo, (el) => el.child(this.demoTag())))
       .children(body);
   }

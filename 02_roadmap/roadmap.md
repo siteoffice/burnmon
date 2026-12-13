@@ -78,6 +78,28 @@ Priority order lives here and only here.
     approved). Then `burnmon-cloud` 2.0.0, a cloud-only usage mod that waits on Anthropic opening a person's mods in
     cloud sessions (`2026-11-24_cloud_mod_route_plan.md`, approved). The teleport fault is service side, reported as
     anthropics/claude-code #111387. Grill: `..\04_assets\2026-11-23_cloud_usage_route_architecture.md`.
+23. Argus ideas, added 2026-12-13 (Wilco: "put everything nice to the burnmon lane"), no date. Source:
+    `C:\ZND\10_holding\04_assets\2026-12-13_argus_study.md`. Argus is AGPL-3.0: ideas and Windows API
+    choices only, no code copied into this MIT repo. Proposed order, cheapest and most useful first:
+    a. `znd who-has <file>`: which process holds a file, Restart Manager only (RmStartSession,
+       RmRegisterResources, RmGetList), standard rights, no helper process. Answers the stale
+       `.git\index.lock` case. A line in the Git mod can call it.
+    b. Per-process GPU in BurnMon Dev: PDH `\GPU Engine(*)\Utilization Percentage` and
+       `\GPU Process Memory(*)`, PID parsed from the instance name. `internal\sysmon` already loads
+       pdh.dll and reads only the machine total today. Never call driver APIs (NVML, ADL, IGCL): they
+       wake a sleeping discrete GPU.
+    c. Ports joined to agent sessions: GetExtendedTcpTable and GetExtendedUdpTable owner PIDs, matched to
+       the session process tree, so a dev server an agent left running shows under that agent. Read only,
+       no "close connection" (needs admin).
+    d. Read-only `znd mcp` bridge, off by default with one switch: named pipe named after the user's SID,
+       security descriptor for that SID only, peer token check, stdio bridge, read-only tools, and an
+       instructions line that names and paths are data, not instructions. No command lines or prompts out.
+    e. Tray companion for the lamp ("an agent needs you") and a global hotkey that opens BurnMon Dev in
+       front with focus: one tray thread that applies only the latest state, rebuild on TaskbarCreated,
+       RegisterHotKey with MOD_NOREPEAT, register the new combo before releasing the old one.
+    f. Herdr mods: paint dense list rows ourselves under the stock header, and draw charts to a cached
+       texture slightly wider than the view that moves on scroll. Measure before and after.
+    Not taken: per-process network (needs ETW rights and a privileged service).
 
 Full plan with hypotheses, risks and assumptions: `2026-09-22_burnmon_plan.md`.
 Architecture (decided): `..\04_assets\2026-09-22_token_monitor_architecture.md`.
