@@ -539,9 +539,14 @@ function worldIsEmpty(roomCount, demo) {
 function themeCards(skins, currentSkin, sceneNames, currentScene, first, labels) {
   const rank = {};
   (first || []).forEach((n, i) => { rank[n] = i + 1; });
-  const list = skins.filter((t) => rank[t.name]).sort((a, b) => rank[a.name] - rank[b.name]);
+  // Look 2026-12-13 (Wilco): the ZND skins first, in the order of `first`, then every other Herdr theme by name
+  // (graphite, ink, moss, paper, theme files). A Herdr theme whose name is also a ZND label reads "<name> (Herdr)".
+  const zndLabels = (first || []).map((n) => String((labels || {})[n] || n));
+  const list = skins.filter((t) => rank[t.name]).sort((a, b) => rank[a.name] - rank[b.name])
+    .concat(skins.filter((t) => !rank[t.name]).sort((a, b) => String(a.name).localeCompare(String(b.name))));
+  const labelOf = (t) => rank[t.name] ? String((labels || {})[t.name] || t.name) : (zndLabels.indexOf(String(t.name)) >= 0 ? t.name + " (Herdr)" : String(t.name));
   return {
-    skins: list.map((t) => ({ name: t.name, label: String((labels || {})[t.name] || t.name), word: t.name === currentSkin ? "in use" : "ready", light: !!t.light, colors: t.colors || {} })),
+    skins: list.map((t) => ({ name: t.name, label: labelOf(t), word: t.name === currentSkin ? "in use" : "ready", light: !!t.light, colors: t.colors || {} })),
     scenes: sceneNames.map((n) => ({ name: n, word: n === currentScene ? "in use" : "ready", image: "scenes/" + n + "/preview.png" })),
   };
 }
