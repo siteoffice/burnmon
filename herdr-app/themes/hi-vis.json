@@ -10,9 +10,9 @@
     "canvas": "#1E2022",
     "chrome": "#222527",
     "popover": "#2F3336",
-    "raised": "#303438",
-    "hover": "#3A3F44",
-    "selected": "#454B51",
+    "raised": "#2C3034",
+    "hover": "#32373B",
+    "selected": "#393E43",
     "border": "#4A5056",
     "input": "#222527",
     "muted": "#B4B8BC",
@@ -21,10 +21,10 @@
     "accent_foreground": "#1E2022",
     "solid": "#FFD400",
     "solid_foreground": "#1E2022",
-    "blocked": "#FF5A4D",
+    "blocked": "#FF877E",
     "working": "#FF9A1F",
     "done": "#6FB4FF",
-    "idle": "#A3A6A8",
+    "idle": "#A8AAAC",
     "unknown": "#8E9399"
   }
 }

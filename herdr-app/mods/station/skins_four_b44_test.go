@@ -99,6 +99,12 @@ func TestB44Contrast(t *testing.T) {
 	for _, name := range b44Skins {
 		th, _ := b44Load(t, name)
 		grounds := map[string]string{"background": th.Background, "canvas": th.Colors["canvas"], "surface": th.Colors["surface"]}
+		if name == "blueprint" || name == "hi-vis" || name == "orbit" || name == "comic" {
+			// The four new skins also pass on the row grounds (blind check B44.3); the older four predate this run.
+			for _, k := range []string{"chrome", "popover", "raised", "hover", "selected"} {
+				grounds[k] = th.Colors[k]
+			}
+		}
 		for gn, g := range grounds {
 			if c := b44Contrast(t, th.Foreground, g); c < 7 {
 				t.Errorf("%s: foreground on %s = %.2f, want >= 7", name, gn, c)

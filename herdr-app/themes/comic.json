@@ -12,7 +12,7 @@
     "popover": "#FFFDF4",
     "raised": "#FFF6DC",
     "hover": "#F5E6B8",
-    "selected": "#EFD98F",
+    "selected": "#F5E6B3",
     "border": "#14110F",
     "input": "#FFFAEA",
     "muted": "#4A443D",
@@ -23,7 +23,7 @@
     "solid_foreground": "#FFFFFF",
     "blocked": "#C41A14",
     "working": "#8A5600",
-    "done": "#00708F",
+    "done": "#1A5AAE",
     "idle": "#5E5B57",
     "unknown": "#6B645A"
   }
