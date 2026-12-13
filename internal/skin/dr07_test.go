@@ -88,7 +88,7 @@ func TestTokenFileSkinTable(t *testing.T) {
 			t.Errorf("skins.%s radius = %v, want %d", k, e.Radius, w.radius)
 		}
 	}
-	if len(f.Skins) != len(want) {
-		t.Errorf("skins table has %d entries, want %d: the stock skins keep their names and the base radius", len(f.Skins), len(want))
+	if len(f.Skins) != len(want)+4 { // run B44 adds blueprint, hi-vis, orbit and comic (checked in herdr-app/mods/station)
+		t.Errorf("skins table has %d entries, want %d: the stock skins keep their names and the base radius", len(f.Skins), len(want)+4)
 	}
 }

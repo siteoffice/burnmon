@@ -109,6 +109,7 @@ Host calls:
 - the Herdr commands `space.select`, `tab.select`, `pane.focus`, `layout.select`
 - run `znd settings set scene <name> --yes` and `znd settings set skin <name> --yes` (the picker only), and read `znd settings show --json`
 - the Herdr command `app.theme` (a click on a skin), and the list of Herdr themes
+- the Herdr command `layout.set` (a click on a skin): it sets or clears the `background` of the root node (run B44, DOCUMENTED in AGENTS.md of the app home, not tried live)
 - write one file, `skin-current.json` in the app home: the colours of the picked skin (row K3, MEASURED 2026-12-06)
 - read `scenes\index.json` and `scenes\<name>\scene.json` and the PNG pictures of a scene
 

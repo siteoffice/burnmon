@@ -133,7 +133,7 @@ func TestTokenFileListsFourSkinsWithAfterhours(t *testing.T) {
 	if err := json.Unmarshal(appFile(t, "tokens/znd.json"), &tf); err != nil {
 		t.Fatal(err)
 	}
-	if len(tf.Skins) != 4 {
+	if len(tf.Skins) != 8 { // run B44 adds four
 		t.Fatalf("skins: %v", tf.Skins)
 	}
 	a, ok := tf.Skins["afterhours"]

@@ -100,7 +100,7 @@
   },
   "scene_set_argv": ["settings", "set", "scene", "{name}", "--yes"],
   "skin_set_argv": ["settings", "set", "skin", "{name}", "--yes"],
-  "skin_znd_first": ["znd-dark", "znd-light", "arcade", "afterhours"],
+  "skin_znd_first": ["znd-dark", "znd-light", "arcade", "afterhours", "blueprint", "hi-vis", "orbit", "comic"],
   "skin_swatch": ["surface", "foreground", "accent", "blocked", "working", "done", "idle"],
   "age_units": [
     { "min": 172800, "div": 86400, "unit": "d" },
@@ -150,7 +150,7 @@
   ],
   "runs": ["znd waits --json", "znd answer", "znd settings set scene", "znd settings set skin", "znd settings show --json"],
   "writes": ["herdr-app/skin-current.json", "herdr-app/settings.json (the appearance key only)"],
-  "commands": ["space.select", "tab.select", "pane.focus", "pane.split", "layout.select", "app.theme"],
+  "commands": ["space.select", "tab.select", "pane.focus", "pane.split", "layout.select", "app.theme", "layout.set"],
   "words": {
     "five_hour_week": "5 h and week: not measured",
     "no_terminal": "no terminal",

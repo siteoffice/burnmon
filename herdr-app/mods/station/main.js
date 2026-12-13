@@ -12,7 +12,7 @@
 // THIRD-PARTY.md of the repo).
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
-import { appHome, home, exec, readTextFile, writeTextFile, watchFolder, checking, theme, themes, settings, run, props, shared, setShared, agents, spaces, terminals, panes, focused, fonts } from "herdr";
+import { appHome, home, exec, readTextFile, writeTextFile, watchFolder, checking, theme, themes, settings, run, props, shared, setShared, agents, spaces, terminals, panes, layout, focused, fonts } from "herdr";
 
 const SEL_SLOT = "znd.station.selected";
 // The child the centre stack shows, written by every mod that switches it (C2). The
@@ -3289,6 +3289,23 @@ export default class Station extends View {
     }
   }
 
+  // applySkinBackground: the window background of a skin (token entry `background`: a gradient of two colours, or an
+  // image under the app home) goes on the root node of the shown layout through layout.set. A skin with no
+  // background writes the name "canvas" back, which is what the shipped layout holds, so the theme colour shows again.
+  // layout.set on a shipped layout takes click and look fields only (herdr.d.ts); background is one of them.
+  applySkinBackground(name) {
+    if (checking()) return;
+    try {
+      const entry = (this.skins || {})[name] || {};
+      const tree = layout();
+      if (!tree || typeof tree !== "object") return;
+      tree.background = entry.background ? entry.background : "canvas";
+      run("layout.set", { layout: tree });
+    } catch (e) {
+      console.log("background not set: " + e);
+    }
+  }
+
   // pickSkin: one click applies the skin in Herdr at once (unless Herdr opted out), saves the
   // name through znd and writes skin-current.json. No confirm: a look is undone with one more
   // click. When znd cannot save it, the skin still changes and the picker says so.
@@ -3305,6 +3322,7 @@ export default class Station extends View {
       // E8: a light theme shows only under a light appearance, so the pick sets the appearance too.
       const card = this.skinList.find((x) => x.name === name);
       if (card) await this.setAppearance(!!card.light);
+      this.applySkinBackground(name);
     }
     await this.writeSkinCurrent(name);
     const r = await zndRun(this.rules.skin_set_argv.map((x) => fill(x, { name: name })));
