@@ -3830,7 +3830,7 @@ export default class Station extends View {
   // dock" (dockMode) is "working" (always) or "world" (only while the centre shows the World view).
   dockShows() {
     if (this.kind !== "inspector" || !this.scene || this.scene.kind !== "stage" || !this.scene.data) return false;
-    return this.dockMode !== "world" || shared(VIEW_SLOT) === "world";
+    return this.dockMode !== "world" || shared(VIEW_SLOT) === "world" || shared("znd.world.dock") === "1";
   }
 
   // dockTextPx: the font size the dock draws a live text at; 0 means the text is not drawn (under 9 px).
@@ -3850,7 +3850,17 @@ export default class Station extends View {
   // shown; the data every DOCK_DATA_EVERY steps; the setting every DOCK_MODE_EVERY steps; a redraw only when the
   // cast changed. True when the step ran.
   async dockStep(cx) {
-    if (!this.dockVisible() || !this.dockShows()) return false;
+    if (!this.dockVisible()) return false;
+    // The setting is read while the stage is hidden too, else "Only on World" could never be left (B48.3 finding 3).
+    if (this.scene && this.scene.kind === "stage" && !this.dockShows()) {
+      this.dockSteps++;
+      if (this.dockSteps % DOCK_MODE_EVERY === 0) {
+        this.dockMode = (await this.readSkinSettings()).dock;
+        if (this.dockShows()) cx.notify();
+      }
+      return false;
+    }
+    if (!this.dockShows()) return false;
     this.dockSteps++;
     let draw = false;
     if (this.dockSteps % DOCK_MODE_EVERY === 0) {
@@ -3884,6 +3894,7 @@ export default class Station extends View {
     this.resetScene();
     const child = this.keptView("world");
     setShared(VIEW_SLOT, child);
+    setShared("znd.world.dock", "1");
     run("layout.select", { stack: "body", child: "cockpit" });
     run("layout.select", { stack: "centre", child: child });
     run("layout.select", { stack: "panels", child: "panel-world" });

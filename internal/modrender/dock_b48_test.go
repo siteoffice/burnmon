@@ -225,3 +225,43 @@ return out;`
 		t.Errorf("modes: %+v, want working shows, world hides outside World, shows on World", x)
 	}
 }
+
+// Repair of B48.3 findings 2 and 3: after To dock the stage keeps showing in mode "world" (the dock world is the
+// panel chosen), and a setting change is read while the stage is hidden.
+func TestDockToDockKeepsStageInWorldMode(t *testing.T) {
+	act := dockSettle + `inst.dockMode = "world"; inst.goToDock(); return { shows: inst.dockShows(), slot: host.shared("znd.world.dock") };`
+	r := runDock(t, dockCase{View: "inspector", State: "full", Scene: "building-site-v2", Sizes: dockSizes,
+		Shared: map[string]string{"znd.view": "world", "znd.view.before": "terminals", "znd.scene.demo": "on {now} one"}, Act: act})
+	var x struct {
+		Shows bool
+		Slot  string
+	}
+	if err := json.Unmarshal(r.Result, &x); err != nil {
+		t.Fatal(err)
+	}
+	if !x.Shows || x.Slot != "1" {
+		t.Errorf("after To dock in mode world: %+v, want the stage shown and the slot set", x)
+	}
+}
+
+func TestDockStepReadsSettingWhileStageHidden(t *testing.T) {
+	act := dockSettle + `inst.dockMode = "world";
+inst.readSkinSettings = async () => ({ dock: "working" });
+inst.dockSteps = inst.constructor.__eval("DOCK_MODE_EVERY") - 1;
+const before = inst.dockShows();
+await inst.dockStep(cx);
+return { before: before, mode: inst.dockMode, after: inst.dockShows() };`
+	r := runDock(t, dockCase{View: "inspector", State: "full", Scene: "building-site-v2", Sizes: dockSizes,
+		Shared: map[string]string{"znd.view": "terminals", "znd.scene.demo": "on {now} one"}, Act: act})
+	var x struct {
+		Before bool
+		Mode   string
+		After  bool
+	}
+	if err := json.Unmarshal(r.Result, &x); err != nil {
+		t.Fatal(err)
+	}
+	if x.Before || x.Mode != "working" || !x.After {
+		t.Errorf("setting pickup: %+v, want hidden, then mode working and shown", x)
+	}
+}
