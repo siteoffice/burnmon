@@ -43,7 +43,7 @@ return { ids: host.renderIds(), key: inst.rv ? inst.rv.key : "", doc: !!(inst.rv
 	if !res.Doc {
 		t.Fatal("the fixture read did not land: the test does not hold the look it names")
 	}
-	if !hasID(res.Ids, "review-pick-r1") || !hasID(res.Ids, "review-pick-r2") {
+	if !hasID(res.Ids, "review-pick-C:/fixture/repo-one|") || !hasID(res.Ids, "review-pick-C:/fixture/repo-two|") {
 		t.Errorf("the list of open pull requests is gone after the read: %v", res.Ids)
 	}
 	if hasID(res.Ids, "review-g-") {
@@ -52,16 +52,16 @@ return { ids: host.renderIds(), key: inst.rv ? inst.rv.key : "", doc: !!(inst.rv
 }
 
 func TestReviewClickOnAnotherRowReadsThatRow(t *testing.T) {
-	res := reviewRun(t, map[string]string{"znd.view": "review"}, `await new Promise((r) => setTimeout(r, 20)); host.renderIds();
-inst.reviewPick = "r2";`+settle+`
+	res := reviewRun(t, map[string]string{"znd.view": "review"}, settle+`
+inst.reviewPick = "C:/fixture/repo-two|3";`+settle+`
 return { ids: host.renderIds(), key: inst.rv ? inst.rv.key : "", doc: !!(inst.rv && inst.rv.doc), pick: inst.reviewPick };`)
-	if res.Pick != "r2" {
-		t.Fatalf("pick = %q, want r2", res.Pick)
+	if res.Pick != "C:/fixture/repo-two|3" {
+		t.Fatalf("pick = %q, want repo-two 3", res.Pick)
 	}
-	if res.Key != "C:/fixture/repo-two|current" {
+	if res.Key != "C:/fixture/repo-two|3" {
 		t.Errorf("the detail on screen belongs to %q, want the second repo", res.Key)
 	}
-	if !hasID(res.Ids, "review-pick-r1") {
+	if !hasID(res.Ids, "review-pick-C:/fixture/repo-one|") {
 		t.Errorf("the list is gone: %v", res.Ids)
 	}
 }

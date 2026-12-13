@@ -831,16 +831,16 @@ export default class Skills extends View {
     const age = st.doc ? sourceLine(r, st.doc, (Date.now() - st.atMs) / 1000) : "";
     const head = h_flex().h(plan[0].height).items_center().gap(8)
       .child(this.label(w.panel_label, "accent")).child(div().flex_1())
-      .child(this.mono(div().flex_none().truncate().tooltip(age + (st.atMs ? " | " + fmtExact(st.atMs) : "")), 11, "text_muted").child(age));
+      .child(this.mono(div().min_w(0).truncate().tooltip(age + (st.atMs ? " | " + fmtExact(st.atMs) : "")), 11, "text_muted").child(age));
     const card = v_flex().id("skills-card").h(plan[1].height).w_full().flex_none().px(s.card.pad_x).rounded(s.card.radius)
       .bg(this.tok(s.card.bg)).border_1().border_color(this.tok(s.card.line_colour)).overflow_hidden();
     const note = this.notice();
     if (note) {
-      card.child(this.ui(div().h(r.grid.row).flex().items_center().truncate().tooltip(note.head), 13, note.token).child(readingText(note.head, this.tok("text_muted"), !this.rules.reduced_motion)));
+      card.child(fitRow(r.grid.row, this.ui(div().flex_1().min_w(0).truncate().tooltip(note.head), 13, note.token).child(readingText(note.head, this.tok("text_muted"), !this.rules.reduced_motion))));
       if (note.tail) card.child(this.ui(div().h(r.grid.row * 2).tooltip(note.tail), 11, "text_muted").child(note.tail));
     } else {
       const line = countLine(r, st.doc);
-      card.child(this.ui(div().h(r.grid.row).flex().items_center().truncate().tooltip(line), 13, "text").child(line));
+      card.child(fitRow(r.grid.row, this.ui(div().flex_1().min_w(0).truncate().tooltip(line), 13, "text").child(line)));
       sortSkills(st.doc.skills).slice(0, r.compact.max_skills).forEach((skill) => {
         const name = displayName(r, skill);
         const sub = compactSub(r, skill, st.doc);
@@ -852,7 +852,7 @@ export default class Skills extends View {
       });
     }
     return v_flex().id("skills-panel").size_full().on_scroll_wheel(zoomWheelHandler(settings, this.base.zoom, run)).p(12).gap(r.grid.gap).overflow_y_scrollbar().child(head).child(card)
-      .child(this.ui(div().h(plan[2].height).flex().items_center().truncate().tooltip(w.foot_compact), 11, "text_muted").child(w.foot_compact));
+      .child(fitRow(plan[2].height, this.ui(div().flex_1().min_w(0).truncate().tooltip(w.foot_compact), 11, "text_muted").child(w.foot_compact)));
   }
 
   // renderFull: the full view, the shared layout of run B27: the head row (Back, the count line, the source and
@@ -969,4 +969,11 @@ export default class Skills extends View {
       .child(this.ui(div().w(70).flex_none(), 11, "text_muted").child(l[0]))
       .child(this.ui(div().flex_1().tooltip(l[1]), 12, l[2]).child(l[1])));
   }
+}
+
+// fitRow (run B47): one text row of a compact panel. The row is a flex container of fixed height and the width of
+// its parent; the text child is flex_1, min_w(0) and truncate, so a long line cuts with an ellipsis and never
+// pushes the dock wider.
+function fitRow(height, child) {
+  return h_flex().h(height).w_full().min_w(0).overflow_hidden().items_center().child(child);
 }

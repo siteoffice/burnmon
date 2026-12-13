@@ -11,7 +11,7 @@
   "foot_rows": 6,
   "bar": { "w": 120, "h": 8 },
   "grid": { "row": 22, "gap": 8 },
-  "compact": { "max_checks": 3, "max_lanes": 3, "card_rows": 9, "name_px": 150 },
+  "compact": { "max_checks": 3, "max_lanes": 3, "card_rows": 9, "name_px": 150, "age_px": 160 },
   "button_off_opacity": 0.45,
   "style": {
     "label": { "size": 11, "colour": "text_muted" },

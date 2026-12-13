@@ -34,7 +34,7 @@ var pureFns = []string{"pad2", "fmtExact", "fmtAge", "fill", "firstLine", "lastP
 	"rejectedText", "errorText", "failText", "pathNote", "isBusy", "runDue", "nextSlot", "acceptAnswer", "rootsOf", "stateView", "lastPassText",
 	"snapshotAgeSec", "stateLine", "projectRows", "briefRows", "listFooter", "detailRows", "openState", "inboxState", "briefFile", "inboxFile",
 	"viewerProps", "viewerSteps", "viewOpened", "keepSelection", "chipState", "emptyText", "ageOfDate", "midnightOf", "exactIso", "countsText", "briefKey", "waitLine", "oldestWaiting", "gridH",
-	"deadlineRows", "nearestDeadline", "deadlineState", "nextDeadlines", "parseDeadlines", "dayOf", "deadlinesStale", "previewLines", "previewRows", "canPreview"}
+	"deadlineRows", "nearestDeadline", "nextDateLine", "deadlineState", "nextDeadlines", "parseDeadlines", "dayOf", "deadlinesStale", "previewLines", "previewRows", "canPreview"}
 
 func fnSource(t *testing.T, src, name string) string {
 	t.Helper()
@@ -444,7 +444,8 @@ func TestModRunsOnlyZndAndSharesNoHeadline(t *testing.T) {
 		}
 	}
 	for _, m := range regexp.MustCompile(`setShared\(([^,)]+)`).FindAllStringSubmatch(src, -1) {
-		if m[1] != `"znd.view"` && m[1] != `"znd.view.before"` {
+		// Run B47 adds one slot: the nearest open date alone (YYYY-MM-DD), no project name and no document.
+		if m[1] != `"znd.view"` && m[1] != `"znd.view.before"` && m[1] != "DEADLINE_SLOT" {
 			t.Errorf("setShared(%s ...): only the view names may be shared, never a document or a headline", m[1])
 		}
 	}

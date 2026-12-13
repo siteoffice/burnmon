@@ -2667,8 +2667,9 @@ export default class Station extends View {
     const empty = worldIsEmpty(this.floorModel().length, this.demoOn());
     const ws = worldState(this.rules, { loaded: this.state.loaded, reject: this.state.reject, slow: this.state.slow, spaces: empty ? 0 : 1 });
     const wsLine = ws.state === "loading" || ws.state === "error" || ws.state === "partial"
-      ? div().id("world-state").h(r.inspector_row_px).flex_none().px(8).flex().items_center().truncate().when(true, (el) => textUi(el, this.rules.style, 12, this.tok(ws.state === "error" ? "warn" : "text_muted")))
-        .tooltip(ws.text + (ws.todo ? " | " + ws.todo : "")).child(readingText(ws.text + (ws.todo ? " | " + ws.todo : ""), this.tok("text_muted"), !this.rules.reduced_motion))
+      ? h_flex().id("world-state").h(r.inspector_row_px).flex_none().w_full().min_w(0).overflow_hidden().px(8).items_center()
+        .child(div().flex_1().min_w(0).truncate().when(true, (el) => textUi(el, this.rules.style, 12, this.tok(ws.state === "error" ? "warn" : "text_muted")))
+          .tooltip(ws.text + (ws.todo ? " | " + ws.todo : "")).child(readingText(ws.text + (ws.todo ? " | " + ws.todo : ""), this.tok("text_muted"), !this.rules.reduced_motion)))
       : null;
     if (this.scene && this.scene.kind === "stage") {
       // A stage scene has its own top bar (title, counts, Back) in place of the Back row.
@@ -3500,8 +3501,9 @@ export default class Station extends View {
     const model = this.themeModel();
     const ts = themeState(this.rules, { partsLoaded: this.themesLoaded, unreadable: this.themesUnreadable, scenes: model.scenes.length });
     const tsLine = ts.state === "full" ? null
-      : div().id("themes-state").h(r.inspector_row_px).flex_none().px(8).flex().items_center().truncate().when(true, (el) => textUi(el, this.rules.style, 12, this.tok(ts.state === "error" ? "warn" : "text_muted")))
-        .tooltip(ts.text + (ts.todo ? " | " + ts.todo : "")).child(readingText(ts.text + (ts.todo ? " | " + ts.todo : ""), this.tok("text_muted"), !this.rules.reduced_motion));
+      : h_flex().id("themes-state").h(r.inspector_row_px).flex_none().w_full().min_w(0).overflow_hidden().px(8).items_center()
+        .child(div().flex_1().min_w(0).truncate().when(true, (el) => textUi(el, this.rules.style, 12, this.tok(ts.state === "error" ? "warn" : "text_muted")))
+          .tooltip(ts.text + (ts.todo ? " | " + ts.todo : "")).child(readingText(ts.text + (ts.todo ? " | " + ts.todo : ""), this.tok("text_muted"), !this.rules.reduced_motion)));
     const sel = this.themeSelection();
     const card = (kind, c, title, tip, art) => {
       const on = sel.kind === kind && sel.name === c.name;
@@ -3763,7 +3765,7 @@ export default class Station extends View {
     // The demo cast shows two rows (the warning, the counts) and no source row: the demo reads no
     // sessions. Otherwise the counts and the source. The block stays two rows high either way.
     const rows = lines.length > 1 ? lines : lines.concat([source]);
-    const counts = rows.reduce((box2, text) => box2.child(div().h(countRow).flex_none().flex().items_center().truncate().when(true, (el) => textMono(el, this.rules.style, 11, this.tok("text_dim"))).tooltip(text).child(text)), v_flex().h(countRow * 2).flex_none());
+    const counts = rows.reduce((box2, text) => box2.child(fitCell(countRow, div().flex_1().min_w(0).truncate().when(true, (el) => textMono(el, this.rules.style, 11, this.tok("text_dim"))).tooltip(text).child(text))), v_flex().h(countRow * 2).flex_none());
     const box = v_flex().id("inspector-root").size_full().bg(this.tok("surface_raised")).px(10).py(4)
       .track_focus(this.focus)
       .on_key_down((e, cx) => {
@@ -3790,7 +3792,7 @@ export default class Station extends View {
     const sp = (spaces() || []).find((x) => x.id === a.space);
     const burn = shared("znd.burn.state");
     const ctx = unitContext(r, burn && burn.data ? burn.data.meter : null, sp && sp.folder ? sp.folder : a.space_name, Date.now());
-    const text = (value, size, token) => div().h(row).flex_none().flex().items_center().truncate().when(true, (el) => textUi(el, this.rules.style, size, this.tok(token))).tooltip(value).child(value);
+    const text = (value, size, token) => fitCell(row, div().flex_1().min_w(0).truncate().when(true, (el) => textUi(el, this.rules.style, size, this.tok(token))).tooltip(value).child(value));
     return box
       .child(text(kicker, 12, "text_muted"))
       .child(text(name, 13, "text"))
@@ -3813,7 +3815,7 @@ export default class Station extends View {
     const st = r.states[a.status] || r.states.idle;
     const age = fmtAge(r, a.since, Date.now());
     return box
-      .child(div().h(row).flex_none().flex().items_center().truncate().when(true, (el) => textCond(el, this.rules.style, 13, this.tok("text"))).tooltip(name).child(name))
+      .child(fitCell(row, div().flex_1().min_w(0).truncate().when(true, (el) => textCond(el, this.rules.style, 13, this.tok("text"))).tooltip(name).child(name)))
       .child(h_flex().h(row).flex_none().items_center().gap(8)
         .child(div().when(true, (el) => textMono(el, this.rules.style, 12, this.tok(st.colour))).child(st.word))
         .when(!!age, (el) => el.child(div().when(true, (el) => textMono(el, this.rules.style, 12, this.tok("text_dim"))).child(age))))
@@ -3838,7 +3840,7 @@ export default class Station extends View {
       }
     }
     buttons.child(this.button("btn-open", r.words.open_terminal, () => this.openTerminal(a)));
-    const line = (value, size, token) => div().h(row).flex_none().flex().items_center().truncate().when(true, (el) => textUi(el, this.rules.style, size, this.tok(token))).tooltip(value).child(value);
+    const line = (value, size, token) => fitCell(row, div().flex_1().min_w(0).truncate().when(true, (el) => textUi(el, this.rules.style, size, this.tok(token))).tooltip(value).child(value));
     return v_flex().h(row * 3).flex_none()
       .child(line(title, 13, "text"))
       .child(line(detail, 12, "text_muted"))
@@ -3853,10 +3855,17 @@ export default class Station extends View {
     const busy = s.phase === "dry-running" || s.phase === "running";
     const shown = busy ? r.words.working_text : s.text;
     return v_flex().h(row * 3).flex_none()
-      .child(div().h(row).flex_none().flex().items_center().truncate().when(true, (el) => textUi(el, this.rules.style, 13, this.tok("text"))).tooltip(s.title).child(s.title))
-      .child(div().h(row).flex_none().flex().items_center().truncate().when(true, (el) => textUi(el, this.rules.style, 12, s.ok ? this.tok("text_muted") : this.tok("warn"))).tooltip(shown).child(shown))
+      .child(fitCell(row, div().flex_1().min_w(0).truncate().when(true, (el) => textUi(el, this.rules.style, 13, this.tok("text"))).tooltip(s.title).child(s.title)))
+      .child(fitCell(row, div().flex_1().min_w(0).truncate().when(true, (el) => textUi(el, this.rules.style, 12, s.ok ? this.tok("text_muted") : this.tok("warn"))).tooltip(shown).child(shown)))
       .child(h_flex().h(row).flex_none().items_center().gap(8)
         .child(this.button("strip-confirm", "Confirm", (e, cx) => this.confirm(cx), s.phase === "dry", "", true))
         .child(this.button("strip-cancel", "Cancel", (e, cx) => this.cancel(cx))));
   }
+}
+
+// fitCell (run B47): one text row of the dock. The row is a flex container of fixed height and the width of its
+// parent; the text child is flex_1, min_w(0) and truncate, so a long line cuts with an ellipsis and never pushes
+// the dock wider.
+function fitCell(height, child) {
+  return h_flex().h(height).flex_none().w_full().min_w(0).overflow_hidden().items_center().child(child);
 }

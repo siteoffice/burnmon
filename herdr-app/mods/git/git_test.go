@@ -35,6 +35,8 @@ var pureFns = []string{"pad2", "fmtExact", "fmtAge", "fill", "firstLine", "stage
 	// The Review view (run B11).
 	"lastFolder", "reviewKey", "parseReviewKey", "groupFiles", "headlineOf", "landHandOff", "landGate", "landStripRepo",
 	"diffStart", "diffAnswer", "diffRows", "isListedRead", "reportOpen", "viewerSteps", "backChild",
+	// The Review list (run B47).
+	"reviewListRows", "reviewListState", "firstSelection",
 	// The repairs of the B11.3 blind check (run B11, turn B11.4).
 	"landState", "headMoved", "rowPress", "receiptRows"}
 

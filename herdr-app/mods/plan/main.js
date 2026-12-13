@@ -897,7 +897,7 @@ export default class Plan extends View {
     const cardRows = r.compact.card_rows;
     const head = h_flex().h(r.grid.row).items_center().gap(8)
       .child(this.label(w.panel_label, "accent")).child(div().flex_1())
-      .child(this.ui(div().flex_none().truncate().tooltip(line.text + (line.hover ? " | " + line.hover : "")), 11, "text_muted").child(readingText(line.text, this.tok("text_muted"), !this.rules.reduced_motion)));
+      .child(this.ui(div().min_w(0).truncate().tooltip(line.text + (line.hover ? " | " + line.hover : "")), 11, "text_muted").child(readingText(line.text, this.tok("text_muted"), !this.rules.reduced_motion)));
     const card = v_flex().id("plan-card").h(gridH(r, cardRows)).w_full().flex_none().px(s.card.pad_x).rounded(s.card.radius)
       .bg(this.tok(s.card.bg)).border_1().border_color(this.tok(s.card.line_colour)).overflow_hidden();
     if (note) {
@@ -910,7 +910,7 @@ export default class Plan extends View {
       });
     }
     return v_flex().id("plan-panel").size_full().on_scroll_wheel(zoomWheelHandler(settings, this.base.zoom, run)).p(12).gap(r.grid.gap).overflow_y_scrollbar().child(head).child(card)
-      .child(this.ui(div().h(r.grid.row).flex().items_center().truncate().tooltip(w.foot_compact), 11, "text_muted").child(w.foot_compact));
+      .child(fitRow(r.grid.row, this.ui(div().flex_1().min_w(0).truncate().tooltip(w.foot_compact), 11, "text_muted").child(w.foot_compact)));
   }
 
   // renderFull: the full view, the shared layout of run B27: the head row (Back, the count line, Refresh), the
@@ -1081,4 +1081,11 @@ export default class Plan extends View {
     }
     return box;
   }
+}
+
+// fitRow (run B47): one text row of a compact panel. The row is a flex container of fixed height and the width of
+// its parent; the text child is flex_1, min_w(0) and truncate, so a long line cuts with an ellipsis and never
+// pushes the dock wider.
+function fitRow(height, child) {
+  return h_flex().h(height).w_full().min_w(0).overflow_hidden().items_center().child(child);
 }

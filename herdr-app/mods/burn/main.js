@@ -952,7 +952,7 @@ export default class Burn extends View {
       .child(h_flex().items_center().gap(8)
         .child(this.label(w.panel_label, "accent"))
         .child(div().flex_1())
-        .child(mono(div().flex_none().truncate().tooltip(hoverText(st, st.data ? fmtExact(st.data.atMs) : "")), 11, "text_muted").child(word)))
+        .child(mono(div().min_w(0).truncate().tooltip(hoverText(st, st.data ? fmtExact(st.data.atMs) : "")), 11, "text_muted").child(word)))
       .child(card().children(unitsBody))
       .child(card()
         .child(ui(div().truncate().tooltip(w.five_hour_week), 12, "text_muted").child(w.five_hour_week))
@@ -960,7 +960,7 @@ export default class Burn extends View {
         // The strip has its own row, so the longer 30 minute words never push it past the card (Wilco, 2026-12-10).
         .child(this.renderStrip(st.data ? st.data.chart : null)))
       // The hint that the strip above opens the full view, on one line (run B41).
-      .child(ui(div().flex_none().truncate().tooltip(w.press_again), 11, "text_muted").child(w.press_again));
+      .child(ui(div().min_w(0).truncate().tooltip(w.press_again), 11, "text_muted").child(w.press_again));
   }
 
   // renderNoTokens: without the token file every tok() is the theme foreground,

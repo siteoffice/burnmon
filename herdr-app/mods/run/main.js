@@ -951,7 +951,7 @@ export default class Run extends View {
     const note = emptyText(r, doc, lists);
     const head = h_flex().h(r.grid.row).items_center().gap(8)
       .child(this.label(w.panel_label, "accent")).child(div().flex_1())
-      .child(this.ui(div().flex_none().truncate().tooltip(line.text + (line.hover ? " | " + line.hover : "")), 11, err ? "warn" : "text_muted").child(readingText(line.text, this.tok("text_muted"), !this.rules.reduced_motion)));
+      .child(this.ui(div().min_w(0).truncate().tooltip(line.text + (line.hover ? " | " + line.hover : "")), 11, err ? "warn" : "text_muted").child(readingText(line.text, this.tok("text_muted"), !this.rules.reduced_motion)));
     const card = v_flex().id("run-card").h(gridH(r, r.compact.card_rows)).w_full().flex_none().px(s.card.pad_x).rounded(s.card.radius)
       .bg(this.tok(s.card.bg)).border_1().border_color(this.tok(s.card.line_colour)).overflow_hidden();
     if (note) {
@@ -965,10 +965,10 @@ export default class Run extends View {
           .child(this.cond(div().flex_1().min_w(0).truncate().tooltip(row.title), 12, "text").child(row.title))
           .child(this.mono(div().flex_none(), 11, "text_muted").child(fmtAge(r, row.age))));
       });
-      if (runner) card.child(this.ui(div().h(r.grid.row).flex().items_center().truncate().tooltip(runner), 11, "warn").child(runner));
+      if (runner) card.child(fitRow(r.grid.row, this.ui(div().flex_1().min_w(0).truncate().tooltip(runner), 11, "warn").child(runner)));
     }
     return v_flex().id("run-panel").size_full().on_scroll_wheel(zoomWheelHandler(settings, this.base.zoom, run)).p(12).gap(r.grid.gap).overflow_y_scrollbar().child(head).child(card)
-      .child(this.ui(div().h(r.grid.row).flex().items_center().truncate().tooltip(w.foot_compact), 11, "text_muted").child(w.foot_compact));
+      .child(fitRow(r.grid.row, this.ui(div().flex_1().min_w(0).truncate().tooltip(w.foot_compact), 11, "text_muted").child(w.foot_compact)));
   }
 
   // listRow: one dense row of the list: the state word with its colour, the title, the project and the age. A
@@ -1096,4 +1096,11 @@ export default class Run extends View {
     }
     return rows;
   }
+}
+
+// fitRow (run B47): one text row of a compact panel. The row is a flex container of fixed height and the width of
+// its parent; the text child is flex_1, min_w(0) and truncate, so a long line cuts with an ellipsis and never
+// pushes the dock wider.
+function fitRow(height, child) {
+  return h_flex().h(height).w_full().min_w(0).overflow_hidden().items_center().child(child);
 }

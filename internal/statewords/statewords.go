@@ -103,7 +103,7 @@ var ViewWords = map[string]string{"to do": "to do", "open": "open", "look": "loo
 // sentence (rule 20). The next-move and burn mods' rules.json hold the same lines in a chrome_words block; a test
 // keeps them equal. "units_error" also serves the agents list: one word for one meaning.
 var ChromeWords = map[string]string{
-	"banner_empty": "Nothing waits on you", "banner_loading": "reading Foreman",
+	"banner_empty": "Nothing waits on you", "banner_next": "Next: {line}", "banner_loading": "reading Foreman",
 	"banner_error": "Foreman not reached", "banner_error_todo": "Start BurnMon, or set foreman_root in burnmon.json",
 	"units_empty": "No units yet. Add one with +", "units_loading": "reading", "units_partial": "not measured",
 	"units_error": "Herdr snapshot not read", "units_error_todo": "Restart Herdr, then reload this mod",

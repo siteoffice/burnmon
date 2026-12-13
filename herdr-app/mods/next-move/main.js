@@ -15,6 +15,8 @@ const WAITS_SLOT = "znd.next-move.waits-read";
 // The cockpit demo: a shared value "on <start ms>" (or "off <ms>"), set by the prop cockpit_demo of a split
 // pane. The burn mod reads the same value for the burn line. It holds a time, so a restart finds it off.
 const DEMO_SLOT = "znd.cockpit.demo";
+// The nearest open date, written by the Hub pass panel after each deadlines read (run B47).
+const DEADLINE_SLOT = "znd.deadline.next";
 let demoStamp = 0;
 // A run of znd waits that has not answered after this long is no run (the exec timeout of zndRun).
 const WAITS_PENDING_MS = 20000;
@@ -82,6 +84,13 @@ function unitLine(rules, statuses) {
 // empty: the muted sentence and the next gate or date when the list gives one (st.nextLine). partial: the move
 // with its buttons off and the reason as hover. full: move, unit, age and the buttons (a spec gate: the
 // verdict buttons of rules.json, Approve the one main action; any other item: Open).
+// bannerNextLine (run B47): the second line of the empty banner, "Next <date> <project>", from the date the Hub pass
+// wrote to its shared slot. Empty when the slot holds no date, so the banner shows nothing under the sentence.
+function bannerNextLine(rules, slot) {
+  const line = String(slot == null ? "" : slot).trim();
+  return line ? fill(rules.chrome_words.banner_next, { line: line }) : "";
+}
+
 function bannerState(rules, st, item, last) {
   const w = rules.chrome_words;
   const sentence = (m) => (m.project && m.project !== m.title ? fill(rules.sentence_form, { project: m.project, title: m.title }) : m.title);
@@ -1147,7 +1156,7 @@ export default class NextMove extends View {
     }
     const item = raw ? Object.assign({}, raw, { kind_word: raw.kind_word || this.wordFor(raw) }) : null;
     // The five states and their sentences come from bannerState (run B38); the last move stays while the list is read again.
-    const view = bannerState(this.rules, st, item, this.lastMove || null);
+    const view = bannerState(this.rules, Object.assign({}, st, { nextLine: bannerNextLine(this.rules, shared(DEADLINE_SLOT)) }), item, this.lastMove || null);
     if (item && view.state !== "error") this.lastMove = item;
     if (view.state === "error") {
       // The words, what to do and the first error line (UI rule 20); the hover holds the same.

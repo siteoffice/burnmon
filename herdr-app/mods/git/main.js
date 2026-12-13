@@ -367,6 +367,43 @@ function firstSelection(ids, current) {
   return list.length ? list[0] : "";
 }
 
+// reviewListRows (run B47): the open pull requests of all repos as one flat list, oldest first by creation time
+// (ties by repo name, then number). lists maps a repo path to { doc, err }, doc being znd review list --json.
+// Each row id is a review key (repo path and number), so the row feeds the same read as Open review.
+function reviewListRows(rules, lists, repos, nowMs) {
+  const rows = [];
+  for (const repo of repos || []) {
+    const got = lists && lists[repo.path];
+    if (!got || !got.doc || !Array.isArray(got.doc.prs)) continue;
+    for (const p of got.doc.prs) {
+      const created = Date.parse(p.created_at);
+      rows.push({
+        id: reviewKey(repo.path, p.number), repo: repo.name, path: repo.path, number: p.number, title: String(p.title || ""),
+        createdMs: Number.isFinite(created) ? created : 0, files: p.files > 0 ? p.files : 0,
+        age: Number.isFinite(created) ? fmtAge(rules, Math.max(0, (nowMs - created) / 1000)) : "",
+      });
+    }
+  }
+  rows.sort((a, b) => a.createdMs - b.createdMs || (a.repo < b.repo ? -1 : a.repo > b.repo ? 1 : 0) || a.number - b.number);
+  return rows;
+}
+
+// reviewListState (run B47): what the list says when there is nothing to list yet, as rows on the grid: the
+// source first, then one row per repo with its state (reading, an error, or no open pull request). Never one
+// sentence alone (DESIGN.md, never list).
+function reviewListState(rules, repos, lists, loading) {
+  const rw = rules.review_words;
+  if (!repos || repos.length === 0) return [{ label: rw.list_source_label, text: rules.words.review_empty, token: "text_muted" }];
+  const rows = [{ label: rw.list_source_label, text: rw.list_source_text, token: "text_muted" }];
+  for (const repo of repos) {
+    const got = lists && lists[repo.path];
+    if (got && got.err) rows.push({ label: repo.name, text: got.err, token: "warn" });
+    else if (got && got.doc) rows.push({ label: repo.name, text: got.doc.prs.length ? fill(rw.list_count, { n: got.doc.prs.length }) : rw.list_none, token: "text_muted" });
+    else rows.push({ label: repo.name, text: loading ? rw.list_reading : rw.list_unread, token: "text_muted" });
+  }
+  return rows;
+}
+
 // landState: whether the Land button works, and the hover when it does not. A read error (gh signed out, a
 // timeout) turns it off with the error line, a merged or closed pull request with its own line.
 function landState(rules, doc, err) {
@@ -741,6 +778,8 @@ export default class Git extends View {
     this.selectedFile = "";
     this.folded = {};
     this.reviewPick = "";
+    // The open pull requests of the repos in the list (run B47): one znd review list read per repo.
+    this.rl = { lists: {}, loading: false, key: "", atMs: 0 };
     this.landMsg = "";
     this.diffSt = { latest: 0, diff: null };
     this.diffBusy = false;
@@ -1072,6 +1111,33 @@ export default class Git extends View {
     return { doc: doc, err: "" };
   }
 
+  // readReviewList runs `znd review list` for one repo and returns { doc } or { err } in plain words.
+  async readReviewList(repo) {
+    const argv = ["review", "list", "--json", "--cwd", repo.path];
+    const res = isListedRead(this.rules, argv) ? await znd(this.rules, argv) : { code: -1, stdout: "", stderr: "not a listed read", rejected: true };
+    if (res.rejected) return { err: rejectedText(this.rules, res.stderr) };
+    if (res.code !== 0) return { err: exitText(this.rules, res.code, res.stderr) };
+    const doc = parseJson(res.stdout);
+    if (!doc || !Array.isArray(doc.prs)) return { err: "znd review list did not print JSON" };
+    return { doc: doc };
+  }
+
+  // loadReviewList reads the open pull requests of every repo with one, one repo after the other, and shows each
+  // answer as it comes (the rows of the list fill in). The key is the repos it read, so a new set reads again.
+  async loadReviewList(cx) {
+    const repos = this.openChanges();
+    const key = repos.map((x) => x.id).join("|");
+    if (this.rl.loading) return;
+    this.rl = { lists: this.rl.key === key ? this.rl.lists : {}, loading: true, key: key, atMs: this.rl.atMs };
+    cx.notify();
+    for (const repo of repos) {
+      const got = await this.readReviewList(repo);
+      this.rl = Object.assign({}, this.rl, { lists: Object.assign({}, this.rl.lists, { [repo.path]: got }) });
+      cx.notify();
+    }
+    this.rl = Object.assign({}, this.rl, { loading: false, atMs: Date.now() });
+  }
+
   // loadShow reads one pull request. auto is true for the background read of the selected row of the list: it
   // fills the detail beside the list and never turns the view into the file layers (only Open review does).
   async loadShow(key, auto) {
@@ -1099,6 +1165,13 @@ export default class Git extends View {
 
   // Refresh (event 2 of 3): read the same pull request again.
   refreshReview(cx) {
+    // Without a pull request open on screen, Refresh reads the list of open pull requests again.
+    if (!this.rv || this.rv.auto || !this.rv.doc) {
+      cx.spawn(async (cx2) => {
+        await this.loadReviewList(cx2);
+        cx2.notify();
+      });
+    }
     if (!this.rv) return;
     const key = this.rv.key;
     const auto = this.rv.auto;
@@ -1305,7 +1378,7 @@ export default class Git extends View {
     const age = st.kind === "ok" && st.ageSec !== null ? (st.stale ? w.stale + ", " : w.file + ", ") + fmtAge(r, st.ageSec) : "";
     const head = h_flex().h(plan[0].height).items_center().gap(8)
       .child(this.label(w.panel_label, "accent")).child(div().flex_1())
-      .child(this.mono(div().flex_none().truncate().tooltip(age + (this.cur().atMs ? " | " + fmtExact(this.cur().atMs) : "")), 11, "text_muted").child(age));
+      .child(this.mono(div().min_w(0).truncate().tooltip(age + (this.cur().atMs ? " | " + fmtExact(this.cur().atMs) : "")), 11, "text_muted").child(age));
     const body = v_flex().id("git-panel").size_full().on_scroll_wheel(zoomWheelHandler(settings, this.base.zoom, run)).p(12).gap(r.grid.gap).child(head);
     if (empty) {
       return body.child(this.ui(div().tooltip(empty.tail), 12, "text_muted").child(empty.head))
@@ -1317,7 +1390,7 @@ export default class Git extends View {
         .bg(this.tok(s.card.bg)).border_1().border_color(this.tok(s.card.line_colour)).overflow_hidden()
         .child(h_flex().h(r.grid.row).items_center().gap(8)
           .child(this.cond(div().flex_1().truncate().tooltip(repo.path), 13, "text").child(repo.name))
-          .child(this.mono(div().flex_none().truncate().tooltip(repo.next), 11, "text_muted").child(this.stopWord(repo))))
+          .child(this.mono(div().min_w(0).truncate().tooltip(repo.next), 11, "text_muted").child(this.stopWord(repo))))
         .child(h_flex().h(r.grid.row).items_center().child(this.stageBar(repo)))
         .child(h_flex().h(r.grid.row).items_center().child(this.ui(div().flex_1().truncate().tooltip(repo.next), 11, "text_muted").child(repo.next)));
       if (i === 0) {
@@ -1338,7 +1411,7 @@ export default class Git extends View {
     });
     const hid = hiddenPublished(repos);
     const foot = w.foot_compact + (hid ? " | " + fill(w.published_hidden, { p: hid }) : "");
-    return body.child(this.ui(div().h(plan[plan.length - 1].height).flex().items_center().truncate().tooltip(w.foot_land), 11, "text_muted").child(foot));
+    return body.child(fitRow(plan[plan.length - 1].height, this.ui(div().flex_1().min_w(0).truncate().tooltip(w.foot_land), 11, "text_muted").child(foot)));
   }
 
   // renderReviewCompact: the compact panel of Review, drawn as the cockpit picture shows it. Three children of
@@ -1358,15 +1431,15 @@ export default class Git extends View {
     const age = st.kind === "ok" && st.ageSec !== null ? (st.stale ? w.stale + ", " : w.file + ", ") + fmtAge(r, st.ageSec) : "";
     const head = h_flex().h(plan[0].height).items_center().gap(8)
       .child(this.label(w.review_panel_label, "accent")).child(div().flex_1())
-      .child(this.mono(div().flex_none().truncate().tooltip(age + (this.cur().atMs ? " | " + fmtExact(this.cur().atMs) : "")), 11, "text_muted").child(age));
+      .child(this.mono(div().min_w(0).truncate().tooltip(age + (this.cur().atMs ? " | " + fmtExact(this.cur().atMs) : "")), 11, "text_muted").child(age));
     const card = v_flex().id("review-panel-card").h(plan[1].height).w_full().flex_none().px(s.card.pad_x).rounded(s.card.radius)
       .bg(this.tok(s.card.bg)).border_1().border_color(this.tok(s.card.line_colour)).overflow_hidden();
     if (empty) {
-      card.child(this.ui(div().h(r.grid.row).flex().items_center().truncate().tooltip(empty.head), 13, "warn").child(empty.head));
+      card.child(fitRow(r.grid.row, this.ui(div().flex_1().min_w(0).truncate().tooltip(empty.head), 13, "warn").child(empty.head)));
       card.child(this.ui(div().h(r.grid.row * 2).tooltip(empty.tail), 11, "text_muted").child(empty.tail));
     } else {
       const line = open.length === 0 ? w.review_none : fill(w.review_count, { n: open.reduce((a, x) => a + x.prs, 0), m: open.length });
-      card.child(this.ui(div().h(r.grid.row).flex().items_center().truncate().tooltip(line), 13, open.length === 0 ? "text_muted" : "text").child(line));
+      card.child(fitRow(r.grid.row, this.ui(div().flex_1().min_w(0).truncate().tooltip(line), 13, open.length === 0 ? "text_muted" : "text").child(line)));
       shown.forEach((repo) => {
         card.child(h_flex().id("review-panel-" + repo.id).h(r.grid.row).items_center().gap(8)
           .hover((x) => x.bg(this.tok("surface_hover")))
@@ -1378,7 +1451,7 @@ export default class Git extends View {
         .child(this.button("review-panel-open", w.review_open, (e, cx2) => { this.openReviewView(); cx2.notify(); }, true, false, "", r.grid.row)));
     }
     return v_flex().id("review-panel").size_full().on_scroll_wheel(zoomWheelHandler(settings, this.base.zoom, run)).p(12).gap(r.grid.gap).overflow_y_scrollbar().child(head).child(card)
-      .child(this.ui(div().h(plan[2].height).flex().items_center().truncate().tooltip(w.foot_review), 11, "text_muted").child(w.foot_review));
+      .child(fitRow(plan[2].height, this.ui(div().flex_1().min_w(0).truncate().tooltip(w.foot_review), 11, "text_muted").child(w.foot_review)));
   }
 
   // openReviewView: the centre stack shows Review, keeping the view before it in znd.view.before so Back returns.
@@ -1501,7 +1574,7 @@ export default class Git extends View {
       this.ui(div().flex_none(), 13, "text").child(w.review_title),
       this.ui(div().flex_1().truncate().tooltip(headText), 13, rv && rv.err ? "warn" : "text").child(readingText(headText, this.tok("text_muted"), !this.rules.reduced_motion)),
       this.ui(div().flex_none().tooltip(rv && rv.readAtMs ? fmtExact(rv.readAtMs) : ""), 12, "text_dim").child(source),
-      this.button("review-refresh", w.review_refresh, () => this.refreshReview(cx), !!rv && !busy, true, busy ? rw.reading : ""),
+      this.button("review-refresh", w.review_refresh, () => this.refreshReview(cx), !busy && !this.rl.loading, true, busy ? rw.reading : ""),
     ];
     if (!doc) return frame(head, this.renderReviewEmpty(cx), this.renderReviewEmptyDetail(), this.renderReviewEmptyFoot(cx));
     // A first file is selected and its diff read, so the detail never says "No file selected" while files exist.
@@ -1542,14 +1615,21 @@ export default class Git extends View {
     const rv = this.rv;
     const box = [];
     // The list of open pull requests stays on screen while the detail is read and after a failed read (run B44).
-    if (rv && rv.loading) box.push(this.ui(div().h(r.row_px).px(8).flex().items_center(), 12, "text_muted").child(readingText(rw.reading, this.tok("text_muted"), !this.rules.reduced_motion)));
-    else if (rv && rv.err) box.push(this.ui(div().h(r.row_px).px(8).flex().items_center().truncate().tooltip(rv.err), 12, "warn").child(rv.err));
+    if (rv && rv.err) box.push(fitRow(r.row_px, this.ui(div().flex_1().min_w(0).px(8).truncate().tooltip(rv.err), 12, "warn").child(rv.err)));
     const open = this.openChanges();
-    // The open changes: the repos with an open pull request, number of requests and repo. A click selects, Open review opens.
-    this.reviewPick = firstSelection(open.map((x) => x.id), this.reviewPick);
-    // The selected repo's detail is read in the background, once per selection (the same read as Open review).
-    const pick = open.find((x) => x.id === this.reviewPick);
-    const pickKey = pick ? reviewKey(pick.path, "") : "";
+    // The open pull requests of the repos in the list, oldest first (run B47). The list is read once per set of
+    // repos and again on Refresh.
+    const key = open.map((x) => x.id).join("|");
+    if (open.length && this.rl.key !== key && !this.rl.loading) {
+      cx.spawn(async (cx2) => {
+        await this.loadReviewList(cx2);
+        cx2.notify();
+      });
+    }
+    const rows = reviewListRows(r, this.rl.lists, open, Date.now());
+    // The first row is selected. Its detail is read in the background, once per selection (the same read as Open review).
+    this.reviewPick = firstSelection(rows.map((x) => x.id), this.reviewPick);
+    const pickKey = this.reviewPick;
     if (pickKey && this.autoKey !== pickKey && !(rv && rv.loading && !rv.auto)) {
       this.autoKey = pickKey;
       cx.spawn(async (cx2) => {
@@ -1557,18 +1637,27 @@ export default class Git extends View {
         cx2.notify();
       });
     }
-    for (const repo of open) {
-      box.push(h_flex().id("review-pick-" + repo.id).h(r.row_px).px(8).gap(8).items_center()
-        .bg(this.reviewPick === repo.id ? this.tok("surface_selected") : this.tok("surface"))
+    for (const row of rows) {
+      box.push(h_flex().id("review-pick-" + row.id).h(r.row_px).px(8).gap(8).items_center()
+        .bg(this.reviewPick === row.id ? this.tok("surface_selected") : this.tok("surface"))
         .hover((s) => s.bg(this.tok("surface_hover")))
         .on_click((e, cx2) => {
-          this.reviewPick = repo.id;
+          this.reviewPick = row.id;
           cx2.notify();
         })
-        .child(this.cond(div().w(150).flex_none().truncate(), 13, "text").tooltip(repo.path).child(repo.name))
-        .child(this.ui(div().flex_1().truncate(), 12, "text_muted").child(fill(w.land_prs, { n: repo.prs }))));
+        .child(this.mono(div().w(52).flex_none(), 12, "text_muted").child("#" + row.number))
+        .child(this.cond(div().w(110).flex_none().truncate().tooltip(row.path), 13, "text").child(row.repo))
+        .child(this.ui(div().flex_1().min_w(0).truncate().tooltip(row.title), 12, "text").child(row.title))
+        .child(this.mono(div().w(56).flex_none(), 12, "text_muted").child(row.age))
+        .child(this.mono(div().w(72).flex_none(), 12, "text_muted").child(row.files ? fill(rw.list_files, { n: row.files }) : "")));
     }
-    if (open.length === 0) box.push(this.ui(div().p(10), 13, "text_muted").child(this.cur().err || w.review_empty));
+    // Nothing to list yet, or a repo that did not answer: rows on the grid with the source, never one sentence.
+    const state = reviewListState(r, open, this.rl.lists, this.rl.loading);
+    (rows.length === 0 ? state : state.filter((x) => x.token === "warn")).forEach((x) => {
+      box.push(h_flex().h(r.row_px).px(8).gap(8).items_center()
+        .child(this.ui(div().w(110).flex_none().truncate().tooltip(x.label), 11, "text_muted").child(x.label))
+        .child(this.ui(div().flex_1().min_w(0).truncate().tooltip(x.text), 12, x.token).child(readingText(x.text, this.tok("text_muted"), !this.rules.reduced_motion))));
+    });
     return box;
   }
 
@@ -1582,21 +1671,26 @@ export default class Git extends View {
   renderReviewEmptyDetail() {
     const r = this.rules;
     const w = r.words;
-    const repo = this.openChanges().find((x) => x.id === this.reviewPick);
-    if (!repo) return [];
+    const rw = r.review_words;
+    const row = this.pickedRow();
+    if (!row) return [];
     const rv = this.rv;
-    const peek = rv && rv.auto && rv.doc && rv.repo === repo.path ? rv.doc : null;
+    const peek = rv && rv.auto && rv.doc && rv.key === row.id ? rv.doc : null;
     const line = (a, b, c) => h_flex().min_h(r.row_px).gap(8).items_start()
       .child(this.ui(div().w(70).flex_none(), 11, "text_muted").child(a))
       .child(this.ui(div().flex_1().min_w(0).tooltip(b), 12, c || "text").child(b));
-    const rows = [line(w.review_repo_label, repo.name), line(w.path_label, repo.path, "text_muted"), line(w.review_prs_label, fill(w.land_prs, { n: repo.prs }))];
-    // The detail read in the background: the pull request on this repo's branch, with its title and file count.
-    if (peek) {
-      const rw = this.rules.review_words;
-      rows.push(line(w.review_pr_label, fill(rw.head, { n: peek.pr.number, title: peek.pr.title })));
-      rows.push(line(w.review_files_label, fill(rw.totals, { n: peek.totals.files, a: peek.totals.adds, d: peek.totals.dels }), "text_muted"));
-    }
+    const rows = [line(w.review_repo_label, row.repo), line(w.path_label, row.path, "text_muted"),
+      line(w.review_pr_label, fill(rw.head, { n: row.number, title: row.title }))];
+    // The detail read in the background for the selected pull request: its file count and size.
+    if (peek) rows.push(line(w.review_files_label, fill(rw.totals, { n: peek.totals.files, a: peek.totals.adds, d: peek.totals.dels }), "text_muted"));
+    else if (rv && rv.key === row.id && rv.err) rows.push(line(rw.list_source_label, rv.err, "warn"));
+    else rows.push(line(rw.list_source_label, rw.list_source_text + ", " + rw.list_reading, "text_muted"));
     return rows;
+  }
+
+  // pickedRow: the row of the open pull request list that is selected, or null.
+  pickedRow() {
+    return reviewListRows(this.rules, this.rl.lists, this.openChanges(), Date.now()).find((x) => x.id === this.reviewPick) || null;
   }
 
   // renderReviewEmptyFoot: the foot of the Review view while no pull request is open on screen: Open review (the
@@ -1604,13 +1698,13 @@ export default class Git extends View {
   renderReviewEmptyFoot(cx) {
     const r = this.rules;
     const w = r.words;
-    const repo = this.openChanges().find((x) => x.id === this.reviewPick);
+    const row = this.pickedRow();
     return [h_flex().id("review-foot-buttons").h(r.row_px).gap(6).items_center()
       .child(this.button("review-open", w.open_review, (e, cx2) => {
-        setShared(REVIEW_PR, reviewKey(repo.path, ""));
+        setShared(REVIEW_PR, row.id);
         setShared("znd.review.seq", Date.now());
         cx2.notify();
-      }, !!repo, false, w.open_review_off))
+      }, !!row, false, w.open_review_off))
       .child(this.button("review-land-off", r.recipe_labels.land, () => {}, false, true, w.review_land_hint))];
   }
 
@@ -1861,4 +1955,11 @@ export default class Git extends View {
     }
     return out;
   }
+}
+
+// fitRow (run B47): one text row of a compact panel. The row is a flex container of fixed height and the width of
+// its parent; the text child is flex_1, min_w(0) and truncate, so a long line cuts with an ellipsis and never
+// pushes the dock wider.
+function fitRow(height, child) {
+  return h_flex().h(height).w_full().min_w(0).overflow_hidden().items_center().child(child);
 }
