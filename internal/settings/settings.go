@@ -50,6 +50,7 @@ const (
 	idAgentsList = "agents_list"
 	idSceneLight = "scene_light"
 	idPlanWeeks  = "plan_weeks"
+	idDockWorld  = "world_in_dock"
 )
 
 // sceneName is the name of a scene folder: 1 to 40 of a-z, 0-9 and a hyphen.
@@ -74,6 +75,9 @@ var table = []Setting{
 	{Key: idSceneLight, Title: "Scene light", Group: "Theme",
 		Values:  []Value{{"auto", "Follow the clock"}, {"day", "Day"}, {"night", "Night"}},
 		Default: "auto", Help: "A scene with a day and a night look: by the clock, or always one."},
+	{Key: idDockWorld, Title: "World in the dock", Group: "Theme",
+		Values:  []Value{{"working", "Show while working"}, {"world", "Only on World"}},
+		Default: "working", Help: "The small world in the dock: while you work, or only on the World entry."},
 	{Key: idAgentsList, Title: "Agents list", Group: "Cockpit",
 		Values:  []Value{{"own", "Own list"}, {"herdr", "Herdr's list"}},
 		Default: "own", Help: "The list under the units: our own, or Herdr's own agents block."},

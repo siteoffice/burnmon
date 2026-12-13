@@ -173,6 +173,8 @@
     "context_unattended": "A claude -p run writes no meter file, so it shows no figure here.",
     "open_terminal": "Open terminal",
     "back": "Back",
+    "centre": "Centre",
+    "to_dock": "To dock",
     "more": "+{n} more",
     "room_desk": "desk",
     "room_desks": "desks",

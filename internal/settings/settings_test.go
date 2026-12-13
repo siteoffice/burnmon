@@ -31,6 +31,7 @@ func TestTableRows(t *testing.T) {
 		"skin":                        {"Theme", "znd-dark", ""},
 		"agents_list":                 {"Cockpit", "own", ""},
 		"scene_light":                 {"Theme", "auto", ""},
+		"world_in_dock":               {"Theme", "working", ""},
 		"git_read":                    {"Git", "local", ""},
 		"plan_weeks":                  {"Plan", "2", ""},
 	}
@@ -262,5 +263,22 @@ func TestPlanWeeksKeyAllowsTwoAndFourOnly(t *testing.T) {
 	}
 	if !s.Allowed("2") || !s.Allowed("4") || s.Allowed("3") || s.Allowed("") || s.Allowed("04") {
 		t.Error("plan_weeks must allow 2 and 4 and refuse everything else")
+	}
+}
+
+// Run B48: the dock world has a setting of its own, two values, the default shows it while working.
+func TestWorldInDockKeyHasTwoValuesAndADefault(t *testing.T) {
+	s, ok := Find("world_in_dock")
+	if !ok {
+		t.Fatal("world_in_dock is not in the table")
+	}
+	if s.Title != "World in the dock" || s.Group != "Theme" || s.Default != "working" || s.Help == "" {
+		t.Errorf("world_in_dock = %+v", s)
+	}
+	if len(s.Values) != 2 || s.Values[0] != (Value{"working", "Show while working"}) || s.Values[1] != (Value{"world", "Only on World"}) {
+		t.Errorf("values = %+v", s.Values)
+	}
+	if !s.Allowed("working") || !s.Allowed("world") || s.Allowed("") || s.Allowed("on") {
+		t.Error("world_in_dock must allow its two values and refuse the rest")
 	}
 }

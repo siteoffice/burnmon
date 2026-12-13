@@ -102,7 +102,7 @@ function makeHost(state, view, c0) {
     },
     writeTextFile: async () => null, watchFolder: () => Object.assign(never, { stop() {} }), pickFolder: async () => null,
     agents: () => (world ? fixtures.world.agents.slice(0, c0.n === undefined ? 99 : c0.n) : []), spaces: () => (world ? fixtures.world.spaces : []), terminals: () => (world ? fixtures.world.terminals : []), panes: () => [],
-    focused: () => (world ? { space: "s1", tab: "t1", pane: "p1", terminal: "s1/t1/p1", shown: null, agent: "s1/t1/p1", cwd: "C:/fixture/project-a" } : null), window: () => ({ width: 1152, height: 648 }),
+    focused: () => (world ? { space: "s1", tab: "t1", pane: "p1", terminal: "s1/t1/p1", shown: null, agent: "s1/t1/p1", cwd: "C:/fixture/project-a" } : null), window: () => ({ width: 1152, height: 648, visible: !c0.hidden }),
   };
   host.calls = calls;
   return host;
