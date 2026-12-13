@@ -53,7 +53,7 @@ return { ids: host.renderIds(), key: inst.rv ? inst.rv.key : "", doc: !!(inst.rv
 
 func TestReviewClickOnAnotherRowReadsThatRow(t *testing.T) {
 	res := reviewRun(t, map[string]string{"znd.view": "review"}, settle+`
-inst.reviewPick = "C:/fixture/repo-two|3";`+settle+`
+inst.reviewPick = "C:/fixture/repo-two|3"; inst.reviewClicked = true;`+settle+`
 return { ids: host.renderIds(), key: inst.rv ? inst.rv.key : "", doc: !!(inst.rv && inst.rv.doc), pick: inst.reviewPick };`)
 	if res.Pick != "C:/fixture/repo-two|3" {
 		t.Fatalf("pick = %q, want repo-two 3", res.Pick)

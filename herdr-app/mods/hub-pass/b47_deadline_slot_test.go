@@ -21,6 +21,18 @@ out.nullDoc = nextDateLine(rules, null);`)
 	same(t, m, "nullDoc", `""`)
 }
 
+// A date before today is not "next": the banner skips it (blind check B47.3, finding 5).
+func TestNextDateLineSkipsDatesBeforeToday(t *testing.T) {
+	m := runJS(t, dlScenarioHead+`
+const doc = dlDoc({ rows: [dlDoc().rows[2], dlDoc().rows[1]] });
+out.same = nextDateLine(rules, doc, "2026-12-10");
+out.past = nextDateLine(rules, doc, "2099-01-01");
+out.early = nextDateLine(rules, doc, "2000-01-01");`)
+	same(t, m, "same", `"2026-12-10"`)
+	same(t, m, "past", `""`)
+	same(t, m, "early", `"2026-12-10"`)
+}
+
 func TestHubPassWritesTheSlotAfterEachReadAndReadsOnceAtLoad(t *testing.T) {
 	src := readFile(t, "main.js")
 	if !strings.Contains(src, `const DEADLINE_SLOT = "znd.deadline.next"`) {

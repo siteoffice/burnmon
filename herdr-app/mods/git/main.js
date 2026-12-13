@@ -367,6 +367,13 @@ function firstSelection(ids, current) {
   return list.length ? list[0] : "";
 }
 
+// reviewPickFor (run B47): the selected row of the Review list. Without a click it is always the first (oldest)
+// row, so a newer pull request that arrived first from one repo does not stay selected. A clicked row stays
+// while it is listed.
+function reviewPickFor(ids, current, clicked) {
+  return firstSelection(ids, clicked ? current : "");
+}
+
 // reviewListRows (run B47): the open pull requests of all repos as one flat list, oldest first by creation time
 // (ties by repo name, then number). lists maps a repo path to { doc, err }, doc being znd review list --json.
 // Each row id is a review key (repo path and number), so the row feeds the same read as Open review.
@@ -391,9 +398,15 @@ function reviewListRows(rules, lists, repos, nowMs) {
 // reviewListState (run B47): what the list says when there is nothing to list yet, as rows on the grid: the
 // source first, then one row per repo with its state (reading, an error, or no open pull request). Never one
 // sentence alone (DESIGN.md, never list).
-function reviewListState(rules, repos, lists, loading) {
+function reviewListState(rules, repos, lists, loading, slot) {
   const rw = rules.review_words;
-  if (!repos || repos.length === 0) return [{ label: rw.list_source_label, text: rules.words.review_empty, token: "text_muted" }];
+  if (!repos || repos.length === 0) {
+    // An empty list is "No open changes" only when the Git list was read and had none: a failed or unfinished
+    // read shows its error or "reading" (inventory five states).
+    if (slot && slot.err) return [{ label: rw.list_source_label, text: slot.err, token: "warn" }];
+    if (slot && !slot.atMs) return [{ label: rw.list_source_label, text: rw.list_source_text + ", " + rw.list_reading, token: "text_muted" }];
+    return [{ label: rw.list_source_label, text: rules.words.review_empty, token: "text_muted" }];
+  }
   const rows = [{ label: rw.list_source_label, text: rw.list_source_text, token: "text_muted" }];
   for (const repo of repos) {
     const got = lists && lists[repo.path];
@@ -778,6 +791,7 @@ export default class Git extends View {
     this.selectedFile = "";
     this.folded = {};
     this.reviewPick = "";
+    this.reviewClicked = false;
     // The open pull requests of the repos in the list (run B47): one znd review list read per repo.
     this.rl = { lists: {}, loading: false, key: "", atMs: 0 };
     this.landMsg = "";
@@ -1628,7 +1642,7 @@ export default class Git extends View {
     }
     const rows = reviewListRows(r, this.rl.lists, open, Date.now());
     // The first row is selected. Its detail is read in the background, once per selection (the same read as Open review).
-    this.reviewPick = firstSelection(rows.map((x) => x.id), this.reviewPick);
+    this.reviewPick = reviewPickFor(rows.map((x) => x.id), this.reviewPick, this.reviewClicked);
     const pickKey = this.reviewPick;
     if (pickKey && this.autoKey !== pickKey && !(rv && rv.loading && !rv.auto)) {
       this.autoKey = pickKey;
@@ -1638,21 +1652,20 @@ export default class Git extends View {
       });
     }
     for (const row of rows) {
-      box.push(h_flex().id("review-pick-" + row.id).h(r.row_px).px(8).gap(8).items_center()
+      box.push(h_flex().id("review-pick-" + row.id).h(r.row_px).w_full().min_w(0).overflow_hidden().px(8).gap(8).items_center()
         .bg(this.reviewPick === row.id ? this.tok("surface_selected") : this.tok("surface"))
         .hover((s) => s.bg(this.tok("surface_hover")))
         .on_click((e, cx2) => {
           this.reviewPick = row.id;
+          this.reviewClicked = true;
           cx2.notify();
         })
-        .child(this.mono(div().w(52).flex_none(), 12, "text_muted").child("#" + row.number))
-        .child(this.cond(div().w(110).flex_none().truncate().tooltip(row.path), 13, "text").child(row.repo))
-        .child(this.ui(div().flex_1().min_w(0).truncate().tooltip(row.title), 12, "text").child(row.title))
-        .child(this.mono(div().w(56).flex_none(), 12, "text_muted").child(row.age))
-        .child(this.mono(div().w(72).flex_none(), 12, "text_muted").child(row.files ? fill(rw.list_files, { n: row.files }) : "")));
+        .child(this.mono(div().w(40).flex_none(), 12, "text_muted").child("#" + row.number))
+        .child(this.ui(div().flex_1().min_w(0).truncate().tooltip(row.repo + " | " + row.title + " | " + row.path), 12, "text").child(row.repo + "  " + row.title))
+        .child(this.mono(div().flex_none().max_w(72).truncate().tooltip(row.age + (row.files ? " | " + fill(rw.list_files, { n: row.files }) : "")), 12, "text_muted").child(row.age + (row.files ? " " + fill(rw.list_files_short, { n: row.files }) : ""))));
     }
     // Nothing to list yet, or a repo that did not answer: rows on the grid with the source, never one sentence.
-    const state = reviewListState(r, open, this.rl.lists, this.rl.loading);
+    const state = reviewListState(r, open, this.rl.lists, this.rl.loading, this.cur());
     (rows.length === 0 ? state : state.filter((x) => x.token === "warn")).forEach((x) => {
       box.push(h_flex().h(r.row_px).px(8).gap(8).items_center()
         .child(this.ui(div().w(110).flex_none().truncate().tooltip(x.label), 11, "text_muted").child(x.label))

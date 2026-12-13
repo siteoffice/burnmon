@@ -172,6 +172,7 @@
     "list_none": "no open pull request",
     "list_count": "{n} open",
     "list_files": "{n} files",
+    "list_files_short": "{n}f",
     "source": "from GitHub through gh, read {age} ago",
     "source_now": "from GitHub through gh, just read",
     "head": "#{n} {title}",

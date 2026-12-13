@@ -486,11 +486,12 @@ function nearestDeadline(rules, doc, todayStr) {
   return { text: fill(w.next_deadline, { date: best.date, project: best.project || "" }).trim(), token: best.date <= todayStr ? "state_needs_you" : "text" };
 }
 
-// nextDateLine (run B47): the nearest dated row as its date alone (no project name leaves the panel), or "" when no row has a date. The Hub pass
+// nextDateLine (run B47): the nearest dated row as its date alone (no project name leaves the panel), or "" when no row has a date on or after today. The Hub pass
 // writes it to the shared slot DEADLINE_SLOT after each deadlines read; the banner of next-move shows it.
-function nextDateLine(rules, doc) {
+function nextDateLine(rules, doc, todayStr) {
   let best = null;
   for (const r of (doc && doc.rows) || []) {
+    if (todayStr && r.date && r.date < todayStr) continue;
     if (r.date && (!best || r.date < best.date)) best = r;
   }
   return best ? best.date : "";
@@ -850,7 +851,7 @@ export default class HubPass extends View {
     this.dl = nextDeadlines(this.rules, prev, folder, res, Date.now());
     // The banner of next-move shows the nearest open date under "Nothing waits on you" (run B47). A failed read
     // with no list yet leaves the slot as it was.
-    if (this.dl.doc) setShared(DEADLINE_SLOT, nextDateLine(this.rules, this.dl.doc));
+    if (this.dl.doc) setShared(DEADLINE_SLOT, nextDateLine(this.rules, this.dl.doc, dayOf(Date.now())));
     // The chip may have changed while this run went; read the list of the hub that shows now (once per change).
     const sh2 = this.shown(this.chips());
     if (deadlinesStale(this.dl, sh2.chip && sh2.doc && sh2.doc.has_hub ? sh2.chip.folder : "")) await this.runDeadlines();
