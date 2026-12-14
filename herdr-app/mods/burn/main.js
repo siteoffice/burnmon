@@ -1253,7 +1253,19 @@ export default class Burn extends View {
     const perMinShort = perMinFig + w.per_min_short;
     // What a narrow list leaves out of the row is on the hover: sessions, terminals, tokens per minute, last activity.
     const tip = [u.project, costText + " (" + ((u.cost && u.cost.label) || "") + ")", perMin, u.session_count + " " + w.sessions, terms + " " + w.terminals, fmtAge(r, ageSec)].join(" | ");
-    return h_flex().id("unit-" + u.project).h(r.row_px).px(8).gap(8).items_center().tooltip(tip)
+    // Look 2026-12-14 (Wilco, "Burn centre view gives not all information"): one row left the name 0 px at a 232 or
+    // 300 px list column (dot 8, state 84, sessions 28, cost 104, gaps). The unit now takes two grid rows: the name
+    // and the cost on top, the state word, tokens per minute and sessions under it. The state word is never cut.
+    const line1 = h_flex().w_full().h(r.row_px).gap(8).items_center()
+      .child(div().w(8).h(8).flex_none().rounded(2).bg(this.tok(this.stateToken(u.state))))
+      .child(textCond(div().flex_1().min_w(0).truncate(), this.rules.style, 13, this.tok("text")).tooltip(u.project).child(u.project))
+      .child(div().w(r.cost_cell_px).flex_none().truncate().when(true, (el) => textMono(el, this.rules.style, 12, this.tok("text"))).tooltip(costText).child(costShort(r, u.cost && u.cost.eur, u.no_price)));
+    const line2 = h_flex().w_full().h(r.row_px).gap(8).items_center()
+      .child(div().w(8).flex_none())
+      .child(div().w(r.state_cell_px).flex_none().when(true, (el) => textMono(el, this.rules.style, 11, this.tok("text_muted"))).child(stateWord(r, u.state)))
+      .child(div().w(r.tpm_cell_px).flex_none().truncate().when(true, (el) => textMono(el, this.rules.style, 11, this.tok("text_muted"))).tooltip(perMin).child(perMinShort))
+      .child(div().flex_1().min_w(0).truncate().when(true, (el) => textMono(el, this.rules.style, 11, this.tok("text_muted"))).tooltip(tip).child(u.session_count + " " + w.sessions));
+    return v_flex().id("unit-" + u.project).w_full().flex_none().h(r.row_px * 2).px(8).tooltip(tip)
       .bg(this.selected === u.project ? this.tok("surface_selected") : this.tok("surface"))
       .hover((s) => s.bg(this.tok("surface_hover")))
       // A single click shows the sessions of the unit in the detail (rule 13).
@@ -1262,12 +1274,8 @@ export default class Burn extends View {
         this.focus.focus();
         cx2.notify();
       })
-      .child(div().w(8).h(8).flex_none().rounded(2).bg(this.tok(this.stateToken(u.state))))
-      .child(div().w(r.state_cell_px).flex_none().when(true, (el) => textMono(el, this.rules.style, 11, this.tok("text_muted"))).child(stateWord(r, u.state)))
-      .child(textCond(div().flex_1().min_w(0).truncate(), this.rules.style, 13, this.tok("text")).tooltip(u.project).child(u.project))
-      .when(cells.tpm, (el) => el.child(div().w(r.tpm_cell_px).flex_none().truncate().when(true, (el) => textMono(el, this.rules.style, 12, this.tok("text_muted"))).tooltip(perMin).child(perMinShort)))
-      .when(cells.sessions, (el) => el.child(div().w(r.sessions_cell_px).flex_none().when(true, (el) => textMono(el, this.rules.style, 12, this.tok("text_muted"))).child(String(u.session_count))))
-      .child(div().w(r.cost_cell_px).flex_none().truncate().when(true, (el) => textMono(el, this.rules.style, 12, this.tok("text"))).tooltip(costText).child(costShort(r, u.cost && u.cost.eur, u.no_price)));
+      .child(line1)
+      .child(line2);
   }
 
   // renderFoot: the children of the foot strip (run B41). Empty since run B43: no mod starts a program besides the
@@ -1302,13 +1310,22 @@ export default class Burn extends View {
         ? div().flex_1().min_w(0).truncate().when(true, (el) => textUi(el, this.rules.style, 11, this.tok("text_dim"))).tooltip(w.spark_none).child(w.spark_none)
         : h_flex().flex_1().min_w(0).h(r.spark.max_px).items_end().gap(r.spark.gap_px).tooltip(w.spark_hover)
           .children(heights.map((px) => div().flex_1().h(px).bg(this.tok("accent"))));
+      // Look 2026-12-14: the session says who it is (agent, model, vendor) in its own column, not only on the hover.
+      const whoText = [s.agent || s.vendor, s.model].filter((x) => x).join(", ") || w.no_name_session;
       return h_flex().h(r.row_px).gap(8).items_center().tooltip(who)
         .child(div().w(8).h(8).flex_none().rounded(2).bg(this.tok(this.stateToken(s.state))))
         .child(div().w(r.state_cell_px).flex_none().when(true, (el) => textMono(el, this.rules.style, 12, this.tok("text_muted"))).child(stateWord(r, s.state)))
+        .child(textCond(div().w(r.who_cell_px).flex_none().truncate(), this.rules.style, 13, this.tok("text")).tooltip(who || whoText).child(whoText))
         .child(spark)
         .child(div().w(r.tokens_cell_px).flex_none().when(true, (el) => textMono(el, this.rules.style, 12, this.tok("text"))).tooltip(tokTip).child(fmtTokens(r, s.tokens)))
         .child(div().w(r.cost_cell_px).flex_none().truncate().when(true, (el) => textMono(el, this.rules.style, 12, this.tok("text"))).tooltip(costTip).child(costShort(r, s.eur, s.noPrice)));
     });
+    // Look 2026-12-14: a head line names the selected unit and its figures above its sessions.
+    const unit = (st.data.units || []).find((x) => x.project === this.selected);
+    if (unit) {
+      const head = fill(w.detail_head, { unit: unit.project, n: String(unit.session_count), tpm: fmtTokens(r, (Number(unit.tokens) || 0) / 30), cost: fmtCost(r, unit.cost && unit.cost.eur, unit.no_price) });
+      rows.unshift(div().w_full().h(r.row_px).mt(8).flex().items_center().truncate().when(true, (el) => textUi(el, this.rules.style, 13, this.tok("text"))).tooltip(head).child(head));
+    }
     if (strip.more) {
       rows.push(div().h(r.row_px).flex().items_center().when(true, (el) => textMono(el, this.rules.style, 12, this.tok("text_dim"))).child(strip.more));
     }
