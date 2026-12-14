@@ -23,6 +23,8 @@ import (
 var wv45Scenes = []struct{ name, script, title string }{
 	{"cat-cafe", "cat_cafe_art.py", "Cat cafe"},
 	{"comic-book", "comic_book_art.py", "Comic book"},
+	{"day-city", "day_city_art.py", "Day city"},
+	{"metro", "metro_art.py", "ZND lines"},
 }
 
 func wv45Load(t *testing.T, name string) dn3Stage {
@@ -176,8 +178,8 @@ func TestWV45ListedAndPreviews(t *testing.T) {
 	for i, n := range idx.Scenes {
 		pos[n] = i
 	}
-	if pos["cat-cafe"] < 4 || pos["comic-book"] != pos["cat-cafe"]+1 {
-		t.Errorf("index.json = %v: want cat-cafe and comic-book after the first four, in that order", idx.Scenes)
+	if pos["cat-cafe"] < 4 || pos["comic-book"] != pos["cat-cafe"]+1 || pos["day-city"] != pos["cat-cafe"]+2 || pos["metro"] != pos["cat-cafe"]+3 {
+		t.Errorf("index.json = %v: want cat-cafe, comic-book, day-city and metro after the first four, in that order", idx.Scenes)
 	}
 	for _, sc := range wv45Scenes {
 		if _, ok := pos[sc.name]; !ok {

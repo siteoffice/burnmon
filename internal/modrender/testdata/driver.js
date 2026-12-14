@@ -7,7 +7,8 @@ const fs = require("fs");
 const path = require("path");
 const realLog = console.log;
 const [appHome, mod, casesJson, fixturesFile] = process.argv.slice(2);
-const cases = JSON.parse(casesJson);
+// a long case list would pass the Windows command line limit, so "@file" names a file that holds the list
+const cases = JSON.parse(casesJson.startsWith("@") ? require("fs").readFileSync(casesJson.slice(1), "utf8") : casesJson);
 const fixtures = fs.existsSync(fixturesFile) ? JSON.parse(fs.readFileSync(fixturesFile, "utf8")) : {};
 
 // Style methods whose arguments are lengths or numbers. A string must carry its unit.

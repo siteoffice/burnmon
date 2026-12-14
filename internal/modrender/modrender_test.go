@@ -140,7 +140,11 @@ func TestEveryModBuildsEveryViewInEveryState(t *testing.T) {
 			}
 		}
 		cj, _ := json.Marshal(cases)
-		out, err := testexec.Command(node, driver, home, m, string(cj), fixtures).CombinedOutput()
+		caseFile := filepath.Join(t.TempDir(), "cases-"+m+".json")
+		if err := os.WriteFile(caseFile, cj, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		out, err := testexec.Command(node, driver, home, m, "@"+caseFile, fixtures).CombinedOutput()
 		if err != nil {
 			t.Errorf("%s: node: %v\n%s", m, err, out)
 			continue
