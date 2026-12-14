@@ -1059,7 +1059,12 @@ export default class Burn extends View {
     const view = demo ? { state: "full", text: "", todo: "", parts: "" } : lineState(r, st, n, now);
     if (view.state === "error" || view.state === "loading") {
       const said = view.state === "error" ? view.text + ": " + view.todo + (view.cause ? " (" + view.cause + ")" : "") : view.text;
-      return bar.child(ui(div().flex_1().min_w(0).truncate().tooltip(st.err || said), 12, view.state === "error" ? "warn" : "text_muted").child(readingText(said, this.tok("text_muted"), !this.rules.reduced_motion))).child(tail());
+      // The needs-you count is never cut, so it shows in these two states too; the sentence truncates, and the status
+      // is sized against what the sentence and the count take (estimates from the text length, as in lineSlots).
+      const needs = fill(w.needs_you_line, { m: m });
+      return bar.child(ui(div().flex_1().min_w(0).truncate().tooltip(st.err || said), 12, view.state === "error" ? "warn" : "text_muted").child(readingText(said, this.tok("text_muted"), !this.rules.reduced_motion)))
+        .child(mono(div().flex_none(), 12, m > 0 ? "state_needs_you" : "text_muted").child(needs))
+        .child(tail(said.length * r.line_char_px + needs.length * r.line_char_px));
     }
     // The 5h and week figure: the bars of the `meter` block (meterView), and for a part that is not measured the
     // words of lineState with the hover that says how to switch the meter on. The cockpit demo draws the two

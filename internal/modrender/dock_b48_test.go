@@ -162,10 +162,11 @@ func TestDockSwapButtonsCallTheRightLayoutCommands(t *testing.T) {
 	if v.View != "world" || v.Before != "terminals" {
 		t.Errorf("Centre left znd.view %q and before %q", v.View, v.Before)
 	}
-	r = runDock(t, dockCase{View: "world", State: "full", Shared: map[string]string{"znd.view": "world", "znd.view.before": "git"},
+	// To dock puts the panel back that was open before World (znd.panel.child), as one press on the rail does.
+	r = runDock(t, dockCase{View: "world", State: "full", Shared: map[string]string{"znd.view": "world", "znd.view.before": "git", "znd.panel.child": "panel-plan"},
 		Act: dockSettle + `inst.goToDock(); return { view: host.shared("znd.view") };`})
 	got = strings.Join(layoutCalls(r), ",")
-	if got != "body=cockpit,centre=git,panels=panel-world" {
+	if got != "body=cockpit,centre=git,panels=panel-plan" {
 		t.Errorf("To dock calls %q", got)
 	}
 	_ = json.Unmarshal(r.Result, &v)

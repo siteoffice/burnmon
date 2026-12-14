@@ -3889,7 +3889,7 @@ export default class Station extends View {
   // fractional factor so that zone fits the block. The factor is the draw scale, the whole scale is the file scale
   // (only the files _s1 to _s6 exist). Chosen by lane A, for the gate (P-R1).
   dockKeptPlace(zw, zh) {
-    const f0 = (w, h) => Math.min(w / DOCK_PLACE_W, h / DOCK_PLACE_H);
+    const f = Math.min(zw / DOCK_PLACE_W, zh / DOCK_PLACE_H);
     const P = this.scene.data;
     const pr = this.rules.place;
     const demo = this.demoOn();
@@ -3898,9 +3898,8 @@ export default class Station extends View {
     this.stateKeys = keys;
     const cabs = this.placeRooms();
     // No room at all (the real cast with no space): nothing to build, an empty picture (the place engine needs a room).
-    if (!cabs.length) return { items: [], scale: f0(zw, zh), fileScale: 1, images: 0, fits: true };
+    if (!cabs.length) return { items: [], scale: f, fileScale: 1, images: 0, fits: true };
     const castSig = JSON.stringify(cabs.map((c) => [c.id, c.room, c.boardText, c.desks.map((d) => [d.address, d.status, d.plate, d.word])]));
-    const f = Math.min(zw / DOCK_PLACE_W, zh / DOCK_PLACE_H);
     const key = [this.sceneName, this.tick, Math.round(zw), Math.round(zh), demo ? "demo" : "real", keys.join(","), castSig].join("|");
     if (!this.dockCache || this.dockCache.key !== key) {
       const t0 = Date.now();
@@ -4029,14 +4028,14 @@ export default class Station extends View {
     run("layout.select", { stack: "panels", child: "panel-world" });
   }
 
-  // goToDock: back to the view that was open before the centre world, and the world panel in the dock.
+  // goToDock: back to the view that was open before the centre world, and the panel that was open before World.
   goToDock() {
     this.resetScene();
     const child = this.keptView("world");
     setShared(VIEW_SLOT, child);
     run("layout.select", { stack: "body", child: "cockpit" });
     run("layout.select", { stack: "centre", child: child });
-    run("layout.select", { stack: "panels", child: "panel-world" });
+    this.restorePanel();
     if (child === "terminals") focusTerminal();
   }
 

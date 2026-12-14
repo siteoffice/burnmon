@@ -94,6 +94,14 @@ func TestBurnLineHasNoButtonsAndDrawsTheStatus(t *testing.T) {
 			t.Errorf("renderLine lacks %q", need)
 		}
 	}
+	// the error and loading states keep the needs-you count and size the status against the sentence (blind check
+	// findings 3 and 6 of B49.3)
+	errLine := fnSlice(t, line, "if (view.state === \"error\"", "// The 5h and week figure")
+	for _, need := range []string{"fill(w.needs_you_line", "tail(said.length"} {
+		if !strings.Contains(errLine, need) {
+			t.Errorf("the error and loading line lacks %q", need)
+		}
+	}
 	// the spacer comes before the status: the status sits at the right end
 	if strings.Index(line, "div().flex_1().min_w(0)") > strings.Index(line, `id("line-status")`) {
 		t.Error("the status is drawn before the spacer, so it is not right aligned")
