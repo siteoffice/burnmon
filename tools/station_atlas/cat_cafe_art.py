@@ -419,7 +419,7 @@ def cat(l, fur, eyes="dots", mouth="flat", extra=""):
     e = {"dots": '<circle cx="-6" cy="-47" r="2" fill="%s" stroke="none"/><circle cx="6" cy="-47" r="2" fill="%s" stroke="none"/>' % (i, i),
          "shut": '<path d="M-9 -47 h5 M4 -47 h5" fill="none"/>'}[eyes]
     if l == "night" and eyes == "dots":
-        e = '<circle cx="-6" cy="-47" r="2.4" fill="#ffe27a" stroke="none"/><circle cx="6" cy="-47" r="2.4" fill="#ffe27a" stroke="none"/>'
+        e = '<circle cx="-6" cy="-47" r="2" fill="#ffe27a" stroke="none"/><circle cx="6" cy="-47" r="2" fill="#ffe27a" stroke="none"/>'
     m = {"flat": '<path d="M-2 -41 h4" fill="none"/>', "smile": '<path d="M-3 -40 q3 3 6 0" fill="none"/>', "none": ""}[mouth]
     return ('<g stroke="%s" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">'
             '<path d="M-14 -10 q-22 -2 -18 -26" fill="none" stroke="%s" stroke-width="6"/>'
