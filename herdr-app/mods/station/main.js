@@ -3748,32 +3748,6 @@ export default class Station extends View {
       .child(div().w("100%").h(1).flex_none().bg(this.tok("line")));
   }
 
-  // dockKept: the dock world's stage, built once per data tick and kept in its own cache (this.dockCache), at the
-  // dock's size with dock set so no text under 9 px is made. Same key rule as renderStage.
-  dockKept(zw, zh) {
-    const S = this.scene.data;
-    const demo = this.demoOn();
-    const castName = demo ? this.demoCast() : "real";
-    const cast = demo ? this.stageDemoCast(castName) : this.stageRealCast();
-    this.stageCounts = stageCounts(cast);
-    const life = { any: this.stageCounts.working > 0, all: this.stageCounts.all > 0 && this.stageCounts.working === this.stageCounts.all,
-      idle: this.stageCounts.all > 0 && this.stageCounts.idle === this.stageCounts.all };
-    const keys = placeKeys(this.readStateKeys(), life);
-    this.stateKeys = keys;
-    // the look: the slot, then the setting, then the clock; the part files and the paint follow it
-    this.stageLight = stagePickLight(S, shared(LIGHT_SLOT), this.sceneLight, keys);
-    const castSig = stageCastSig(cast);
-    const key = [this.sceneName, this.tick, Math.round(zw), Math.round(zh), castName, keys.join(","), this.stageLight, castSig].join("|");
-    if (!this.dockCache || this.dockCache.key !== key) {
-      const t0 = Date.now();
-      const built = stageBuild(S, cast, zw, zh, { dock: true, keys: keys, tick: this.tick, say_every: this.rules.place.nofar.say_every,
-        nofar: this.rules.nofar, words: this.rules.words, light: this.stageLight });
-      this.dockCache = { key: key, built: built };
-      this.noteBuild(this.sceneName, Date.now() - t0, built.images);
-    }
-    return this.dockCache.built;
-  }
-
   // renderStage: the whole zone is one drawing. The stage is built once per data tick and kept: the same
   // key (scene, tick, zone, cast, life keys, what the cast shows) draws from the kept items.
   renderStage() {
@@ -3827,13 +3801,6 @@ export default class Station extends View {
     if (this.state.source === "foreman") return this.rules.source_words.foreman + slow;
     if (this.state.reject) return this.state.reject;
     return this.rules.source_words.none;
-  }
-
-
-  // dockVisible: false only when Herdr says its window is hidden (window()?.visible, DOCUMENTED, row A16).
-  dockVisible() {
-    const w = window();
-    return !(w && w.visible === false);
   }
 
   // dockShows: the small world draws only in the view mini, with the setting Small world on Show and a scene the
