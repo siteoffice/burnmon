@@ -358,7 +358,7 @@ def stage():
                         "on": {"masks": [{"part": "mask_lamp_glow", "x": 1036, "y": 4, "tint": "state_needs_you"}, {"part": "mask_lamp_bulb", "x": 1096, "y": 62, "tint": "state_needs_you"}],
                                "over": {"part": "lamp_on", "x": 1096, "y": 62}}})
     s["meter"] = {"part": "meter", "x": 1130, "y": 420, "label": "STATION METER", "sub_words": "5 h and week: not measured", "window": "last 5 min", "sub_short": "last 5 min", "none": "not measured"}
-    s["nofar"].update({"y": 226, "x0": 12, "x1": 252, "lines": ["scanning the hull", "can I help you?", "beep, beep", "all quiet up here", "nothing to report"]})
+    s["nofar"].update({"y": 226, "x0": 12, "x1": 240, "lines": ["scanning the hull", "can I help you?", "beep, beep", "all quiet up here", "nothing to report"]})
     s["legend"]["text"] = "deck = one unit, astronaut = one agent, the helmet band colour is the state, the antenna lamp turns red when something needs you"
     mt = {"value": "EUR 8.21/h", "sub": "5h 49%, week 24%"}
     s["demo"] = demo_cast({"order": "as_listed", "meter": mt, "units": [
