@@ -67,7 +67,7 @@
                     {
                       "id": "tabs",
                       "type": "block",
-                      "size": { "px": 30 },
+                      "size": { "px": 26 },
                       "content": { "mod": "tabs" }
                     },
                     {

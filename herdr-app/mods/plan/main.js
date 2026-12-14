@@ -467,7 +467,7 @@ function fullLayout(ui, grid, parts) {
     .on_size_change((size, cx) => { if (parts.onWidth) parts.onWidth(size.width, cx); })
     .child(ui.h_flex().id(parts.id + "-head").h(grid.row + grid.gap).flex_none().px(grid.gap).gap(grid.gap).items_center().children(parts.head))
     .child(ui.h_flex().id(parts.id + "-body").flex_1().min_h(0).gap(grid.gap).px(grid.gap).child(col).child(detail))
-    .child(ui.v_flex().id(parts.id + "-foot").w_full().h((parts.footRows || 6) * grid.row).flex_none().px(grid.gap)
+    .child(ui.v_flex().id(parts.id + "-foot").w_full().h((parts.footRows || 6) * grid.row).flex_none().px(grid.gap).pt(grid.gap)
       .bg(ui.tok("surface_raised")).overflow_hidden().children(foot));
 }
 
@@ -489,7 +489,7 @@ function planLayout(ui, grid, parts) {
     .child(ui.h_flex().id(parts.id + "-head").h(grid.row + grid.gap).flex_none().px(grid.gap).gap(grid.gap).items_center().children(parts.head))
     .child(ui.v_flex().id(parts.id + "-grid").flex_1().min_h(0).w_full().px(grid.gap).gap(grid.gap).children(parts.grid))
     .child(dayBox)
-    .child(ui.v_flex().id(parts.id + "-foot").w_full().h((parts.footRows || 6) * grid.row).flex_none().px(grid.gap)
+    .child(ui.v_flex().id(parts.id + "-foot").w_full().h((parts.footRows || 6) * grid.row).flex_none().px(grid.gap).pt(grid.gap)
       .bg(ui.tok("surface_raised")).overflow_hidden().children(foot));
 }
 

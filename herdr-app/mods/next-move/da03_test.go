@@ -90,7 +90,7 @@ func TestDA03T1LayoutTree(t *testing.T) {
 	}{
 		{"banner", "block", "next-move", "banner", 64},
 		{"units", "block", "next-move", "units", 0}, // inside the column units-col of 232 px (DA.18)
-		{"tabs", "block", "tabs", "", 30},
+		{"tabs", "block", "tabs", "", 26},
 		{"head", "block", "next-move", "head", 30},
 		{"rail", "block", "next-move", "rail", 72},
 		{"panel-waits", "block", "next-move", "panel", 0},

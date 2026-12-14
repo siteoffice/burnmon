@@ -224,15 +224,19 @@ func TestWarRoomKitDemoAndNotListed(t *testing.T) {
 			t.Errorf("demo cast has no %s desk", st)
 		}
 	}
-	// the place is not listed until step P.5 applies the gate of section 8
-	var idx jm
+		var idx jm
 	if err := json.Unmarshal([]byte(readFile(t, "../../scenes/index.json")), &idx); err != nil {
 		t.Fatal(err)
 	}
+	// Wilco's listing gate of 2026-12-14 (hub chat): the place is listed in the picker.
+	listed := false
 	for _, v := range asList(idx["scenes"]) {
 		if asStr(v) == "war-room" {
-			t.Errorf("war-room is listed before the gate of step P.5")
+			listed = true
 		}
+	}
+	if !listed {
+		t.Errorf("war-room is not listed, but passed its listing gate on 2026-12-14")
 	}
 }
 

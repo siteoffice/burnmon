@@ -216,10 +216,15 @@ func TestStationKitDemoAndNotListed(t *testing.T) {
 	if err := json.Unmarshal([]byte(readFile(t, "../../scenes/index.json")), &idx); err != nil {
 		t.Fatal(err)
 	}
+	// Wilco's listing gate of 2026-12-14 (hub chat): the place is listed in the picker.
+	listed := false
 	for _, v := range asList(idx["scenes"]) {
 		if asStr(v) == "station-place" {
-			t.Errorf("station-place is listed before the gate of step P.5")
+			listed = true
 		}
+	}
+	if !listed {
+		t.Errorf("station-place is not listed, but passed its listing gate on 2026-12-14")
 	}
 }
 
