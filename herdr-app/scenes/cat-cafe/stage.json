@@ -1,0 +1,417 @@
+{
+ "schema": 0,
+ "kind": "stage",
+ "name": "cat-cafe",
+ "title": "Cat cafe",
+ "design": {"w": 1360, "h": 700},
+ "sets": {"day": "parts/day", "night": "parts/night"},
+ "light": {"by": "night"},
+ "fit": {"mode": "height", "wing": [{"part": "wing", "x": 0, "y": 0, "w": 320, "h": 700}]},
+ "tints": [
+  {"part": "mask_hat", "tint": "state_working"},
+  {"part": "mask_flag", "tint": "state_needs_you"},
+  {"part": "mask_tick", "tint": "state_done"},
+  {"part": "mask_glow_needs", "tint": "state_needs_you"},
+  {"part": "mask_lamp_glow", "tint": "state_needs_you"},
+  {"part": "mask_lamp_bulb", "tint": "state_needs_you"}
+ ],
+ "parts": {
+  "back": {"file": "back.svg", "w": 1360, "h": 700},
+  "wing": {"file": "wing.svg", "w": 320, "h": 700},
+  "floor": {"file": "floor.svg", "w": 584, "h": 128},
+  "floor_ground": {"file": "floor_ground.svg", "w": 584, "h": 128},
+  "frame": {"file": "frame.svg", "w": 524, "h": 110},
+  "roof": {"file": "roof.svg", "w": 578, "h": 64},
+  "hut": {"file": "hut.svg", "w": 141, "h": 124},
+  "cake_counter": {"file": "cake_counter.svg", "w": 74, "h": 64},
+  "fish_tank": {"file": "fish_tank.svg", "w": 92, "h": 58},
+  "fig_work": {"file": "fig_work.svg", "w": 132, "h": 86},
+  "fig_work_a": {"file": "fig_work_a.svg", "w": 132, "h": 86},
+  "fig_work_b": {"file": "fig_work_b.svg", "w": 132, "h": 86},
+  "fig_needs": {"file": "fig_needs.svg", "w": 132, "h": 86},
+  "fig_done": {"file": "fig_done.svg", "w": 132, "h": 86},
+  "fig_idle": {"file": "fig_idle.svg", "w": 132, "h": 86},
+  "fig_empty": {"file": "fig_empty.svg", "w": 132, "h": 86},
+  "mask_hat": {"file": "mask_hat.svg", "w": 132, "h": 86, "mask": true},
+  "mask_flag": {"file": "mask_flag.svg", "w": 132, "h": 86, "mask": true},
+  "mask_tick": {"file": "mask_tick.svg", "w": 132, "h": 86, "mask": true},
+  "glow_pool": {"file": "glow_pool.svg", "w": 140, "h": 140},
+  "mask_glow_needs": {"file": "mask_glow_needs.svg", "w": 124, "h": 124, "mask": true},
+  "lamp_off": {"file": "lamp_off.svg", "w": 56, "h": 62},
+  "lamp_on": {"file": "lamp_on.svg", "w": 56, "h": 62},
+  "mask_lamp_glow": {"file": "mask_lamp_glow.svg", "w": 168, "h": 168, "mask": true},
+  "mask_lamp_bulb": {"file": "mask_lamp_bulb.svg", "w": 56, "h": 62, "mask": true},
+  "meter": {"file": "meter.svg", "w": 140, "h": 182},
+  "nofar_a": {"file": "nofar_a.svg", "w": 252, "h": 84},
+  "nofar_b": {"file": "nofar_b.svg", "w": 252, "h": 84}
+ },
+ "layers": [{"part": "back", "x": 0, "y": 0, "w": 1360, "h": 700}],
+ "units": {
+  "mode": "stack",
+  "order": "agents_first",
+  "origin": {"x": 498, "y": 600},
+  "step": 124,
+  "max": 4,
+  "module": {"part": "floor", "dx": 0, "dy": -126, "w": 584, "h": 128},
+  "module_by_index": {"0": {"part": "floor_ground", "dx": 0, "dy": -126, "w": 584, "h": 128}},
+  "roof": {"part": "roof", "dx": 6, "dy": -186, "w": 578, "h": 64},
+  "module_empty": {"part": "frame", "dx": 20, "dy": -124, "w": 524, "h": 110},
+  "label": {"on": "beam", "x": 530, "dy": -18, "h": 18, "pad": 9},
+  "label_empty": {"cx": 780, "dy": -84, "h": 30, "words": "{name}, closed"},
+  "chip": {"x": 1000, "dy": -62, "w": 34, "h": 24, "words": "+{n}"},
+  "extras": [
+   {"unit": 0, "part": "cake_counter", "free_slot": 1, "dx": 58, "dy": -82, "w": 74, "h": 64},
+   {"unit": 2, "part": "fish_tank", "free_slot": 4, "dx": 408, "dy": -86, "w": 92, "h": 58}
+  ],
+  "more": {
+   "mode": "spots",
+   "part": "hut",
+   "max": 3,
+   "label": {"on": "roof", "cx": 81, "h": 18},
+   "words_free": "",
+   "words_more": "+{n} more units",
+   "spots": [
+    {"x": 297, "y": 494, "w": 141, "h": 124},
+    {"x": 137, "y": 494, "w": 141, "h": 124},
+    {"x": -23, "y": 494, "w": 141, "h": 124}
+   ],
+   "slot": {"dx": 161, "foot_y": 598}
+  }
+ },
+ "slots": {
+  "count": 4,
+  "w": 120,
+  "foot_dy": 16,
+  "more_words": "+{n}",
+  "list": [{"dx": 32}, {"dx": 152}, {"dx": 272}, {"dx": 392}],
+  "glow": {
+   "all": {"part": "glow_pool", "set": "night", "dx": -70, "dy": -116, "w": 140, "h": 140},
+   "needs_you": {
+    "part": "mask_glow_needs",
+    "tint": "state_needs_you",
+    "dx": -23,
+    "dy": -116,
+    "w": 124,
+    "h": 124
+   }
+  }
+ },
+ "figures": {
+  "box": {"w": 132, "h": 86, "feet_dy": 84},
+  "hit": {"w": 48, "h": 80},
+  "hat": "mask_hat",
+  "masks_under": true,
+  "tint": {
+   "working": "state_working",
+   "needs_you": "state_needs_you",
+   "done": "state_done",
+   "idle": "state_idle"
+  },
+  "working": [{"frames": ["fig_work"]}, {"frames": ["fig_work_a", "fig_work_b"]}],
+  "needs_you": {"frames": ["fig_needs"], "masks": ["mask_flag"]},
+  "done": {"frames": ["fig_done"], "masks": ["mask_tick"]},
+  "idle": {"frames": ["fig_idle"]},
+  "empty": {"frames": ["fig_empty"]}
+ },
+ "sign": {
+  "mode": "hang",
+  "dy": 2,
+  "h": 22,
+  "max_w": 118,
+  "cut": 14,
+  "mark": "\u2026",
+  "generic": ["claude code", "claude", "codex", "copilot", "hermes"],
+  "fill_needs_you": "state_needs_you",
+  "text_needs_you": "surface",
+  "text_needs_col": "#ffffff",
+  "hut": {"y": 480, "pointer": true}
+ },
+ "style": {
+  "day": {
+   "sign": {
+    "fill": "#fff8e6",
+    "line": "#3b2f2a",
+    "text": "#3b2f2a",
+    "line_w": 3,
+    "radius": 3,
+    "h": 22,
+    "px": 12.5,
+    "per": 7.3,
+    "pad": 20,
+    "min_w": 50,
+    "upper": false,
+    "hang": "two",
+    "hang_col": "#3b2f2a"
+   },
+   "label": {"plate": "#3b2f2a", "text": "#fff8e6", "px": 12, "radius": 3, "per": 8.4, "upper": false},
+   "label_empty": {
+    "plate": "#3b2f2a",
+    "text": "#fff8e6",
+    "px": 16,
+    "radius": 4,
+    "per": 9.4,
+    "pad": 20,
+    "upper": false
+   },
+   "chip": {"plate": "#3b2f2a", "text": "#fff8e6", "px": 13, "radius": 3},
+   "hut_label": {"plate": "#3b2f2a", "text": "#fff8e6", "px": 12, "radius": 3, "per": 8.4, "y": 500},
+   "lamp_text": {"x": 1058, "y": 180, "w": 124, "h": 28, "px": 15, "plate": true, "upper": false, "radius": 4},
+   "meter": {
+    "x": 1094,
+    "w": 112,
+    "board": {"x": 1094, "y": 432, "w": 112, "h": 84},
+    "label_y": 434,
+    "label_px": 11,
+    "label_col": "#fff8e6",
+    "value_y": 454,
+    "value_px": 19,
+    "value_col": "#ffffff",
+    "sub_y": 486,
+    "sub_px": 10.5,
+    "sub_col": "#d8e8d0"
+   },
+   "nofar_say": {
+    "dx": 56,
+    "dy": 24,
+    "w": 150,
+    "h": 30,
+    "px": 13,
+    "per": 7.3,
+    "pad": 26,
+    "box": true,
+    "fill": "#fff8e6",
+    "line": "#3b2f2a",
+    "text": "#3b2f2a",
+    "upper": false
+   }
+  },
+  "night": {
+   "sign": {
+    "fill": "#1d1830",
+    "line": "#ffd9a0",
+    "text": "#ffe9c4",
+    "line_w": 2,
+    "line_needs_tok": "state_needs_you",
+    "radius": 3,
+    "h": 22,
+    "px": 12,
+    "per": 7.6,
+    "pad": 20,
+    "min_w": 50,
+    "upper": false,
+    "hang": "two",
+    "hang_col": "#ffd9a0"
+   },
+   "label": {"plate": "#1a1220", "text": "#ffd9a0", "px": 12, "radius": 3, "per": 8.4, "upper": false},
+   "label_empty": {
+    "plate": "#1a1220",
+    "text": "#ffd9a0",
+    "px": 16,
+    "radius": 4,
+    "per": 9.4,
+    "pad": 20,
+    "upper": false
+   },
+   "chip": {"plate": "#1a1220", "line": "#ffd9a0", "line_w": 1, "text": "#ffd9a0", "px": 13, "radius": 3},
+   "hut_label": {"plate": "#1a1220", "text": "#ffd9a0", "px": 12, "radius": 3, "per": 8.4, "y": 500},
+   "lamp_text": {"x": 1058, "y": 180, "w": 124, "h": 28, "px": 15, "plate": true, "upper": false, "radius": 4},
+   "meter": {
+    "x": 1094,
+    "w": 112,
+    "board": {"x": 1094, "y": 432, "w": 112, "h": 84},
+    "label_y": 434,
+    "label_px": 11,
+    "label_col": "#ffd9a0",
+    "value_y": 454,
+    "value_px": 19,
+    "value_col": "#ffffff",
+    "sub_y": 486,
+    "sub_px": 10.5,
+    "sub_col": "#d8e8d0"
+   },
+   "nofar_say": {
+    "dx": 56,
+    "dy": 24,
+    "w": 150,
+    "h": 30,
+    "px": 13,
+    "per": 7.3,
+    "pad": 26,
+    "box": true,
+    "fill": "#1d1830",
+    "line": "#ffd9a0",
+    "text": "#ffe9c4",
+    "upper": false
+   }
+  }
+ },
+ "texts": [
+  {
+   "id": "legend",
+   "set": "day",
+   "source": "legend",
+   "x": 40,
+   "y": 682,
+   "w": 1280,
+   "h": 18,
+   "px": 13,
+   "col": "#5a4030",
+   "align": "center"
+  },
+  {
+   "id": "legend",
+   "set": "night",
+   "source": "legend",
+   "x": 40,
+   "y": 682,
+   "w": 1280,
+   "h": 18,
+   "px": 13,
+   "col": "#d8c8a8",
+   "align": "center"
+  }
+ ],
+ "signal": {
+  "text": {
+   "words": "{n} needs you",
+   "tok": "state_needs_you",
+   "plate_tok": "state_needs_you",
+   "plate_text": "surface",
+   "plate_text_col": "#ffffff"
+  },
+  "off": {"part": "lamp_off", "x": 1092, "y": 104},
+  "on": {
+   "masks": [
+    {"part": "mask_lamp_glow", "x": 1036, "y": 66, "tint": "state_needs_you"},
+    {"part": "mask_lamp_bulb", "x": 1092, "y": 104, "tint": "state_needs_you"}
+   ],
+   "over": {"part": "lamp_on", "x": 1092, "y": 104}
+  }
+ },
+ "meter": {
+  "part": "meter",
+  "x": 1080,
+  "y": 420,
+  "label": "TODAY ON THE MENU",
+  "sub_words": "5 h and week: not measured",
+  "window": "last 5 min",
+  "sub_short": "last 5 min",
+  "none": "not measured"
+ },
+ "nofar": {
+  "frames": ["nofar_a", "nofar_b"],
+  "y": 598,
+  "x0": 8,
+  "x1": 1128,
+  "step": 40,
+  "w": 252,
+  "h": 84,
+  "say": {"dy": 24, "w": 150, "h": 28},
+  "lines": ["please clean!!", "can I help you?", "mind the cake", "watch your tail", "nothing to sweep"]
+ },
+ "topbar": {
+  "h": 44,
+  "title": "WORLD VIEW, SCENE: {title}",
+  "counts": "{working} working, {needs} needs you, {idle} idle",
+  "counts_words": ["{working} working", "{needs} needs you", "{done} done", "{idle} idle"],
+  "join": ", ",
+  "needs_tok": "state_needs_you",
+  "back": "Back",
+  "demo_title": ", DEMO",
+  "demo_counts": ", demo"
+ },
+ "legend": {
+  "x": 40,
+  "y": 682,
+  "w": 1280,
+  "h": 18,
+  "px": 13,
+  "text": "storey = one unit, cat = one agent, the cap colour is the state, the cafe lamp turns red when something needs you"
+ },
+ "demo": {
+  "artboard": {
+   "order": "as_listed",
+   "meter": {"value": "EUR 8.21/h", "sub": "5h 49%, week 24%"},
+   "units": [
+    {
+     "name": "GROUNDWORK",
+     "agents": [
+      {"slot": 2, "state": "done", "text": "report ready"},
+      {"slot": 3, "state": "working", "variant": 0, "text": "npm run verify"},
+      {"slot": 4, "state": "idle", "text": "nap time"}
+     ]
+    },
+    {
+     "name": "BURNMON",
+     "agents": [
+      {"slot": 2, "state": "needs_you", "text": "needs your OK"},
+      {"slot": 4, "state": "working", "variant": 1, "text": "plays with yarn"}
+     ]
+    },
+    {
+     "name": "WEBSITE",
+     "agents": [
+      {"slot": 1, "state": "idle", "text": "napping on PR"},
+      {"slot": 3, "state": "working", "variant": 0, "text": "reads the spec"}
+     ]
+    },
+    {"name": "SITEOFFICE", "agents": []},
+    {
+     "name": "HOLDING",
+     "agents": [{"slot": 1, "state": "working", "variant": 0, "text": "purr, hub pass"}]
+    }
+   ]
+  },
+  "one": {
+   "order": "agents_first",
+   "units": [
+    {
+     "name": "GROUNDWORK",
+     "agents": [{"slot": 1, "state": "working", "text": "go test ./...", "variant": 0}]
+    }
+   ]
+  },
+  "seven": {
+   "order": "agents_first",
+   "meter": {"value": "EUR 8.21/h", "sub": "5h 49%, week 24%"},
+   "units": [
+    {
+     "name": "GROUNDWORK",
+     "agents": [
+      {"slot": 1, "state": "working", "text": "npm run verify", "variant": 0},
+      {"slot": 2, "state": "needs_you", "text": "merge or not?"},
+      {"slot": 3, "state": "working", "text": "builds the exe", "variant": 1},
+      {"slot": 4, "state": "idle", "text": "idle 12 min"},
+      {"slot": 5, "state": "working", "text": "go vet", "variant": 0},
+      {"slot": 6, "state": "idle", "text": "idle 2 h"}
+     ]
+    },
+    {
+     "name": "BURNMON",
+     "agents": [
+      {"slot": 1, "state": "needs_you", "text": "needs your OK"},
+      {"slot": 2, "state": "working", "text": "edits main.js", "variant": 0},
+      {"slot": 3, "state": "done", "text": "report ready"}
+     ]
+    },
+    {
+     "name": "WEBSITE",
+     "agents": [
+      {"slot": 2, "state": "working", "text": "cloud pull", "variant": 1},
+      {"slot": 3, "state": "needs_you", "text": "pick A or B"}
+     ]
+    },
+    {
+     "name": "SITEOFFICE",
+     "agents": [{"slot": 2, "state": "working", "text": "reads the long spec file", "variant": 0}]
+    },
+    {
+     "name": "HOLDING",
+     "agents": [{"slot": 1, "state": "working", "text": "hub pass", "variant": 0}]
+    },
+    {"name": "SKILLS", "agents": [{"slot": 1, "state": "idle", "text": "idle 1 h"}]},
+    {"name": "MARKETING", "agents": [{"slot": 1, "state": "empty", "text": ""}]}
+   ]
+  }
+ }
+}
