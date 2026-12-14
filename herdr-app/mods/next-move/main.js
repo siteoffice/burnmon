@@ -1626,7 +1626,6 @@ export default class NextMove extends View {
   // showPanel: the panel column shows one child and remembers it in znd.panel. It shows the cockpit
   // first. The world view is a centre child, so it keeps showing beside the dock.
   showPanel(panel, child) {
-    setShared("znd.world.dock", "");
     setShared("znd.panel", panel);
     setShared("znd.panel.child", child);
     run("layout.select", { stack: "body", child: "cockpit" });
@@ -1657,13 +1656,9 @@ export default class NextMove extends View {
   // (Burn is the first user). World shows its centre child world and the world panel; Theme and Settings show
   // their centre child, as the dock buttons did.
   pressRail(e, cx) {
-    if (e.act === "world" && String(shared("znd.view") || "terminals") !== "world" && shared("znd.world.dock") !== "1") {
-      // First press (run B48): the small world in the dock only. The next press opens the centre world.
-      setShared("znd.world.dock", "1");
-      run("layout.select", { stack: "body", child: "cockpit" });
-      run("layout.select", { stack: "panels", child: "panel-world" });
-    } else if (e.act === "world") {
-      if (String(shared("znd.view") || "terminals") === "world") setShared("znd.world.dock", "");
+    if (e.act === "world") {
+      // One press opens the centre world with the world panel (the inspector) in the dock; the next press goes back.
+      // The small world itself is always in the dock block dock-world (run B49).
       this.toggleView("world", () => {
         setShared("znd.view", "world");
         run("layout.select", { stack: "body", child: "cockpit" });

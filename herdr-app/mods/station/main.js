@@ -761,11 +761,14 @@ function placeMoverIndex(tick, n, stay) {
 }
 
 // placeTextPx: the font size of a text box of w by h 1x px at scale s, small enough that the
-// words fit the width (the host cannot measure text), never under 8.
-function placeTextPx(txt, w, h, s) {
+// words fit the width (the host cannot measure text), never under 8. With drop (the small world) a text under
+// STAGE_MIN_PX is not drawn: 0.
+function placeTextPx(txt, w, h, s, drop) {
   const byH = h * s * 0.92;
   const byW = (w * s) / Math.max(1, String(txt).length * 0.56);
-  return Math.max(8, Math.floor(Math.min(byH, byW)));
+  const raw = Math.floor(Math.min(byH, byW));
+  if (drop && raw < STAGE_MIN_PX) return 0;
+  return Math.max(8, raw);
 }
 
 // placeBuild: the whole picture as a list of items in 1x pixels, in drawing order. An item is an img
@@ -1157,6 +1160,10 @@ const DOCK_TICK_MS = 500;
 const DOCK_DATA_EVERY = 6;
 const DOCK_MODE_EVERY = 120;
 const DOCK_MIN_H = 60;
+const DOCK_HEAD_H = 22;
+// The small world of a place scene is built at scale 1 into this zone (16:9) and drawn with one factor (run B49).
+const DOCK_PLACE_W = 800;
+const DOCK_PLACE_H = 450;
 const STAGE_FROM_STATE = { needs_you: "blocked", working: "working", done: "done", idle: "idle" };
 
 // stageValid: the keys a stage file must carry, else the scene falls back to station (rule 20).
@@ -2030,7 +2037,8 @@ export default class Station extends View {
     this.stageCache = null;
     this.dockCache = null;
     this.dockDraw = false;
-    this.dockMode = "working";
+    this.dockFileScale = 0;
+    this.dockMode = "show";
     this.dockSel = "";
     this.dockSteps = 0;
     this.dockSigSeen = "";
@@ -2064,9 +2072,12 @@ export default class Station extends View {
     cx.spawn(async (cx2) => {
       await this.loadStatic();
       await this.syncScene();
-      if (this.kind === "inspector") {
+      if (this.kind === "inspector" || this.kind === "mini") {
         await this.refresh(false);
+      }
+      if (this.kind === "mini") {
         this.dockMode = (await this.readSkinSettings()).dock;
+        this.applyDockMode();
       }
       if (this.kind === "parts") await this.loadParts();
       if (this.kind === "themes" || this.kind === "skins") {
@@ -2077,8 +2088,8 @@ export default class Station extends View {
       cx2.notify();
       if (this.kind === "floor") await this.reapplySkin();
       if (checking()) return;
-      if (this.kind === "inspector") {
-        this.startWatching(cx2);
+      if (this.kind === "inspector" || this.kind === "mini") this.startWatching(cx2);
+      if (this.kind === "mini") {
         cx2.timer.every(DOCK_TICK_MS, (cx3) => {
           cx3.spawn(async (cx4) => { await this.dockStep(cx4); });
         });
@@ -2254,7 +2265,7 @@ export default class Station extends View {
   // readSkinSettings: the saved skin and the follow switch of Herdr, from znd settings show.
   // set is true only when znd.json holds a pick. Any failure gives the defaults.
   async readSkinSettings() {
-    const out = { skin: "znd-dark", follow: "follow", set: false, light: "auto", dock: "working" };
+    const out = { skin: "znd-dark", follow: "follow", set: false, light: "auto", dock: "show" };
     const r = await zndRun(["settings", "show", "--json"]);
     if (!r || r.code !== 0) return out;
     try {
@@ -2264,7 +2275,7 @@ export default class Station extends View {
           out.set = !!e.set;
         }
         if (e.key === "theme_follow_herdr") out.follow = String(e.current || out.follow);
-        if (e.key === "world_in_dock") out.dock = e.current === "world" ? "world" : "working";
+        if (e.key === "world_in_dock") out.dock = e.current === "hide" ? "hide" : "show";
         if (e.key === "scene_light") out.light = e.current === "day" || e.current === "night" ? e.current : "auto";
       }
     } catch (e) {
@@ -2667,9 +2678,8 @@ export default class Station extends View {
       return h_flex().size_full().bg(t.surface).items_center().px(8)
         .child(div().flex_1().truncate().text_size(12).text_color(t.blocked).tooltip(word + " " + path).child(word + " " + path));
     }
-    // The dock world: a small stage above the inspector (run B48), else the inspector alone below.
-    if (this.kind === "inspector" && this.dockShows()) return this.renderDock(cx);
     switch (this.kind) {
+      case "mini": return this.renderMini(cx);
       case "inspector": return this.renderInspector(cx);
       case "themes": return this.renderThemes(cx);
       case "skins": return this.renderSkinPanel(cx);
@@ -2920,7 +2930,7 @@ export default class Station extends View {
       case "rect": return div().absolute().left(it.x * s).top(it.y * s).w(it.w * s).h(it.h * s).bg(it.tok ? this.tok(it.tok) : it.col);
       case "text": {
         // A stage text names its design size (px); a place text is sized by its box.
-        const px = it.px ? stageTextPx(it.txt, it.w, it.px, s, 0, this.dockDraw) : placeTextPx(it.txt, it.w, it.h, s);
+        const px = it.px ? stageTextPx(it.txt, it.w, it.px, s, 0, this.dockDraw) : placeTextPx(it.txt, it.w, it.h, s, this.dockDraw);
         if (!(px > 0)) return null;
         const el = div().absolute().left(it.x * s).top(it.y * s).w(it.w * s).h(it.h * s).flex().items_center().when(!it.left, (e) => e.justify_center()).truncate()
           .when(!!it.pad, (e) => e.px(Math.round(it.pad * s)))
@@ -2963,7 +2973,7 @@ export default class Station extends View {
   // SE.1), inside an absolute div (SE.1: a bare absolute image may not draw).
   placeImage(it, s) {
     const p = this.scene.data.parts[it.part];
-    const file = (this.scene.data.sets ? stagePartFile(this.scene.data, p, this.stageLight) : String(p.file)).replace("{s}", String(s));
+    const file = (this.scene.data.sets ? stagePartFile(this.scene.data, p, this.stageLight) : String(p.file)).replace("{s}", String(this.dockDraw && this.dockFileScale ? this.dockFileScale : s));
     // A life part (E6) may carry an id and a hover text, glide to its next left (No.Far), or fade in and
     // out by a native loop (the mixer). With motion off a looped part stays hidden.
     const pic = image("scenes/" + this.sceneName + "/" + file).w(it.w * s).h(it.h * s)
@@ -3826,19 +3836,47 @@ export default class Station extends View {
     return !(w && w.visible === false);
   }
 
-  // dockShows: the dock world draws a stage above the inspector. Needs a stage scene; the setting "World in the
-  // dock" (dockMode) is "working" (always) or "world" (only while the centre shows the World view).
+  // dockShows: the small world draws only in the view mini, with the setting Small world on Show and a scene the
+  // engine can draw (stage or place). A scene of the old kind rooms has no small world (the block says so).
   dockShows() {
-    if (this.kind !== "inspector" || !this.scene || this.scene.kind !== "stage" || !this.scene.data) return false;
-    return this.dockMode !== "world" || shared(VIEW_SLOT) === "world" || shared("znd.world.dock") === "1";
+    if (this.kind !== "mini" || this.dockMode === "hide" || !this.scene || !this.scene.data) return false;
+    return this.scene.kind === "stage" || this.scene.kind === "place";
   }
 
-  // dockTextPx: the font size the dock draws a live text at; 0 means the text is not drawn (under 9 px).
+  // miniKind: what the block draws below its head row: "stage", "place", "none" (a scene of the old kind rooms) or
+  // "" (no scene read yet).
+  miniKind() {
+    if (!this.scene) return "";
+    if (this.scene.data && (this.scene.kind === "stage" || this.scene.kind === "place")) return this.scene.kind;
+    return this.scene.kind === "place" || this.scene.kind === "stage" ? "" : "none";
+  }
+
+  // applyDockMode: the setting Small world moves the block. Hide takes it out of the layout so the panels get its
+  // room, Show brings it back (layout.hide and layout.show of the Herdr guide, P-R3). Nothing while herdr-app check
+  // loads the mod.
+  applyDockMode() {
+    if (checking()) return;
+    run(this.dockMode === "hide" ? "layout.hide" : "layout.show", { id: "dock-world" });
+  }
+
+  // dockVisible: false only when Herdr says its window is hidden (window()?.visible, DOCUMENTED, row A16).
+  dockVisible() {
+    const w = window();
+    return !(w && w.visible === false);
+  }
+
+  // dockTextPx: the font size the small world draws a live text at; 0 means the text is not drawn (under 9 px).
   dockTextPx(it, s) {
-    if (it.t === "text") return it.px ? stageTextPx(it.txt, it.w, it.px, s, 0, true) : 0;
+    if (it.t === "text") return it.px ? stageTextPx(it.txt, it.w, it.px, s, 0, true) : placeTextPx(it.txt, it.w, it.h, s, true);
     if (it.t === "bubble") return stageTextPx(it.txt, it.w - 8, it.px, s, 0, true);
     if (it.t === "plate") return stageTextPx(it.txt, it.w - 8, it.px, s, it.bold ? 0.85 : 0.76, true);
     return 0;
+  }
+
+  // dockItemOk: an item that would be under 1 px in either size is not drawn.
+  dockItemOk(it, s) {
+    if (it.t === "img" || it.t === "mask") return it.w * s >= 1 && it.h * s >= 1;
+    return true;
   }
 
   // dockCastSig: what the stage shows now, to see whether a redraw is needed.
@@ -3846,27 +3884,129 @@ export default class Station extends View {
     return this.demoOn() ? "demo " + this.demoCast() : stageCastSig(this.stageRealCast());
   }
 
-  // dockStep: one step of the dock timer (every DOCK_TICK_MS). Nothing while Herdr is hidden or the stage is not
-  // shown; the data every DOCK_DATA_EVERY steps; the setting every DOCK_MODE_EVERY steps; a redraw only when the
-  // cast changed. True when the step ran.
+  // dockKeptPlace: a place scene for the small world, built once per data tick in the dock cache. It is built at the
+  // smallest whole scale (1, the files _s1) into a zone of DOCK_PLACE_W by DOCK_PLACE_H px, then drawn with one
+  // fractional factor so that zone fits the block. The factor is the draw scale, the whole scale is the file scale
+  // (only the files _s1 to _s6 exist). Chosen by lane A, for the gate (P-R1).
+  dockKeptPlace(zw, zh) {
+    const f0 = (w, h) => Math.min(w / DOCK_PLACE_W, h / DOCK_PLACE_H);
+    const P = this.scene.data;
+    const pr = this.rules.place;
+    const demo = this.demoOn();
+    const real = this.readStateKeys();
+    const keys = demo ? P.demo.keys.concat(real.filter((k) => pr.clock_keys.indexOf(k) >= 0)) : real;
+    this.stateKeys = keys;
+    const cabs = this.placeRooms();
+    // No room at all (the real cast with no space): nothing to build, an empty picture (the place engine needs a room).
+    if (!cabs.length) return { items: [], scale: f0(zw, zh), fileScale: 1, images: 0, fits: true };
+    const castSig = JSON.stringify(cabs.map((c) => [c.id, c.room, c.boardText, c.desks.map((d) => [d.address, d.status, d.plate, d.word])]));
+    const f = Math.min(zw / DOCK_PLACE_W, zh / DOCK_PLACE_H);
+    const key = [this.sceneName, this.tick, Math.round(zw), Math.round(zh), demo ? "demo" : "real", keys.join(","), castSig].join("|");
+    if (!this.dockCache || this.dockCache.key !== key) {
+      const t0 = Date.now();
+      const t = new Date(this.lastAgentMs > 0 ? this.lastAgentMs : Date.now());
+      const hhmm = String(t.getHours()).padStart(2, "0") + ":" + String(t.getMinutes()).padStart(2, "0");
+      const r = placeBuildAt(P, pr, cabs, DOCK_PLACE_W, DOCK_PLACE_H, { keys: keys, demo: demo, hhmm: hhmm,
+        backLabel: pr.words.back_to_agents, words: Object.assign({ no_terminal: this.rules.words.no_terminal, nofar_hover: this.rules.words.nofar_hover }, pr.words),
+        gags: this.rules.gags, drop: pr.drop_order, budget: pr.image_budget, tick: this.tick, nofar: this.rules.nofar }, 1);
+      const built = { items: r.items, scale: f, fileScale: r.scale, images: r.images, fits: r.wt * P.tile <= DOCK_PLACE_W && r.ht * P.tile <= DOCK_PLACE_H };
+      this.dockCache = { key: key, built: built };
+      this.noteBuild(this.sceneName, Date.now() - t0, built.images);
+    }
+    return this.dockCache.built;
+  }
+
+  // dockKept: the small world's picture, built once per data tick and kept in its own cache (this.dockCache), at the
+  // block's size with dock set so no text under 9 px is made. A stage uses the key rule of renderStage.
+  dockKept(zw, zh) {
+    if (this.scene.kind === "place") return this.dockKeptPlace(zw, zh);
+    const S = this.scene.data;
+    const demo = this.demoOn();
+    const castName = demo ? this.demoCast() : "real";
+    const cast = demo ? this.stageDemoCast(castName) : this.stageRealCast();
+    this.stageCounts = stageCounts(cast);
+    const life = { any: this.stageCounts.working > 0, all: this.stageCounts.all > 0 && this.stageCounts.working === this.stageCounts.all,
+      idle: this.stageCounts.all > 0 && this.stageCounts.idle === this.stageCounts.all };
+    const keys = placeKeys(this.readStateKeys(), life);
+    this.stateKeys = keys;
+    // the look: the slot, then the setting, then the clock; the part files and the paint follow it
+    this.stageLight = stagePickLight(S, shared(LIGHT_SLOT), this.sceneLight, keys);
+    const castSig = stageCastSig(cast);
+    const key = [this.sceneName, this.tick, Math.round(zw), Math.round(zh), castName, keys.join(","), this.stageLight, castSig].join("|");
+    if (!this.dockCache || this.dockCache.key !== key) {
+      const t0 = Date.now();
+      const built = stageBuild(S, cast, zw, zh, { dock: true, keys: keys, tick: this.tick, say_every: this.rules.place.nofar.say_every,
+        nofar: this.rules.nofar, words: this.rules.words, light: this.stageLight });
+      this.dockCache = { key: key, built: built };
+      this.noteBuild(this.sceneName, Date.now() - t0, built.images);
+    }
+    return this.dockCache.built;
+  }
+
+  // miniZone: the size of the world under the head row: the block's width, the scene's own aspect (a place is 16:9),
+  // never higher than what the head row leaves.
+  miniZone() {
+    const zw = Math.floor(this.zoneW);
+    const asp = this.scene && this.scene.kind === "stage" && this.scene.data ? this.scene.data.design.h / this.scene.data.design.w : 9 / 16;
+    const zh = Math.min(Math.floor(zw * asp), Math.floor(this.zoneH - DOCK_HEAD_H));
+    return { zw: zw, zh: zh };
+  }
+
+  // miniStats: what the world draws now, for the tests: the kind, the width of the picture, the block width, the
+  // font size of every text drawn and the size of every image drawn.
+  miniStats() {
+    const kind = this.miniKind();
+    const out = { kind: this.dockShows() ? kind : kind === "none" ? "none" : "", items: 0, w: 0, blockW: Math.floor(this.zoneW), texts: [], imgs: [] };
+    if (!this.dockShows()) return out;
+    const z = this.miniZone();
+    if (!(z.zw > 0 && z.zh >= DOCK_MIN_H)) return out;
+    const kept = this.dockKept(z.zw, z.zh);
+    out.w = z.zw;
+    for (const it of kept.items) {
+      if (!this.dockItemOk(it, kept.scale)) continue;
+      out.items++;
+      if (it.t === "text" || it.t === "bubble" || it.t === "plate") {
+        const px = this.dockTextPx(it, kept.scale);
+        if (px > 0) out.texts.push(px);
+      }
+      if (it.t === "img" || it.t === "mask") out.imgs.push([Math.floor(it.w * kept.scale), Math.floor(it.h * kept.scale)]);
+    }
+    return out;
+  }
+
+  // writeStatus: the world status for the burn line (run B49): the agent counts, the build figures and the source,
+  // as the old dock foot said them. Written to the shared slot znd.world.status only when it changed.
+  writeStatus() {
+    if (checking() || !this.rules || !this.state) return;
+    const lines = this.countLine(agents() || []);
+    const parts = lines[lines.length - 1].split("  |  ");
+    const status = { agents: parts[0], working: parts[1], need: parts[2], build: parts.slice(3).join("  |  "), source: this.demoOn() ? "" : this.sourceLine() + (this.sceneNote ? "  |  " + this.sceneNote : "") };
+    const sig = JSON.stringify(status);
+    if (sig === this.statusSig) return;
+    this.statusSig = sig;
+    setShared("znd.world.status", status);
+  }
+
+  // dockStep: one step of the dock timer (every DOCK_TICK_MS). Nothing while Herdr is hidden; the setting every
+  // DOCK_MODE_EVERY steps (a change moves the block); the status for the burn line every step (written on a change);
+  // the data every DOCK_DATA_EVERY steps while the world shows; a redraw only when the cast changed. True when the
+  // world was stepped.
   async dockStep(cx) {
     if (!this.dockVisible()) return false;
-    // The setting is read while the stage is hidden too, else "Only on World" could never be left (B48.3 finding 3).
-    if (this.scene && this.scene.kind === "stage" && !this.dockShows()) {
-      this.dockSteps++;
-      if (this.dockSteps % DOCK_MODE_EVERY === 0) {
-        this.dockMode = (await this.readSkinSettings()).dock;
-        if (this.dockShows()) cx.notify();
-      }
-      return false;
-    }
-    if (!this.dockShows()) return false;
     this.dockSteps++;
     let draw = false;
     if (this.dockSteps % DOCK_MODE_EVERY === 0) {
       const before = this.dockMode;
       this.dockMode = (await this.readSkinSettings()).dock;
-      if (this.dockMode !== before) draw = true;
+      if (this.dockMode !== before) {
+        this.applyDockMode();
+        draw = true;
+      }
+    }
+    this.writeStatus();
+    if (!this.dockShows()) {
+      if (draw) cx.notify();
+      return false;
     }
     if (this.dockSteps % DOCK_DATA_EVERY === 0 && (await this.tickData())) draw = true;
     const sig = this.dockCastSig();
@@ -3894,7 +4034,6 @@ export default class Station extends View {
     this.resetScene();
     const child = this.keptView("world");
     setShared(VIEW_SLOT, child);
-    setShared("znd.world.dock", "1");
     run("layout.select", { stack: "body", child: "cockpit" });
     run("layout.select", { stack: "centre", child: child });
     run("layout.select", { stack: "panels", child: "panel-world" });
@@ -3910,12 +4049,11 @@ export default class Station extends View {
     if (clicks >= 2) this.openTerminal(a);
   }
 
-  // renderDock: the dock block. With the stage shown it is the small world on top (the scene's own aspect, the dock
-  // width) and the inspector below; else the inspector alone. The 400 px of the dock stay (run B47).
-  renderDock(cx) {
-    const body = this.renderInspector(cx);
-    const S = this.scene.data;
-    const root = v_flex().id("dock-root").size_full().bg(this.tok("surface_raised"))
+  // renderMini: the dock-world block: a head row (the scene title left, a quiet Centre button right) and under it the
+  // small world of the scene in use, as wide as the block. A scene of the old kind rooms says so in one line.
+  renderMini(cx) {
+    const r = this.rules;
+    const root = v_flex().id("mini-root").size_full().bg(this.tok("surface_raised"))
       .on_size_change((size, cx2) => {
         if (Math.abs(size.width - this.zoneW) >= 1 || Math.abs(size.height - this.zoneH) >= 1) {
           this.zoneW = size.width;
@@ -3923,22 +4061,34 @@ export default class Station extends View {
           cx2.notify();
         }
       });
-    const zw = Math.floor(this.zoneW);
-    const zh = Math.min(Math.floor((zw * S.design.h) / S.design.w), Math.floor(this.zoneH - this.rules.inspector_height_px));
-    if (zw > 0 && zh >= DOCK_MIN_H) root.child(this.renderDockStage(zw, zh));
-    return root.child(div().flex_1().min_h(0).overflow_hidden().child(body));
+    const title = this.scene ? this.scene.title || this.sceneName : "";
+    root.child(h_flex().h(DOCK_HEAD_H).flex_none().items_center().px(8).gap(8)
+      .child(div().id("mini-title").flex_1().min_w(0).truncate().tooltip(title).when(true, (el) => textUi(el, r.style, 12, this.tok("text_muted"))).child(title))
+      .child(this.button("dock-centre", r.words.centre, () => this.dockToCentre())));
+    const kind = this.miniKind();
+    if (kind === "none") {
+      return root.child(div().id("mini-none").px(8).py(4).when(true, (el) => textUi(el, r.style, 12, this.tok("text_dim"))).child(r.words.mini_none));
+    }
+    if (!this.dockShows()) return root;
+    const z = this.miniZone();
+    if (z.zw > 0 && z.zh >= DOCK_MIN_H) root.child(this.renderDockWorld(z.zw, z.zh));
+    return root;
   }
 
-  // renderDockStage: the stage at the dock's size, built once per data tick in its own cache. Text under 9 px is not
-  // drawn; the state colours, the needs-you lamp and the signs' colours always are.
-  renderDockStage(zw, zh) {
+  // renderDockWorld: the picture at the block's size, built once per data tick in its own cache. Text under 9 px and
+  // images under 1 px are not drawn; the state colours, the needs-you lamp and the signs' colours always are.
+  renderDockWorld(zw, zh) {
     const root = div().id("dock-stage").relative().w(zw).h(zh).flex_none().overflow_hidden().bg(this.tok("surface"));
     const layer = div().absolute().left(0).top(0).w(zw).h(zh);
     try {
       const kept = this.dockKept(zw, zh);
       this.dockDraw = true;
+      // The small world draws a place built at a whole scale with one fractional factor: the files follow the whole
+      // scale (run B49).
+      this.dockFileScale = kept.fileScale || 0;
       try {
         for (const it of kept.items) {
+          if (!this.dockItemOk(it, kept.scale)) continue;
           const el = this.placeItem(it, kept.scale);
           if (el) layer.child(el);
         }
@@ -3950,8 +4100,7 @@ export default class Station extends View {
       console.log(why);
       return root.child(div().absolute().left(8).top(8).when(true, (el) => textUi(el, this.rules.style, 12, this.tok("warn"))).child(why));
     }
-    root.child(layer);
-    return root.child(div().absolute().top(4).right(4).child(this.button("dock-centre", this.rules.words.centre, () => this.dockToCentre())));
+    return root.child(layer);
   }
 
   renderInspector(_cx) {
@@ -3968,16 +4117,6 @@ export default class Station extends View {
       this.stripSeq++;
       this.strip = emptyStrip();
     }
-    // Two rows, each with its hover: the counts, then the source (R8).
-    const countRow = r.inspector_count_row_px;
-    const lines = this.countLine(list);
-    // "scene <name> could not be read" joins the source row while a pick fell back to the
-    // Station scene, so the count block says why the room looks as it does (rule 20).
-    const source = this.sourceLine() + (this.sceneNote ? "  |  " + this.sceneNote : "");
-    // The demo cast shows two rows (the warning, the counts) and no source row: the demo reads no
-    // sessions. Otherwise the counts and the source. The block stays two rows high either way.
-    const rows = lines.length > 1 ? lines : lines.concat([source]);
-    const counts = rows.reduce((box2, text) => box2.child(fitCell(countRow, div().flex_1().min_w(0).truncate().when(true, (el) => textMono(el, this.rules.style, 11, this.tok("text_dim"))).tooltip(text).child(text))), v_flex().h(countRow * 2).flex_none());
     const box = v_flex().id("inspector-root").size_full().bg(this.tok("surface_raised")).px(10).py(4)
       .track_focus(this.focus)
       .on_key_down((e, cx) => {
@@ -3989,11 +4128,10 @@ export default class Station extends View {
       // needed you longest (R9, F4). With nobody waiting, an empty-desk selection keeps the
       // hint and a bare view shows the counts only.
       const longest = longestWaiting(list);
-      if (longest) return this.renderLongest(box, longest, row, counts);
+      if (longest) return this.renderLongest(box, longest, row);
       return box
         .when(!!sel, (el) => el.child(div().h(row).flex_none().flex().items_center().when(true, (el) => textUi(el, this.rules.style, 13, this.tok("text"))).child(this.rules.words.select_hint)))
-        .child(div().flex_1())
-        .child(counts);
+        .child(div().flex_1());
     }
     const st = r.states[a.status] || r.states.idle;
     const where = this.deskOf(a);
@@ -4014,13 +4152,12 @@ export default class Station extends View {
         .when(!!ctx, (el) => el.child(div().flex_1().min_w(0).truncate().when(true, (el) => textUi(el, this.rules.style, 12, this.tok(ctx.warn ? "warn" : "text_muted"))).tooltip(ctx.tip).child(ctx.text))))
       .child(text(a.title || "", 12, "text_muted"))
       .child(this.strip.phase !== "empty" ? this.renderStrip(row) : this.renderQuestion(a, row))
-      .child(div().flex_1())
-      .child(counts);
+      .child(div().flex_1());
   }
 
   // renderLongest: the block of the agent that has needed you longest, when no desk is
   // selected: its name, how long, and Open terminal (R9). It is not a selection.
-  renderLongest(box, a, row, counts) {
+  renderLongest(box, a, row) {
     const r = this.rules;
     const where = this.deskOf(a);
     const name = where.desk ? deskName(where.desk, r.words.no_name) : r.words.no_name;
@@ -4033,8 +4170,7 @@ export default class Station extends View {
         .when(!!age, (el) => el.child(div().when(true, (el) => textMono(el, this.rules.style, 12, this.tok("text_dim"))).child(age))))
       .child(h_flex().h(row).flex_none().items_center().gap(8)
         .child(this.button("btn-open", r.words.open_terminal, () => this.openTerminal(a))))
-      .child(div().flex_1())
-      .child(counts);
+      .child(div().flex_1());
   }
 
   // renderQuestion: three rows. The question belongs to a desk that needs you; any other

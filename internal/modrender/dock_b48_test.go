@@ -1,7 +1,7 @@
 package modrender
 
-// Run B48, turn B48.2: the world in the dock. The dock block of the Station mod (view inspector) draws a small
-// stage above the inspector. The cases run in the render harness with the demo casts one and seven.
+// Run B48 and B49: the small world. The dock block dock-world of the Station mod (view mini) draws the world of the
+// scene in use, with a head row and a Centre button. The cases run in the render harness with the demo casts.
 
 import (
 	"encoding/json"
@@ -52,7 +52,7 @@ func runDock(t *testing.T, c dockCase) actResult {
 	return r
 }
 
-var dockSizes = []map[string]int{{"width": 400, "height": 700}, {"width": 400, "height": 700}, {"width": 400, "height": 700}}
+var dockSizes = []map[string]int{{"width": 400, "height": 248}, {"width": 400, "height": 248}, {"width": 400, "height": 248}}
 
 const dockSettle = `await new Promise((r) => setTimeout(r, 60)); host.renderIds();`
 
@@ -83,7 +83,7 @@ func TestDockWorldRendersInFiveStatesWithBothCasts(t *testing.T) {
 	for _, scene := range []string{"building-site-v2", "orbital-yard"} {
 		for _, cast := range []string{"one", "seven"} {
 			for _, state := range []string{"empty", "partial", "error", "full", "loading"} {
-				r := runDock(t, dockCase{View: "inspector", State: state, Scene: scene, Sizes: dockSizes,
+				r := runDock(t, dockCase{View: "mini", State: state, Scene: scene, Sizes: dockSizes,
 					Shared: map[string]string{"znd.scene.demo": "on {now} " + cast}, Act: dockLookAct})
 				var l dockLook
 				if err := json.Unmarshal(r.Result, &l); err != nil {
@@ -101,14 +101,14 @@ func TestDockWorldRendersInFiveStatesWithBothCasts(t *testing.T) {
 	}
 }
 
-// The inspector below the stage stays: its root id is still there with the stage drawn.
-func TestDockWorldKeepsTheInspector(t *testing.T) {
-	r := runDock(t, dockCase{View: "inspector", State: "full", Scene: "building-site-v2", Sizes: dockSizes,
+// The mini view holds the world and the Centre button; the inspector is not in it (run B49).
+func TestDockWorldHasCentreAndNoInspector(t *testing.T) {
+	r := runDock(t, dockCase{View: "mini", State: "full", Scene: "building-site-v2", Sizes: dockSizes,
 		Shared: map[string]string{"znd.scene.demo": "on {now} seven"}, Act: dockLookAct})
 	var l dockLook
 	_ = json.Unmarshal(r.Result, &l)
-	if l.Items == 0 || !hasID(l.Ids, "inspector-root") || !hasID(l.Ids, "dock-centre") {
-		t.Errorf("want the stage, inspector-root and dock-centre, got %d items, %v", l.Items, l.Ids)
+	if l.Items == 0 || !hasID(l.Ids, "dock-centre") || hasID(l.Ids, "inspector-root") {
+		t.Errorf("want the stage and dock-centre but no inspector-root, got %d items, %v", l.Items, l.Ids)
 	}
 }
 
@@ -120,7 +120,7 @@ func TestDockTimerStopsWhenHidden(t *testing.T) {
 		Ms   int  `json:"ms"`
 	}
 	for _, hidden := range []bool{false, true} {
-		r := runDock(t, dockCase{View: "inspector", State: "full", Scene: "building-site-v2", Hidden: hidden, Sizes: dockSizes,
+		r := runDock(t, dockCase{View: "mini", State: "full", Scene: "building-site-v2", Hidden: hidden, Sizes: dockSizes,
 			Shared: map[string]string{"znd.scene.demo": "on {now} seven"}, Act: act})
 		var x res
 		if err := json.Unmarshal(r.Result, &x); err != nil {
@@ -151,7 +151,7 @@ func layoutCalls(r actResult) []string {
 // Centre opens the full world in the centre, as the rail does (the view before is kept); To dock goes back to
 // the kept view and keeps the world panel in the dock.
 func TestDockSwapButtonsCallTheRightLayoutCommands(t *testing.T) {
-	r := runDock(t, dockCase{View: "inspector", State: "full", Sizes: dockSizes, Shared: map[string]string{"znd.view": "terminals"},
+	r := runDock(t, dockCase{View: "mini", State: "full", Sizes: dockSizes, Shared: map[string]string{"znd.view": "terminals"},
 		Act: dockSettle + `inst.dockToCentre(); return { view: host.shared("znd.view"), before: host.shared("znd.view.before") };`})
 	got := strings.Join(layoutCalls(r), ",")
 	if got != "body=cockpit,centre=world,panels=panel-world" {
@@ -187,7 +187,7 @@ func TestCentreWorldHasToDock(t *testing.T) {
 
 // A click on a figure selects it for the inspector without leaving the view; a double click opens its terminal.
 func TestDockClickSelectsAndDoubleClickOpens(t *testing.T) {
-	r := runDock(t, dockCase{View: "inspector", State: "full", Sizes: dockSizes, Shared: map[string]string{"znd.view": "terminals"},
+	r := runDock(t, dockCase{View: "mini", State: "full", Sizes: dockSizes, Shared: map[string]string{"znd.view": "terminals"},
 		Act: dockSettle + `const a = { address: "s1/t1/p1", space: "s1" };
 inst.dockPick(a, 1); const sel = host.shared("znd.station.selected"); const view1 = host.shared("znd.view"); const n1 = host.calls.length;
 inst.dockPick(a, 2);
@@ -209,59 +209,50 @@ return { sel: sel, view: view1, quiet: n1 === 0, opened: host.calls.map((c) => c
 	}
 }
 
-// The setting World in the dock decides whether the stage shows outside the World view.
-func TestDockSettingModes(t *testing.T) {
+// The setting Small world: Show draws the world, Hide draws none and gives the block back to the panels with
+// layout.hide (layout.show brings it back). P-R3: the layout property hidden and the commands layout.show and
+// layout.hide, from the Herdr guide of the app home (chosen by lane A, for the gate).
+func TestDockSettingShowAndHide(t *testing.T) {
 	act := dockSettle + `const out = {};
-inst.dockMode = "working"; out.working = inst.dockShows();
-inst.dockMode = "world"; out.world = inst.dockShows();
-host.setShared("znd.view", "world"); out.worldOn = inst.dockShows();
+inst.dockMode = "show"; out.show = inst.dockShows();
+inst.dockMode = "hide"; out.hide = inst.dockShows();
 return out;`
-	r := runDock(t, dockCase{View: "inspector", State: "full", Scene: "building-site-v2", Sizes: dockSizes, Shared: map[string]string{"znd.view": "terminals", "znd.scene.demo": "on {now} one"}, Act: act})
-	var x struct{ Working, World, WorldOn bool }
+	r := runDock(t, dockCase{View: "mini", State: "full", Scene: "building-site-v2", Sizes: dockSizes, Shared: map[string]string{"znd.scene.demo": "on {now} one"}, Act: act})
+	var x struct{ Show, Hide bool }
 	if err := json.Unmarshal(r.Result, &x); err != nil {
 		t.Fatal(err)
 	}
-	if !x.Working || x.World || !x.WorldOn {
-		t.Errorf("modes: %+v, want working shows, world hides outside World, shows on World", x)
+	if !x.Show || x.Hide {
+		t.Errorf("modes: %+v, want Show draws and Hide does not", x)
 	}
 }
 
-// Repair of B48.3 findings 2 and 3: after To dock the stage keeps showing in mode "world" (the dock world is the
-// panel chosen), and a setting change is read while the stage is hidden.
-func TestDockToDockKeepsStageInWorldMode(t *testing.T) {
-	act := dockSettle + `inst.dockMode = "world"; inst.goToDock(); return { shows: inst.dockShows(), slot: host.shared("znd.world.dock") };`
-	r := runDock(t, dockCase{View: "inspector", State: "full", Scene: "building-site-v2", Sizes: dockSizes,
-		Shared: map[string]string{"znd.view": "world", "znd.view.before": "terminals", "znd.scene.demo": "on {now} one"}, Act: act})
-	var x struct {
-		Shows bool
-		Slot  string
-	}
-	if err := json.Unmarshal(r.Result, &x); err != nil {
-		t.Fatal(err)
-	}
-	if !x.Shows || x.Slot != "1" {
-		t.Errorf("after To dock in mode world: %+v, want the stage shown and the slot set", x)
-	}
-}
-
-func TestDockStepReadsSettingWhileStageHidden(t *testing.T) {
-	act := dockSettle + `inst.dockMode = "world";
-inst.readSkinSettings = async () => ({ dock: "working" });
+// A change of the setting is read on the timer and moves the block: Hide calls layout.hide, Show calls layout.show,
+// each for the block dock-world, and only on a change.
+func TestDockStepMovesTheBlockOnASettingChange(t *testing.T) {
+	act := dockSettle + `inst.dockMode = "show";
+inst.readSkinSettings = async () => ({ dock: "hide" });
 inst.dockSteps = inst.constructor.__eval("DOCK_MODE_EVERY") - 1;
-const before = inst.dockShows();
 await inst.dockStep(cx);
-return { before: before, mode: inst.dockMode, after: inst.dockShows() };`
-	r := runDock(t, dockCase{View: "inspector", State: "full", Scene: "building-site-v2", Sizes: dockSizes,
-		Shared: map[string]string{"znd.view": "terminals", "znd.scene.demo": "on {now} one"}, Act: act})
+const afterHide = host.calls.filter((c) => c.name === "layout.hide" || c.name === "layout.show").map((c) => c.name + ":" + c.args.id);
+inst.readSkinSettings = async () => ({ dock: "show" });
+inst.dockSteps = inst.constructor.__eval("DOCK_MODE_EVERY") - 1;
+await inst.dockStep(cx);
+inst.dockSteps = inst.constructor.__eval("DOCK_MODE_EVERY") - 1;
+await inst.dockStep(cx);
+const all = host.calls.filter((c) => c.name === "layout.hide" || c.name === "layout.show").map((c) => c.name + ":" + c.args.id);
+return { afterHide: afterHide, all: all, mode: inst.dockMode };`
+	r := runDock(t, dockCase{View: "mini", State: "full", Scene: "building-site-v2", Sizes: dockSizes, Live: true,
+		Shared: map[string]string{"znd.scene.demo": "on {now} one"}, Act: act})
 	var x struct {
-		Before bool
-		Mode   string
-		After  bool
+		AfterHide []string
+		All       []string
+		Mode      string
 	}
 	if err := json.Unmarshal(r.Result, &x); err != nil {
 		t.Fatal(err)
 	}
-	if x.Before || x.Mode != "working" || !x.After {
-		t.Errorf("setting pickup: %+v, want hidden, then mode working and shown", x)
+	if strings.Join(x.AfterHide, ",") != "layout.hide:dock-world" || strings.Join(x.All, ",") != "layout.hide:dock-world,layout.show:dock-world" || x.Mode != "show" {
+		t.Errorf("hide calls %v, all calls %v, mode %q", x.AfterHide, x.All, x.Mode)
 	}
 }

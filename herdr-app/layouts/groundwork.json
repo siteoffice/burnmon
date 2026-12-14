@@ -182,80 +182,94 @@
                       "content": { "mod": "next-move", "props": { "view": "rail" } }
                     },
                     {
-                      "id": "panels",
-                      "type": "stack",
-                      "active": "panel-waits",
-                      "background": "chrome",
+                      "id": "side-col",
+                      "type": "column",
+                      "divider": { "width": 1, "color": "border" },
+                      "resizable": false,
                       "children": [
                         {
-                          "id": "panel-waits",
-                          "type": "block",
-                          "content": { "mod": "next-move", "props": { "view": "panel" } }
+                          "id": "panels",
+                          "type": "stack",
+                          "active": "panel-waits",
+                          "background": "chrome",
+                          "children": [
+                            {
+                              "id": "panel-waits",
+                              "type": "block",
+                              "content": { "mod": "next-move", "props": { "view": "panel" } }
+                            },
+                            {
+                              "id": "panel-burn",
+                              "type": "block",
+                              "content": { "mod": "burn", "props": { "view": "panel" } }
+                            },
+                            {
+                              "id": "panel-git",
+                              "type": "block",
+                              "content": { "mod": "git", "props": { "view": "panel" } }
+                            },
+                            {
+                              "id": "panel-rules",
+                              "type": "block",
+                              "content": { "mod": "rules", "props": { "view": "panel" } }
+                            },
+                            {
+                              "id": "panel-skills",
+                              "type": "block",
+                              "content": { "mod": "skills", "props": { "view": "panel" } }
+                            },
+                            {
+                              "id": "panel-machine",
+                              "type": "block",
+                              "content": { "mod": "machine", "props": { "view": "panel" } }
+                            },
+                            {
+                              "id": "panel-files",
+                              "type": "block",
+                              "content": { "mod": "znd-files", "props": { "view": "panel" } }
+                            },
+                            {
+                              "id": "panel-review",
+                              "type": "block",
+                              "content": { "mod": "git", "props": { "view": "review-panel" } }
+                            },
+                            {
+                              "id": "panel-plan",
+                              "type": "block",
+                              "content": { "mod": "plan", "props": { "view": "panel" } }
+                            },
+                            {
+                              "id": "panel-pass",
+                              "type": "block",
+                              "content": { "mod": "hub-pass", "props": { "view": "panel" } }
+                            },
+                            {
+                              "id": "panel-run",
+                              "type": "block",
+                              "content": { "mod": "run", "props": { "view": "panel" } }
+                            },
+                            {
+                              "id": "panel-soon",
+                              "type": "block",
+                              "content": { "mod": "next-move", "props": { "view": "soon" } }
+                            },
+                            {
+                              "id": "panel-world",
+                              "type": "block",
+                              "content": { "mod": "station", "props": { "view": "inspector" } }
+                            },
+                            {
+                              "id": "panel-theme",
+                              "type": "block",
+                              "content": { "mod": "station", "props": { "view": "skins" } }
+                            }
+                          ]
                         },
                         {
-                          "id": "panel-burn",
+                          "id": "dock-world",
                           "type": "block",
-                          "content": { "mod": "burn", "props": { "view": "panel" } }
-                        },
-                        {
-                          "id": "panel-git",
-                          "type": "block",
-                          "content": { "mod": "git", "props": { "view": "panel" } }
-                        },
-                        {
-                          "id": "panel-rules",
-                          "type": "block",
-                          "content": { "mod": "rules", "props": { "view": "panel" } }
-                        },
-                        {
-                          "id": "panel-skills",
-                          "type": "block",
-                          "content": { "mod": "skills", "props": { "view": "panel" } }
-                        },
-                        {
-                          "id": "panel-machine",
-                          "type": "block",
-                          "content": { "mod": "machine", "props": { "view": "panel" } }
-                        },
-                        {
-                          "id": "panel-files",
-                          "type": "block",
-                          "content": { "mod": "znd-files", "props": { "view": "panel" } }
-                        },
-                        {
-                          "id": "panel-review",
-                          "type": "block",
-                          "content": { "mod": "git", "props": { "view": "review-panel" } }
-                        },
-                        {
-                          "id": "panel-plan",
-                          "type": "block",
-                          "content": { "mod": "plan", "props": { "view": "panel" } }
-                        },
-                        {
-                          "id": "panel-pass",
-                          "type": "block",
-                          "content": { "mod": "hub-pass", "props": { "view": "panel" } }
-                        },
-                        {
-                          "id": "panel-run",
-                          "type": "block",
-                          "content": { "mod": "run", "props": { "view": "panel" } }
-                        },
-                        {
-                          "id": "panel-soon",
-                          "type": "block",
-                          "content": { "mod": "next-move", "props": { "view": "soon" } }
-                        },
-                        {
-                          "id": "panel-world",
-                          "type": "block",
-                          "content": { "mod": "station", "props": { "view": "inspector" } }
-                        },
-                        {
-                          "id": "panel-theme",
-                          "type": "block",
-                          "content": { "mod": "station", "props": { "view": "skins" } }
+                          "size": { "px": 248 },
+                          "content": { "mod": "station", "props": { "view": "mini" } }
                         }
                       ]
                     }

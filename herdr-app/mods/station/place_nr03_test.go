@@ -180,9 +180,9 @@ func TestPlaceNR03CountLinesAreTwoRows(t *testing.T) {
 	if !strings.Contains(demo, "return [this.rules.place.words.demo_line, [") {
 		t.Errorf("the demo branch of countLine must return the demo line and the counts as two array entries")
 	}
-	ins := funcBody(t, src, "\n  renderInspector(")
-	if !strings.Contains(ins, "const rows = ") {
-		t.Errorf("renderInspector must build the count rows from the lines")
+	// Run B49: the rows left the inspector; the status for the burn line takes the last line (the counts).
+	if !strings.Contains(funcBody(t, src, "\n  writeStatus("), "lines[lines.length - 1]") {
+		t.Errorf("writeStatus must take the counts from the last line of countLine")
 	}
 }
 

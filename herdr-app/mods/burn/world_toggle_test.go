@@ -120,24 +120,12 @@ func TestWorldButtonBackWithoutKeptView(t *testing.T) {
 	}
 }
 
-// The label reads "World" (the key stays world_view) and the button shows its pressed look while the
-// world view shows.
-func TestWorldButtonLabelAndPressedLook(t *testing.T) {
-	r := loadDA05(t)
-	if r.Words.WorldView != "World" {
-		t.Errorf("world_view = %q, want World", r.Words.WorldView)
-	}
+// Run B49: the World button left the burn line. The rail entry World and Centre in the dock block do the same.
+func TestBurnLineHasNoWorldButton(t *testing.T) {
 	src := readFile(t, "main.js")
 	line := fnSlice(t, src, "  renderLine(cx) {", "\n  // renderStrip is")
-	at := strings.Index(line, `this.button("line-world"`)
-	if at < 0 {
-		t.Fatal("renderLine has no line-world button")
-	}
-	btn := line[at:]
-	for _, need := range []string{"w.world_view", "this.pressWorld()", `shared("znd.view") === "world"`, `this.tok("surface_selected")`} {
-		if !strings.Contains(btn, need) {
-			t.Errorf("the World button lacks %q", need)
-		}
+	if strings.Contains(line, `this.button("line-world"`) || strings.Contains(line, "this.pressWorld()") {
+		t.Error("the burn line still has the World button")
 	}
 }
 

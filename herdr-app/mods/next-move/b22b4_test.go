@@ -117,43 +117,38 @@ func TestB22b4ThemeSettingsTwoPresses(t *testing.T) {
 	}
 }
 
-// World (run B48, repair of finding 1): first press the world panel in the dock only, second press the world
-// view in the centre, third press back to the view before it and the panel before it.
+// World (run B49): one press opens the centre world and the world panel in the dock, the next press goes back to
+// the view before it and the panel before it. The small world is always in the dock, so there is no dock-only step.
 func TestB22b4WorldTwoPresses(t *testing.T) {
-	calls, st := runRail(t, `press(SETTINGS); press(WORLD); if (store["znd.view"] !== "settings") throw new Error("first press moved the centre"); press(WORLD); if (store["znd.view"] !== "world") throw new Error("second press"); press(WORLD);`)
+	calls, st := runRail(t, `press(SETTINGS); press(WORLD); if (store["znd.view"] !== "world") throw new Error("first press"); press(WORLD);`)
 	// Back ends with the dock panel put back (run B42, finding F1).
 	if st["znd.view"] != "settings" || lastCall(calls) != "layout.select panels=panel-waits" {
 		t.Errorf("view=%q last=%q, want back to settings", st["znd.view"], lastCall(calls))
 	}
-	if st["znd.world.dock"] != "" {
-		t.Errorf("znd.world.dock=%q after back, want empty", st["znd.world.dock"])
-	}
 }
 
-// The first World press shows the dock world and leaves the centre alone.
-func TestB48WorldFirstPressIsDockOnly(t *testing.T) {
+// The first World press shows the centre world and the world panel (the inspector) at once.
+func TestB49WorldOnePressOpensCentreAndPanel(t *testing.T) {
 	calls, st := runRail(t, `press(WORLD);`)
-	if got := strings.Join(calls, ";"); got != "layout.select body=cockpit;layout.select panels=panel-world" {
-		t.Errorf("first press calls %q", got)
+	if got := strings.Join(calls, ";"); got != "layout.select body=cockpit;layout.select centre=world;layout.select panels=panel-world" {
+		t.Errorf("one press calls %q", got)
 	}
-	if st["znd.world.dock"] != "1" || st["znd.view"] != undefinedView {
-		t.Errorf("dock=%q view=%q, want 1 and no view change", st["znd.world.dock"], st["znd.view"])
+	if st["znd.view"] != "world" {
+		t.Errorf("view=%q, want world", st["znd.view"])
 	}
-	// Another panel in the dock ends the dock world, so the next World press is a first press again.
-	calls, _ = runRail(t, `press(WORLD); press(RULES); press(WORLD);`)
-	if got := strings.Join(calls[len(calls)-2:], ";"); got != "layout.select body=cockpit;layout.select panels=panel-world" {
-		t.Errorf("World after another panel: %q", got)
+	if _, ok := st["znd.world.dock"]; ok {
+		t.Error("the slot znd.world.dock is gone, the small world is always shown")
 	}
 }
 
 // F2 (run B42): World is a centre child, so the banner opening a panel changes the dock only. The view stays
 // the world view, and the next World press goes back to the view kept before it.
 func TestB22b4BannerPanelBesideWorldView(t *testing.T) {
-	_, st := runRail(t, `press(SETTINGS); press(WORLD); press(WORLD); t.showPanel("waits", "panel-waits");`)
+	_, st := runRail(t, `press(SETTINGS); press(WORLD); t.showPanel("waits", "panel-waits");`)
 	if st["znd.view"] != "world" {
 		t.Errorf("after the banner press view=%q, want the world view to keep showing", st["znd.view"])
 	}
-	calls, st := runRail(t, `press(SETTINGS); press(WORLD); press(WORLD); t.showPanel("waits", "panel-waits"); press(WORLD);`)
+	calls, st := runRail(t, `press(SETTINGS); press(WORLD); t.showPanel("waits", "panel-waits"); press(WORLD);`)
 	if st["znd.view"] != "settings" || lastCall(calls) != "layout.select panels=panel-waits" {
 		t.Errorf("view=%q last=%q, want back to settings", st["znd.view"], lastCall(calls))
 	}

@@ -119,8 +119,8 @@ func TestDA03T1LayoutTree(t *testing.T) {
 	if c := by["cockpit"]; c.Type != "row" || daKids(c) != "units-col,main" || parent["cockpit"] != "body" {
 		t.Errorf("cockpit = %s children %s, want a row of units-col,main", c.Type, daKids(c))
 	}
-	if m := by["main"]; daKids(m) != "work,side" || parent["work"] != "main" || parent["rail"] != "side" || parent["panels"] != "side" {
-		t.Errorf("main children %s, want work,side with rail and panels inside side", daKids(m))
+	if m := by["main"]; daKids(m) != "work,side" || parent["work"] != "main" || parent["rail"] != "side" || parent["side-col"] != "side" || parent["panels"] != "side-col" || parent["dock-world"] != "side-col" {
+		t.Errorf("main children %s, want work,side with the rail and the column side-col (panels, dock-world) inside side", daKids(m))
 	}
 	if w := by["work"]; w.Type != "column" || daKids(w) != "tabs,centre" {
 		t.Errorf("work = %s children %s, want a column of tabs,centre", w.Type, daKids(w))

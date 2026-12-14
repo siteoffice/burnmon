@@ -63,6 +63,8 @@
   "line_char_px": 7,
   "line_slots": ["bar5", "barWeek", "eur", "sessions", "source", "fixed"],
   "line_cut": ["source", "eur"],
+  "status_cut": ["build", "source", "counts"],
+  "status_sep": "  |  ",
   "words": {
     "panel_label": "BURN",
     "line_label": "BURN",

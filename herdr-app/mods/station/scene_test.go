@@ -239,8 +239,8 @@ func TestSceneLoaderInMainJS(t *testing.T) {
 	if !strings.Contains(r.Words["scene_unreadable"], "{name}") {
 		t.Errorf("rules.json words.scene_unreadable = %q, want a text with {name}", r.Words["scene_unreadable"])
 	}
-	if !strings.Contains(fnBody(t, src, "renderInspector(_cx) {"), "this.sceneNote") {
-		t.Error("the inspector's source row does not show the scene note (rule 20)")
+	if !strings.Contains(fnBody(t, src, "writeStatus() {"), "this.sceneNote") {
+		t.Error("the status source does not show the scene note (rule 20)")
 	}
 	room := fnBody(t, src, "  renderRoom(")
 	for _, need := range []string{"renderWall(", "showPlant", "wallH"} {

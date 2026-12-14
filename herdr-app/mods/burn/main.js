@@ -145,6 +145,34 @@ function lineSlots(rules, room, widths) {
   return { shown: rules.line_slots.filter((k) => hidden.indexOf(k) < 0), hidden: hidden };
 }
 
+// lineStatus: the world status of the Station at the right end of the burn line (run B49). status is the shared
+// value znd.world.status ({agents, working, build, source}, all texts). The parts show in the order counts, source,
+// build; when they are wider than room the build figures go first, then the source, then the agent counts
+// (rules.status_cut). The needs-you count is not here: it stays in the sessions slot, which is never cut. Widths are
+// estimates from the text length (line_char_px), as in lineSlots.
+function lineStatus(rules, status, room) {
+  if (!status) return { text: "", shown: [], hidden: [] };
+  const cp = rules.line_char_px;
+  const sep = rules.status_sep;
+  const texts = {
+    counts: [status.agents, status.working].filter((x) => x).join(sep),
+    source: status.source || "",
+    build: status.build || "",
+  };
+  const order = ["counts", "source", "build"].filter((k) => texts[k]);
+  const width = (k) => (texts[k].length + sep.length) * cp;
+  const hidden = [];
+  let total = order.reduce((n, k) => n + width(k), 0);
+  for (const k of rules.status_cut) {
+    if (total > room && order.indexOf(k) >= 0) {
+      total -= width(k);
+      hidden.push(k);
+    }
+  }
+  const shown = order.filter((k) => hidden.indexOf(k) < 0);
+  return { text: shown.map((k) => texts[k]).join(sep), shown: shown, hidden: hidden };
+}
+
 // lineState: the burn line in five states (run B38). No data and an error: BurnMon Dev is closed (with what to do).
 // No data yet: "reading BurnMon". No session: "No sessions". A missing 5 h or week figure: the part that is not
 // measured. Else full. n is the number of sessions Herdr lists, nowMs the time of the draw.
@@ -178,11 +206,11 @@ function lineRoom(rules, winW, zoom) {
   return winW / z - 2 * rules.line.pad - 8 * rules.line.gap;
 }
 
-// lineFixedPx: the estimated px of the parts that never give way: the two buttons and gaps, the BURN label, the text
+// lineFixedPx: the estimated px of the parts that never give way: the gaps, the BURN label, the text
 // of a missing 5 h or week figure and the closed sentence (estimate from the text length, line_char_px a character).
 function lineFixedPx(rules, label, parts, closed) {
   const cp = rules.line_char_px;
-  return 2 * 80 + 2 * rules.line.gap + (String(label).length + String(parts).length + String(closed).length) * cp;
+  return 2 * rules.line.gap + (String(label).length + String(parts).length + String(closed).length) * cp;
 }
 
 // stateWord is the word of a stage, from rules.json (UI rule 15); a stage the
@@ -1022,15 +1050,8 @@ export default class Burn extends View {
     const bar = h_flex().size_full().items_center().gap(r.line.gap).px(r.line.pad).bg(this.tok("surface"))
       .on_size_change((size, cx2) => { if (Math.abs(size.width - this.lineW) >= 1) { this.lineW = size.width; cx2.notify(); } })
       .child(this.label(w.line_label));
-    // The skin name opens the theme picker, "World" toggles the Station floor. Off in the demo. Nothing else sits on the right.
-    const buttons = [
-      div().flex_1().min_w(0),
-      this.button("line-skin", demo ? dm.skin : this.skinLabel(), () => this.showThemes(), !demo, true, w.demo).tooltip(demo ? w.demo : w.skin_tip),
-      // The World button shows its pressed look while the world view shows.
-      this.button("line-world", w.world_view, () => this.pressWorld(), !demo, true, w.demo)
-        .when(!demo && shared("znd.view") === "world", (el) => el.bg(this.tok("surface_selected")))
-        .tooltip(demo ? w.demo : w.world_tip),
-    ];
+    // The right end: a spacer, then the world status the Station writes (run B49). The skin and World buttons are gone.
+    const tail = (used) => this.lineTail(r, demo, used || 0);
     // "<N> sessions, <M> needs you" from Herdr's agents; the second part is red while M is above 0.
     const list = agents() || [];
     const n = demo ? dm.sessions : list.length;
@@ -1038,7 +1059,7 @@ export default class Burn extends View {
     const view = demo ? { state: "full", text: "", todo: "", parts: "" } : lineState(r, st, n, now);
     if (view.state === "error" || view.state === "loading") {
       const said = view.state === "error" ? view.text + ": " + view.todo + (view.cause ? " (" + view.cause + ")" : "") : view.text;
-      return bar.child(ui(div().flex_1().min_w(0).truncate().tooltip(st.err || said), 12, view.state === "error" ? "warn" : "text_muted").child(readingText(said, this.tok("text_muted"), !this.rules.reduced_motion))).children(buttons.slice(1));
+      return bar.child(ui(div().flex_1().min_w(0).truncate().tooltip(st.err || said), 12, view.state === "error" ? "warn" : "text_muted").child(readingText(said, this.tok("text_muted"), !this.rules.reduced_motion))).child(tail());
     }
     // The 5h and week figure: the bars of the `meter` block (meterView), and for a part that is not measured the
     // words of lineState with the hover that says how to switch the meter on. The cockpit demo draws the two
@@ -1098,7 +1119,20 @@ export default class Burn extends View {
     if (fit.shown.indexOf("source") >= 0) {
       bar.child(mono(div().flex_none().tooltip(hoverText(st, st.data ? fmtExact(st.data.atMs) : "")), 12, "text_dim").child(word));
     }
-    return bar.children(buttons);
+    return bar.child(tail(fit.shown.reduce((n, k) => n + (widths[k] || 0), 0)));
+  }
+
+  // lineTail: the spacer and the world status, right aligned, in muted mono text. The room is what the other slots
+  // leave. Off in the demo (the demo reads no sessions). The full text is the hover, so a cut loses nothing.
+  lineTail(r, demo, used) {
+    const spacer = div().flex_1().min_w(0);
+    const status = demo ? null : shared("znd.world.status");
+    if (!status) return spacer;
+    const room = lineRoom(r, this.lineW || 1536, hostScale(settings)) - used;
+    const fit = lineStatus(r, status, room);
+    const full = lineStatus(r, status, 1e9).text;
+    return h_flex().flex_1().min_w(0).items_center().justify_end()
+      .child(textMono(div().id("line-status").flex_none().tooltip(full), r.style, 12, this.tok("text_dim")).child(fit.text));
   }
 
   // renderStrip is the 30 minute strip of the burn line: strip.bars bars drawn as

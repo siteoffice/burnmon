@@ -70,8 +70,8 @@ func TestDR03T11CockpitDividers(t *testing.T) {
 	if main.Type != "row" || drKidIDs(main) != "work,side" || drFlag(main) != "true" {
 		t.Errorf("main = %s %s resizable %s, want a row of work,side whose one line can be dragged", main.Type, drKidIDs(main), drFlag(main))
 	}
-	if side.Type != "row" || drKidIDs(side) != "rail,panels" || drFlag(side) != "false" || side.Size.Px != 472 {
-		t.Errorf("side = %s %s resizable %s px %d, want a fixed row of 472 px with rail,panels", side.Type, drKidIDs(side), drFlag(side), side.Size.Px)
+	if side.Type != "row" || drKidIDs(side) != "rail,side-col" || drFlag(side) != "false" || side.Size.Px != 472 {
+		t.Errorf("side = %s %s resizable %s px %d, want a fixed row of 472 px with rail,side-col", side.Type, drKidIDs(side), drFlag(side), side.Size.Px)
 	}
 	if r := get("rail"); r.Size.Px != 72 {
 		t.Errorf("rail = %d px, want 72", r.Size.Px)
