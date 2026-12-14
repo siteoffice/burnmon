@@ -27,6 +27,8 @@ var wv45Scenes = []struct{ name, script, title string }{
 	{"metro", "metro_art.py", "ZND lines"},
 	{"neon-hub", "neon_hub_art.py", "Neon hub"},
 	{"pixel-office", "pixel_office_art.py", "Pixel office"},
+	{"pixel-station", "pixel_station_art.py", "Pixel station"},
+	{"warm-office", "warm_office_art.py", "Warm office"},
 }
 
 func wv45Load(t *testing.T, name string) dn3Stage {
@@ -181,8 +183,9 @@ func TestWV45ListedAndPreviews(t *testing.T) {
 		pos[n] = i
 	}
 	if pos["cat-cafe"] < 4 || pos["comic-book"] != pos["cat-cafe"]+1 || pos["day-city"] != pos["cat-cafe"]+2 || pos["metro"] != pos["cat-cafe"]+3 ||
-		pos["neon-hub"] != pos["cat-cafe"]+4 || pos["pixel-office"] != pos["cat-cafe"]+5 {
-		t.Errorf("index.json = %v: want cat-cafe, comic-book, day-city, metro, neon-hub and pixel-office after the first four, in that order", idx.Scenes)
+		pos["neon-hub"] != pos["cat-cafe"]+4 || pos["pixel-office"] != pos["cat-cafe"]+5 ||
+		pos["pixel-station"] != pos["cat-cafe"]+6 || pos["warm-office"] != pos["cat-cafe"]+7 {
+		t.Errorf("index.json = %v: want cat-cafe, comic-book, day-city, metro, neon-hub, pixel-office, pixel-station and warm-office after the first four, in that order", idx.Scenes)
 	}
 	for _, sc := range wv45Scenes {
 		if _, ok := pos[sc.name]; !ok {

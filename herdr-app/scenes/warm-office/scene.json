@@ -1,0 +1,10 @@
+{
+ "schema": 0,
+ "name": "warm-office",
+ "kind": "stage",
+ "title": "Warm office",
+ "blurb": "A cosy office at dusk: a floor per unit, a person per agent.",
+ "preview": "preview.svg",
+ "stage": "stage.json",
+ "credits": [{"source": "drawn for ZND by tools/station_atlas/warm_office_art.py", "licence": "CC0"}]
+}
