@@ -37,3 +37,5 @@ herdr-app/mods/*/gpui-kit.d.ts
 herdr-app/mods/*/jsconfig.json
 herdr-app/mods/*/stamp.json
 tools/uicheck/uicheck
+# Python writes these next to the art scripts
+__pycache__/
