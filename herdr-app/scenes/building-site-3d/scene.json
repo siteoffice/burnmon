@@ -1,0 +1,10 @@
+{
+ "schema": 0,
+ "name": "building-site-3d",
+ "kind": "stage",
+ "title": "Building site 3D",
+ "blurb": "A 3D building site: a building per unit, a builder per agent.",
+ "preview": "preview.svg",
+ "stage": "stage.json",
+ "credits": [{"source": "drawn for ZND by tools/station_atlas/building_site_3d_art.py", "licence": "CC0"}]
+}

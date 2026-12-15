@@ -84,15 +84,15 @@ func lastWorldCall(calls []string) string {
 // A first press opens the world view exactly as the button did before.
 func TestWorldButtonFirstPressOpens(t *testing.T) {
 	calls, st := runWorld(t, `t.pressWorld();`)
-	if st["znd.view"] != "world" || strings.Join(calls, ";") != "layout.select body=cockpit;layout.select centre=world;layout.select panels=panel-world" {
-		t.Errorf("view=%q calls=%v, want world: the cockpit, the centre child world and the world panel", st["znd.view"], calls)
+	if st["znd.view"] != "world" || strings.Join(calls, ";") != "layout.select body=cockpit;layout.select centre=world" {
+		t.Errorf("view=%q calls=%v, want world: the cockpit and the centre child world, the dock panel kept", st["znd.view"], calls)
 	}
 }
 
 // From Terminals: World twice returns to Terminals and puts the keyboard in a terminal.
 func TestWorldButtonTwiceFromTerminals(t *testing.T) {
 	calls, st := runWorld(t, `t.pressWorld(); t.pressWorld();`)
-	want := "layout.select body=cockpit;layout.select centre=world;layout.select panels=panel-world;layout.select body=cockpit;layout.select centre=terminals;layout.select panels=panel-waits;focus"
+	want := "layout.select body=cockpit;layout.select centre=world;layout.select body=cockpit;layout.select centre=terminals;layout.select panels=panel-waits;focus"
 	if st["znd.view"] != "terminals" || strings.Join(calls, ";") != want {
 		t.Errorf("view=%q calls=%v, want terminals and %s", st["znd.view"], calls, want)
 	}

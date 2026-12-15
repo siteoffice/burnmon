@@ -1653,17 +1653,17 @@ export default class NextMove extends View {
 
   // pressRail: a panel entry shows its panel (the Soon panel for the ones not built). An entry with the
   // field centre, pressed a second time while its panel shows, opens that full view in the stack centre
-  // (Burn is the first user). World shows its centre child world and the world panel; Theme and Settings show
+  // (Burn is the first user). World shows its centre child world; Theme and Settings show
   // their centre child, as the dock buttons did.
   pressRail(e, cx) {
     if (e.act === "world") {
-      // One press opens the centre world with the world panel (the inspector) in the dock; the next press goes back.
+      // One press opens the centre world, the dock keeps its panel; the next press goes back. A click on a desk in
+      // the world shows the inspector (panel-world).
       // The small world itself is always in the dock block dock-world (run B49).
       this.toggleView("world", () => {
         setShared("znd.view", "world");
         run("layout.select", { stack: "body", child: "cockpit" });
         run("layout.select", { stack: "centre", child: "world" });
-        run("layout.select", { stack: "panels", child: "panel-world" });
       });
     } else if (e.act === "theme") {
       this.toggleView("themes", () => {
@@ -1709,7 +1709,7 @@ export default class NextMove extends View {
   // Terminals.
   keptView(own) {
     const v = String(shared("znd.view.before") || "terminals");
-    return v !== own && ["terminals", "settings", "burn", "git", "rules", "skills", "machine", "files", "run", "world"].indexOf(v) >= 0 ? v : "terminals";
+    return v !== own && ["terminals", "waits", "review", "plan", "hub-pass", "settings", "burn", "git", "rules", "skills", "machine", "files", "run", "world"].indexOf(v) >= 0 ? v : "terminals";
   }
 
   // backView: show the view kept before an entry's view, else Terminals.
@@ -1886,7 +1886,8 @@ export default class NextMove extends View {
     const s = this.strip;
     const box = v_flex().h(r.row_px * r.strip_rows).px(10).py(4).gap(2).border_t_1().border_color(this.tok(r.style.card.line_colour));
     if (s.phase === "empty") {
-      if (!(items || []).some((i) => this.isSpecGate(i))) return box;
+      // Nothing to confirm and nothing to pick: no strip, so no line and no empty room above the small world.
+      if (!(items || []).some((i) => this.isSpecGate(i))) return div().h(0);
       return box.child(div().when(true, (el) => textUi(el, this.rules.style, 12, this.tok("text_dim"))).child(r.empty_strip));
     }
     box.child(div().truncate().when(true, (el) => textUi(el, this.rules.style, 13, this.tok("text"))).tooltip(s.title).child(s.title));

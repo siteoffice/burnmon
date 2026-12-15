@@ -115,7 +115,7 @@ func TestWorldAndThemeKeepBannerUnitsRailDockAndBurnLine(t *testing.T) {
 		}
 	}
 	src := modSource(t, "next-move")
-	for _, need := range []string{`child: "panel-world"`, `child: "panel-theme"`, `stack: "centre", child: "world"`} {
+	for _, need := range []string{`child: "panel-theme"`, `stack: "centre", child: "world"`} {
 		if !strings.Contains(src, need) {
 			t.Errorf("next-move lacks %s", need)
 		}

@@ -200,8 +200,8 @@ func TestPlaceNR03PickerAndDefault(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := strings.Join(idx.Scenes, ",")
-	if got != "building-site-v2,orbital-yard,site-place,office,war-room,station-place,cat-cafe,comic-book,day-city,metro,neon-hub,pixel-office,pixel-station,warm-office" {
-		t.Errorf("index.json lists %q, want building-site-v2,orbital-yard,site-place,office,war-room,station-place,cat-cafe,comic-book,day-city,metro,neon-hub,pixel-office,pixel-station,warm-office", got)
+	if got != "building-site-v2,orbital-yard,site-place,office,war-room,station-place,cat-cafe,comic-book,day-city,metro,neon-hub,pixel-office,pixel-station,warm-office,evening-office-3d,daylight-city-3d,neon-hub-3d,robot-studio-3d,lighthouse-bay-3d,moon-base-3d,cat-cafe-3d,building-site-3d" {
+		t.Errorf("index.json lists %q, want building-site-v2,orbital-yard,site-place,office,war-room,station-place,cat-cafe,comic-book,day-city,metro,neon-hub,pixel-office,pixel-station,warm-office,evening-office-3d,daylight-city-3d,neon-hub-3d,robot-studio-3d,lighthouse-bay-3d,moon-base-3d,cat-cafe-3d,building-site-3d", got)
 	}
 	if _, err := os.Stat("../../scenes/site/scene.json"); err != nil {
 		t.Errorf("the rooms folder must stay in the repo: %v", err)

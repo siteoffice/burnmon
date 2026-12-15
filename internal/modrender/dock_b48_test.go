@@ -154,7 +154,7 @@ func TestDockSwapButtonsCallTheRightLayoutCommands(t *testing.T) {
 	r := runDock(t, dockCase{View: "mini", State: "full", Sizes: dockSizes, Shared: map[string]string{"znd.view": "terminals"},
 		Act: dockSettle + `inst.dockToCentre(); return { view: host.shared("znd.view"), before: host.shared("znd.view.before") };`})
 	got := strings.Join(layoutCalls(r), ",")
-	if got != "body=cockpit,centre=world,panels=panel-world" {
+	if got != "body=cockpit,centre=world" {
 		t.Errorf("Centre calls %q", got)
 	}
 	var v struct{ View, Before string }

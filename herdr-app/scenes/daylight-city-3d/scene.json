@@ -1,0 +1,10 @@
+{
+ "schema": 0,
+ "name": "daylight-city-3d",
+ "kind": "stage",
+ "title": "Daylight city 3D",
+ "blurb": "A 3D city block: a building per unit, a table per agent.",
+ "preview": "preview.svg",
+ "stage": "stage.json",
+ "credits": [{"source": "drawn for ZND by tools/station_atlas/daylight_city_3d_art.py", "licence": "CC0"}]
+}

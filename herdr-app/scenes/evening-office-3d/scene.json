@@ -1,0 +1,10 @@
+{
+ "schema": 0,
+ "name": "evening-office-3d",
+ "kind": "stage",
+ "title": "Evening office 3D",
+ "blurb": "A 3D office at dusk: a carpet per unit, a desk per agent.",
+ "preview": "preview.svg",
+ "stage": "stage.json",
+ "credits": [{"source": "drawn for ZND by tools/station_atlas/evening_office_3d_art.py", "licence": "CC0"}]
+}

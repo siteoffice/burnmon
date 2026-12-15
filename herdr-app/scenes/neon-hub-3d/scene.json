@@ -1,0 +1,10 @@
+{
+ "schema": 0,
+ "name": "neon-hub-3d",
+ "kind": "stage",
+ "title": "Neon hub 3D",
+ "blurb": "Floating 3D decks round a hub: a deck per unit, a console per agent.",
+ "preview": "preview.svg",
+ "stage": "stage.json",
+ "credits": [{"source": "drawn for ZND by tools/station_atlas/neon_hub_3d_art.py", "licence": "CC0"}]
+}

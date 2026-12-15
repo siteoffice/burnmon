@@ -1,0 +1,10 @@
+{
+ "schema": 0,
+ "name": "moon-base-3d",
+ "kind": "stage",
+ "title": "Moon base 3D",
+ "blurb": "A 3D base on the moon: a dome per unit, an astronaut per agent.",
+ "preview": "preview.svg",
+ "stage": "stage.json",
+ "credits": [{"source": "drawn for ZND by tools/station_atlas/moon_base_3d_art.py", "licence": "CC0"}]
+}

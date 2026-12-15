@@ -127,10 +127,10 @@ func TestB22b4WorldTwoPresses(t *testing.T) {
 	}
 }
 
-// The first World press shows the centre world and the world panel (the inspector) at once.
-func TestB49WorldOnePressOpensCentreAndPanel(t *testing.T) {
+// The first World press shows the centre world; the dock keeps the panel that was there.
+func TestB49WorldOnePressOpensCentreAndKeepsThePanel(t *testing.T) {
 	calls, st := runRail(t, `press(WORLD);`)
-	if got := strings.Join(calls, ";"); got != "layout.select body=cockpit;layout.select centre=world;layout.select panels=panel-world" {
+	if got := strings.Join(calls, ";"); got != "layout.select body=cockpit;layout.select centre=world" {
 		t.Errorf("one press calls %q", got)
 	}
 	if st["znd.view"] != "world" {

@@ -139,6 +139,7 @@
   },
   "inspector_height_px": 216,
   "scene_zoom": { "min": 0.5, "max": 2 },
+  "world_bar": {"h": 44, "title": "WORLD VIEW, SCENE: {title}", "counts": "{working} working, {needs} needs you, {idle} idle", "counts_words": ["{working} working", "{needs} needs you", "{done} done", "{idle} idle"], "join": ", ", "needs_tok": "state_needs_you", "back": "Back", "demo_title": ", DEMO", "demo_counts": ", demo"},
   "scene_picker_px": 36,
   "theme_foot_px": 44,
   "inspector_row_px": 24,
@@ -150,7 +151,7 @@
   ],
   "runs": ["znd waits --json", "znd answer", "znd settings set scene", "znd settings set skin", "znd settings show --json"],
   "writes": ["herdr-app/skin-current.json", "herdr-app/settings.json (the appearance key only)"],
-  "commands": ["space.select", "tab.select", "pane.focus", "pane.split", "layout.select", "app.theme", "layout.set"],
+  "commands": ["space.select", "tab.select", "pane.focus", "pane.split", "layout.select", "app.theme", "layout.set", "layout.resize"],
   "words": {
     "five_hour_week": "5 h and week: not measured",
     "no_terminal": "no terminal",
