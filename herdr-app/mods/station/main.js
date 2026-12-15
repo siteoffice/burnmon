@@ -279,6 +279,8 @@ function emptyStrip() {
 // is "station". A name that is not [a-z0-9-]{1,40}, a missing file or a broken file falls
 // back to "station" and the count line says so. The loader never throws.
 const SCENE_SLOT = "znd.scene";
+// The settings page writes "<key> <time>" here after a save, so a change shows within seconds.
+const SAVED_SLOT = "znd.settings.saved";
 // The look of a scene that has part sets: "day" or "night" fixes it for a look, "auto" or empty leaves it to
 // the settings key scene_light and the clock. A probe pane prop (light) writes it.
 const LIGHT_SLOT = "znd.scene.light";
@@ -1354,7 +1356,8 @@ function stageHutDesk(unit) {
 // cut to the bubble's length, else the state word and the age.
 function stageBubbleText(S, title, word) {
   const t = String(title || "").trim();
-  const B = S.sign || S.bubble;
+  // a place has no signs and no bubbles: its small world reads the cast only to see a change, with the whole title
+  const B = S.sign || S.bubble || {};
   if (t && (B.generic || []).indexOf(t.toLowerCase()) < 0) return S.sign ? stageCut(t, B.cut, B.mark) : t.slice(0, B.cut);
   return word;
 }
@@ -2096,6 +2099,8 @@ export default class Station extends View {
     // The stage build cache (one build per data tick), the counts of the top bar and the last build word.
     this.stageCache = null;
     this.placeCache = null;
+    this.savedDock = String(shared(SAVED_SLOT) || "");
+    this.savedLight = this.savedDock;
     this.stateH = 0;
     this.dockCache = null;
     this.dockDraw = false;
@@ -2264,8 +2269,10 @@ export default class Station extends View {
   // BurnMon Dev and the collector both off nothing is newer, so No.Far stands still.
   async tickData() {
     if (!this.rules || !this.scene) return false;
-    // a stage with part sets reads the setting scene_light again once a minute; a change redraws at once
-    if (this.scene.kind === "stage" && this.scene.data && this.scene.data.sets && Date.now() - this.lightReadMs > 60000) {
+    // a stage with part sets reads the setting scene_light again once a minute and after a save; a change redraws at once
+    const saved = String(shared(SAVED_SLOT) || "");
+    if (this.scene.kind === "stage" && this.scene.data && this.scene.data.sets && (Date.now() - this.lightReadMs > 60000 || saved !== this.savedLight)) {
+      this.savedLight = saved;
       const before = this.sceneLight;
       await this.readSceneLight();
       if (this.sceneLight !== before) return true;
@@ -4069,14 +4076,17 @@ export default class Station extends View {
   }
 
   // dockStep: one step of the dock timer (every DOCK_TICK_MS). Nothing while Herdr is hidden; the setting every
-  // DOCK_MODE_EVERY steps (a change moves the block); the status for the burn line every step (written on a change);
+  // DOCK_MODE_EVERY steps and right after a save on the settings page (a change moves the block);
+  // the status for the burn line every step (written on a change);
   // the data every DOCK_DATA_EVERY steps while the world shows; a redraw only when the cast changed. True when the
   // world was stepped.
   async dockStep(cx) {
     if (!this.dockVisible()) return false;
     this.dockSteps++;
     let draw = false;
-    if (this.dockSteps % DOCK_MODE_EVERY === 0) {
+    const saved = String(shared(SAVED_SLOT) || "");
+    if (this.dockSteps % DOCK_MODE_EVERY === 0 || saved !== this.savedDock) {
+      this.savedDock = saved;
       const before = this.dockMode;
       this.dockMode = (await this.readSkinSettings()).dock;
       if (this.dockMode !== before) {

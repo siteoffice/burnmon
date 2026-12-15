@@ -397,8 +397,18 @@ export default class ZndSettings extends View {
     run("pane.split", { direction: "right", mod: mod, props: { file: file } });
   }
 
-  // A press on a value runs the dry run. Its stdout is the confirm text.
+  // chosenValue: the value a row shows as chosen: the one just pressed while it waits for Save or is being saved, else
+  // the saved one. So a press shows at once; Discard or a refused save shows the saved value again.
+  chosenValue(setting) {
+    const s = this.strip;
+    const waits = s.phase === "dry" || s.phase === "dry-running" || s.phase === "running";
+    return waits && s.key === setting.key ? s.value : setting.current;
+  }
+
+  // A press on a value runs the dry run. Its stdout is the confirm text. A press on the saved value takes a waiting
+  // change back.
   pressValue(setting, v, cx) {
+    if (v.value === setting.current && setting.valid !== false) { this.cancel(cx); return; }
     const seq = ++this.stripSeq;
     const title = fill(this.rules.strip_title, { title: setting.title, label: v.label });
     this.strip = { phase: "dry-running", text: "", title: title, key: setting.key, value: v.value, ok: true };
@@ -424,7 +434,7 @@ export default class ZndSettings extends View {
     if (this.strip.phase !== "dry") return;
     const s = this.strip;
     const seq = ++this.stripSeq;
-    this.strip = { phase: "running", text: "", title: s.title, ok: true };
+    this.strip = { phase: "running", text: "", title: s.title, key: s.key, value: s.value, ok: true };
     cx.notify();
     cx.spawn(async (cx2) => {
       const r = await zndRun(this.rules, this.rules.confirm_argv.map((x) => fill(x, { key: s.key, value: s.value })));
@@ -434,6 +444,8 @@ export default class ZndSettings extends View {
       else if (r.rejected) text = rejectText(this.rules, r);
       else text = this.exitText(r);
       this.strip = { phase: "result", text: text, title: s.title, ok: r !== null && !r.rejected && r.code === 0 };
+      // A saved key is named in a shared slot, so a mod that follows it reads its setting now and not on its slow tick.
+      if (r !== null && !r.rejected && r.code === 0) setShared("znd.settings.saved", s.key + " " + Date.now());
       // The agents list under the units rail follows its key at once: the stack shows the child of the value.
       if (r !== null && !r.rejected && r.code === 0 && s.key === this.rules.agents_list.key) {
         const child = this.rules.agents_list.children[s.value];
@@ -535,7 +547,7 @@ export default class ZndSettings extends View {
       .child(label);
   }
 
-  // One value button of a setting row, with the same five looks. The current value is
+  // One value button of a setting row, with the same five looks. The chosen value is
   // marked (accent) and does nothing; off shows while an error is on screen.
   valueButton(setting, v, current, enabled, width) {
     const isCurrent = setting.valid !== false && v.value === current;
@@ -547,7 +559,8 @@ export default class ZndSettings extends View {
       .tooltip(v.label)
       .focus((s) => s.border_2().border_color(this.tok("text")))
       .when(on, (el) => el
-        .hover((s) => s.bg(this.tok("accent")))
+        // the hover is an outline: the accent fill is the chosen value alone
+        .hover((s) => s.border_2().border_color(this.tok("accent")))
         .active((s) => s.bg(this.tok("surface_selected")))
         .on_click((e, cx) => this.pressValue(setting, v, cx))
         .on_key_down((e, cx) => {
@@ -676,7 +689,7 @@ export default class ZndSettings extends View {
     // Columns (run B27 step 5, run B28): every row gives its group the width of the whole group, and every value
     // button the width of its column, so the first buttons line up, then the second, and so on, and no label is cut.
     const buttons = h_flex().w(cw.group_w).flex_none().gap(8);
-    e.values.forEach((v, i) => buttons.child(this.valueButton(e, v, e.current, enabled, cw.cols[i])));
+    e.values.forEach((v, i) => buttons.child(this.valueButton(e, v, this.chosenValue(e), enabled, cw.cols[i])));
     // A key with no fixed values (the scene) is picked in the picker: one button opens it, and
     // Back there returns to this page.
     if (e.values.length === 0) {

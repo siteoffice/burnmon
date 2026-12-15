@@ -2,7 +2,7 @@ package burn
 
 // Run B49, turn B49.2: the burn line loses the skin and World buttons and carries the world status of the
 // Station at its right end. The Station writes it to the shared slot znd.world.status after each build.
-// The cut order when room is short: the build figures first, then the source, then the agent counts.
+// The cut order when room is short: the build figures first, then the source; the agent counts are never cut.
 // The needs-you count stays in the sessions slot of the line, which lineSlots never cuts (run B38).
 
 import (
@@ -61,9 +61,9 @@ func TestStatusShowsAllWhenThereIsRoom(t *testing.T) {
 	}
 }
 
-// The cut order: the build figures first, then the source, then the agent counts (7 px a character).
+// The cut order: the build figures first, then the source. The agent counts are never cut (7 px a character).
 func TestStatusCutOrder(t *testing.T) {
-	for _, c := range []struct{ room, want string }{{"5000", "counts,source,build"}, {"320", "counts,source"}, {"200", "counts"}, {"100", ""}} {
+	for _, c := range []struct{ room, want string }{{"5000", "counts,source,build"}, {"320", "counts,source"}, {"200", "counts"}, {"100", "counts"}} {
 		res := runStatus(t, "lineStatus(rules, "+statusArg+", "+c.room+")")
 		if got := shown(res); got != c.want {
 			t.Errorf("room %s: shown %q, want %q", c.room, got, c.want)

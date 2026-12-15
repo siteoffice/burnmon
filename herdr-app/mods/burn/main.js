@@ -147,8 +147,8 @@ function lineSlots(rules, room, widths) {
 
 // lineStatus: the world status of the Station at the right end of the burn line (run B49). status is the shared
 // value znd.world.status ({agents, working, build, source}, all texts). The parts show in the order counts, source,
-// build; when they are wider than room the build figures go first, then the source, then the agent counts
-// (rules.status_cut). The needs-you count is not here: it stays in the sessions slot, which is never cut. Widths are
+// build; when they are wider than room the build figures go first, then the source (rules.status_cut);
+// the agent counts are never cut. The needs-you count is not here: it stays in the sessions slot, which is never cut. Widths are
 // estimates from the text length (line_char_px), as in lineSlots.
 function lineStatus(rules, status, room) {
   if (!status) return { text: "", shown: [], hidden: [] };
@@ -211,6 +211,12 @@ function lineRoom(rules, winW, zoom) {
 function lineFixedPx(rules, label, parts, closed) {
   const cp = rules.line_char_px;
   return 2 * rules.line.gap + (String(label).length + String(parts).length + String(closed).length) * cp;
+}
+
+// statusCountsPx: the estimated px of the agent counts of the world status.
+function statusCountsPx(rules, status) {
+  const t = status ? [status.agents, status.working].filter((x) => x).join(rules.status_sep) : "";
+  return t ? (t.length + rules.status_sep.length) * rules.line_char_px : 0;
 }
 
 // stateWord is the word of a stage, from rules.json (UI rule 15); a stage the
@@ -979,7 +985,7 @@ export default class Burn extends View {
       .child(h_flex().items_center().gap(8)
         .child(this.label(w.panel_label, "accent"))
         .child(div().flex_1())
-        .child(mono(div().min_w(0).truncate().tooltip(hoverText(st, st.data ? fmtExact(st.data.atMs) : "")), 11, "text_muted").child(word)))
+        .child(headState(word, hoverText(st, st.data ? fmtExact(st.data.atMs) : ""), (el) => mono(el, 11, "text_muted"), (x) => x)))
       .child(card().children(unitsBody))
       .child(card()
         .child(ui(div().truncate().tooltip(w.five_hour_week), 12, "text_muted").child(w.five_hour_week))
@@ -1101,7 +1107,8 @@ export default class Burn extends View {
     const widths = {
       bar5: bars >= 1 ? r.bar.w + 60 : 0, barWeek: bars >= 2 ? r.bar.w + 60 : 0,
       eur: String(costText || "").length * cp, sessions: (sessionsText.length + needsText.length) * cp, source: String(word).length * cp,
-      fixed: lineFixedPx(r, w.line_label, view.parts, view.closed),
+      // the agent counts of the world status at the right end are never cut, so the slots make room for them
+      fixed: lineFixedPx(r, w.line_label, view.parts, view.closed) + (demo ? 0 : statusCountsPx(r, shared("znd.world.status"))),
     };
     // The width from the host is in window px; the host scale makes the text wider than the estimate (run B37).
     const room = lineRoom(r, this.lineW || 1536, hostScale(settings));
@@ -1123,7 +1130,7 @@ export default class Burn extends View {
     if (fit.shown.indexOf("source") >= 0) {
       bar.child(mono(div().flex_none().tooltip(hoverText(st, st.data ? fmtExact(st.data.atMs) : "")), 12, "text_dim").child(word));
     }
-    return bar.child(tail(fit.shown.reduce((n, k) => n + (widths[k] || 0), 0)));
+    return bar.child(tail(fit.shown.reduce((n, k) => n + (widths[k] || 0), 0) - (demo ? 0 : statusCountsPx(r, shared("znd.world.status")))));
   }
 
   // lineTail: the spacer and the world status, right aligned, in muted mono text. The room is what the other slots
@@ -1369,4 +1376,26 @@ export default class Burn extends View {
     }
     return rows;
   }
+}
+
+// splitState: a head line as the part that may be cut (the source, the name) and the part that never is (the age, the
+// counts, the next date). A line with neither mark is all state while it is short; a long one (an error sentence) may
+// be cut as a whole, so it cannot push the panel wider.
+function splitState(text) {
+  const t = String(text || "");
+  const max = 44;
+  let at = t.indexOf(". ");
+  if (at >= 0) at += 1;
+  else if (t.indexOf(", read ") >= 0) at = t.indexOf(", read ") + 1;
+  if (at > 0 && t.length - at - 1 <= max) return { name: t.slice(0, at), state: t.slice(at + 1) };
+  return t.length <= max ? { name: "", state: t } : { name: t, state: "" };
+}
+
+// headState: that line in the head of a panel. On a narrow panel the name is cut, never the state (DESIGN.md, never
+// list). paint sets the font and colour, show may wrap the words; the hover holds the whole line. One copy per mod.
+function headState(text, tip, paint, show) {
+  const p = splitState(text);
+  return h_flex().min_w(0).items_center().gap(6)
+    .when(!!p.name, (el) => el.child(paint(div().min_w(0).truncate().tooltip(tip)).child(show(p.name))))
+    .when(!!p.state, (el) => el.child(paint(div().flex_none().tooltip(tip)).child(show(p.state))));
 }

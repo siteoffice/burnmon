@@ -987,7 +987,7 @@ export default class ZndFiles extends View {
     const src = st && st.doc ? sourceLine(r, st, now) : "";
     const head = h_flex().h(plan[0].height).items_center().gap(8)
       .child(this.label(w.panel_label, "accent")).child(div().flex_1())
-      .child(this.ui(div().min_w(0).truncate().tooltip(src), 11, "text_muted").child(src));
+      .child(headState(src, src, (el) => this.ui(el, 11, "text_muted"), (x) => x));
     const card = v_flex().id("files-card").h(plan[1].height).w_full().flex_none().px(s.card.pad_x).rounded(s.card.radius)
       .bg(this.tok(s.card.bg)).border_1().border_color(this.tok(s.card.line_colour)).overflow_hidden();
     const doc = st && st.doc;
@@ -1213,4 +1213,26 @@ export default class ZndFiles extends View {
 // pushes the dock wider.
 function fitRow(height, child) {
   return h_flex().h(height).w_full().min_w(0).overflow_hidden().items_center().child(child);
+}
+
+// splitState: a head line as the part that may be cut (the source, the name) and the part that never is (the age, the
+// counts, the next date). A line with neither mark is all state while it is short; a long one (an error sentence) may
+// be cut as a whole, so it cannot push the panel wider.
+function splitState(text) {
+  const t = String(text || "");
+  const max = 44;
+  let at = t.indexOf(". ");
+  if (at >= 0) at += 1;
+  else if (t.indexOf(", read ") >= 0) at = t.indexOf(", read ") + 1;
+  if (at > 0 && t.length - at - 1 <= max) return { name: t.slice(0, at), state: t.slice(at + 1) };
+  return t.length <= max ? { name: "", state: t } : { name: t, state: "" };
+}
+
+// headState: that line in the head of a panel. On a narrow panel the name is cut, never the state (DESIGN.md, never
+// list). paint sets the font and colour, show may wrap the words; the hover holds the whole line. One copy per mod.
+function headState(text, tip, paint, show) {
+  const p = splitState(text);
+  return h_flex().min_w(0).items_center().gap(6)
+    .when(!!p.name, (el) => el.child(paint(div().min_w(0).truncate().tooltip(tip)).child(show(p.name))))
+    .when(!!p.state, (el) => el.child(paint(div().flex_none().tooltip(tip)).child(show(p.state))));
 }
