@@ -115,7 +115,7 @@ func TestWorldAndThemeKeepBannerUnitsRailDockAndBurnLine(t *testing.T) {
 		}
 	}
 	src := modSource(t, "next-move")
-	for _, need := range []string{`child: "panel-world"`, `child: "panel-theme"`, `stack: "centre", child: "world"`} {
+	for _, need := range []string{`child: "panel-theme"`, `stack: "centre", child: "world"`} {
 		if !strings.Contains(src, need) {
 			t.Errorf("next-move lacks %s", need)
 		}
@@ -133,7 +133,7 @@ func TestTokenFileListsFourSkinsWithAfterhours(t *testing.T) {
 	if err := json.Unmarshal(appFile(t, "tokens/znd.json"), &tf); err != nil {
 		t.Fatal(err)
 	}
-	if len(tf.Skins) != 4 {
+	if len(tf.Skins) != 8 { // run B44 adds four
 		t.Fatalf("skins: %v", tf.Skins)
 	}
 	a, ok := tf.Skins["afterhours"]

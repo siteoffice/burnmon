@@ -622,6 +622,14 @@
  "git": {
   "full": [
    {
+    "match": "review list --json --cwd C:/fixture/repo-one",
+    "stdout": "{\"prs\":[{\"number\":7,\"title\":\"A pull request title\",\"created_at\":\"2026-11-20T08:30:00Z\",\"files\":12},{\"number\":9,\"title\":\"A newer pull request\",\"created_at\":\"2026-12-08T10:00:00Z\",\"files\":3}],\"source\":{\"via\":\"gh\",\"read_at\":\"2026-12-13T12:00:00Z\"}}"
+   },
+   {
+    "match": "review list --json --cwd C:/fixture/repo-two",
+    "stdout": "{\"prs\":[{\"number\":3,\"title\":\"The middle one\",\"created_at\":\"2026-12-01T09:00:00Z\",\"files\":0}],\"source\":{\"via\":\"gh\",\"read_at\":\"2026-12-13T12:00:00Z\"}}"
+   },
+   {
     "match": "review show",
     "hang": true
    },
@@ -631,6 +639,14 @@
    }
   ],
   "read": [
+   {
+    "match": "review list --json --cwd C:/fixture/repo-one",
+    "stdout": "{\"prs\":[{\"number\":7,\"title\":\"A pull request title\",\"created_at\":\"2026-11-20T08:30:00Z\",\"files\":12},{\"number\":9,\"title\":\"A newer pull request\",\"created_at\":\"2026-12-08T10:00:00Z\",\"files\":3}],\"source\":{\"via\":\"gh\",\"read_at\":\"2026-12-13T12:00:00Z\"}}"
+   },
+   {
+    "match": "review list --json --cwd C:/fixture/repo-two",
+    "stdout": "{\"prs\":[{\"number\":3,\"title\":\"The middle one\",\"created_at\":\"2026-12-01T09:00:00Z\",\"files\":0}],\"source\":{\"via\":\"gh\",\"read_at\":\"2026-12-13T12:00:00Z\"}}"
+   },
    {
     "match": "review show",
     "stdout": "{\"pr\":{\"number\":7,\"title\":\"A pull request title\",\"branch\":\"feature-x\",\"base\":\"main\",\"state\":\"OPEN\",\"draft\":false,\"head_sha\":\"abc1234\",\"review\":\"\",\"checks\":\"pass\"},\"files\":[{\"path\":\"src/a.go\",\"layer\":\"code\",\"adds\":3,\"dels\":1,\"secret\":false,\"binary\":false,\"acting_lines\":[]},{\"path\":\"src/a_test.go\",\"layer\":\"tests\",\"adds\":5,\"dels\":0,\"secret\":false,\"binary\":false,\"acting_lines\":[]}],\"layer_counts\":{\"code\":1,\"tests\":1},\"totals\":{\"files\":2,\"adds\":8,\"dels\":1},\"receipt\":{},\"reports\":{},\"source\":{},\"diff_note\":\"\"}"

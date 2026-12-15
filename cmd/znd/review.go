@@ -18,7 +18,8 @@ import (
 )
 
 const reviewUsage = "usage: znd review show --json --cwd <repo> --pr <n|current>\n" +
-	"       znd review diff --json --cwd <repo> --pr <n|current> --file <path> [--lines <n>]   (read commands)"
+	"       znd review diff --json --cwd <repo> --pr <n|current> --file <path> [--lines <n>]\n" +
+	"       znd review list --json --cwd <repo>   (read commands)"
 
 // Limits of the diff read: the default and the most lines of one file, and the most bytes of one pull request
 // diff before only the layers by path are given. reviewMaxDiff is a variable so a test can lower it.
@@ -143,11 +144,11 @@ func runReview(args []string, stdout, stderr io.Writer, d deps) int {
 		return exitUsage
 	}
 	sub, rest := args[0], args[1:]
-	if sub != "show" && sub != "diff" {
+	if sub != "show" && sub != "diff" && sub != "list" {
 		fmt.Fprintf(stderr, "unknown review command %q\n%s\n", sub, reviewUsage)
 		return exitUsage
 	}
-	allowed := map[string][]string{"show": {"--cwd", "--pr"}, "diff": {"--cwd", "--pr", "--file", "--lines"}}[sub]
+	allowed := map[string][]string{"show": {"--cwd", "--pr"}, "diff": {"--cwd", "--pr", "--file", "--lines"}, "list": {"--cwd"}}[sub]
 	opt := map[string]string{}
 	for i := 0; i < len(rest); i++ {
 		a := rest[i]
@@ -176,6 +177,9 @@ func runReview(args []string, stdout, stderr io.Writer, d deps) int {
 	pr, err := strconv.Atoi(opt["--pr"])
 	if opt["--pr"] == "current" {
 		pr, err = 0, nil // gh picks the pull request of the branch checked out in --cwd
+	}
+	if sub == "list" {
+		pr, err = 1, nil // list reads every open pull request, it has no --pr
 	}
 	if opt["--cwd"] == "" || err != nil || (pr <= 0 && opt["--pr"] != "current") {
 		fmt.Fprintf(stderr, "znd review %s needs --cwd and --pr with a pull request number or the word current\n%s\n", sub, reviewUsage)
@@ -208,6 +212,8 @@ func runReview(args []string, stdout, stderr io.Writer, d deps) int {
 	var doc interface{}
 	if sub == "show" {
 		doc, err = reviewShowDoc(env, opt["--cwd"], pr)
+	} else if sub == "list" {
+		doc, err = reviewListDoc(env, opt["--cwd"])
 	} else {
 		doc, err = reviewDiffDoc(env, opt["--cwd"], pr, opt["--file"], lines)
 	}

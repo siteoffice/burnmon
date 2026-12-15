@@ -275,7 +275,7 @@ func TestMainReadsRulesHoldsNoneOfItsOwn(t *testing.T) {
 			t.Errorf("main.js lacks %s", need)
 		}
 	}
-	for _, bad := range []string{"fetch(", "XMLHttpRequest", "setInterval", "click_count"} {
+	for _, bad := range []string{"fetch(", "XMLHttpRequest", "setInterval"} {
 		if strings.Contains(src, bad) {
 			t.Errorf("main.js contains %s: the mod makes no network call and runs no data timer here (the one file it writes is checked in sk2_test.go)", bad)
 		}

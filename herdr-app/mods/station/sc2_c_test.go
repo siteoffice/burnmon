@@ -49,8 +49,8 @@ func TestC2InspectorIgnoresSelectionOffStation(t *testing.T) {
 	if !strings.Contains(insp, "shared(VIEW_SLOT)") {
 		t.Error("renderInspector does not read the shown view (C2)")
 	}
-	if !strings.Contains(fnBody(t, src, "  selectDesk("), `setShared(VIEW_SLOT, "station")`) {
-		t.Error("selectDesk does not mark the Station as shown (C2)")
+	if !strings.Contains(fnBody(t, src, "  selectDesk("), `setShared(VIEW_SLOT, "world")`) {
+		t.Error("selectDesk does not keep the world as the shown view (C2)")
 	}
 	for _, mod := range []string{"station", "next-move", "burn", "znd-settings"} {
 		js := readSibling(t, mod)

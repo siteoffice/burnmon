@@ -24,6 +24,8 @@ import { appHome, exec, readTextFile, checking, theme, run, props, shared, setSh
 const PROGRAM = "znd";
 const VIEW = "hub-pass";
 const PANEL = "pass";
+// The nearest open date, written after each deadlines read for the banner of next-move (run B47).
+const DEADLINE_SLOT = "znd.deadline.next";
 const MAX_ROOTS = 12;
 // One focus handle per listed row, per chip and per button, so Tab reaches every row (a row past the pool would
 // share the root handle).
@@ -484,6 +486,17 @@ function nearestDeadline(rules, doc, todayStr) {
   return { text: fill(w.next_deadline, { date: best.date, project: best.project || "" }).trim(), token: best.date <= todayStr ? "state_needs_you" : "text" };
 }
 
+// nextDateLine (run B47): the nearest dated row as its date alone (no project name leaves the panel), or "" when no row has a date on or after today. The Hub pass
+// writes it to the shared slot DEADLINE_SLOT after each deadlines read; the banner of next-move shows it.
+function nextDateLine(rules, doc, todayStr) {
+  let best = null;
+  for (const r of (doc && doc.rows) || []) {
+    if (todayStr && r.date && r.date < todayStr) continue;
+    if (r.date && (!best || r.date < best.date)) best = r;
+  }
+  return best ? best.date : "";
+}
+
 // deadlineState: what the Deadlines section shows for the shown hub folder: its rows, one note line and the
 // footer. A list that belongs to another folder is not shown. A failed run keeps the last good list and the note
 // says why, so old data never looks fresh.
@@ -622,7 +635,7 @@ function fullLayout(ui, grid, parts) {
     .on_size_change((size, cx) => { if (parts.onWidth) parts.onWidth(size.width, cx); })
     .child(ui.h_flex().id(parts.id + "-head").h(grid.row + grid.gap).flex_none().px(grid.gap).gap(grid.gap).items_center().children(parts.head))
     .child(ui.h_flex().id(parts.id + "-body").flex_1().min_h(0).gap(grid.gap).px(grid.gap).child(col).child(detail))
-    .child(ui.v_flex().id(parts.id + "-foot").w_full().h((parts.footRows || 6) * grid.row).flex_none().px(grid.gap)
+    .child(ui.v_flex().id(parts.id + "-foot").w_full().h((parts.footRows || 6) * grid.row).flex_none().px(grid.gap).pt(grid.gap)
       .bg(ui.tok("surface_raised")).overflow_hidden().children(foot));
 }
 
@@ -777,6 +790,9 @@ export default class HubPass extends View {
       await this.loadStatic();
       cx2.notify();
       if (checking()) return;
+      // One read at load, so the banner has a date before this panel is first shown (run B47).
+      await this.maybeRun(true);
+      cx2.notify();
       this.startTimer(cx2);
     });
   }
@@ -833,6 +849,9 @@ export default class HubPass extends View {
     if (!acceptAnswer(this.dlHeld, now)) return;
     this.dlHeld = now;
     this.dl = nextDeadlines(this.rules, prev, folder, res, Date.now());
+    // The banner of next-move shows the nearest open date under "Nothing waits on you" (run B47). A failed read
+    // with no list yet leaves the slot as it was.
+    if (this.dl.doc) setShared(DEADLINE_SLOT, nextDateLine(this.rules, this.dl.doc, dayOf(Date.now())));
     // The chip may have changed while this run went; read the list of the hub that shows now (once per change).
     const sh2 = this.shown(this.chips());
     if (deadlinesStale(this.dl, sh2.chip && sh2.doc && sh2.doc.has_hub ? sh2.chip.folder : "")) await this.runDeadlines();
@@ -1077,7 +1096,7 @@ export default class HubPass extends View {
       .child(this.label(w.panel_label, "accent")).child(div().flex_1());
     const card = v_flex().id("hub-card").h(gridH(r, r.compact.card_rows)).w_full().flex_none().px(s.card.pad_x).rounded(s.card.radius)
       .bg(this.tok(s.card.bg)).border_1().border_color(this.tok(s.card.line_colour)).overflow_hidden();
-    card.child(this.ui(div().h(r.grid.row).flex().items_center().truncate().tooltip(line.text + (line.hover ? " | " + line.hover : "")), 12, line.token).child(readingText(line.text, this.tok("text_muted"), !this.rules.reduced_motion)));
+    card.child(fitRow(r.grid.row, this.ui(div().flex_1().min_w(0).truncate().tooltip(line.text + (line.hover ? " | " + line.hover : "")), 12, line.token).child(readingText(line.text, this.tok("text_muted"), !this.rules.reduced_motion))));
     if (note) {
       card.child(this.ui(div().h(r.grid.row * 2).tooltip(note), 12, "text_muted").child(note));
     } else {
@@ -1092,12 +1111,12 @@ export default class HubPass extends View {
     if (doc && doc.has_hub) {
       const ds = deadlineState(r, this.dl, folder, dayOf(now));
       const near = ds.rows.length ? nearestDeadline(r, this.dl.doc, dayOf(now)) : { text: ds.note || w.compact_none, token: "text_muted" };
-      card.child(this.ui(div().h(r.grid.row).flex().items_center().truncate().tooltip(near.text), 12, near.token).child(near.text));
+      card.child(fitRow(r.grid.row, this.ui(div().flex_1().min_w(0).truncate().tooltip(near.text), 12, near.token).child(near.text)));
       card.child(h_flex().h(r.grid.row).items_center().gap(6)
         .child(this.button("hub-panel-inbox", w.open_inbox, () => this.openInViewer(inboxFile(folder)), inbox.on && !!folder, true, inbox.reason)));
     }
     return v_flex().id("hub-panel").size_full().on_scroll_wheel(zoomWheelHandler(settings, this.base.zoom, run)).p(12).gap(r.grid.gap).overflow_y_scrollbar().child(head).child(card)
-      .child(this.ui(div().h(r.grid.row).flex().items_center().truncate().tooltip(w.foot_compact), 11, "text_muted").child(w.foot_compact));
+      .child(fitRow(r.grid.row, this.ui(div().flex_1().min_w(0).truncate().tooltip(w.foot_compact), 11, "text_muted").child(w.foot_compact)));
   }
 
   // renderFull: the full view, the shared layout of run B27: the head row (Back, the state line, Refresh), the
@@ -1267,4 +1286,11 @@ export default class HubPass extends View {
     }
     return box;
   }
+}
+
+// fitRow (run B47): one text row of a compact panel. The row is a flex container of fixed height and the width of
+// its parent; the text child is flex_1, min_w(0) and truncate, so a long line cuts with an ellipsis and never
+// pushes the dock wider.
+function fitRow(height, child) {
+  return h_flex().h(height).w_full().min_w(0).overflow_hidden().items_center().child(child);
 }

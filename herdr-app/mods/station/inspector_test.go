@@ -322,8 +322,8 @@ func TestRulesListOnlyTheSpecPermissions(t *testing.T) {
 	if strings.Join(r.Runs, ",") != "znd waits --json,znd answer,znd settings set scene,znd settings set skin,znd settings show --json" {
 		t.Errorf("runs = %v, want the SC.4 and SK.2 runs", r.Runs)
 	}
-	if strings.Join(r.Commands, ",") != "space.select,tab.select,pane.focus,pane.split,layout.select,app.theme" {
-		t.Errorf("commands = %v, want the five of the spec permissions and app.theme (SK.2)", r.Commands)
+	if strings.Join(r.Commands, ",") != "space.select,tab.select,pane.focus,pane.split,layout.select,app.theme,layout.set,layout.resize" {
+		t.Errorf("commands = %v, want the five of the spec permissions app.theme (SK.2) and layout.set (B44, the skin background) and layout.resize (the small world grows with its width)", r.Commands)
 	}
 	if strings.Join(r.Reads, ",") != "%USERPROFILE%/.burnmon/snapshot.json,herdr-app/catalog.json,herdr-app/tokens/znd.json" {
 		t.Errorf("reads = %v", r.Reads)

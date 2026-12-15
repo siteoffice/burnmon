@@ -265,7 +265,7 @@ func TestReviewRulesJSON(t *testing.T) {
 			t.Errorf("token of %q = %q, want %q", k, r.LayerTokens[k], tok)
 		}
 	}
-	if strings.Join(r.ReviewReads, "|") != "review show --json|review diff --json" {
+	if strings.Join(r.ReviewReads, "|") != "review show --json|review diff --json|review list --json" {
 		t.Errorf("review_reads = %v", r.ReviewReads)
 	}
 	if strings.Join(r.HerdrCmds, ",") != "pane.split,pane.close" {

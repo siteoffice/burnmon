@@ -1,0 +1,10 @@
+{
+ "schema": 0,
+ "name": "cat-cafe",
+ "kind": "stage",
+ "title": "Cat cafe",
+ "blurb": "A doll house cafe: a storey per unit, a cat per agent.",
+ "preview": "preview.svg",
+ "stage": "stage.json",
+ "credits": [{"source": "drawn for ZND by tools/station_atlas/cat_cafe_art.py", "licence": "CC0"}]
+}

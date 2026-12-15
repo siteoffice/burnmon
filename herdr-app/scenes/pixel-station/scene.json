@@ -1,0 +1,10 @@
+{
+ "schema": 0,
+ "name": "pixel-station",
+ "kind": "stage",
+ "title": "Pixel station",
+ "blurb": "A pixel-art space station: a deck per unit, an astronaut per agent.",
+ "preview": "preview.svg",
+ "stage": "stage.json",
+ "credits": [{"source": "drawn for ZND by tools/station_atlas/pixel_station_art.py", "licence": "CC0"}]
+}

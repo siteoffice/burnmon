@@ -1,0 +1,10 @@
+{
+ "schema": 0,
+ "name": "pixel-office",
+ "kind": "stage",
+ "title": "Pixel office",
+ "blurb": "A pixel-art office block: a room per unit, a worker per agent.",
+ "preview": "preview.svg",
+ "stage": "stage.json",
+ "credits": [{"source": "drawn for ZND by tools/station_atlas/pixel_office_art.py", "licence": "CC0"}]
+}

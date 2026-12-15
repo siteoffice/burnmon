@@ -35,6 +35,8 @@ var pureFns = []string{"pad2", "fmtExact", "fmtAge", "fill", "firstLine", "stage
 	// The Review view (run B11).
 	"lastFolder", "reviewKey", "parseReviewKey", "groupFiles", "headlineOf", "landHandOff", "landGate", "landStripRepo",
 	"diffStart", "diffAnswer", "diffRows", "isListedRead", "reportOpen", "viewerSteps", "backChild",
+	// The Review list (run B47).
+	"reviewListRows", "reviewListState", "reviewPickFor", "firstSelection",
 	// The repairs of the B11.3 blind check (run B11, turn B11.4).
 	"landState", "headMoved", "rowPress", "receiptRows"}
 
@@ -664,7 +666,7 @@ func TestWiring(t *testing.T) {
 		}
 	}
 	for _, mod := range []string{"burn", "next-move", "station"} {
-		if !strings.Contains(readFile(t, herdrRoot+"/mods/"+mod+"/main.js"), `["terminals", "settings", "burn", "git", "rules", "skills", "machine", "files", "run", "world"]`) {
+		if !strings.Contains(readFile(t, herdrRoot+"/mods/"+mod+"/main.js"), `["terminals", "waits", "review", "plan", "hub-pass", "settings", "burn", "git", "rules", "skills", "machine", "files", "run", "world"]`) {
 			t.Errorf("%s keptView does not know the git view", mod)
 		}
 	}

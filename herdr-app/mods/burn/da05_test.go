@@ -68,9 +68,9 @@ func TestDA05T9BurnLine(t *testing.T) {
 	}
 	src := readFile(t, "main.js")
 	line := fnSlice(t, src, "  renderLine(cx) {", "\n  // renderStrip is")
-	// Run B38: the buttons are made first (the error and loading states draw them too) and drawn last with children(buttons);
+	// Run B49: the buttons are gone, the world status is drawn last at the right end;
 	// the not measured words come from lineState (view.parts), the slots that give way from lineSlots.
-	order := []string{"w.line_label", "skinLabel(", "w.world_view", "view.parts", "costText", "w.sessions_line", "headerWord(r, st, now)", "children(buttons)"}
+	order := []string{"w.line_label", "view.parts", "costText", "w.sessions_line", "headerWord(r, st, now)", "lineStatus("}
 	last := -1
 	for _, need := range order {
 		at := strings.Index(line, need)

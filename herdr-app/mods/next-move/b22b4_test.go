@@ -117,12 +117,27 @@ func TestB22b4ThemeSettingsTwoPresses(t *testing.T) {
 	}
 }
 
-// World: first press the world view, second press back to the cockpit and the view before it.
+// World (run B49): one press opens the centre world and the world panel in the dock, the next press goes back to
+// the view before it and the panel before it. The small world is always in the dock, so there is no dock-only step.
 func TestB22b4WorldTwoPresses(t *testing.T) {
-	calls, st := runRail(t, `press(SETTINGS); press(WORLD); press(WORLD);`)
+	calls, st := runRail(t, `press(SETTINGS); press(WORLD); if (store["znd.view"] !== "world") throw new Error("first press"); press(WORLD);`)
 	// Back ends with the dock panel put back (run B42, finding F1).
 	if st["znd.view"] != "settings" || lastCall(calls) != "layout.select panels=panel-waits" {
 		t.Errorf("view=%q last=%q, want back to settings", st["znd.view"], lastCall(calls))
+	}
+}
+
+// The first World press shows the centre world; the dock keeps the panel that was there.
+func TestB49WorldOnePressOpensCentreAndKeepsThePanel(t *testing.T) {
+	calls, st := runRail(t, `press(WORLD);`)
+	if got := strings.Join(calls, ";"); got != "layout.select body=cockpit;layout.select centre=world" {
+		t.Errorf("one press calls %q", got)
+	}
+	if st["znd.view"] != "world" {
+		t.Errorf("view=%q, want world", st["znd.view"])
+	}
+	if _, ok := st["znd.world.dock"]; ok {
+		t.Error("the slot znd.world.dock is gone, the small world is always shown")
 	}
 }
 

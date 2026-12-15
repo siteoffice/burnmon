@@ -31,6 +31,7 @@ func TestTableRows(t *testing.T) {
 		"skin":                        {"Theme", "znd-dark", ""},
 		"agents_list":                 {"Cockpit", "own", ""},
 		"scene_light":                 {"Theme", "auto", ""},
+		"world_in_dock":               {"Theme", "show", ""},
 		"git_read":                    {"Git", "local", ""},
 		"plan_weeks":                  {"Plan", "2", ""},
 	}
@@ -262,5 +263,22 @@ func TestPlanWeeksKeyAllowsTwoAndFourOnly(t *testing.T) {
 	}
 	if !s.Allowed("2") || !s.Allowed("4") || s.Allowed("3") || s.Allowed("") || s.Allowed("04") {
 		t.Error("plan_weeks must allow 2 and 4 and refuse everything else")
+	}
+}
+
+// Run B49: the small world setting keeps its key world_in_dock, is called "Small world" and has two values.
+func TestSmallWorldKeyHasShowAndHide(t *testing.T) {
+	s, ok := Find("world_in_dock")
+	if !ok {
+		t.Fatal("world_in_dock is not in the table")
+	}
+	if s.Title != "Small world" || s.Group != "Theme" || s.Default != "show" || s.Help == "" {
+		t.Errorf("world_in_dock = %+v", s)
+	}
+	if len(s.Values) != 2 || s.Values[0] != (Value{"show", "Show"}) || s.Values[1] != (Value{"hide", "Hide"}) {
+		t.Errorf("values = %+v", s.Values)
+	}
+	if !s.Allowed("show") || !s.Allowed("hide") || s.Allowed("") || s.Allowed("working") || s.Allowed("world") {
+		t.Error("world_in_dock must allow show and hide and refuse the rest")
 	}
 }

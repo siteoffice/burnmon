@@ -7,7 +7,8 @@ const fs = require("fs");
 const path = require("path");
 const realLog = console.log;
 const [appHome, mod, casesJson, fixturesFile] = process.argv.slice(2);
-const cases = JSON.parse(casesJson);
+// a long case list would pass the Windows command line limit, so "@file" names a file that holds the list
+const cases = JSON.parse(casesJson.startsWith("@") ? require("fs").readFileSync(casesJson.slice(1), "utf8") : casesJson);
 const fixtures = fs.existsSync(fixturesFile) ? JSON.parse(fs.readFileSync(fixturesFile, "utf8")) : {};
 
 // Style methods whose arguments are lengths or numbers. A string must carry its unit.
@@ -102,7 +103,7 @@ function makeHost(state, view, c0) {
     },
     writeTextFile: async () => null, watchFolder: () => Object.assign(never, { stop() {} }), pickFolder: async () => null,
     agents: () => (world ? fixtures.world.agents.slice(0, c0.n === undefined ? 99 : c0.n) : []), spaces: () => (world ? fixtures.world.spaces : []), terminals: () => (world ? fixtures.world.terminals : []), panes: () => [],
-    focused: () => (world ? { space: "s1", tab: "t1", pane: "p1", terminal: "s1/t1/p1", shown: null, agent: "s1/t1/p1", cwd: "C:/fixture/project-a" } : null), window: () => ({ width: 1152, height: 648 }),
+    focused: () => (world ? { space: "s1", tab: "t1", pane: "p1", terminal: "s1/t1/p1", shown: null, agent: "s1/t1/p1", cwd: "C:/fixture/project-a" } : null), window: () => ({ width: 1152, height: 648, visible: !c0.hidden }),
   };
   host.calls = calls;
   return host;

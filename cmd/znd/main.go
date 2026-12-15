@@ -142,6 +142,7 @@ const usage = "usage: znd answer <gate-wait-id> approve|send-back (--dry-run | -
 	"       znd files peek --json --root <folder> --path <file> [--lines <n>]   (read command)\n" +
 	"       znd review show --json --cwd <repo> --pr <n|current>   (read command)\n" +
 	"       znd review diff --json --cwd <repo> --pr <n|current> --file <path> [--lines <n>]   (read command)\n" +
+	"       znd review list --json --cwd <repo>   (read command)\n" +
 	"       znd hub show --json --root <folder> [--root <folder> ...]   (read command)\n" +
 	"       znd hub deadlines --json --root <folder>   (read command)\n" +
 	"       znd plan show --json --root <folder> [--root <folder> ...] [--weeks 2|4]   (read command)\n" +

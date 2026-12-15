@@ -493,7 +493,7 @@ function fullLayout(ui, grid, parts) {
     .on_size_change((size, cx) => { if (parts.onWidth) parts.onWidth(size.width, cx); })
     .child(ui.h_flex().id(parts.id + "-head").h(grid.row + grid.gap).flex_none().px(grid.gap).gap(grid.gap).items_center().children(parts.head))
     .child(ui.h_flex().id(parts.id + "-body").flex_1().min_h(0).gap(grid.gap).px(grid.gap).child(col).child(detail))
-    .child(ui.v_flex().id(parts.id + "-foot").w_full().h((parts.footRows || 6) * grid.row).flex_none().px(grid.gap)
+    .child(ui.v_flex().id(parts.id + "-foot").w_full().h((parts.footRows || 6) * grid.row).flex_none().px(grid.gap).pt(grid.gap)
       .bg(ui.tok("surface_raised")).overflow_hidden().children(foot));
 }
 
@@ -889,12 +889,12 @@ export default class Machine extends View {
     const age = m.ready ? sourceLine(r, st.quick, st.full, Date.now()) : "";
     const head = h_flex().h(plan[0].height).items_center().gap(8)
       .child(this.label(w.panel_label, "accent")).child(div().flex_1())
-      .child(this.mono(div().flex_none().truncate().tooltip(age), 11, "text_muted").child(age));
+      .child(headState(age, age, (el) => this.mono(el, 11, "text_muted"), (x) => x));
     const card = v_flex().id("machine-card").h(plan[1].height).w_full().flex_none().px(s.card.pad_x).rounded(s.card.radius)
       .bg(this.tok(s.card.bg)).border_1().border_color(this.tok(s.card.line_colour)).overflow_hidden();
     const note = noticeOf(r, st);
     if (note) {
-      card.child(this.ui(div().h(r.grid.row).flex().items_center().truncate().tooltip(note.head), 13, note.token).child(readingText(note.head, this.tok("text_muted"), !this.rules.reduced_motion)));
+      card.child(fitRow(r.grid.row, this.ui(div().flex_1().min_w(0).truncate().tooltip(note.head), 13, note.token).child(readingText(note.head, this.tok("text_muted"), !this.rules.reduced_motion))));
       if (note.tail) card.child(this.ui(div().h(r.grid.row * 2).tooltip(note.tail), 11, "text_muted").child(note.tail));
     } else {
       const line = headline(r, m.checks, m.wv);
@@ -909,14 +909,14 @@ export default class Machine extends View {
           .child(this.mono(div().flex_none().tooltip(compactCheck(r, c)), 12, bm.token).child(bm.word)));
       });
       const count = laneCount(r, m.laneDoc);
-      card.child(this.ui(div().h(r.grid.row).flex().items_center().truncate().tooltip(count), 12, "text_muted").child(w.lanes_label + " | " + count));
+      card.child(fitRow(r.grid.row, this.ui(div().flex_1().min_w(0).truncate().tooltip(count), 12, "text_muted").child(w.lanes_label + " | " + count)));
       m.lanes.slice(0, r.compact.max_lanes).forEach((l) => {
         const text = compactLane(r, l);
-        card.child(this.ui(div().h(r.grid.row).flex().items_center().truncate().tooltip(text), 12, "text").child(text));
+        card.child(fitRow(r.grid.row, this.ui(div().flex_1().min_w(0).truncate().tooltip(text), 12, "text").child(text)));
       });
     }
     return v_flex().id("machine-panel").size_full().on_scroll_wheel(zoomWheelHandler(settings, this.base.zoom, run)).p(12).gap(r.grid.gap).overflow_y_scrollbar().child(head).child(card)
-      .child(this.ui(div().h(plan[2].height).flex().items_center().truncate().tooltip(w.foot_compact), 11, "text_muted").child(w.foot_compact));
+      .child(fitRow(plan[2].height, this.ui(div().flex_1().min_w(0).truncate().tooltip(w.foot_compact), 11, "text_muted").child(w.foot_compact)));
   }
 
   // renderFull: the full view, the shared layout of run B27: the head row (Back, the verdict with the counts, the
@@ -1069,4 +1069,33 @@ export default class Machine extends View {
     }
     return rows;
   }
+}
+
+// fitRow (run B47): one text row of a compact panel. The row is a flex container of fixed height and the width of
+// its parent; the text child is flex_1, min_w(0) and truncate, so a long line cuts with an ellipsis and never
+// pushes the dock wider.
+function fitRow(height, child) {
+  return h_flex().h(height).w_full().min_w(0).overflow_hidden().items_center().child(child);
+}
+
+// splitState: a head line as the part that may be cut (the source, the name) and the part that never is (the age, the
+// counts, the next date). A line with neither mark is all state while it is short; a long one (an error sentence) may
+// be cut as a whole, so it cannot push the panel wider.
+function splitState(text) {
+  const t = String(text || "");
+  const max = 44;
+  let at = t.indexOf(". ");
+  if (at >= 0) at += 1;
+  else if (t.indexOf(", read ") >= 0) at = t.indexOf(", read ") + 1;
+  if (at > 0 && t.length - at - 1 <= max) return { name: t.slice(0, at), state: t.slice(at + 1) };
+  return t.length <= max ? { name: "", state: t } : { name: t, state: "" };
+}
+
+// headState: that line in the head of a panel. On a narrow panel the name is cut, never the state (DESIGN.md, never
+// list). paint sets the font and colour, show may wrap the words; the hover holds the whole line. One copy per mod.
+function headState(text, tip, paint, show) {
+  const p = splitState(text);
+  return h_flex().min_w(0).items_center().gap(6)
+    .when(!!p.name, (el) => el.child(paint(div().min_w(0).truncate().tooltip(tip)).child(show(p.name))))
+    .when(!!p.state, (el) => el.child(paint(div().flex_none().tooltip(tip)).child(show(p.state))));
 }

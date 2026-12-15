@@ -1,0 +1,471 @@
+{
+ "schema": 0,
+ "kind": "stage",
+ "name": "building-site-3d",
+ "title": "Building site 3D",
+ "design": {"w": 1360, "h": 700},
+ "sets": {"day": "parts/day", "night": "parts/night"},
+ "light": {"by": "night"},
+ "fit": {"mode": "height", "wing": [{"part": "wing", "x": 0, "y": 0, "w": 320, "h": 700}]},
+ "tints": [
+  {"part": "mask_cap", "tint": "state_working"},
+  {"part": "mask_flag", "tint": "state_needs_you"},
+  {"part": "mask_tick", "tint": "state_done"},
+  {"part": "mask_glow_needs", "tint": "state_needs_you"},
+  {"part": "mask_lamp_glow", "tint": "state_needs_you"},
+  {"part": "mask_lamp_bulb", "tint": "state_needs_you"}
+ ],
+ "parts": {
+  "fig_work": {"file": "fig_work.svg", "w": 190, "h": 130},
+  "fig_work_a": {"file": "fig_work_a.svg", "w": 190, "h": 130},
+  "fig_work_b": {"file": "fig_work_b.svg", "w": 190, "h": 130},
+  "fig_needs": {"file": "fig_needs.svg", "w": 190, "h": 130},
+  "fig_done": {"file": "fig_done.svg", "w": 190, "h": 130},
+  "fig_idle": {"file": "fig_idle.svg", "w": 190, "h": 130},
+  "fig_empty": {"file": "fig_empty.svg", "w": 190, "h": 130},
+  "mask_cap": {"file": "mask_cap.svg", "w": 190, "h": 130, "mask": true},
+  "mask_flag": {"file": "mask_flag.svg", "w": 190, "h": 130, "mask": true},
+  "mask_tick": {"file": "mask_tick.svg", "w": 190, "h": 130, "mask": true},
+  "mask_glow_needs": {"file": "mask_glow_needs.svg", "w": 150, "h": 150, "mask": true},
+  "lamp_off": {"file": "lamp_off.svg", "w": 60, "h": 64},
+  "lamp_on": {"file": "lamp_on.svg", "w": 60, "h": 64},
+  "mask_lamp_bulb": {"file": "mask_lamp_bulb.svg", "w": 60, "h": 64, "mask": true},
+  "mask_lamp_glow": {"file": "mask_lamp_glow.svg", "w": 170, "h": 170, "mask": true},
+  "nofar_a": {"file": "nofar_a.svg", "w": 252, "h": 84},
+  "nofar_b": {"file": "nofar_b.svg", "w": 252, "h": 84},
+  "back": {"file": "back.svg", "w": 1360, "h": 700},
+  "wing": {"file": "wing.svg", "w": 320, "h": 700},
+  "meter": {"file": "meter.svg", "w": 144, "h": 104},
+  "crane": {"file": "crane.svg", "w": 286, "h": 224},
+  "house_0": {"file": "house_0.svg", "w": 250, "h": 320},
+  "house_0_off": {"file": "house_0_off.svg", "w": 250, "h": 320},
+  "house_1": {"file": "house_1.svg", "w": 250, "h": 320},
+  "house_1_off": {"file": "house_1_off.svg", "w": 250, "h": 320},
+  "house_2": {"file": "house_2.svg", "w": 250, "h": 320},
+  "house_2_off": {"file": "house_2_off.svg", "w": 250, "h": 320},
+  "house_3": {"file": "house_3.svg", "w": 250, "h": 320},
+  "house_3_off": {"file": "house_3_off.svg", "w": 250, "h": 320},
+  "house_4": {"file": "house_4.svg", "w": 250, "h": 320},
+  "house_4_off": {"file": "house_4_off.svg", "w": 250, "h": 320},
+  "house_5": {"file": "house_5.svg", "w": 250, "h": 320},
+  "house_5_off": {"file": "house_5_off.svg", "w": 250, "h": 320}
+ },
+ "layers": [{"part": "back", "x": 0, "y": 0, "w": 1360, "h": 700}],
+ "units": {
+  "mode": "plots",
+  "order": "agents_first",
+  "max": 6,
+  "sign_dy": 139,
+  "free": "",
+  "label": {"h": 18, "pad": 9},
+  "chip": {"w": 34, "words": "+{n}"},
+  "more": {"spots": [], "words_more": "+{n} more units", "x": 40, "y": 100},
+  "plots": [
+   {
+    "label": {"x": 478, "y": 238},
+    "spots": [{"x": 530, "y": 262}, {"x": 610, "y": 302}, {"x": 552, "y": 331}],
+    "objects": [
+     {"part": "crane", "x": 736, "y": -1, "w": 286, "h": 224, "depth": 0},
+     {"part": "house_0", "x": 588, "y": -81, "w": 250, "h": 320, "depth": 245, "off": "house_0_off"}
+    ]
+   },
+   {
+    "label": {"x": 670, "y": 334},
+    "spots": [{"x": 722, "y": 358}, {"x": 802, "y": 398}, {"x": 744, "y": 427}],
+    "objects": [{"part": "house_1", "x": 780, "y": 15, "w": 250, "h": 320, "depth": 341, "off": "house_1_off"}]
+   },
+   {
+    "label": {"x": 862, "y": 430},
+    "spots": [{"x": 914, "y": 454}, {"x": 994, "y": 494}, {"x": 936, "y": 523}],
+    "objects": [
+     {"part": "house_2", "x": 972, "y": 111, "w": 250, "h": 320, "depth": 437, "off": "house_2_off"}
+    ]
+   },
+   {
+    "label": {"x": 214, "y": 370},
+    "spots": [{"x": 266, "y": 394}, {"x": 346, "y": 434}, {"x": 288, "y": 463}],
+    "objects": [{"part": "house_3", "x": 324, "y": 51, "w": 250, "h": 320, "depth": 377, "off": "house_3_off"}]
+   },
+   {
+    "label": {"x": 406, "y": 466},
+    "spots": [{"x": 458, "y": 490}, {"x": 538, "y": 530}, {"x": 480, "y": 559}],
+    "objects": [
+     {"part": "house_4", "x": 516, "y": 147, "w": 250, "h": 320, "depth": 473, "off": "house_4_off"}
+    ]
+   },
+   {
+    "label": {"x": 598, "y": 562},
+    "spots": [{"x": 650, "y": 586}, {"x": 730, "y": 626}, {"x": 672, "y": 655}],
+    "objects": [
+     {"part": "house_5", "x": 708, "y": 243, "w": 250, "h": 320, "depth": 569, "off": "house_5_off"}
+    ]
+   }
+  ]
+ },
+ "slots": {
+  "count": 3,
+  "more_words": "+{n}",
+  "glow": {
+   "needs_you": {
+    "part": "mask_glow_needs",
+    "tint": "state_needs_you",
+    "dx": -75,
+    "dy": -120,
+    "w": 150,
+    "h": 150
+   }
+  }
+ },
+ "figures": {
+  "box": {"w": 190, "h": 130, "feet_dy": 104},
+  "hit": {"w": 66, "h": 80},
+  "hat": "mask_cap",
+  "masks_under": true,
+  "tint": {
+   "working": "state_working",
+   "needs_you": "state_needs_you",
+   "done": "state_done",
+   "idle": "state_idle"
+  },
+  "working": [{"frames": ["fig_work"]}, {"frames": ["fig_work_a", "fig_work_b"]}],
+  "needs_you": {"frames": ["fig_needs"], "masks": ["mask_flag"]},
+  "done": {"frames": ["fig_done"], "masks": ["mask_tick"]},
+  "idle": {"frames": ["fig_idle"]},
+  "empty": {"frames": ["fig_empty"]},
+  "masks_over": true
+ },
+ "sign": {
+  "mode": "hang",
+  "dy": 2,
+  "h": 22,
+  "max_w": 118,
+  "cut": 14,
+  "mark": "\u2026",
+  "generic": ["claude code", "claude", "codex", "copilot", "hermes"],
+  "fill_needs_you": "state_needs_you",
+  "text_needs_you": "surface",
+  "text_needs_col": "#ffffff",
+  "hut": {"y": 0, "pointer": true}
+ },
+ "style": {
+  "day": {
+   "sign": {
+    "fill": "#fffdf6",
+    "line": "#2a2e36",
+    "text": "#2a2e36",
+    "line_w": 2,
+    "radius": 10,
+    "h": 22,
+    "px": 12.5,
+    "per": 7.3,
+    "pad": 20,
+    "min_w": 50,
+    "upper": false,
+    "hang": "one",
+    "hang_col": "#2a2e36"
+   },
+   "label": {"plate": "#2a2e36", "text": "#ffe9b8", "px": 12, "radius": 6, "per": 8.4, "upper": false},
+   "chip": {"plate": "#f2a93b", "text": "#2a2e36", "px": 12, "radius": 6},
+   "lamp_text": {"w": 124, "h": 26, "px": 15, "plate": true, "upper": false, "radius": 10, "x": 1100, "y": 84},
+   "meter": {
+    "x": 1202,
+    "w": 128,
+    "board": {"x": 1194, "y": 120, "w": 144, "h": 104},
+    "label_y": 136,
+    "label_px": 12,
+    "label_col": "#8a6a3c",
+    "value_y": 156,
+    "value_px": 21,
+    "value_col": "#2a2e36",
+    "sub_y": 190,
+    "sub_px": 11,
+    "sub_col": "#8a6a3c"
+   },
+   "nofar_say": {
+    "dx": 146,
+    "dy": 0,
+    "w": 150,
+    "h": 26,
+    "px": 13,
+    "per": 7.3,
+    "pad": 26,
+    "box": true,
+    "fill": "#fffdf6",
+    "line": "#2a2e36",
+    "text": "#2a2e36",
+    "upper": false
+   }
+  },
+  "night": {
+   "sign": {
+    "fill": "#fffdf6",
+    "line": "#2a2e36",
+    "text": "#2a2e36",
+    "line_w": 2,
+    "radius": 10,
+    "h": 22,
+    "px": 12.5,
+    "per": 7.3,
+    "pad": 20,
+    "min_w": 50,
+    "upper": false,
+    "hang": "one",
+    "hang_col": "#2a2e36"
+   },
+   "label": {"plate": "#2a2e36", "text": "#ffe9b8", "px": 12, "radius": 6, "per": 8.4, "upper": false},
+   "chip": {"plate": "#f2a93b", "text": "#2a2e36", "px": 12, "radius": 6},
+   "lamp_text": {"w": 124, "h": 26, "px": 15, "plate": true, "upper": false, "radius": 10, "x": 1100, "y": 84},
+   "meter": {
+    "x": 1202,
+    "w": 128,
+    "board": {"x": 1194, "y": 120, "w": 144, "h": 104},
+    "label_y": 136,
+    "label_px": 12,
+    "label_col": "#f2c04a",
+    "value_y": 156,
+    "value_px": 21,
+    "value_col": "#ffffff",
+    "sub_y": 190,
+    "sub_px": 11,
+    "sub_col": "#f2c04a"
+   },
+   "nofar_say": {
+    "dx": 146,
+    "dy": 0,
+    "w": 150,
+    "h": 26,
+    "px": 13,
+    "per": 7.3,
+    "pad": 26,
+    "box": true,
+    "fill": "#fffdf6",
+    "line": "#2a2e36",
+    "text": "#2a2e36",
+    "upper": false
+   }
+  }
+ },
+ "texts": [
+  {
+   "id": "title",
+   "source": "scene_title",
+   "words": "{title}",
+   "x": 40,
+   "y": 30,
+   "w": 440,
+   "h": 40,
+   "px": 32,
+   "col": "#4a3018",
+   "align": "left",
+   "set": "day"
+  },
+  {
+   "id": "subtitle",
+   "source": "scene_title",
+   "words": "every unit a building, every agent a builder",
+   "x": 42,
+   "y": 72,
+   "w": 420,
+   "h": 18,
+   "px": 14,
+   "col": "#7a5630",
+   "align": "left",
+   "set": "day"
+  },
+  {
+   "id": "legend",
+   "source": "legend",
+   "x": 40,
+   "y": 672,
+   "w": 560,
+   "h": 18,
+   "px": 12,
+   "col": "#7a5630",
+   "align": "left",
+   "set": "day"
+  },
+  {
+   "id": "title",
+   "source": "scene_title",
+   "words": "{title}",
+   "x": 40,
+   "y": 30,
+   "w": 440,
+   "h": 40,
+   "px": 32,
+   "col": "#ffe9b8",
+   "align": "left",
+   "set": "night"
+  },
+  {
+   "id": "subtitle",
+   "source": "scene_title",
+   "words": "every unit a building, every agent a builder",
+   "x": 42,
+   "y": 72,
+   "w": 420,
+   "h": 18,
+   "px": 14,
+   "col": "#d4b8c8",
+   "align": "left",
+   "set": "night"
+  },
+  {
+   "id": "legend",
+   "source": "legend",
+   "x": 40,
+   "y": 672,
+   "w": 560,
+   "h": 18,
+   "px": 12,
+   "col": "#d4b8c8",
+   "align": "left",
+   "set": "night"
+  }
+ ],
+ "signal": {
+  "text": {
+   "words": "{n} needs you",
+   "tok": "state_needs_you",
+   "plate_tok": "state_needs_you",
+   "plate_text": "surface",
+   "plate_text_col": "#ffffff"
+  },
+  "off": {"part": "lamp_off", "x": 1236, "y": 58},
+  "on": {
+   "masks": [
+    {"part": "mask_lamp_glow", "x": 1181, "y": 10, "tint": "state_needs_you"},
+    {"part": "mask_lamp_bulb", "x": 1236, "y": 58, "tint": "state_needs_you"}
+   ],
+   "over": {"part": "lamp_on", "x": 1236, "y": 58}
+  }
+ },
+ "meter": {
+  "part": "meter",
+  "sub_words": "5 h and week: not measured",
+  "window": "last 5 min",
+  "sub_short": "last 5 min",
+  "none": "not measured",
+  "x": 1194,
+  "y": 120,
+  "label": "SITE METER"
+ },
+ "nofar": {
+  "frames": ["nofar_a", "nofar_b"],
+  "y": 337,
+  "x0": 64,
+  "x1": 556,
+  "step": 41,
+  "w": 252,
+  "h": 84,
+  "say": {"dy": 24, "w": 150, "h": 28},
+  "lines": ["who left this here?", "can I help you?", "hard hat area", "beep, beep", "dust, my old friend"],
+  "slope": 0.5
+ },
+ "topbar": {
+  "h": 44,
+  "title": "WORLD VIEW, SCENE: {title}",
+  "counts": "{working} working, {needs} needs you, {idle} idle",
+  "counts_words": ["{working} working", "{needs} needs you", "{done} done", "{idle} idle"],
+  "join": ", ",
+  "needs_tok": "state_needs_you",
+  "back": "Back",
+  "demo_title": ", DEMO",
+  "demo_counts": ", demo"
+ },
+ "legend": {
+  "x": 40,
+  "y": 682,
+  "w": 1280,
+  "h": 18,
+  "px": 13,
+  "text": "building = unit, builder = agent, hard hat = state, red light = something needs you"
+ },
+ "demo": {
+  "artboard": {
+   "order": "as_listed",
+   "meter": {"value": "EUR 8.21/h", "sub": "5h 49%, week 24%"},
+   "units": [
+    {
+     "name": "GROUNDWORK",
+     "agents": [
+      {"slot": 1, "state": "working", "text": "npm run verify", "variant": 0},
+      {"slot": 2, "state": "idle", "text": "idle, tea"},
+      {"slot": 3, "state": "working", "text": "builds the exe", "variant": 1}
+     ]
+    },
+    {
+     "name": "BURNMON",
+     "agents": [
+      {"slot": 1, "state": "needs_you", "text": "merge or not?"},
+      {"slot": 3, "state": "done", "text": "report ready"}
+     ]
+    },
+    {
+     "name": "WEBSITE",
+     "agents": [
+      {"slot": 2, "state": "working", "text": "cloud pull", "variant": 0},
+      {"slot": 3, "state": "idle", "text": "idle 1 h"}
+     ]
+    },
+    {"name": "SITEOFFICE", "agents": []},
+    {
+     "name": "HOLDING",
+     "agents": [{"slot": 1, "state": "working", "text": "hub pass", "variant": 0}]
+    }
+   ]
+  },
+  "one": {
+   "order": "agents_first",
+   "units": [
+    {
+     "name": "GROUNDWORK",
+     "agents": [{"slot": 1, "state": "working", "text": "go test ./...", "variant": 0}]
+    }
+   ]
+  },
+  "seven": {
+   "order": "agents_first",
+   "meter": {"value": "EUR 8.21/h", "sub": "5h 49%, week 24%"},
+   "units": [
+    {
+     "name": "GROUNDWORK",
+     "agents": [
+      {"slot": 1, "state": "working", "text": "npm run verify", "variant": 0},
+      {"slot": 2, "state": "needs_you", "text": "merge or not?"},
+      {"slot": 3, "state": "working", "text": "builds the exe", "variant": 1},
+      {"slot": 4, "state": "idle", "text": "idle 12 min"},
+      {"slot": 5, "state": "working", "text": "go vet", "variant": 0},
+      {"slot": 6, "state": "idle", "text": "idle 2 h"}
+     ]
+    },
+    {
+     "name": "BURNMON",
+     "agents": [
+      {"slot": 1, "state": "needs_you", "text": "needs your OK"},
+      {"slot": 2, "state": "working", "text": "edits main.js", "variant": 0},
+      {"slot": 3, "state": "done", "text": "report ready"}
+     ]
+    },
+    {
+     "name": "WEBSITE",
+     "agents": [
+      {"slot": 2, "state": "working", "text": "cloud pull", "variant": 1},
+      {"slot": 3, "state": "needs_you", "text": "pick A or B"}
+     ]
+    },
+    {
+     "name": "SITEOFFICE",
+     "agents": [{"slot": 2, "state": "working", "text": "reads the long spec file", "variant": 0}]
+    },
+    {
+     "name": "HOLDING",
+     "agents": [{"slot": 1, "state": "working", "text": "hub pass", "variant": 0}]
+    },
+    {"name": "SKILLS", "agents": [{"slot": 1, "state": "idle", "text": "idle 1 h"}]},
+    {"name": "MARKETING", "agents": [{"slot": 1, "state": "empty", "text": ""}]}
+   ]
+  }
+ },
+ "front": []
+}

@@ -24,8 +24,8 @@ func TestDR07RadiiAndNameFollowTheSkin(t *testing.T) {
 	if !strings.Contains(src, ".items_center().justify_center().flex_none().rounded(this.rad(b.radius)).track_focus(this.fh(id))") {
 		t.Error("the buttons of the burn line do not use the skin radius")
 	}
-	// The burn line shows the label of the skin (night, paper, arcade), not the file name.
-	if !strings.Contains(src, `this.button("line-skin", demo ? dm.skin : this.skinLabel()`) {
-		t.Error("the burn line does not show the skin label")
+	// Run B49: the skin button left the burn line, the skin is picked in the Theme panel.
+	if strings.Contains(src, `this.button("line-skin"`) {
+		t.Error("the burn line still has the skin button")
 	}
 }

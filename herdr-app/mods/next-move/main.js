@@ -15,6 +15,8 @@ const WAITS_SLOT = "znd.next-move.waits-read";
 // The cockpit demo: a shared value "on <start ms>" (or "off <ms>"), set by the prop cockpit_demo of a split
 // pane. The burn mod reads the same value for the burn line. It holds a time, so a restart finds it off.
 const DEMO_SLOT = "znd.cockpit.demo";
+// The nearest open date, written by the Hub pass panel after each deadlines read (run B47).
+const DEADLINE_SLOT = "znd.deadline.next";
 let demoStamp = 0;
 // A run of znd waits that has not answered after this long is no run (the exec timeout of zndRun).
 const WAITS_PENDING_MS = 20000;
@@ -82,6 +84,13 @@ function unitLine(rules, statuses) {
 // empty: the muted sentence and the next gate or date when the list gives one (st.nextLine). partial: the move
 // with its buttons off and the reason as hover. full: move, unit, age and the buttons (a spec gate: the
 // verdict buttons of rules.json, Approve the one main action; any other item: Open).
+// bannerNextLine (run B47): the second line of the empty banner, "Next <date> <project>", from the date the Hub pass
+// wrote to its shared slot. Empty when the slot holds no date, so the banner shows nothing under the sentence.
+function bannerNextLine(rules, slot) {
+  const line = String(slot == null ? "" : slot).trim();
+  return line ? fill(rules.chrome_words.banner_next, { line: line }) : "";
+}
+
 function bannerState(rules, st, item, last) {
   const w = rules.chrome_words;
   const sentence = (m) => (m.project && m.project !== m.title ? fill(rules.sentence_form, { project: m.project, title: m.title }) : m.title);
@@ -349,7 +358,7 @@ function fullLayout(ui, grid, parts) {
     .on_size_change((size, cx) => { if (parts.onWidth) parts.onWidth(size.width, cx); })
     .child(ui.h_flex().id(parts.id + "-head").h(grid.row + grid.gap).flex_none().px(grid.gap).gap(grid.gap).items_center().children(parts.head))
     .child(ui.h_flex().id(parts.id + "-body").flex_1().min_h(0).gap(grid.gap).px(grid.gap).child(col).child(detail))
-    .child(ui.v_flex().id(parts.id + "-foot").w_full().h((parts.footRows || 6) * grid.row).flex_none().px(grid.gap)
+    .child(ui.v_flex().id(parts.id + "-foot").w_full().h((parts.footRows || 6) * grid.row).flex_none().px(grid.gap).pt(grid.gap)
       .bg(ui.tok("surface_raised")).overflow_hidden().children(foot));
 }
 
@@ -1147,7 +1156,7 @@ export default class NextMove extends View {
     }
     const item = raw ? Object.assign({}, raw, { kind_word: raw.kind_word || this.wordFor(raw) }) : null;
     // The five states and their sentences come from bannerState (run B38); the last move stays while the list is read again.
-    const view = bannerState(this.rules, st, item, this.lastMove || null);
+    const view = bannerState(this.rules, Object.assign({}, st, { nextLine: bannerNextLine(this.rules, shared(DEADLINE_SLOT)) }), item, this.lastMove || null);
     if (item && view.state !== "error") this.lastMove = item;
     if (view.state === "error") {
       // The words, what to do and the first error line (UI rule 20); the hover holds the same.
@@ -1644,15 +1653,17 @@ export default class NextMove extends View {
 
   // pressRail: a panel entry shows its panel (the Soon panel for the ones not built). An entry with the
   // field centre, pressed a second time while its panel shows, opens that full view in the stack centre
-  // (Burn is the first user). World shows its centre child world and the world panel; Theme and Settings show
+  // (Burn is the first user). World shows its centre child world; Theme and Settings show
   // their centre child, as the dock buttons did.
   pressRail(e, cx) {
     if (e.act === "world") {
+      // One press opens the centre world, the dock keeps its panel; the next press goes back. A click on a desk in
+      // the world shows the inspector (panel-world).
+      // The small world itself is always in the dock block dock-world (run B49).
       this.toggleView("world", () => {
         setShared("znd.view", "world");
         run("layout.select", { stack: "body", child: "cockpit" });
         run("layout.select", { stack: "centre", child: "world" });
-        run("layout.select", { stack: "panels", child: "panel-world" });
       });
     } else if (e.act === "theme") {
       this.toggleView("themes", () => {
@@ -1698,7 +1709,7 @@ export default class NextMove extends View {
   // Terminals.
   keptView(own) {
     const v = String(shared("znd.view.before") || "terminals");
-    return v !== own && ["terminals", "settings", "burn", "git", "rules", "skills", "machine", "files", "run", "world"].indexOf(v) >= 0 ? v : "terminals";
+    return v !== own && ["terminals", "waits", "review", "plan", "hub-pass", "settings", "burn", "git", "rules", "skills", "machine", "files", "run", "world"].indexOf(v) >= 0 ? v : "terminals";
   }
 
   // backView: show the view kept before an entry's view, else Terminals.
@@ -1875,7 +1886,8 @@ export default class NextMove extends View {
     const s = this.strip;
     const box = v_flex().h(r.row_px * r.strip_rows).px(10).py(4).gap(2).border_t_1().border_color(this.tok(r.style.card.line_colour));
     if (s.phase === "empty") {
-      if (!(items || []).some((i) => this.isSpecGate(i))) return box;
+      // Nothing to confirm and nothing to pick: no strip, so no line and no empty room above the small world.
+      if (!(items || []).some((i) => this.isSpecGate(i))) return div().h(0);
       return box.child(div().when(true, (el) => textUi(el, this.rules.style, 12, this.tok("text_dim"))).child(r.empty_strip));
     }
     box.child(div().truncate().when(true, (el) => textUi(el, this.rules.style, 13, this.tok("text"))).tooltip(s.title).child(s.title));

@@ -1,0 +1,10 @@
+{
+ "schema": 0,
+ "name": "comic-book",
+ "kind": "stage",
+ "title": "Comic book",
+ "blurb": "A comic page: a panel per unit, a robot per agent.",
+ "preview": "preview.svg",
+ "stage": "stage.json",
+ "credits": [{"source": "drawn for ZND by tools/station_atlas/comic_book_art.py", "licence": "CC0"}]
+}

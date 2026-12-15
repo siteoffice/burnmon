@@ -145,6 +145,34 @@ function lineSlots(rules, room, widths) {
   return { shown: rules.line_slots.filter((k) => hidden.indexOf(k) < 0), hidden: hidden };
 }
 
+// lineStatus: the world status of the Station at the right end of the burn line (run B49). status is the shared
+// value znd.world.status ({agents, working, build, source}, all texts). The parts show in the order counts, source,
+// build; when they are wider than room the build figures go first, then the source (rules.status_cut);
+// the agent counts are never cut. The needs-you count is not here: it stays in the sessions slot, which is never cut. Widths are
+// estimates from the text length (line_char_px), as in lineSlots.
+function lineStatus(rules, status, room) {
+  if (!status) return { text: "", shown: [], hidden: [] };
+  const cp = rules.line_char_px;
+  const sep = rules.status_sep;
+  const texts = {
+    counts: [status.agents, status.working].filter((x) => x).join(sep),
+    source: status.source || "",
+    build: status.build || "",
+  };
+  const order = ["counts", "source", "build"].filter((k) => texts[k]);
+  const width = (k) => (texts[k].length + sep.length) * cp;
+  const hidden = [];
+  let total = order.reduce((n, k) => n + width(k), 0);
+  for (const k of rules.status_cut) {
+    if (total > room && order.indexOf(k) >= 0) {
+      total -= width(k);
+      hidden.push(k);
+    }
+  }
+  const shown = order.filter((k) => hidden.indexOf(k) < 0);
+  return { text: shown.map((k) => texts[k]).join(sep), shown: shown, hidden: hidden };
+}
+
 // lineState: the burn line in five states (run B38). No data and an error: BurnMon Dev is closed (with what to do).
 // No data yet: "reading BurnMon". No session: "No sessions". A missing 5 h or week figure: the part that is not
 // measured. Else full. n is the number of sessions Herdr lists, nowMs the time of the draw.
@@ -178,11 +206,17 @@ function lineRoom(rules, winW, zoom) {
   return winW / z - 2 * rules.line.pad - 8 * rules.line.gap;
 }
 
-// lineFixedPx: the estimated px of the parts that never give way: the two buttons and gaps, the BURN label, the text
+// lineFixedPx: the estimated px of the parts that never give way: the gaps, the BURN label, the text
 // of a missing 5 h or week figure and the closed sentence (estimate from the text length, line_char_px a character).
 function lineFixedPx(rules, label, parts, closed) {
   const cp = rules.line_char_px;
-  return 2 * 80 + 2 * rules.line.gap + (String(label).length + String(parts).length + String(closed).length) * cp;
+  return 2 * rules.line.gap + (String(label).length + String(parts).length + String(closed).length) * cp;
+}
+
+// statusCountsPx: the estimated px of the agent counts of the world status.
+function statusCountsPx(rules, status) {
+  const t = status ? [status.agents, status.working].filter((x) => x).join(rules.status_sep) : "";
+  return t ? (t.length + rules.status_sep.length) * rules.line_char_px : 0;
 }
 
 // stateWord is the word of a stage, from rules.json (UI rule 15); a stage the
@@ -472,7 +506,7 @@ function fullLayout(ui, grid, parts) {
     .on_size_change((size, cx) => { if (parts.onWidth) parts.onWidth(size.width, cx); })
     .child(ui.h_flex().id(parts.id + "-head").h(grid.row + grid.gap).flex_none().px(grid.gap).gap(grid.gap).items_center().children(parts.head))
     .child(ui.h_flex().id(parts.id + "-body").flex_1().min_h(0).gap(grid.gap).px(grid.gap).child(col).child(detail))
-    .child(ui.v_flex().id(parts.id + "-foot").w_full().h((parts.footRows || 6) * grid.row).flex_none().px(grid.gap)
+    .child(ui.v_flex().id(parts.id + "-foot").w_full().h((parts.footRows || 6) * grid.row).flex_none().px(grid.gap).pt(grid.gap)
       .bg(ui.tok("surface_raised")).overflow_hidden().children(foot));
 }
 
@@ -784,7 +818,6 @@ export default class Burn extends View {
     setShared("znd.view", "world");
     run("layout.select", { stack: "body", child: "cockpit" });
     run("layout.select", { stack: "centre", child: "world" });
-    run("layout.select", { stack: "panels", child: "panel-world" });
   }
 
   // pressWorld: the World button toggles. It opens the world view; pressed while the world view shows, it
@@ -813,7 +846,7 @@ export default class Burn extends View {
   // Terminals.
   keptView(own) {
     const v = String(shared("znd.view.before") || "terminals");
-    return v !== own && ["terminals", "settings", "burn", "git", "rules", "skills", "machine", "files", "run", "world"].indexOf(v) >= 0 ? v : "terminals";
+    return v !== own && ["terminals", "waits", "review", "plan", "hub-pass", "settings", "burn", "git", "rules", "skills", "machine", "files", "run", "world"].indexOf(v) >= 0 ? v : "terminals";
   }
 
   // backView: show the view kept before an entry's view, else Terminals.
@@ -952,7 +985,7 @@ export default class Burn extends View {
       .child(h_flex().items_center().gap(8)
         .child(this.label(w.panel_label, "accent"))
         .child(div().flex_1())
-        .child(mono(div().flex_none().truncate().tooltip(hoverText(st, st.data ? fmtExact(st.data.atMs) : "")), 11, "text_muted").child(word)))
+        .child(headState(word, hoverText(st, st.data ? fmtExact(st.data.atMs) : ""), (el) => mono(el, 11, "text_muted"), (x) => x)))
       .child(card().children(unitsBody))
       .child(card()
         .child(ui(div().truncate().tooltip(w.five_hour_week), 12, "text_muted").child(w.five_hour_week))
@@ -960,7 +993,7 @@ export default class Burn extends View {
         // The strip has its own row, so the longer 30 minute words never push it past the card (Wilco, 2026-12-10).
         .child(this.renderStrip(st.data ? st.data.chart : null)))
       // The hint that the strip above opens the full view, on one line (run B41).
-      .child(ui(div().flex_none().truncate().tooltip(w.press_again), 11, "text_muted").child(w.press_again));
+      .child(ui(div().min_w(0).truncate().tooltip(w.press_again), 11, "text_muted").child(w.press_again));
   }
 
   // renderNoTokens: without the token file every tok() is the theme foreground,
@@ -1022,15 +1055,8 @@ export default class Burn extends View {
     const bar = h_flex().size_full().items_center().gap(r.line.gap).px(r.line.pad).bg(this.tok("surface"))
       .on_size_change((size, cx2) => { if (Math.abs(size.width - this.lineW) >= 1) { this.lineW = size.width; cx2.notify(); } })
       .child(this.label(w.line_label));
-    // The skin name opens the theme picker, "World" toggles the Station floor. Off in the demo. Nothing else sits on the right.
-    const buttons = [
-      div().flex_1().min_w(0),
-      this.button("line-skin", demo ? dm.skin : this.skinLabel(), () => this.showThemes(), !demo, true, w.demo).tooltip(demo ? w.demo : w.skin_tip),
-      // The World button shows its pressed look while the world view shows.
-      this.button("line-world", w.world_view, () => this.pressWorld(), !demo, true, w.demo)
-        .when(!demo && shared("znd.view") === "world", (el) => el.bg(this.tok("surface_selected")))
-        .tooltip(demo ? w.demo : w.world_tip),
-    ];
+    // The right end: a spacer, then the world status the Station writes (run B49). The skin and World buttons are gone.
+    const tail = (used) => this.lineTail(r, demo, used || 0);
     // "<N> sessions, <M> needs you" from Herdr's agents; the second part is red while M is above 0.
     const list = agents() || [];
     const n = demo ? dm.sessions : list.length;
@@ -1038,7 +1064,12 @@ export default class Burn extends View {
     const view = demo ? { state: "full", text: "", todo: "", parts: "" } : lineState(r, st, n, now);
     if (view.state === "error" || view.state === "loading") {
       const said = view.state === "error" ? view.text + ": " + view.todo + (view.cause ? " (" + view.cause + ")" : "") : view.text;
-      return bar.child(ui(div().flex_1().min_w(0).truncate().tooltip(st.err || said), 12, view.state === "error" ? "warn" : "text_muted").child(readingText(said, this.tok("text_muted"), !this.rules.reduced_motion))).children(buttons.slice(1));
+      // The needs-you count is never cut, so it shows in these two states too; the sentence truncates, and the status
+      // is sized against what the sentence and the count take (estimates from the text length, as in lineSlots).
+      const needs = fill(w.needs_you_line, { m: m });
+      return bar.child(ui(div().flex_1().min_w(0).truncate().tooltip(st.err || said), 12, view.state === "error" ? "warn" : "text_muted").child(readingText(said, this.tok("text_muted"), !this.rules.reduced_motion)))
+        .child(mono(div().flex_none(), 12, m > 0 ? "state_needs_you" : "text_muted").child(needs))
+        .child(tail(said.length * r.line_char_px + needs.length * r.line_char_px));
     }
     // The 5h and week figure: the bars of the `meter` block (meterView), and for a part that is not measured the
     // words of lineState with the hover that says how to switch the meter on. The cockpit demo draws the two
@@ -1076,7 +1107,8 @@ export default class Burn extends View {
     const widths = {
       bar5: bars >= 1 ? r.bar.w + 60 : 0, barWeek: bars >= 2 ? r.bar.w + 60 : 0,
       eur: String(costText || "").length * cp, sessions: (sessionsText.length + needsText.length) * cp, source: String(word).length * cp,
-      fixed: lineFixedPx(r, w.line_label, view.parts, view.closed),
+      // the agent counts of the world status at the right end are never cut, so the slots make room for them
+      fixed: lineFixedPx(r, w.line_label, view.parts, view.closed) + (demo ? 0 : statusCountsPx(r, shared("znd.world.status"))),
     };
     // The width from the host is in window px; the host scale makes the text wider than the estimate (run B37).
     const room = lineRoom(r, this.lineW || 1536, hostScale(settings));
@@ -1098,7 +1130,20 @@ export default class Burn extends View {
     if (fit.shown.indexOf("source") >= 0) {
       bar.child(mono(div().flex_none().tooltip(hoverText(st, st.data ? fmtExact(st.data.atMs) : "")), 12, "text_dim").child(word));
     }
-    return bar.children(buttons);
+    return bar.child(tail(fit.shown.reduce((n, k) => n + (widths[k] || 0), 0) - (demo ? 0 : statusCountsPx(r, shared("znd.world.status")))));
+  }
+
+  // lineTail: the spacer and the world status, right aligned, in muted mono text. The room is what the other slots
+  // leave. Off in the demo (the demo reads no sessions). The full text is the hover, so a cut loses nothing.
+  lineTail(r, demo, used) {
+    const spacer = div().flex_1().min_w(0);
+    const status = demo ? null : shared("znd.world.status");
+    if (!status) return spacer;
+    const room = lineRoom(r, this.lineW || 1536, hostScale(settings)) - used;
+    const fit = lineStatus(r, status, room);
+    const full = lineStatus(r, status, 1e9).text;
+    return h_flex().flex_1().min_w(0).items_center().justify_end()
+      .child(textMono(div().id("line-status").flex_none().tooltip(full), r.style, 12, this.tok("text_dim")).child(fit.text));
   }
 
   // renderStrip is the 30 minute strip of the burn line: strip.bars bars drawn as
@@ -1253,7 +1298,19 @@ export default class Burn extends View {
     const perMinShort = perMinFig + w.per_min_short;
     // What a narrow list leaves out of the row is on the hover: sessions, terminals, tokens per minute, last activity.
     const tip = [u.project, costText + " (" + ((u.cost && u.cost.label) || "") + ")", perMin, u.session_count + " " + w.sessions, terms + " " + w.terminals, fmtAge(r, ageSec)].join(" | ");
-    return h_flex().id("unit-" + u.project).h(r.row_px).px(8).gap(8).items_center().tooltip(tip)
+    // Look 2026-12-14 (Wilco, "Burn centre view gives not all information"): one row left the name 0 px at a 232 or
+    // 300 px list column (dot 8, state 84, sessions 28, cost 104, gaps). The unit now takes two grid rows: the name
+    // and the cost on top, the state word, tokens per minute and sessions under it. The state word is never cut.
+    const line1 = h_flex().w_full().h(r.row_px).gap(8).items_center()
+      .child(div().w(8).h(8).flex_none().rounded(2).bg(this.tok(this.stateToken(u.state))))
+      .child(textCond(div().flex_1().min_w(0).truncate(), this.rules.style, 13, this.tok("text")).tooltip(u.project).child(u.project))
+      .child(div().w(r.cost_cell_px).flex_none().truncate().when(true, (el) => textMono(el, this.rules.style, 12, this.tok("text"))).tooltip(costText).child(costShort(r, u.cost && u.cost.eur, u.no_price)));
+    const line2 = h_flex().w_full().h(r.row_px).gap(8).items_center()
+      .child(div().w(8).flex_none())
+      .child(div().w(r.state_cell_px).flex_none().when(true, (el) => textMono(el, this.rules.style, 11, this.tok("text_muted"))).child(stateWord(r, u.state)))
+      .child(div().w(r.tpm_cell_px).flex_none().truncate().when(true, (el) => textMono(el, this.rules.style, 11, this.tok("text_muted"))).tooltip(perMin).child(perMinShort))
+      .child(div().flex_1().min_w(0).truncate().when(true, (el) => textMono(el, this.rules.style, 11, this.tok("text_muted"))).tooltip(tip).child(u.session_count + " " + w.sessions));
+    return v_flex().id("unit-" + u.project).w_full().flex_none().h(r.row_px * 2).px(8).tooltip(tip)
       .bg(this.selected === u.project ? this.tok("surface_selected") : this.tok("surface"))
       .hover((s) => s.bg(this.tok("surface_hover")))
       // A single click shows the sessions of the unit in the detail (rule 13).
@@ -1262,12 +1319,8 @@ export default class Burn extends View {
         this.focus.focus();
         cx2.notify();
       })
-      .child(div().w(8).h(8).flex_none().rounded(2).bg(this.tok(this.stateToken(u.state))))
-      .child(div().w(r.state_cell_px).flex_none().when(true, (el) => textMono(el, this.rules.style, 11, this.tok("text_muted"))).child(stateWord(r, u.state)))
-      .child(textCond(div().flex_1().min_w(0).truncate(), this.rules.style, 13, this.tok("text")).tooltip(u.project).child(u.project))
-      .when(cells.tpm, (el) => el.child(div().w(r.tpm_cell_px).flex_none().truncate().when(true, (el) => textMono(el, this.rules.style, 12, this.tok("text_muted"))).tooltip(perMin).child(perMinShort)))
-      .when(cells.sessions, (el) => el.child(div().w(r.sessions_cell_px).flex_none().when(true, (el) => textMono(el, this.rules.style, 12, this.tok("text_muted"))).child(String(u.session_count))))
-      .child(div().w(r.cost_cell_px).flex_none().truncate().when(true, (el) => textMono(el, this.rules.style, 12, this.tok("text"))).tooltip(costText).child(costShort(r, u.cost && u.cost.eur, u.no_price)));
+      .child(line1)
+      .child(line2);
   }
 
   // renderFoot: the children of the foot strip (run B41). Empty since run B43: no mod starts a program besides the
@@ -1302,16 +1355,47 @@ export default class Burn extends View {
         ? div().flex_1().min_w(0).truncate().when(true, (el) => textUi(el, this.rules.style, 11, this.tok("text_dim"))).tooltip(w.spark_none).child(w.spark_none)
         : h_flex().flex_1().min_w(0).h(r.spark.max_px).items_end().gap(r.spark.gap_px).tooltip(w.spark_hover)
           .children(heights.map((px) => div().flex_1().h(px).bg(this.tok("accent"))));
+      // Look 2026-12-14: the session says who it is (agent, model, vendor) in its own column, not only on the hover.
+      const whoText = [s.agent || s.vendor, s.model].filter((x) => x).join(", ") || w.no_name_session;
       return h_flex().h(r.row_px).gap(8).items_center().tooltip(who)
         .child(div().w(8).h(8).flex_none().rounded(2).bg(this.tok(this.stateToken(s.state))))
         .child(div().w(r.state_cell_px).flex_none().when(true, (el) => textMono(el, this.rules.style, 12, this.tok("text_muted"))).child(stateWord(r, s.state)))
+        .child(textCond(div().w(r.who_cell_px).flex_none().truncate(), this.rules.style, 13, this.tok("text")).tooltip(who || whoText).child(whoText))
         .child(spark)
         .child(div().w(r.tokens_cell_px).flex_none().when(true, (el) => textMono(el, this.rules.style, 12, this.tok("text"))).tooltip(tokTip).child(fmtTokens(r, s.tokens)))
         .child(div().w(r.cost_cell_px).flex_none().truncate().when(true, (el) => textMono(el, this.rules.style, 12, this.tok("text"))).tooltip(costTip).child(costShort(r, s.eur, s.noPrice)));
     });
+    // Look 2026-12-14: a head line names the selected unit and its figures above its sessions.
+    const unit = (st.data.units || []).find((x) => x.project === this.selected);
+    if (unit) {
+      const head = fill(w.detail_head, { unit: unit.project, n: String(unit.session_count), tpm: fmtTokens(r, (Number(unit.tokens) || 0) / 30), cost: fmtCost(r, unit.cost && unit.cost.eur, unit.no_price) });
+      rows.unshift(div().w_full().h(r.row_px).mt(8).flex().items_center().truncate().when(true, (el) => textUi(el, this.rules.style, 13, this.tok("text"))).tooltip(head).child(head));
+    }
     if (strip.more) {
       rows.push(div().h(r.row_px).flex().items_center().when(true, (el) => textMono(el, this.rules.style, 12, this.tok("text_dim"))).child(strip.more));
     }
     return rows;
   }
+}
+
+// splitState: a head line as the part that may be cut (the source, the name) and the part that never is (the age, the
+// counts, the next date). A line with neither mark is all state while it is short; a long one (an error sentence) may
+// be cut as a whole, so it cannot push the panel wider.
+function splitState(text) {
+  const t = String(text || "");
+  const max = 44;
+  let at = t.indexOf(". ");
+  if (at >= 0) at += 1;
+  else if (t.indexOf(", read ") >= 0) at = t.indexOf(", read ") + 1;
+  if (at > 0 && t.length - at - 1 <= max) return { name: t.slice(0, at), state: t.slice(at + 1) };
+  return t.length <= max ? { name: "", state: t } : { name: t, state: "" };
+}
+
+// headState: that line in the head of a panel. On a narrow panel the name is cut, never the state (DESIGN.md, never
+// list). paint sets the font and colour, show may wrap the words; the hover holds the whole line. One copy per mod.
+function headState(text, tip, paint, show) {
+  const p = splitState(text);
+  return h_flex().min_w(0).items_center().gap(6)
+    .when(!!p.name, (el) => el.child(paint(div().min_w(0).truncate().tooltip(tip)).child(show(p.name))))
+    .when(!!p.state, (el) => el.child(paint(div().flex_none().tooltip(tip)).child(show(p.state))));
 }

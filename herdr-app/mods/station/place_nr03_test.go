@@ -180,9 +180,9 @@ func TestPlaceNR03CountLinesAreTwoRows(t *testing.T) {
 	if !strings.Contains(demo, "return [this.rules.place.words.demo_line, [") {
 		t.Errorf("the demo branch of countLine must return the demo line and the counts as two array entries")
 	}
-	ins := funcBody(t, src, "\n  renderInspector(")
-	if !strings.Contains(ins, "const rows = ") {
-		t.Errorf("renderInspector must build the count rows from the lines")
+	// Run B49: the rows left the inspector; the status for the burn line takes the last line (the counts).
+	if !strings.Contains(funcBody(t, src, "\n  writeStatus("), "lines[lines.length - 1]") {
+		t.Errorf("writeStatus must take the counts from the last line of countLine")
 	}
 }
 
@@ -200,8 +200,8 @@ func TestPlaceNR03PickerAndDefault(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := strings.Join(idx.Scenes, ",")
-	if got != "building-site-v2,orbital-yard,site-place,station" {
-		t.Errorf("index.json lists %q, want building-site-v2,orbital-yard,site-place,station", got)
+	if got != "building-site-v2,orbital-yard,site-place,office,war-room,station-place,cat-cafe,comic-book,day-city,metro,neon-hub,pixel-office,pixel-station,warm-office,evening-office-3d,daylight-city-3d,neon-hub-3d,robot-studio-3d,lighthouse-bay-3d,moon-base-3d,cat-cafe-3d,building-site-3d" {
+		t.Errorf("index.json lists %q, want building-site-v2,orbital-yard,site-place,office,war-room,station-place,cat-cafe,comic-book,day-city,metro,neon-hub,pixel-office,pixel-station,warm-office,evening-office-3d,daylight-city-3d,neon-hub-3d,robot-studio-3d,lighthouse-bay-3d,moon-base-3d,cat-cafe-3d,building-site-3d", got)
 	}
 	if _, err := os.Stat("../../scenes/site/scene.json"); err != nil {
 		t.Errorf("the rooms folder must stay in the repo: %v", err)

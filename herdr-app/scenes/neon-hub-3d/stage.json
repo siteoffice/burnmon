@@ -1,0 +1,442 @@
+{
+ "schema": 0,
+ "kind": "stage",
+ "name": "neon-hub-3d",
+ "title": "Neon hub 3D",
+ "design": {"w": 1360, "h": 700},
+ "sets": {"day": "parts/day", "night": "parts/night"},
+ "light": {"by": "night"},
+ "fit": {"mode": "height", "wing": [{"part": "wing", "x": 0, "y": 0, "w": 320, "h": 700}]},
+ "tints": [
+  {"part": "mask_cap", "tint": "state_working"},
+  {"part": "mask_flag", "tint": "state_needs_you"},
+  {"part": "mask_tick", "tint": "state_done"},
+  {"part": "mask_glow_needs", "tint": "state_needs_you"},
+  {"part": "mask_lamp_glow", "tint": "state_needs_you"},
+  {"part": "mask_lamp_bulb", "tint": "state_needs_you"}
+ ],
+ "parts": {
+  "fig_work": {"file": "fig_work.svg", "w": 190, "h": 130},
+  "fig_work_a": {"file": "fig_work_a.svg", "w": 190, "h": 130},
+  "fig_work_b": {"file": "fig_work_b.svg", "w": 190, "h": 130},
+  "fig_needs": {"file": "fig_needs.svg", "w": 190, "h": 130},
+  "fig_done": {"file": "fig_done.svg", "w": 190, "h": 130},
+  "fig_idle": {"file": "fig_idle.svg", "w": 190, "h": 130},
+  "fig_empty": {"file": "fig_empty.svg", "w": 190, "h": 130},
+  "mask_cap": {"file": "mask_cap.svg", "w": 190, "h": 130, "mask": true},
+  "mask_flag": {"file": "mask_flag.svg", "w": 190, "h": 130, "mask": true},
+  "mask_tick": {"file": "mask_tick.svg", "w": 190, "h": 130, "mask": true},
+  "mask_glow_needs": {"file": "mask_glow_needs.svg", "w": 150, "h": 150, "mask": true},
+  "lamp_off": {"file": "lamp_off.svg", "w": 60, "h": 64},
+  "lamp_on": {"file": "lamp_on.svg", "w": 60, "h": 64},
+  "mask_lamp_bulb": {"file": "mask_lamp_bulb.svg", "w": 60, "h": 64, "mask": true},
+  "mask_lamp_glow": {"file": "mask_lamp_glow.svg", "w": 170, "h": 170, "mask": true},
+  "nofar_a": {"file": "nofar_a.svg", "w": 252, "h": 84},
+  "nofar_b": {"file": "nofar_b.svg", "w": 252, "h": 84},
+  "back": {"file": "back.svg", "w": 1360, "h": 700},
+  "wing": {"file": "wing.svg", "w": 320, "h": 700},
+  "meter": {"file": "meter.svg", "w": 144, "h": 104}
+ },
+ "layers": [{"part": "back", "x": 0, "y": 0, "w": 1360, "h": 700}],
+ "units": {
+  "mode": "plots",
+  "order": "agents_first",
+  "max": 6,
+  "sign_dy": 139,
+  "free": "fig_empty",
+  "label": {"h": 18, "pad": 9},
+  "chip": {"w": 34, "words": "+{n}"},
+  "more": {"spots": [], "words_more": "+{n} more units", "x": 1194, "y": 142},
+  "plots": [
+   {
+    "label": {"x": 200, "y": 299},
+    "spots": [{"x": 139, "y": 230}, {"x": 210, "y": 266}, {"x": 282, "y": 302}, {"x": 353, "y": 337}]
+   },
+   {
+    "label": {"x": 618, "y": 227},
+    "spots": [{"x": 557, "y": 158}, {"x": 628, "y": 194}, {"x": 700, "y": 230}, {"x": 771, "y": 265}]
+   },
+   {
+    "label": {"x": 1036, "y": 299},
+    "spots": [{"x": 975, "y": 230}, {"x": 1046, "y": 266}, {"x": 1118, "y": 302}, {"x": 1189, "y": 337}]
+   },
+   {
+    "label": {"x": 200, "y": 565},
+    "spots": [{"x": 139, "y": 496}, {"x": 210, "y": 532}, {"x": 282, "y": 568}, {"x": 353, "y": 603}]
+   },
+   {
+    "label": {"x": 618, "y": 621},
+    "spots": [{"x": 557, "y": 552}, {"x": 628, "y": 588}, {"x": 700, "y": 624}, {"x": 771, "y": 659}]
+   },
+   {
+    "label": {"x": 1036, "y": 565},
+    "spots": [{"x": 975, "y": 496}, {"x": 1046, "y": 532}, {"x": 1118, "y": 568}, {"x": 1189, "y": 603}]
+   }
+  ]
+ },
+ "slots": {
+  "count": 4,
+  "more_words": "+{n}",
+  "glow": {
+   "needs_you": {
+    "part": "mask_glow_needs",
+    "tint": "state_needs_you",
+    "dx": -75,
+    "dy": -120,
+    "w": 150,
+    "h": 150
+   }
+  }
+ },
+ "figures": {
+  "box": {"w": 190, "h": 130, "feet_dy": 104},
+  "hit": {"w": 66, "h": 80},
+  "hat": "mask_cap",
+  "masks_under": true,
+  "tint": {
+   "working": "state_working",
+   "needs_you": "state_needs_you",
+   "done": "state_done",
+   "idle": "state_idle"
+  },
+  "working": [{"frames": ["fig_work"]}, {"frames": ["fig_work_a", "fig_work_b"]}],
+  "needs_you": {"frames": ["fig_needs"], "masks": ["mask_flag"]},
+  "done": {"frames": ["fig_done"], "masks": ["mask_tick"]},
+  "idle": {"frames": ["fig_idle"]},
+  "empty": {"frames": ["fig_empty"]},
+  "masks_over": true
+ },
+ "sign": {
+  "mode": "hang",
+  "dy": 2,
+  "h": 22,
+  "max_w": 118,
+  "cut": 14,
+  "mark": "\u2026",
+  "generic": ["claude code", "claude", "codex", "copilot", "hermes"],
+  "fill_needs_you": "state_needs_you",
+  "text_needs_you": "surface",
+  "text_needs_col": "#ffffff",
+  "hut": {"y": 0, "pointer": true}
+ },
+ "style": {
+  "day": {
+   "sign": {
+    "fill": "#120a26",
+    "line": "#2fe0ff",
+    "text": "#eaffff",
+    "line_w": 2,
+    "radius": 10,
+    "h": 22,
+    "px": 12.5,
+    "per": 7.3,
+    "pad": 20,
+    "min_w": 50,
+    "upper": false,
+    "hang": "one",
+    "hang_col": "#2fe0ff"
+   },
+   "label": {"plate": "#120a26", "text": "#ffffff", "px": 12, "radius": 6, "per": 8.4, "upper": false},
+   "chip": {"plate": "#ffc23d", "text": "#120a26", "px": 12, "radius": 6},
+   "lamp_text": {"w": 124, "h": 26, "px": 15, "plate": true, "upper": false, "radius": 10, "x": 716, "y": 290},
+   "meter": {
+    "x": 1202,
+    "w": 128,
+    "board": {"x": 1194, "y": 30, "w": 144, "h": 104},
+    "label_y": 46,
+    "label_px": 12,
+    "label_col": "#ff9fd0",
+    "value_y": 66,
+    "value_px": 21,
+    "value_col": "#ffffff",
+    "sub_y": 100,
+    "sub_px": 11,
+    "sub_col": "#9fe9ff"
+   },
+   "nofar_say": {
+    "dx": 146,
+    "dy": 0,
+    "w": 150,
+    "h": 26,
+    "px": 13,
+    "per": 7.3,
+    "pad": 26,
+    "box": true,
+    "fill": "#120a26",
+    "line": "#ffc23d",
+    "text": "#fff2c8",
+    "upper": false
+   }
+  },
+  "night": {
+   "sign": {
+    "fill": "#120a26",
+    "line": "#2fe0ff",
+    "text": "#eaffff",
+    "line_w": 2,
+    "radius": 10,
+    "h": 22,
+    "px": 12.5,
+    "per": 7.3,
+    "pad": 20,
+    "min_w": 50,
+    "upper": false,
+    "hang": "one",
+    "hang_col": "#2fe0ff"
+   },
+   "label": {"plate": "#120a26", "text": "#ffffff", "px": 12, "radius": 6, "per": 8.4, "upper": false},
+   "chip": {"plate": "#ffc23d", "text": "#120a26", "px": 12, "radius": 6},
+   "lamp_text": {"w": 124, "h": 26, "px": 15, "plate": true, "upper": false, "radius": 10, "x": 716, "y": 290},
+   "meter": {
+    "x": 1202,
+    "w": 128,
+    "board": {"x": 1194, "y": 30, "w": 144, "h": 104},
+    "label_y": 46,
+    "label_px": 12,
+    "label_col": "#ff9fd0",
+    "value_y": 66,
+    "value_px": 21,
+    "value_col": "#ffffff",
+    "sub_y": 100,
+    "sub_px": 11,
+    "sub_col": "#9fe9ff"
+   },
+   "nofar_say": {
+    "dx": 146,
+    "dy": 0,
+    "w": 150,
+    "h": 26,
+    "px": 13,
+    "per": 7.3,
+    "pad": 26,
+    "box": true,
+    "fill": "#120a26",
+    "line": "#ffc23d",
+    "text": "#fff2c8",
+    "upper": false
+   }
+  }
+ },
+ "texts": [
+  {
+   "id": "title",
+   "source": "scene_title",
+   "words": "{title}",
+   "x": 40,
+   "y": 30,
+   "w": 440,
+   "h": 40,
+   "px": 32,
+   "col": "#ffffff",
+   "align": "left",
+   "set": "day"
+  },
+  {
+   "id": "subtitle",
+   "source": "scene_title",
+   "words": "every unit a deck, every agent a console",
+   "x": 42,
+   "y": 72,
+   "w": 420,
+   "h": 18,
+   "px": 14,
+   "col": "#e8e2ff",
+   "align": "left",
+   "set": "day"
+  },
+  {
+   "id": "legend",
+   "source": "legend",
+   "x": 40,
+   "y": 672,
+   "w": 560,
+   "h": 18,
+   "px": 12,
+   "col": "#e8e2ff",
+   "align": "left",
+   "set": "day"
+  },
+  {
+   "id": "title",
+   "source": "scene_title",
+   "words": "{title}",
+   "x": 40,
+   "y": 30,
+   "w": 440,
+   "h": 40,
+   "px": 32,
+   "col": "#ff7ad9",
+   "align": "left",
+   "set": "night"
+  },
+  {
+   "id": "subtitle",
+   "source": "scene_title",
+   "words": "every unit a deck, every agent a console",
+   "x": 42,
+   "y": 72,
+   "w": 420,
+   "h": 18,
+   "px": 14,
+   "col": "#c4b4ff",
+   "align": "left",
+   "set": "night"
+  },
+  {
+   "id": "legend",
+   "source": "legend",
+   "x": 40,
+   "y": 672,
+   "w": 560,
+   "h": 18,
+   "px": 12,
+   "col": "#c4b4ff",
+   "align": "left",
+   "set": "night"
+  }
+ ],
+ "signal": {
+  "text": {
+   "words": "{n} needs you",
+   "tok": "state_needs_you",
+   "plate_tok": "state_needs_you",
+   "plate_text": "surface",
+   "plate_text_col": "#ffffff"
+  },
+  "off": {"part": "lamp_off", "x": 650, "y": 262},
+  "on": {
+   "masks": [
+    {"part": "mask_lamp_glow", "x": 595, "y": 214, "tint": "state_needs_you"},
+    {"part": "mask_lamp_bulb", "x": 650, "y": 262, "tint": "state_needs_you"}
+   ],
+   "over": {"part": "lamp_on", "x": 650, "y": 262}
+  }
+ },
+ "meter": {
+  "part": "meter",
+  "sub_words": "5 h and week: not measured",
+  "window": "last 5 min",
+  "sub_short": "last 5 min",
+  "none": "not measured",
+  "x": 1194,
+  "y": 30,
+  "label": "HUB METER"
+ },
+ "nofar": {
+  "frames": ["nofar_a", "nofar_b"],
+  "y": 372,
+  "x0": 474,
+  "x1": 634,
+  "step": 40,
+  "w": 252,
+  "h": 84,
+  "say": {"dy": 24, "w": 150, "h": 28},
+  "lines": ["orbiting the hub", "can I help you?", "beep, beep", "mind the gap", "polishing the neon"]
+ },
+ "topbar": {
+  "h": 44,
+  "title": "WORLD VIEW, SCENE: {title}",
+  "counts": "{working} working, {needs} needs you, {idle} idle",
+  "counts_words": ["{working} working", "{needs} needs you", "{done} done", "{idle} idle"],
+  "join": ", ",
+  "needs_tok": "state_needs_you",
+  "back": "Back",
+  "demo_title": ", DEMO",
+  "demo_counts": ", demo"
+ },
+ "legend": {
+  "x": 40,
+  "y": 682,
+  "w": 1280,
+  "h": 18,
+  "px": 13,
+  "text": "deck = unit, console = agent, cap colour = state, red beacon = something needs you"
+ },
+ "demo": {
+  "artboard": {
+   "order": "as_listed",
+   "meter": {"value": "EUR 8.21/h", "sub": "5h 49%, week 24%"},
+   "units": [
+    {
+     "name": "GROUNDWORK",
+     "agents": [
+      {"slot": 1, "state": "working", "text": "npm run verify", "variant": 0},
+      {"slot": 2, "state": "idle", "text": "idle, tea"},
+      {"slot": 3, "state": "working", "text": "builds the exe", "variant": 1}
+     ]
+    },
+    {
+     "name": "BURNMON",
+     "agents": [
+      {"slot": 1, "state": "needs_you", "text": "merge or not?"},
+      {"slot": 4, "state": "done", "text": "report ready"}
+     ]
+    },
+    {
+     "name": "WEBSITE",
+     "agents": [
+      {"slot": 2, "state": "working", "text": "cloud pull", "variant": 0},
+      {"slot": 3, "state": "idle", "text": "idle 1 h"}
+     ]
+    },
+    {"name": "SITEOFFICE", "agents": []},
+    {
+     "name": "HOLDING",
+     "agents": [{"slot": 1, "state": "working", "text": "hub pass", "variant": 0}]
+    }
+   ]
+  },
+  "one": {
+   "order": "agents_first",
+   "units": [
+    {
+     "name": "GROUNDWORK",
+     "agents": [{"slot": 1, "state": "working", "text": "go test ./...", "variant": 0}]
+    }
+   ]
+  },
+  "seven": {
+   "order": "agents_first",
+   "meter": {"value": "EUR 8.21/h", "sub": "5h 49%, week 24%"},
+   "units": [
+    {
+     "name": "GROUNDWORK",
+     "agents": [
+      {"slot": 1, "state": "working", "text": "npm run verify", "variant": 0},
+      {"slot": 2, "state": "needs_you", "text": "merge or not?"},
+      {"slot": 3, "state": "working", "text": "builds the exe", "variant": 1},
+      {"slot": 4, "state": "idle", "text": "idle 12 min"},
+      {"slot": 5, "state": "working", "text": "go vet", "variant": 0},
+      {"slot": 6, "state": "idle", "text": "idle 2 h"}
+     ]
+    },
+    {
+     "name": "BURNMON",
+     "agents": [
+      {"slot": 1, "state": "needs_you", "text": "needs your OK"},
+      {"slot": 2, "state": "working", "text": "edits main.js", "variant": 0},
+      {"slot": 3, "state": "done", "text": "report ready"}
+     ]
+    },
+    {
+     "name": "WEBSITE",
+     "agents": [
+      {"slot": 2, "state": "working", "text": "cloud pull", "variant": 1},
+      {"slot": 3, "state": "needs_you", "text": "pick A or B"}
+     ]
+    },
+    {
+     "name": "SITEOFFICE",
+     "agents": [{"slot": 2, "state": "working", "text": "reads the long spec file", "variant": 0}]
+    },
+    {
+     "name": "HOLDING",
+     "agents": [{"slot": 1, "state": "working", "text": "hub pass", "variant": 0}]
+    },
+    {"name": "SKILLS", "agents": [{"slot": 1, "state": "idle", "text": "idle 1 h"}]},
+    {"name": "MARKETING", "agents": [{"slot": 1, "state": "empty", "text": ""}]}
+   ]
+  }
+ },
+ "front": []
+}

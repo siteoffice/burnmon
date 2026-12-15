@@ -1,0 +1,10 @@
+{
+ "schema": 0,
+ "name": "day-city",
+ "kind": "stage",
+ "title": "Day city",
+ "blurb": "A sunny toy tower: a floor per unit, a worker per agent.",
+ "preview": "preview.svg",
+ "stage": "stage.json",
+ "credits": [{"source": "drawn for ZND by tools/station_atlas/day_city_art.py", "licence": "CC0"}]
+}

@@ -1,0 +1,10 @@
+{
+ "schema": 0,
+ "name": "cat-cafe-3d",
+ "kind": "stage",
+ "title": "Cat cafe 3D",
+ "blurb": "A 3D cafe: a round rug per unit, a cat per agent.",
+ "preview": "preview.svg",
+ "stage": "stage.json",
+ "credits": [{"source": "drawn for ZND by tools/station_atlas/cat_cafe_3d_art.py", "licence": "CC0"}]
+}

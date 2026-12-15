@@ -662,7 +662,9 @@ func TestPickerListsSceneFolders(t *testing.T) {
 	// DA.20: the building site (a stage scene) is built and not listed until its listing gate (DA.25).
 	// DN.09: building-site-v2 passed its listing gate and is listed first.
 	// DN.14: orbital-yard passed its listing gate and is listed after the building site.
-	unlisted := map[string]bool{"site": true, "office": true, "war-room": true, "station-place": true, "building-site": true}
+	// 2026-12-14 (Wilco, hub chat): office, war-room and station-place passed their listing gate; the old rooms
+	// scene "station" left the picker and stays in the repo unlisted.
+	unlisted := map[string]bool{"site": true, "station": true, "building-site": true}
 	have := map[string]bool{}
 	for _, f := range folders {
 		have[f] = true

@@ -24,7 +24,7 @@ func TestDR07PickerNamesAndRadius(t *testing.T) {
 		t.Error("renderSkins does not draw the card with the skin radius")
 	}
 	r := loadSK2Rules(t)
-	if got := strings.Join(r.SkinZndFirst, ","); got != "znd-dark,znd-light,arcade,afterhours" {
-		t.Errorf("skin_znd_first = %s, want the three skins night, paper, arcade first", got)
+	if got := strings.Join(r.SkinZndFirst, ","); got != "znd-dark,znd-light,arcade,afterhours,blueprint,hi-vis,orbit,comic" {
+		t.Errorf("skin_znd_first = %s, want the eight ZND skins in order", got)
 	}
 }

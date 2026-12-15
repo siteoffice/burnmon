@@ -40,11 +40,16 @@ func TestR8CountAndSourceAreTwoRows(t *testing.T) {
 	if !strings.Contains(fnBody(t, src, "sourceLine() {"), "source_words") {
 		t.Error("sourceLine does not read source_words")
 	}
-	insp := fnBody(t, src, "renderInspector(_cx) {")
-	for _, need := range []string{"this.sourceLine()", "inspector_count_row_px", ".tooltip(text)", "const source = "} {
-		if !strings.Contains(insp, need) {
-			t.Errorf("renderInspector lacks %q", need)
+	// Run B49: the two rows left the inspector. writeStatus puts the counts and the source into the shared slot the
+	// burn line reads.
+	status := fnBody(t, src, "writeStatus() {")
+	for _, need := range []string{"this.sourceLine()", "this.countLine(", "znd.world.status"} {
+		if !strings.Contains(status, need) {
+			t.Errorf("writeStatus lacks %q", need)
 		}
+	}
+	if strings.Contains(fnBody(t, src, "renderInspector(_cx) {"), "countLine(") {
+		t.Error("the inspector still draws the count rows")
 	}
 }
 
@@ -98,7 +103,7 @@ func TestR9InspectorFallsBackToLongestWaiting(t *testing.T) {
 			t.Errorf("renderInspector lacks %q", need)
 		}
 	}
-	long := fnBody(t, src, "  renderLongest(box, a, row, counts) {")
+	long := fnBody(t, src, "  renderLongest(box, a, row) {")
 	for _, need := range []string{"deskName(", "fmtAge(", "btn-open", "openTerminal("} {
 		if !strings.Contains(long, need) {
 			t.Errorf("renderLongest lacks %q", need)

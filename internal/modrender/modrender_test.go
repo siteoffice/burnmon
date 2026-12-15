@@ -127,12 +127,24 @@ func TestEveryModBuildsEveryViewInEveryState(t *testing.T) {
 						cases = append(cases, renderCase{View: v, State: s, Scene: sc})
 						cases = append(cases, renderCase{View: v, State: s, Scene: sc, Shared: map[string]string{"znd.scene.demo": "on {now}", "znd.station.selected": "s1/t1/p1"}})
 						cases = append(cases, renderCase{View: v, State: s, Scene: sc, Shared: map[string]string{"znd.scene.demo": "on {now} artboard", "znd.scene.light": "night"}})
+						// the three demo casts in both looks (run B45): the state is one of the five, the cast is what is drawn
+						if s == states[0] {
+							for _, cast := range []string{"artboard", "one", "seven"} {
+								for _, light := range []string{"day", "night"} {
+									cases = append(cases, renderCase{View: v, State: s, Scene: sc, Shared: map[string]string{"znd.scene.demo": "on {now} " + cast, "znd.scene.light": light}})
+								}
+							}
+						}
 					}
 				}
 			}
 		}
 		cj, _ := json.Marshal(cases)
-		out, err := testexec.Command(node, driver, home, m, string(cj), fixtures).CombinedOutput()
+		caseFile := filepath.Join(t.TempDir(), "cases-"+m+".json")
+		if err := os.WriteFile(caseFile, cj, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		out, err := testexec.Command(node, driver, home, m, "@"+caseFile, fixtures).CombinedOutput()
 		if err != nil {
 			t.Errorf("%s: node: %v\n%s", m, err, out)
 			continue

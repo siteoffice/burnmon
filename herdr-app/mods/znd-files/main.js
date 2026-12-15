@@ -499,7 +499,7 @@ function fullLayout(ui, grid, parts) {
     .on_size_change((size, cx) => { if (parts.onWidth) parts.onWidth(size.width, cx); })
     .child(ui.h_flex().id(parts.id + "-head").h(grid.row + grid.gap).flex_none().px(grid.gap).gap(grid.gap).items_center().children(parts.head))
     .child(ui.h_flex().id(parts.id + "-body").flex_1().min_h(0).gap(grid.gap).px(grid.gap).child(col).child(detail))
-    .child(ui.v_flex().id(parts.id + "-foot").w_full().h((parts.footRows || 6) * grid.row).flex_none().px(grid.gap)
+    .child(ui.v_flex().id(parts.id + "-foot").w_full().h((parts.footRows || 6) * grid.row).flex_none().px(grid.gap).pt(grid.gap)
       .bg(ui.tok("surface_raised")).overflow_hidden().children(foot));
 }
 
@@ -987,17 +987,17 @@ export default class ZndFiles extends View {
     const src = st && st.doc ? sourceLine(r, st, now) : "";
     const head = h_flex().h(plan[0].height).items_center().gap(8)
       .child(this.label(w.panel_label, "accent")).child(div().flex_1())
-      .child(this.ui(div().flex_none().truncate().tooltip(src), 11, "text_muted").child(src));
+      .child(headState(src, src, (el) => this.ui(el, 11, "text_muted"), (x) => x));
     const card = v_flex().id("files-card").h(plan[1].height).w_full().flex_none().px(s.card.pad_x).rounded(s.card.radius)
       .bg(this.tok(s.card.bg)).border_1().border_color(this.tok(s.card.line_colour)).overflow_hidden();
     const doc = st && st.doc;
     if (!doc || (doc.store && doc.store !== "read")) {
-      card.child(this.mono(div().h(r.grid.row).flex().items_center().truncate().tooltip(count.text), 13, count.tone).child(readingText(count.text, this.tok("text_muted"), !this.rules.reduced_motion)));
+      card.child(fitRow(r.grid.row, this.mono(div().flex_1().min_w(0).truncate().tooltip(count.text), 13, count.tone).child(readingText(count.text, this.tok("text_muted"), !this.rules.reduced_motion))));
       const tail = st && st.err ? pathNote(r, st.err) : "";
       if (tail) card.child(this.ui(div().h(r.grid.row * 2).tooltip(tail), 11, "text_muted").child(tail));
     } else {
       const counts = compactCounts(r, doc);
-      card.child(this.mono(div().h(r.grid.row).flex().items_center().truncate().tooltip(counts), 12, "text").child(counts));
+      card.child(fitRow(r.grid.row, this.mono(div().flex_1().min_w(0).truncate().tooltip(counts), 12, "text").child(counts)));
       doc.outputs.slice(0, r.compact.max_rows).forEach((o) => {
         const row = outputRow(r, o, now);
         const text = compactLine(r, o, now);
@@ -1007,7 +1007,7 @@ export default class ZndFiles extends View {
       });
     }
     return v_flex().id("files-panel").size_full().on_scroll_wheel(zoomWheelHandler(settings, this.base.zoom, run)).p(12).gap(r.grid.gap).child(head).child(card)
-      .child(this.ui(div().h(plan[2].height).flex().items_center().truncate().tooltip(w.foot_compact), 11, "text_muted").child(w.foot_compact));
+      .child(fitRow(plan[2].height, this.ui(div().flex_1().min_w(0).truncate().tooltip(w.foot_compact), 11, "text_muted").child(w.foot_compact)));
   }
 
   // renderFull: the full view, the shared layout of run B27: the head row (Back, the count line, Refresh), the
@@ -1206,4 +1206,33 @@ export default class ZndFiles extends View {
     box.push(this.ui(div().id("files-preview").tooltip(text), 12, this.peek && this.peek.reason ? "text_muted" : "text").child(readingText(text, this.tok("text_muted"), !this.rules.reduced_motion)));
     return box;
   }
+}
+
+// fitRow (run B47): one text row of a compact panel. The row is a flex container of fixed height and the width of
+// its parent; the text child is flex_1, min_w(0) and truncate, so a long line cuts with an ellipsis and never
+// pushes the dock wider.
+function fitRow(height, child) {
+  return h_flex().h(height).w_full().min_w(0).overflow_hidden().items_center().child(child);
+}
+
+// splitState: a head line as the part that may be cut (the source, the name) and the part that never is (the age, the
+// counts, the next date). A line with neither mark is all state while it is short; a long one (an error sentence) may
+// be cut as a whole, so it cannot push the panel wider.
+function splitState(text) {
+  const t = String(text || "");
+  const max = 44;
+  let at = t.indexOf(". ");
+  if (at >= 0) at += 1;
+  else if (t.indexOf(", read ") >= 0) at = t.indexOf(", read ") + 1;
+  if (at > 0 && t.length - at - 1 <= max) return { name: t.slice(0, at), state: t.slice(at + 1) };
+  return t.length <= max ? { name: "", state: t } : { name: t, state: "" };
+}
+
+// headState: that line in the head of a panel. On a narrow panel the name is cut, never the state (DESIGN.md, never
+// list). paint sets the font and colour, show may wrap the words; the hover holds the whole line. One copy per mod.
+function headState(text, tip, paint, show) {
+  const p = splitState(text);
+  return h_flex().min_w(0).items_center().gap(6)
+    .when(!!p.name, (el) => el.child(paint(div().min_w(0).truncate().tooltip(tip)).child(show(p.name))))
+    .when(!!p.state, (el) => el.child(paint(div().flex_none().tooltip(tip)).child(show(p.state))));
 }

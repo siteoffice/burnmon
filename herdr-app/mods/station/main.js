@@ -12,11 +12,11 @@
 // THIRD-PARTY.md of the repo).
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
-import { appHome, home, exec, readTextFile, writeTextFile, watchFolder, checking, theme, themes, settings, run, props, shared, setShared, agents, spaces, terminals, panes, focused, fonts } from "herdr";
+import { appHome, home, exec, readTextFile, writeTextFile, watchFolder, checking, theme, themes, settings, run, props, shared, setShared, agents, spaces, terminals, panes, layout, focused, window, fonts } from "herdr";
 
 const SEL_SLOT = "znd.station.selected";
 // The child the centre stack shows, written by every mod that switches it (C2). The
-// inspector counts the desk selection only while this reads "station".
+// inspector counts the desk selection only while this reads "world".
 const VIEW_SLOT = "znd.view";
 // The build time and the image count of the scene in use, "<scene> <ms> <images>". The inspector shows it.
 const BUILD_SLOT = "znd.station.build";
@@ -279,6 +279,8 @@ function emptyStrip() {
 // is "station". A name that is not [a-z0-9-]{1,40}, a missing file or a broken file falls
 // back to "station" and the count line says so. The loader never throws.
 const SCENE_SLOT = "znd.scene";
+// The settings page writes "<key> <time>" here after a save, so a change shows within seconds.
+const SAVED_SLOT = "znd.settings.saved";
 // The look of a scene that has part sets: "day" or "night" fixes it for a look, "auto" or empty leaves it to
 // the settings key scene_light and the clock. A probe pane prop (light) writes it.
 const LIGHT_SLOT = "znd.scene.light";
@@ -761,11 +763,14 @@ function placeMoverIndex(tick, n, stay) {
 }
 
 // placeTextPx: the font size of a text box of w by h 1x px at scale s, small enough that the
-// words fit the width (the host cannot measure text), never under 8.
-function placeTextPx(txt, w, h, s) {
+// words fit the width (the host cannot measure text), never under 8. With drop (the small world) a text under
+// STAGE_MIN_PX is not drawn: 0.
+function placeTextPx(txt, w, h, s, drop) {
   const byH = h * s * 0.92;
   const byW = (w * s) / Math.max(1, String(txt).length * 0.56);
-  return Math.max(8, Math.floor(Math.min(byH, byW)));
+  const raw = Math.floor(Math.min(byH, byW));
+  if (drop && raw < STAGE_MIN_PX) return 0;
+  return Math.max(8, raw);
 }
 
 // placeBuild: the whole picture as a list of items in 1x pixels, in drawing order. An item is an img
@@ -783,6 +788,11 @@ function placeBuild(P, pr, cabs, zoneW, zoneH, ctx) {
     if ((r.main && r.open >= 1 / 3) || r.scale <= 1) return r;
     cap = r.scale - 1;
   }
+}
+
+// placeCastSig: what the rooms show now, part of the key of a kept place picture.
+function placeCastSig(cabs) {
+  return JSON.stringify(cabs.map((c) => [c.id, c.room, c.boardText, c.hiddenNames, c.desks.map((d) => [d.address, d.status, d.plate, d.word])]));
 }
 
 function placeBuildAt(P, pr, cabs, zoneW, zoneH, ctx, cap) {
@@ -804,10 +814,12 @@ function placeBuildAt(P, pr, cabs, zoneW, zoneH, ctx, cap) {
   const hx = wt - 1 - ins;
   const hy = ht - 1 - ins;
   const items = [];
-  const occ = {};
-  const block = (x, y, w, h) => { for (let i = x; i < x + w; i++) for (let j = y; j < y + h; j++) occ[i + "," + j] = true; };
+  // occ: one cell per tile, 1 is taken. A number grid, not text keys: the build must end well inside Herdr's render limit.
+  const occ = new Uint8Array(wt * ht);
+  const take = (x, y) => { if (x >= 0 && x < wt && y >= 0 && y < ht) occ[y * wt + x] = 1; };
+  const block = (x, y, w, h) => { for (let i = x; i < x + w; i++) for (let j = y; j < y + h; j++) take(i, j); };
   const free = (x, y, w, h) => {
-    for (let i = x; i < x + w; i++) for (let j = y; j < y + h; j++) if (occ[i + "," + j]) return false;
+    for (let j = Math.max(0, y); j < Math.min(ht, y + h); j++) for (let i = Math.max(0, x); i < Math.min(wt, x + w); i++) if (occ[j * wt + i]) return false;
     return true;
   };
   const img = (part, x, y, cls, extra) => {
@@ -860,7 +872,7 @@ function placeBuildAt(P, pr, cabs, zoneW, zoneH, ctx, cap) {
   const gx = Math.floor(wt / 2);
   const ph = {};
   const pv = {};
-  const addP = (set, x, y) => { const k = x + "," + y; if (!ph[k] && !pv[k]) { set[k] = [x, y]; occ[k] = true; } };
+  const addP = (set, x, y) => { const k = x + "," + y; if (!ph[k] && !pv[k]) { set[k] = [x, y]; take(x, y); } };
   const hspan = (y, x0, x1) => { for (let x = x0; x <= x1; x++) addP(ph, x, y); };
   const vspan = (x, y0, y1) => { for (let y = y0; y <= y1; y++) addP(pv, x, y); };
   lay.rows.forEach((idx, r) => {
@@ -912,16 +924,24 @@ function placeBuildAt(P, pr, cabs, zoneW, zoneH, ctx, cap) {
   if (E.corner) { img(E.corner.tl, lo * T, lo * T, "core"); img(E.corner.tr, hx * T, lo * T, "core"); img(E.corner.bl, lo * T, hy * T, "core"); img(E.corner.br, hx * T, hy * T, "core"); }
   img(shut ? G.shut : G.open, gapFrom * T, (hy - 1) * T, "core");
   // the open ground: the share of the inside still free of the edge, rooms and paths (read by placeBuild)
-  const open = 1 - Object.keys(occ).length / ((wt - 2 * ins) * (ht - 2 * ins));
+  const open = 1 - occ.reduce((n, v) => n + v, 0) / ((wt - 2 * ins) * (ht - 2 * ins));
   // nothing is placed on or past the edge ring
   const inside = (x, y) => x > lo && x < hx && y >= lo + topH && y < hy;
   // landmarks, placed by rule in the first free rectangle near their anchor
+  // (one pass, the nearest free spot, the top left one on a tie: Herdr stops a render that takes too long, and a
+  // sorted list of every tile per landmark took a large zone over that limit)
   const scan = (ax, ay, w, h) => {
-    const c = [];
-    for (let j = lo + topH; j <= hy - h; j++) for (let i = lo + 1; i <= hx - w; i++) c.push([Math.abs(i - ax) + Math.abs(j - ay), j, i]);
-    c.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
-    for (const k of c) if (free(k[2], k[1], w, h)) return [k[2], k[1]];
-    return null;
+    let best = null;
+    let bd = Infinity;
+    for (let j = lo + topH; j <= hy - h; j++) {
+      const dy = Math.abs(j - ay);
+      if (dy >= bd) continue;
+      for (let i = lo + 1; i <= hx - w; i++) {
+        const d = Math.abs(i - ax) + dy;
+        if (d < bd && free(i, j, w, h)) { bd = d; best = [i, j]; }
+      }
+    }
+    return best;
   };
   const which = nrows === 1 ? "row" : "rows";
   const placed = {};
@@ -1151,6 +1171,20 @@ function placeBuildAt(P, pr, cabs, zoneW, zoneH, ctx, cap) {
 // order, meter }, from the real spaces or from a demo cast of the stage file. No name of a scene and no
 // name of a part is in this code: they come from the stage file.
 const STAGE_MIN_PX = 9;
+// The small world grows with the width of its block, in the shape of its scene, between DOCK_BLOCK_H (the height in
+// the layout file) and DOCK_BLOCK_MAX, so the panels above keep their room.
+const DOCK_BLOCK_H = 248;
+const DOCK_BLOCK_MAX = 420;
+// The dock world (run B48): it redraws at most twice a second (DOCK_TICK_MS), reads the data every
+// DOCK_DATA_EVERY steps (3 s) and the setting every DOCK_MODE_EVERY steps (60 s), and stops while Herdr is hidden.
+const DOCK_TICK_MS = 500;
+const DOCK_DATA_EVERY = 6;
+const DOCK_MODE_EVERY = 120;
+const DOCK_MIN_H = 60;
+const DOCK_HEAD_H = 22;
+// The small world of a place scene is built at scale 1 into this zone (16:9) and drawn with one factor (run B49).
+const DOCK_PLACE_W = 800;
+const DOCK_PLACE_H = 450;
 const STAGE_FROM_STATE = { needs_you: "blocked", working: "working", done: "done", idle: "idle" };
 
 // stageValid: the keys a stage file must carry, else the scene falls back to station (rule 20).
@@ -1229,8 +1263,11 @@ function stageHasAgent(u) {
 
 // stageTextPx: the font size of a live text of design size px at scale s, never under STAGE_MIN_PX, small
 // enough that the words fit the width w (the host cannot measure text).
-function stageTextPx(txt, w, px, s, k) {
-  return Math.max(STAGE_MIN_PX, Math.floor(Math.min(px * s, (w * s) / Math.max(1, String(txt).length * (k || 0.56)))));
+// With drop (the dock world) a text that would be under STAGE_MIN_PX gives 0: it is not drawn.
+function stageTextPx(txt, w, px, s, k, drop) {
+  const raw = Math.floor(Math.min(px * s, (w * s) / Math.max(1, String(txt).length * (k || 0.56))));
+  if (drop && raw < STAGE_MIN_PX) return 0;
+  return Math.max(STAGE_MIN_PX, raw);
 }
 
 // stageUnits: where each unit lives. Units with an agent come first (order agents_first) or the cast keeps
@@ -1241,6 +1278,8 @@ function stageUnits(S, cast) {
   const U = S.units;
   const list = cast.order === "as_listed" ? cast.units.slice()
     : cast.units.filter(stageHasAgent).concat(cast.units.filter((u) => !stageHasAgent(u)));
+  // mode plots (a drawn 3D ground): no floors and no huts, stageBuild places the units on their plots
+  if (U.mode === "plots") return { floors: [], huts: [], clears: {}, count: list.length, plots: list };
   const spots = U.more.spots;
   const overflow = list.length > U.max + spots.length;
   const floors = [];
@@ -1317,7 +1356,8 @@ function stageHutDesk(unit) {
 // cut to the bubble's length, else the state word and the age.
 function stageBubbleText(S, title, word) {
   const t = String(title || "").trim();
-  const B = S.sign || S.bubble;
+  // a place has no signs and no bubbles: its small world reads the cast only to see a change, with the whole title
+  const B = S.sign || S.bubble || {};
   if (t && (B.generic || []).indexOf(t.toLowerCase()) < 0) return S.sign ? stageCut(t, B.cut, B.mark) : t.slice(0, B.cut);
   return word;
 }
@@ -1427,7 +1467,7 @@ function stageBuild(S, cast, zoneW, zoneH, ctx) {
   // box down but not the type). The box grows to the right for a left text, to both sides for a centred
   // one, and in height; o.pad is the padding of a chip, in design pixels.
   const grow = (o) => {
-    const mpx = Math.max(STAGE_MIN_PX, Math.floor(o.px * s));
+    const mpx = Math.max(ctx.dock ? 0 : STAGE_MIN_PX, Math.floor(o.px * s));
     const need = (String(o.txt).length * mpx * (o.bold ? 0.7 : 0.56) + 2) / s + 2 * (o.pad || 0);
     const w = Math.max(o.w, need);
     const h = Math.max(o.h, (mpx * 1.4) / s);
@@ -1435,7 +1475,7 @@ function stageBuild(S, cast, zoneW, zoneH, ctx) {
   };
   // bubbleW: a bubble is as wide as its text needs, never wider than the design width, in design pixels
   const bubbleW = (text, sc) => {
-    const mpx = Math.max(STAGE_MIN_PX, Math.floor(S.bubble.px * sc * s));
+    const mpx = Math.max(ctx.dock ? 0 : STAGE_MIN_PX, Math.floor(S.bubble.px * sc * s));
     return Math.min(S.bubble.w * sc, Math.max(40 * sc, (String(text).length * mpx * 0.56 + 14) / s));
   };
   const txt = (o) => items.push(grow(Object.assign({ t: "text" }, o)));
@@ -1545,9 +1585,12 @@ function stageBuild(S, cast, zoneW, zoneH, ctx) {
       if (d.agent && SG.all && (!SG.all.set || SG.all.set === light)) glow(SG.all.part, SG.all);
       if (f.state === "needs_you" && SG.needs_you) glow(SG.needs_you.part, SG.needs_you, SG.needs_you.tint);
       if (f.glow) glow(f.glow.part, f.glow);
-      for (const m of f.masks) mask(m, x, y, S.parts[m].w * sc, S.parts[m].h * sc, f.tint);
     }
+    // the masks lie under the figure (a hole in the picture shows them), or over it with figures.masks_over
+    const tinted = () => { for (const m of f.masks || []) mask(m, x, y, S.parts[m].w * sc, S.parts[m].h * sc, f.tint); };
+    if (!F.masks_over) tinted();
     img(f.part, x, y, w, h);
+    if (F.masks_over) tinted();
     figBoxes.push({ x: x, y: y, w: w, h: h, own: d.address });
     if (f.mask) {
       const m = S.parts[f.mask.part];
@@ -1670,6 +1713,41 @@ function stageBuild(S, cast, zoneW, zoneH, ctx) {
       if (vis.hidden.length) txt({ x: sp.x + 6, y: sp.y + sp.h - 24, w: 40 * hs, h: 18 * hs, txt: fill(SL.more_words, { n: vis.hidden.length }), tok: "text", px: 14 * hs, bold: true });
     }
   });
+  // mode plots: each unit has a plot on a drawn 3D ground, with its own spots for figures. Everything that stands
+  // on the ground (the objects of a plot and the figures) is drawn from back to front by its depth (the y of its
+  // foot), so what stands in front covers what is behind it. A free spot shows the empty figure; a unit over the
+  // last plot counts in the "+N more units" plate.
+  if (U.plots) {
+    const stand = [];
+    SU.plots.forEach((p, i) => {
+      const u = U.plots[i] || null;
+      const lit = !!u && stageHasAgent(u);
+      for (const o of p.objects || []) stand.push({ depth: o.depth, draw: () => img(lit || !o.off ? o.part : o.off, o.x, o.y, o.w, o.h) });
+      const vis = u ? pickVisible(u.desks, p.spots.length, true) : { shown: [], hidden: [] };
+      const at = {};
+      vis.shown.forEach((d, j) => {
+        const k = d.slot && !vis.hidden.length && d.slot <= p.spots.length ? d.slot - 1 : j;
+        at[at[k] ? p.spots.findIndex((_, n) => !at[n]) : k] = d;
+      });
+      p.spots.forEach((sp, k) => {
+        const d = at[k];
+        if (d) stand.push({ depth: sp.y, draw: () => agent(d, sp.x, sp.y, 0, 1, null, null, sp.y - SU.sign_dy, true) });
+        else if (SU.free) stand.push({ depth: sp.y, draw: () => img(SU.free, sp.x - S.parts[SU.free].w / 2, sp.y - S.parts[SU.free].h, S.parts[SU.free].w, S.parts[SU.free].h) });
+      });
+      if (!u) return;
+      const name = String(u.name).toUpperCase().slice(0, 24);
+      const w = SU.label.pad * 2 + name.length * ST.label.per;
+      paint("stage-unit-" + u.id, u, p.label.x - w / 2, p.label.y, w, SU.label.h, name, ST.label, u.name, false);
+      if (vis.hidden.length) paint(null, u, p.label.x - w / 2 - SU.chip.w - 4, p.label.y, SU.chip.w, SU.label.h, fill(SU.chip.words, { n: vis.hidden.length }), ST.chip, vis.hidden.map((d) => d.tip).join(", "), false);
+    });
+    stand.sort((a, b) => a.depth - b.depth);
+    for (const o of stand) o.draw();
+    const over = U.plots.length - SU.plots.length;
+    if (over > 0) {
+      const words = fill(SU.more.words_more, { n: over });
+      paint(null, null, SU.more.x, SU.more.y, words.length * ST.label.per + 18, SU.label.h, words, ST.label, U.plots.slice(SU.plots.length).map((u) => u.name).join(", "), false);
+    }
+  }
   // the glows of the figures lie under every figure of the picture (a welder's flare crosses its neighbours)
   items.splice(glowAt, 0, ...glows);
   // bubbles on top: every bubble after every figure, then its pointer and its hit area
@@ -1783,7 +1861,8 @@ function stageBuild(S, cast, zoneW, zoneH, ctx) {
   const N = S.nofar;
   const stops = Math.floor((N.x1 - N.x0) / N.step) + 1;
   const nx = N.x0 + placeWalkIndex(ctx.tick, stops) * N.step;
-  img(N.frames[ctx.tick % N.frames.length], nx, N.y, N.w, N.h, { id: "stage-nofar", glide: true, tip: ctx.words.nofar_hover });
+  // nofar.slope: how far he goes down per px to the right (a path along an edge of a drawn 3D ground)
+  img(N.frames[ctx.tick % N.frames.length], nx, N.y + (nx - N.x0) * (N.slope || 0), N.w, N.h, { id: "stage-nofar", glide: true, tip: ctx.words.nofar_hover });
   const robot = items[items.length - 1];
   const say = nofarSay(ctx.tick, ctx.say_every, ctx.nofar.say_ticks, N.lines);
   const NS = ST && ST.nofar_say;
@@ -2019,6 +2098,17 @@ export default class Station extends View {
     this.flipLite = false;
     // The stage build cache (one build per data tick), the counts of the top bar and the last build word.
     this.stageCache = null;
+    this.placeCache = null;
+    this.savedDock = String(shared(SAVED_SLOT) || "");
+    this.savedLight = this.savedDock;
+    this.stateH = 0;
+    this.dockCache = null;
+    this.dockDraw = false;
+    this.dockFileScale = 0;
+    this.dockMode = "show";
+    this.dockSel = "";
+    this.dockSteps = 0;
+    this.dockSigSeen = "";
     this.stageCounts = { working: 0, needs: 0, idle: 0, all: 0 };
     this.buildWord = "";
     this.buildScene = "";
@@ -2049,23 +2139,40 @@ export default class Station extends View {
     cx.spawn(async (cx2) => {
       await this.loadStatic();
       await this.syncScene();
-      if (this.kind === "inspector") await this.refresh(false);
+      if (this.kind === "inspector" || this.kind === "mini") {
+        await this.refresh(false);
+      }
+      if (this.kind === "mini") {
+        this.dockMode = (await this.readSkinSettings()).dock;
+        this.applyDockMode();
+      }
       if (this.kind === "parts") await this.loadParts();
       if (this.kind === "themes" || this.kind === "skins") {
         await this.loadThemes();
         await this.loadSkins();
       }
-      if (this.kind === "floor") await this.loadThemes();
+      if (this.kind === "floor") {
+        await this.loadThemes();
+        await this.refresh(false);
+      }
       cx2.notify();
       if (this.kind === "floor") await this.reapplySkin();
       if (checking()) return;
-      if (this.kind === "inspector") this.startWatching(cx2);
+      if (this.kind === "inspector" || this.kind === "mini") this.startWatching(cx2);
+      if (this.kind === "mini") {
+        cx2.timer.every(DOCK_TICK_MS, (cx3) => {
+          cx3.spawn(async (cx4) => { await this.dockStep(cx4); });
+        });
+      }
       // The data tick of the floor: a new snapshot or burn state moves No.Far one step.
       if (this.kind === "floor") {
         cx2.timer.every(this.rules ? this.rules.poll_ms : 3000, (cx3) => {
           if (!floorReads(shared(VIEW_SLOT))) return;
           cx3.spawn(async (cx4) => {
-            if (await this.tickData()) cx4.notify();
+            // the line under the bar goes away once a read that failed or was slow works again
+            const bad = !this.state.loaded || !!this.state.reject || !!this.state.slow;
+            if (bad) await this.refresh(false);
+            if ((await this.tickData()) || bad) cx4.notify();
           });
         });
       }
@@ -2162,8 +2269,10 @@ export default class Station extends View {
   // BurnMon Dev and the collector both off nothing is newer, so No.Far stands still.
   async tickData() {
     if (!this.rules || !this.scene) return false;
-    // a stage with part sets reads the setting scene_light again once a minute; a change redraws at once
-    if (this.scene.kind === "stage" && this.scene.data && this.scene.data.sets && Date.now() - this.lightReadMs > 60000) {
+    // a stage with part sets reads the setting scene_light again once a minute and after a save; a change redraws at once
+    const saved = String(shared(SAVED_SLOT) || "");
+    if (this.scene.kind === "stage" && this.scene.data && this.scene.data.sets && (Date.now() - this.lightReadMs > 60000 || saved !== this.savedLight)) {
+      this.savedLight = saved;
       const before = this.sceneLight;
       await this.readSceneLight();
       if (this.sceneLight !== before) return true;
@@ -2231,7 +2340,7 @@ export default class Station extends View {
   // readSkinSettings: the saved skin and the follow switch of Herdr, from znd settings show.
   // set is true only when znd.json holds a pick. Any failure gives the defaults.
   async readSkinSettings() {
-    const out = { skin: "znd-dark", follow: "follow", set: false, light: "auto" };
+    const out = { skin: "znd-dark", follow: "follow", set: false, light: "auto", dock: "show" };
     const r = await zndRun(["settings", "show", "--json"]);
     if (!r || r.code !== 0) return out;
     try {
@@ -2241,6 +2350,7 @@ export default class Station extends View {
           out.set = !!e.set;
         }
         if (e.key === "theme_follow_herdr") out.follow = String(e.current || out.follow);
+        if (e.key === "world_in_dock") out.dock = e.current === "hide" ? "hide" : "show";
         if (e.key === "scene_light") out.light = e.current === "day" || e.current === "night" ? e.current : "auto";
       }
     } catch (e) {
@@ -2498,7 +2608,7 @@ export default class Station extends View {
   // Terminals.
   keptView(own) {
     const v = String(shared("znd.view.before") || "terminals");
-    return v !== own && ["terminals", "settings", "burn", "git", "rules", "skills", "machine", "files", "run", "world"].indexOf(v) >= 0 ? v : "terminals";
+    return v !== own && ["terminals", "waits", "review", "plan", "hub-pass", "settings", "burn", "git", "rules", "skills", "machine", "files", "run", "world"].indexOf(v) >= 0 ? v : "terminals";
   }
 
   // backView: show the view kept before an entry's view, else Terminals.
@@ -2518,8 +2628,9 @@ export default class Station extends View {
   }
 
   selectDesk(d) {
-    setShared(VIEW_SLOT, "station");
+    setShared(VIEW_SLOT, "world");
     setShared(SEL_SLOT, d.address);
+    run("layout.select", { stack: "panels", child: "panel-world" });
     this.focus.focus();
   }
 
@@ -2644,6 +2755,7 @@ export default class Station extends View {
         .child(div().flex_1().truncate().text_size(12).text_color(t.blocked).tooltip(word + " " + path).child(word + " " + path));
     }
     switch (this.kind) {
+      case "mini": return this.renderMini(cx);
       case "inspector": return this.renderInspector(cx);
       case "themes": return this.renderThemes(cx);
       case "skins": return this.renderSkinPanel(cx);
@@ -2659,25 +2771,23 @@ export default class Station extends View {
 
   renderFloor(_cx) {
     const r = this.rules;
-    // Back sits at the top left of the centre zone, in one place (rule 14).
-    let back = h_flex().h(r.inspector_row_px + 4).flex_none().px(8).items_center()
-      .child(this.button("back", r.words.back, () => this.goBack()));
     let body;
     // No space open and no demo cast: every scene kind says the room is still there (the check follows the branches).
     const empty = worldIsEmpty(this.floorModel().length, this.demoOn());
     const ws = worldState(this.rules, { loaded: this.state.loaded, reject: this.state.reject, slow: this.state.slow, spaces: empty ? 0 : 1 });
     const wsLine = ws.state === "loading" || ws.state === "error" || ws.state === "partial"
-      ? div().id("world-state").h(r.inspector_row_px).flex_none().px(8).flex().items_center().truncate().when(true, (el) => textUi(el, this.rules.style, 12, this.tok(ws.state === "error" ? "warn" : "text_muted")))
-        .tooltip(ws.text + (ws.todo ? " | " + ws.todo : "")).child(readingText(ws.text + (ws.todo ? " | " + ws.todo : ""), this.tok("text_muted"), !this.rules.reduced_motion))
+      ? h_flex().id("world-state").h(r.inspector_row_px).flex_none().w_full().min_w(0).overflow_hidden().px(8).items_center()
+        .child(div().flex_1().min_w(0).truncate().when(true, (el) => textUi(el, this.rules.style, 12, this.tok(ws.state === "error" ? "warn" : "text_muted")))
+          .tooltip(ws.text + (ws.todo ? " | " + ws.todo : "")).child(readingText(ws.text + (ws.todo ? " | " + ws.todo : ""), this.tok("text_muted"), !this.rules.reduced_motion)))
       : null;
+    this.stateH = wsLine ? r.inspector_row_px : 0;
     if (this.scene && this.scene.kind === "stage") {
-      // A stage scene has its own top bar (title, counts, Back) in place of the Back row.
       body = this.renderStage();
-      back = this.renderStageBar();
     } else if (this.scene && this.scene.kind === "place") {
       body = this.renderPlace();
     } else {
       const rooms = this.floorModel();
+      this.stageCounts = stageCounts({ units: rooms });
       const cols = columnsFor(r, rooms.length);
       const rowCount = Math.max(1, Math.ceil(rooms.length / cols));
       this.rowCount = rowCount;
@@ -2694,6 +2804,8 @@ export default class Station extends View {
       body = v_flex().flex_1().min_h(0).overflow_hidden().p(gap / 2).items_start().children(rows);
     }
     if (empty) body = this.renderEmptyRoom();
+    // The bar is the same for every scene and Back sits in one place (rule 14). It is made after the body, which counts.
+    const back = this.renderStageBar();
     return v_flex().id("station-root").size_full().on_scroll_wheel(this.sceneWheel(zoomWheelHandler(settings, this.base.zoom, run))).bg(this.tok("surface")).track_focus(this.focus)
       // Ctrl plus wheel zooms the cockpit; the wheel alone zooms the scene, a drag pans it, both only inside the scene body (D6).
       .on_mouse_down("left", (e) => {
@@ -2748,8 +2860,8 @@ export default class Station extends View {
   sceneRect(e) {
     const b = e.bounds;
     if (!b) return null;
-    const top = this.scene && this.scene.kind === "stage" ? this.scene.data.topbar.h : this.rules.inspector_row_px + 4;
-    return { x: b.x, y: b.y + top, w: b.width, h: b.height - top - this.rules.scene_picker_px };
+    const top = this.worldBar().h + this.stateH;
+    return { x: b.x, y: b.y + top, w: b.width, h: b.height - top - this.pickerH() };
   }
 
   // renderEmptyRoom: no space is open. The sentence says the room is still there, with empty desks under it.
@@ -2761,13 +2873,19 @@ export default class Station extends View {
       .child(h_flex().flex_none().gap(8).children(desks));
   }
 
+  // pickerH: the height of the scene buttons: one row, or more when the window is too narrow for all of them (the host
+  // cannot measure text, so the width of a button is estimated from its words).
+  pickerH() {
+    return pickerRows(this.themes.map((t) => t.title), this.zoneW) * (this.rules.scene_picker_px - 4) + 4;
+  }
+
   // renderScenePicker: the foot of the world view, one button per scene of scenes/index.json; the scene in use is
   // the main button. A click applies it at once, as the Theme gallery does.
   renderScenePicker() {
     const r = this.rules;
     const current = String(shared(SCENE_SLOT) || SCENE_DEFAULT);
     const buttons = this.themes.map((t) => this.button("pick-" + t.name, t.title, (e, cx2) => { this.resetScene(); this.pickScene(t.name, cx2); }, true, "", t.name === current));
-    return h_flex().id("scene-picker").h(r.scene_picker_px).flex_none().px(8).gap(8).items_center().overflow_hidden().bg(this.tok("surface_raised"))
+    return h_flex().id("scene-picker").h(this.pickerH()).flex_none().px(8).py(6).gap(8).flex_wrap().items_center().overflow_hidden().bg(this.tok("surface_raised"))
       .child(div().flex_none().when(true, (el) => textMono(el, this.rules.style, 11, this.tok("text_muted"))).child(r.words.scene_picker_label))
       .children(buttons);
   }
@@ -2803,6 +2921,11 @@ export default class Station extends View {
     if (await readJson(appHome() + "/scenes/" + name + "/scene.json")) setShared(SCENE_SLOT, name);
   }
 
+  // demoOffButton: from the demo agents back to the real ones, in the bar of every scene and of the small world.
+  demoOffButton(id) {
+    return this.button(id, this.rules.place.words.back_to_agents, () => this.toggleDemo(false), true, "", true);
+  }
+
   // pickPlace: the picker button of a scene with a demo cast (the demo preview). It shows the scene with the
   // demo cast (the artboard cast of a stage scene) in the Station view; the saved scene setting is not touched.
   pickPlace(name, cx) {
@@ -2811,7 +2934,6 @@ export default class Station extends View {
     setShared(VIEW_SLOT, "world");
     run("layout.select", { stack: "body", child: "cockpit" });
     run("layout.select", { stack: "centre", child: "world" });
-    run("layout.select", { stack: "panels", child: "panel-world" });
     cx.notify();
   }
 
@@ -2856,7 +2978,7 @@ export default class Station extends View {
     const r = this.rules;
     const pr = r.place;
     const root = div().relative().flex_1().min_h(0).overflow_hidden().bg(this.tok("surface"));
-    const bodyH = Math.max(0, this.zoneH - (r.inspector_row_px + 4));
+    const bodyH = Math.max(0, this.zoneH - this.worldBar().h - this.stateH - this.pickerH());
     if (!(this.zoneW > 0) || !(bodyH > 0)) return root;
     const demo = this.demoOn();
     const zw = this.zoneW * this.sceneZoom;
@@ -2868,11 +2990,19 @@ export default class Station extends View {
       this.stateKeys = demo ? this.scene.data.demo.keys.concat(real.filter((k) => pr.clock_keys.indexOf(k) >= 0)) : real;
       const t = new Date(this.lastAgentMs > 0 ? this.lastAgentMs : Date.now());
       const hhmm = String(t.getHours()).padStart(2, "0") + ":" + String(t.getMinutes()).padStart(2, "0");
-      const t0 = Date.now();
-      const built = placeBuild(this.scene.data, pr, this.placeRooms(), zw, zh, { keys: this.stateKeys, demo: demo, hhmm: hhmm,
-        backLabel: pr.words.back_to_agents, words: Object.assign({ no_terminal: r.words.no_terminal, nofar_hover: r.words.nofar_hover }, pr.words), gags: r.gags, drop: pr.drop_order, budget: this.flipLite ? Math.floor(pr.image_budget / 2) : pr.image_budget,
-        tick: this.tick, nofar: r.nofar });
-      this.noteBuild(this.sceneName, Date.now() - t0, built.images);
+      // Built once per data tick and kept, as a stage is: a redraw with the same key draws the kept items.
+      const cabs = this.placeRooms();
+      this.stageCounts = stageCounts({ units: cabs.map((c) => ({ desks: c.desks.map((d) => d.ref).concat(c.hidden) })) });
+      const key = [this.sceneName, this.tick, Math.round(zw), Math.round(zh), demo ? "demo" : "real", this.flipLite ? "lite" : "", this.stateKeys.join(","), placeCastSig(cabs)].join("|");
+      if (!this.placeCache || this.placeCache.key !== key) {
+        const t0 = Date.now();
+        const fresh = placeBuild(this.scene.data, pr, cabs, zw, zh, { keys: this.stateKeys, demo: demo, hhmm: hhmm,
+          backLabel: pr.words.back_to_agents, words: Object.assign({ no_terminal: r.words.no_terminal, nofar_hover: r.words.nofar_hover }, pr.words), gags: r.gags, drop: pr.drop_order, budget: this.flipLite ? Math.floor(pr.image_budget / 2) : pr.image_budget,
+          tick: this.tick, nofar: r.nofar });
+        this.placeCache = { key: key, built: fresh };
+        this.noteBuild(this.sceneName, Date.now() - t0, fresh.images);
+      }
+      const built = this.placeCache.built;
       for (const it of built.items) {
         const el = this.placeItem(it, built.scale);
         if (el) layer.child(el);
@@ -2893,7 +3023,8 @@ export default class Station extends View {
       case "rect": return div().absolute().left(it.x * s).top(it.y * s).w(it.w * s).h(it.h * s).bg(it.tok ? this.tok(it.tok) : it.col);
       case "text": {
         // A stage text names its design size (px); a place text is sized by its box.
-        const px = it.px ? stageTextPx(it.txt, it.w, it.px, s) : placeTextPx(it.txt, it.w, it.h, s);
+        const px = it.px ? stageTextPx(it.txt, it.w, it.px, s, 0, this.dockDraw) : placeTextPx(it.txt, it.w, it.h, s, this.dockDraw);
+        if (!(px > 0)) return null;
         const el = div().absolute().left(it.x * s).top(it.y * s).w(it.w * s).h(it.h * s).flex().items_center().when(!it.left, (e) => e.justify_center()).truncate()
           .when(!!it.pad, (e) => e.px(Math.round(it.pad * s)))
           .when(!!it.id, (e) => e.id(it.id))
@@ -2905,20 +3036,31 @@ export default class Station extends View {
       case "mask": return div().id(stageElId(it)).absolute().left(it.x * s).top(it.y * s).w(it.w * s).h(it.h * s)
         .child(svg("scenes/" + this.sceneName + "/" + stagePartFile(this.scene.data, this.scene.data.parts[it.part], this.stageLight)).w(it.w * s).h(it.h * s).text_color(this.tok(it.tint)));
       // A stage bubble: what an agent does, in a rounded box; the box is filled for an agent that needs you.
-      case "bubble": return div().absolute().left(it.x * s).top(it.y * s).w(it.w * s).h(it.h * s).px(4).flex().items_center().justify_center().rounded(Math.round(6 * s))
-        .bg(this.tok(it.fill)).border_1().border_color(this.tok(it.line)).truncate().when(true, (el) => textUi(el, this.rules.style, stageTextPx(it.txt, it.w - 8, it.px, s), this.tok(it.text))).tooltip(it.tip || it.txt).child(it.txt);
+      case "bubble": {
+        const bpx = stageTextPx(it.txt, it.w - 8, it.px, s, 0, this.dockDraw);
+        return div().absolute().left(it.x * s).top(it.y * s).w(it.w * s).h(it.h * s).px(4).flex().items_center().justify_center().rounded(Math.round(6 * s))
+          .bg(this.tok(it.fill)).border_1().border_color(this.tok(it.line)).truncate().when(bpx > 0, (el) => textUi(el, this.rules.style, bpx, this.tok(it.text))).tooltip(it.tip || it.txt).child(bpx > 0 ? it.txt : "");
+      }
       // A stage plate: a sign, a name plate or a chip of the look in use. Its colours are the scene's own
       // (it.fill_col, it.text_col, it.line_col) or a token when the state decides (it.fill_tok and so on).
-      case "plate": return div().absolute().left(it.x * s).top(it.y * s).w(it.w * s).h(it.h * s).flex().items_center().justify_center().truncate()
+      case "plate": {
+        const ppx = stageTextPx(it.txt, it.w - 8, it.px, s, it.bold ? 0.85 : 0.76, this.dockDraw);
+        return div().absolute().left(it.x * s).top(it.y * s).w(it.w * s).h(it.h * s).flex().items_center().justify_center().truncate()
         .when(!!it.id, (e) => e.id(it.id))
         .when(!!it.glide, (e) => e.when(this.motion, (e2) => e2.transition("left", { duration: this.rules.nofar.glide_ms, easing: "linear" })))
-        .rounded(Math.round((it.radius || 0) * s)).tooltip(it.tip || it.txt).when(true, (el) => textUi(el, this.rules.style, stageTextPx(it.txt, it.w - 8, it.px, s, it.bold ? 0.85 : 0.76), it.text_tok ? this.tok(it.text_tok) : it.text_col))
+        .rounded(Math.round((it.radius || 0) * s)).tooltip(it.tip || it.txt).when(ppx > 0, (el) => textUi(el, this.rules.style, ppx, it.text_tok ? this.tok(it.text_tok) : it.text_col))
         .bg(it.fill_tok ? this.tok(it.fill_tok) : it.fill_col)
         .when(it.line_w > 0, (e) => (it.line_w >= 2 ? e.border_2() : e.border_1()).border_color(it.line_tok ? this.tok(it.line_tok) : it.line_col))
-        .when(!!it.bold, (e) => e.font_bold()).child(it.txt);
+        .when(!!it.bold, (e) => e.font_bold()).child(ppx > 0 ? it.txt : "");
+      }
       case "hit": return this.placeHit(it, s);
       // No.Far's line: a small bubble above the robot, glides with it, no click, no focus.
-      case "say": return div().id(it.id).absolute().left(it.x * s).top(it.y * s).w(it.w * s).h(it.h * s).px(3).flex().items_center().rounded(4)
+      // In the small world the box takes the size its 10 px words need, centred above the robot, or the line is cut.
+      case "say": return div().id(it.id).absolute().when(true, (e) => {
+        const w = this.dockDraw ? it.txt.length * 6 + 12 : it.w * s;
+        const h = this.dockDraw ? 16 : it.h * s;
+        return e.left((it.x + it.w / 2) * s - w / 2).top((it.y + it.h) * s - h).w(w).h(h);
+      }).px(3).flex().items_center().rounded(4)
         .bg(this.tok("surface")).border_1().border_color(this.tok("line")).truncate().when(true, (el) => textUi(el, this.rules.style, 10, this.tok("text"))).tooltip(it.txt)
         .when(this.motion, (e) => e.transition("left", { duration: this.rules.nofar.glide_ms, easing: "linear" })).child(it.txt);
       default: return null;
@@ -2929,7 +3071,7 @@ export default class Station extends View {
   // SE.1), inside an absolute div (SE.1: a bare absolute image may not draw).
   placeImage(it, s) {
     const p = this.scene.data.parts[it.part];
-    const file = (this.scene.data.sets ? stagePartFile(this.scene.data, p, this.stageLight) : String(p.file)).replace("{s}", String(s));
+    const file = (this.scene.data.sets ? stagePartFile(this.scene.data, p, this.stageLight) : String(p.file)).replace("{s}", String(this.dockDraw && this.dockFileScale ? this.dockFileScale : s));
     // A life part (E6) may carry an id and a hover text, glide to its next left (No.Far), or fade in and
     // out by a native loop (the mixer). With motion off a looped part stays hidden.
     const pic = image("scenes/" + this.sceneName + "/" + file).w(it.w * s).h(it.h * s)
@@ -2937,7 +3079,7 @@ export default class Station extends View {
     return div().absolute().left(it.x * s).top(it.y * s).w(it.w * s).h(it.h * s)
       .id(it.id || stageElId(it))
       .when(!!it.tip, (e) => e.tooltip(it.tip))
-      .when(!!it.glide, (e) => e.when(this.motion, (e2) => e2.transition("left", { duration: this.rules.nofar.glide_ms, easing: "linear" })))
+      .when(!!it.glide, (e) => e.when(this.motion, (e2) => e2.transition("left", { duration: this.rules.nofar.glide_ms, easing: "linear" }).transition("top", { duration: this.rules.nofar.glide_ms, easing: "linear" })))
       .child(pic)
       // a kid (No.Far's line) sits inside this box at its own offsets, so it moves with the box
       .when(!!it.kid, (e) => e.child(this.placeItem(it.kid, s)));
@@ -2953,6 +3095,24 @@ export default class Station extends View {
     const el = div().id(it.id).absolute().left(it.x * s).top(it.y * s).w(it.w * s).h(it.h * s).tooltip(it.tip);
     if (!on) return el;
     const selected = it.act === "desk" && shared(SEL_SLOT) === it.address;
+    // The dock world (run B48): a click on a figure selects it for the inspector below, a double click opens its
+    // terminal; a unit or a gate does nothing there, so the dock stays where it is.
+    if (this.dockDraw) {
+      // a desk of a place carries the desk of the floor model in its own ref: that one knows its space and tab
+      const fig = it.act === "agent" ? it.ref : it.act === "desk" ? (it.ref && it.ref.ref) || it.ref : null;
+      if (!fig || !fig.address) return el;
+      const dsel = shared(SEL_SLOT) === fig.address;
+      return el.border_2().when(dsel, (e) => e.border_color(this.tok("accent"))).track_focus(this.fh(it.id)).tab_index(0)
+        .focus((st) => st.border_color(this.tok("text")))
+        .hover((st) => st.border_color(this.tok("accent")))
+        .on_click((e) => this.dockPick(fig, (e && e.click_count) || 1))
+        .on_key_down((e, cx) => {
+          if (e.keystroke === "enter") {
+            cx.stop_propagation();
+            this.dockPick(fig, 2);
+          }
+        });
+    }
     const go = () => {
       if (it.act === "desk") this.selectDesk(it.ref);
       else if (it.act === "agent") this.openTerminal(it.ref);
@@ -3021,7 +3181,7 @@ export default class Station extends View {
     const roomW = this.zoneW > 0 ? Math.floor(this.zoneW / cols - r.room.gap) : 0;
     // Its height below the bar: the zone less the Back row, split over the rows (0 until the first report).
     const roomH = this.zoneH > 0
-      ? Math.floor((this.zoneH - (r.inspector_row_px + 4) - r.room.gap) / (this.rowCount || 1)) - r.room.gap - 2 - r.room.bar_px : 0;
+      ? Math.floor((this.zoneH - this.worldBar().h - this.stateH - this.pickerH() - r.room.gap) / (this.rowCount || 1)) - r.room.gap - 2 - r.room.bar_px : 0;
     // The bar counts every desk, shown or not (blind check F1).
     // The empty desk of a room with no terminal is not a desk (R5).
     const realDesks = room.desks.filter((d) => !d.placeholder).length;
@@ -3289,6 +3449,23 @@ export default class Station extends View {
     }
   }
 
+  // applySkinBackground: the window background of a skin (token entry `background`: a gradient of two colours, or an
+  // image under the app home) goes on the root node of the shown layout through layout.set. A skin with no
+  // background writes the name "canvas" back, which is what the shipped layout holds, so the theme colour shows again.
+  // layout.set on a shipped layout takes click and look fields only (herdr.d.ts); background is one of them.
+  applySkinBackground(name) {
+    if (checking()) return;
+    try {
+      const entry = (this.skins || {})[name] || {};
+      const tree = layout();
+      if (!tree || typeof tree !== "object") return;
+      tree.background = entry.background ? entry.background : "canvas";
+      run("layout.set", { layout: tree });
+    } catch (e) {
+      console.log("background not set: " + e);
+    }
+  }
+
   // pickSkin: one click applies the skin in Herdr at once (unless Herdr opted out), saves the
   // name through znd and writes skin-current.json. No confirm: a look is undone with one more
   // click. When znd cannot save it, the skin still changes and the picker says so.
@@ -3305,6 +3482,7 @@ export default class Station extends View {
       // E8: a light theme shows only under a light appearance, so the pick sets the appearance too.
       const card = this.skinList.find((x) => x.name === name);
       if (card) await this.setAppearance(!!card.light);
+      this.applySkinBackground(name);
     }
     await this.writeSkinCurrent(name);
     const r = await zndRun(this.rules.skin_set_argv.map((x) => fill(x, { name: name })));
@@ -3482,8 +3660,9 @@ export default class Station extends View {
     const model = this.themeModel();
     const ts = themeState(this.rules, { partsLoaded: this.themesLoaded, unreadable: this.themesUnreadable, scenes: model.scenes.length });
     const tsLine = ts.state === "full" ? null
-      : div().id("themes-state").h(r.inspector_row_px).flex_none().px(8).flex().items_center().truncate().when(true, (el) => textUi(el, this.rules.style, 12, this.tok(ts.state === "error" ? "warn" : "text_muted")))
-        .tooltip(ts.text + (ts.todo ? " | " + ts.todo : "")).child(readingText(ts.text + (ts.todo ? " | " + ts.todo : ""), this.tok("text_muted"), !this.rules.reduced_motion));
+      : h_flex().id("themes-state").h(r.inspector_row_px).flex_none().w_full().min_w(0).overflow_hidden().px(8).items_center()
+        .child(div().flex_1().min_w(0).truncate().when(true, (el) => textUi(el, this.rules.style, 12, this.tok(ts.state === "error" ? "warn" : "text_muted")))
+          .tooltip(ts.text + (ts.todo ? " | " + ts.todo : "")).child(readingText(ts.text + (ts.todo ? " | " + ts.todo : ""), this.tok("text_muted"), !this.rules.reduced_motion)));
     const sel = this.themeSelection();
     const card = (kind, c, title, tip, art) => {
       const on = sel.kind === kind && sel.name === c.name;
@@ -3650,19 +3829,26 @@ export default class Station extends View {
     return { units: units, order: c.order || "agents_first", meter: c.meter || null };
   }
 
-  // renderStageBar: the 44 px top bar of a stage scene, not scaled: the title, the counts and Back (rule 14).
+  // worldBar: the words and the height of the top bar: a stage file carries its own, every other scene takes world_bar.
+  worldBar() {
+    return (this.scene && this.scene.data && this.scene.data.topbar) || this.rules.world_bar;
+  }
+
+  // renderStageBar: the 44 px top bar of every scene, not scaled: the title, the counts and Back (rule 14).
   renderStageBar() {
-    const T = this.scene.data.topbar;
+    const T = this.worldBar();
     const demo = this.demoOn();
     const c = this.stageCounts;
-    const title = fill(T.title, { title: String(this.scene.data.title || this.scene.title).toUpperCase() }) + (demo ? T.demo_title : "");
+    const title = fill(T.title, { title: String((this.scene && ((this.scene.data && this.scene.data.title) || this.scene.title)) || "").toUpperCase() }) + (demo ? T.demo_title : "");
     // one count line for both places: a scene with counts_words takes the segments of the stage texts (done
     // included), the others keep the plain template
     const counts = (T.counts_words ? stageCountSegments(T, c).map((g) => g.txt).join("") : fill(T.counts, { working: c.working, needs: c.needs, idle: c.idle })) + (demo ? T.demo_counts : "");
     return v_flex().h(T.h).flex_none()
       .child(h_flex().flex_1().min_h(0).px(12).items_center().gap(12)
         .child(div().flex_1().min_w(0).truncate().when(true, (el) => textCond(el, this.rules.style, 11, this.tok("text_muted"))).tooltip(title).child(title))
-        .when(!stageFilmHasCounts(this.scene.data, this.stageLight), (el) => el.child(div().flex_none().when(true, (el) => textMono(el, this.rules.style, 12, this.tok("text_muted"))).child(counts)))
+        .when(!stageFilmHasCounts(this.scene && this.scene.data, this.stageLight), (el) => el.child(div().flex_none().when(true, (el) => textMono(el, this.rules.style, 12, this.tok("text_muted"))).child(counts)))
+        .when(demo, (el) => el.child(this.demoOffButton("demo-off")))
+        .child(this.button("to-dock", this.rules.words.to_dock, () => this.goToDock()))
         .child(this.button("back", T.back, () => this.goBack())))
       .child(div().w("100%").h(1).flex_none().bg(this.tok("line")));
   }
@@ -3672,7 +3858,7 @@ export default class Station extends View {
   renderStage() {
     const S = this.scene.data;
     const root = div().relative().flex_1().min_h(0).overflow_hidden().bg(this.tok("surface"));
-    const bodyH = Math.max(0, this.zoneH - S.topbar.h);
+    const bodyH = Math.max(0, this.zoneH - S.topbar.h - this.stateH - this.pickerH());
     if (!(this.zoneW > 0) || !(bodyH > 0)) return root;
     const zw = this.zoneW * this.sceneZoom;
     const zh = bodyH * this.sceneZoom;
@@ -3722,6 +3908,293 @@ export default class Station extends View {
     return this.rules.source_words.none;
   }
 
+  // dockShows: the small world draws only in the view mini, with the setting Small world on Show and a scene the
+  // engine can draw (stage or place). A scene of the old kind rooms has no small world (the block says so).
+  dockShows() {
+    if (this.kind !== "mini" || this.dockMode === "hide" || !this.scene || !this.scene.data) return false;
+    return this.scene.kind === "stage" || this.scene.kind === "place";
+  }
+
+  // miniKind: what the block draws below its head row: "stage", "place", "none" (a scene of the old kind rooms) or
+  // "" (no scene read yet).
+  miniKind() {
+    if (!this.scene) return "";
+    if (this.scene.data && (this.scene.kind === "stage" || this.scene.kind === "place")) return this.scene.kind;
+    return this.scene.kind === "place" || this.scene.kind === "stage" ? "" : "none";
+  }
+
+  // applyDockMode: the setting Small world moves the block. Hide takes it out of the layout so the panels get its
+  // room, Show brings it back (layout.hide and layout.show of the Herdr guide, P-R3). Nothing while herdr-app check
+  // loads the mod.
+  applyDockMode() {
+    if (checking()) return;
+    run(this.dockMode === "hide" ? "layout.hide" : "layout.show", { id: "dock-world" });
+  }
+
+  // dockVisible: false only when Herdr says its window is hidden (window()?.visible, DOCUMENTED, row A16).
+  dockVisible() {
+    const w = window();
+    return !(w && w.visible === false);
+  }
+
+  // dockTextPx: the font size the small world draws a live text at; 0 means the text is not drawn (under 9 px).
+  dockTextPx(it, s) {
+    if (it.t === "text") return it.px ? stageTextPx(it.txt, it.w, it.px, s, 0, true) : placeTextPx(it.txt, it.w, it.h, s, true);
+    if (it.t === "bubble") return stageTextPx(it.txt, it.w - 8, it.px, s, 0, true);
+    if (it.t === "plate") return stageTextPx(it.txt, it.w - 8, it.px, s, it.bold ? 0.85 : 0.76, true);
+    return 0;
+  }
+
+  // dockItemOk: an item that would be under 1 px in either size is not drawn.
+  dockItemOk(it, s) {
+    if (it.t === "img" || it.t === "mask") return it.w * s >= 1 && it.h * s >= 1;
+    return true;
+  }
+
+  // dockCastSig: what the stage shows now, to see whether a redraw is needed.
+  dockCastSig() {
+    return this.demoOn() ? "demo " + this.demoCast() : stageCastSig(this.stageRealCast());
+  }
+
+  // dockKeptPlace: a place scene for the small world, built once per data tick in the dock cache. It is built at the
+  // smallest whole scale (1, the files _s1) into a zone of DOCK_PLACE_W by DOCK_PLACE_H px, then drawn with one
+  // fractional factor so that zone fits the block. The factor is the draw scale, the whole scale is the file scale
+  // (only the files _s1 to _s6 exist). Chosen by lane A, for the gate (P-R1).
+  dockKeptPlace(zw, zh) {
+    const f = Math.min(zw / DOCK_PLACE_W, zh / DOCK_PLACE_H);
+    // The build zone takes the shape of the block, so the ground fills it and the plan sits in the middle.
+    const bw = Math.max(DOCK_PLACE_W, Math.floor(zw / f));
+    const bh = Math.max(DOCK_PLACE_H, Math.floor(zh / f));
+    const P = this.scene.data;
+    const pr = this.rules.place;
+    const demo = this.demoOn();
+    const real = this.readStateKeys();
+    const keys = demo ? P.demo.keys.concat(real.filter((k) => pr.clock_keys.indexOf(k) >= 0)) : real;
+    this.stateKeys = keys;
+    const cabs = this.placeRooms();
+    // No room at all (the real cast with no space): nothing to build, an empty picture (the place engine needs a room).
+    if (!cabs.length) return { items: [], scale: f, fileScale: 1, images: 0, fits: true };
+    const castSig = placeCastSig(cabs);
+    const key = [this.sceneName, this.tick, Math.round(zw), Math.round(zh), demo ? "demo" : "real", keys.join(","), castSig].join("|");
+    if (!this.dockCache || this.dockCache.key !== key) {
+      const t0 = Date.now();
+      const t = new Date(this.lastAgentMs > 0 ? this.lastAgentMs : Date.now());
+      const hhmm = String(t.getHours()).padStart(2, "0") + ":" + String(t.getMinutes()).padStart(2, "0");
+      const r = placeBuildAt(P, pr, cabs, bw, bh, { keys: keys, demo: demo, hhmm: hhmm,
+        backLabel: pr.words.back_to_agents, words: Object.assign({ no_terminal: this.rules.words.no_terminal, nofar_hover: this.rules.words.nofar_hover }, pr.words),
+        gags: this.rules.gags, drop: pr.drop_order, budget: pr.image_budget, tick: this.tick, nofar: this.rules.nofar }, 1);
+      const built = { items: r.items, scale: f, fileScale: r.scale, images: r.images, fits: r.wt * P.tile <= bw && r.ht * P.tile <= bh };
+      this.dockCache = { key: key, built: built };
+      this.noteBuild(this.sceneName, Date.now() - t0, built.images);
+    }
+    return this.dockCache.built;
+  }
+
+  // dockKept: the small world's picture, built once per data tick and kept in its own cache (this.dockCache), at the
+  // block's size with dock set so no text under 9 px is made. A stage uses the key rule of renderStage.
+  dockKept(zw, zh) {
+    if (this.scene.kind === "place") return this.dockKeptPlace(zw, zh);
+    const S = this.scene.data;
+    const demo = this.demoOn();
+    const castName = demo ? this.demoCast() : "real";
+    const cast = demo ? this.stageDemoCast(castName) : this.stageRealCast();
+    this.stageCounts = stageCounts(cast);
+    const life = { any: this.stageCounts.working > 0, all: this.stageCounts.all > 0 && this.stageCounts.working === this.stageCounts.all,
+      idle: this.stageCounts.all > 0 && this.stageCounts.idle === this.stageCounts.all };
+    const keys = placeKeys(this.readStateKeys(), life);
+    this.stateKeys = keys;
+    // the look: the slot, then the setting, then the clock; the part files and the paint follow it
+    this.stageLight = stagePickLight(S, shared(LIGHT_SLOT), this.sceneLight, keys);
+    const castSig = stageCastSig(cast);
+    const key = [this.sceneName, this.tick, Math.round(zw), Math.round(zh), castName, keys.join(","), this.stageLight, castSig].join("|");
+    if (!this.dockCache || this.dockCache.key !== key) {
+      const t0 = Date.now();
+      const built = stageBuild(S, cast, zw, zh, { dock: true, keys: keys, tick: this.tick, say_every: this.rules.place.nofar.say_every,
+        nofar: this.rules.nofar, words: this.rules.words, light: this.stageLight });
+      this.dockCache = { key: key, built: built };
+      this.noteBuild(this.sceneName, Date.now() - t0, built.images);
+    }
+    return this.dockCache.built;
+  }
+
+  // miniAspect: height over width of the scene in use (a place is 16:9).
+  miniAspect() {
+    return this.scene && this.scene.kind === "stage" && this.scene.data ? this.scene.data.design.h / this.scene.data.design.w : 9 / 16;
+  }
+
+  // miniZone: the size of the world under the head row. A place fills the block (its ground reaches every edge); a
+  // stage is never higher than its own shape, so its sides are not cut.
+  miniZone() {
+    const zw = Math.floor(this.zoneW);
+    const room = Math.floor(this.zoneH - DOCK_HEAD_H);
+    return { zw: zw, zh: this.scene && this.scene.kind === "stage" ? Math.min(Math.round(zw * this.miniAspect()), room) : room };
+  }
+
+  // fitDock: the block's height follows its width and scene, asked once per new height, so a wider right pane gives
+  // a bigger world.
+  fitDock(cx) {
+    if (checking() || !this.dockShows() || !(this.zoneW > 0)) return;
+    const px = dockBlockH(this.zoneW, this.miniAspect());
+    if (px === this.dockPx) return;
+    this.dockPx = px;
+    cx.spawn(async () => { run("layout.resize", { id: "dock-world", px: px }); });
+  }
+
+  // miniStats: what the world draws now, for the tests: the kind, the width of the picture, the block width, the
+  // font size of every text drawn and the size of every image drawn.
+  miniStats() {
+    const kind = this.miniKind();
+    const out = { kind: this.dockShows() ? kind : kind === "none" ? "none" : "", items: 0, w: 0, blockW: Math.floor(this.zoneW), texts: [], imgs: [] };
+    if (!this.dockShows()) return out;
+    const z = this.miniZone();
+    if (!(z.zw > 0 && z.zh >= DOCK_MIN_H)) return out;
+    const kept = this.dockKept(z.zw, z.zh);
+    out.w = z.zw;
+    for (const it of kept.items) {
+      if (!this.dockItemOk(it, kept.scale)) continue;
+      out.items++;
+      if (it.t === "text" || it.t === "bubble" || it.t === "plate") {
+        const px = this.dockTextPx(it, kept.scale);
+        if (px > 0) out.texts.push(px);
+      }
+      if (it.t === "img" || it.t === "mask") out.imgs.push([Math.floor(it.w * kept.scale), Math.floor(it.h * kept.scale)]);
+    }
+    return out;
+  }
+
+  // writeStatus: the world status for the burn line (run B49): the agent counts, the build figures and the source,
+  // as the old dock foot said them. Written to the shared slot znd.world.status only when it changed.
+  writeStatus() {
+    if (checking() || !this.rules || !this.state) return;
+    const lines = this.countLine(agents() || []);
+    const parts = lines[lines.length - 1].split("  |  ");
+    const status = { agents: parts[0], working: parts[1], need: parts[2], build: parts.slice(3).join("  |  "), source: this.demoOn() ? "" : this.sourceLine() + (this.sceneNote ? "  |  " + this.sceneNote : "") };
+    const sig = JSON.stringify(status);
+    if (sig === this.statusSig) return;
+    this.statusSig = sig;
+    setShared("znd.world.status", status);
+  }
+
+  // dockStep: one step of the dock timer (every DOCK_TICK_MS). Nothing while Herdr is hidden; the setting every
+  // DOCK_MODE_EVERY steps and right after a save on the settings page (a change moves the block);
+  // the status for the burn line every step (written on a change);
+  // the data every DOCK_DATA_EVERY steps while the world shows; a redraw only when the cast changed. True when the
+  // world was stepped.
+  async dockStep(cx) {
+    if (!this.dockVisible()) return false;
+    this.dockSteps++;
+    let draw = false;
+    const saved = String(shared(SAVED_SLOT) || "");
+    if (this.dockSteps % DOCK_MODE_EVERY === 0 || saved !== this.savedDock) {
+      this.savedDock = saved;
+      const before = this.dockMode;
+      this.dockMode = (await this.readSkinSettings()).dock;
+      if (this.dockMode !== before) {
+        this.applyDockMode();
+        draw = true;
+      }
+    }
+    this.writeStatus();
+    if (!this.dockShows()) {
+      if (draw) cx.notify();
+      return false;
+    }
+    if (this.dockSteps % DOCK_DATA_EVERY === 0 && (await this.tickData())) draw = true;
+    const sig = this.dockCastSig();
+    if (sig !== this.dockSigSeen) {
+      this.dockSigSeen = sig;
+      draw = true;
+    }
+    if (draw) cx.notify();
+    return true;
+  }
+
+  // dockToCentre: the full world in the centre, the same calls as the rail's World entry (the view before is kept
+  // in the one slot znd.view.before); the panel in the dock stays. A second press goes back, as the rail's World does.
+  dockToCentre() {
+    const now = String(shared(VIEW_SLOT) || "terminals");
+    if (now === "world") { this.goToDock(); return; }
+    setShared("znd.view.before", now);
+    setShared(VIEW_SLOT, "world");
+    run("layout.select", { stack: "body", child: "cockpit" });
+    run("layout.select", { stack: "centre", child: "world" });
+  }
+
+  // goToDock: back to the view that was open before the centre world, and the panel that was open before World.
+  goToDock() {
+    this.resetScene();
+    const child = this.keptView("world");
+    setShared(VIEW_SLOT, child);
+    run("layout.select", { stack: "body", child: "cockpit" });
+    run("layout.select", { stack: "centre", child: child });
+    this.restorePanel();
+    if (child === "terminals") focusTerminal();
+  }
+
+  // dockPick: a click on a figure of the dock world selects its agent for the inspector below (the view stays);
+  // a double click (click_count 2) opens its terminal with the keyboard in it (rule of 2026-12-06).
+  dockPick(a, clicks) {
+    if (!a || !a.address) return;
+    this.dockSel = a.address;
+    setShared(SEL_SLOT, a.address);
+    if (clicks >= 2) this.openTerminal(a);
+  }
+
+  // renderMini: the dock-world block: a head row (the scene title left, a quiet Centre button right) and under it the
+  // small world of the scene in use, as wide as the block. A scene of the old kind rooms says so in one line.
+  renderMini(cx) {
+    const r = this.rules;
+    const root = v_flex().id("mini-root").size_full().bg(this.tok("surface_raised"))
+      .on_size_change((size, cx2) => {
+        if (Math.abs(size.width - this.zoneW) >= 1 || Math.abs(size.height - this.zoneH) >= 1) {
+          this.zoneW = size.width;
+          this.zoneH = size.height;
+          cx2.notify();
+        }
+      });
+    this.fitDock(cx);
+    const title = this.scene ? this.scene.title || this.sceneName : "";
+    root.child(h_flex().h(DOCK_HEAD_H).flex_none().items_center().px(8).gap(8)
+      .child(div().id("mini-title").flex_1().min_w(0).truncate().tooltip(title).when(true, (el) => textUi(el, r.style, 12, this.tok("text_muted"))).child(title))
+      .when(this.demoOn(), (el) => el.child(this.demoOffButton("dock-demo-off")))
+      .child(this.button("dock-centre", r.words.centre, () => this.dockToCentre())));
+    const kind = this.miniKind();
+    if (kind === "none") {
+      return root.child(div().id("mini-none").px(8).py(4).when(true, (el) => textUi(el, r.style, 12, this.tok("text_dim"))).child(r.words.mini_none));
+    }
+    if (!this.dockShows()) return root;
+    const z = this.miniZone();
+    if (z.zw > 0 && z.zh >= DOCK_MIN_H) root.child(v_flex().flex_1().min_h(0).justify_center().child(this.renderDockWorld(z.zw, z.zh)));
+    return root;
+  }
+
+  // renderDockWorld: the picture at the block's size, built once per data tick in its own cache. Text under 9 px and
+  // images under 1 px are not drawn; the state colours, the needs-you lamp and the signs' colours always are.
+  renderDockWorld(zw, zh) {
+    const root = div().id("dock-stage").relative().w(zw).h(zh).flex_none().overflow_hidden().bg(this.tok("surface"));
+    const layer = div().absolute().left(0).top(0).w(zw).h(zh);
+    try {
+      const kept = this.dockKept(zw, zh);
+      this.dockDraw = true;
+      // The small world draws a place built at a whole scale with one fractional factor: the files follow the whole
+      // scale (run B49).
+      this.dockFileScale = kept.fileScale || 0;
+      try {
+        for (const it of kept.items) {
+          if (!this.dockItemOk(it, kept.scale)) continue;
+          const el = this.placeItem(it, kept.scale);
+          if (el) layer.child(el);
+        }
+      } finally {
+        this.dockDraw = false;
+      }
+    } catch (e) {
+      const why = fill(this.rules.place.words.draw_failed, { why: String(e).slice(0, 160) });
+      console.log(why);
+      return root.child(div().absolute().left(8).top(8).when(true, (el) => textUi(el, this.rules.style, 12, this.tok("warn"))).child(why));
+    }
+    return root.child(layer);
+  }
 
   renderInspector(_cx) {
     const r = this.rules;
@@ -3729,23 +4202,14 @@ export default class Station extends View {
     const list = agents() || [];
     // C2: the desk selection counts only while the Station shows. Elsewhere the block shows
     // the agent that has needed you longest, else the counts.
-    const sel = shared(VIEW_SLOT) === "station" ? shared(SEL_SLOT) : null;
+    // A figure picked in the dock world (run B48) counts too: it is the selection the dock itself wrote.
+    const sel = shared(VIEW_SLOT) === "world" || (this.dockSel && shared(SEL_SLOT) === this.dockSel) ? shared(SEL_SLOT) : null;
     const a = sel ? list.find((x) => x.address === sel) : null;
     // A strip of another desk, or of a desk that is gone, goes away with the selection.
     if (this.strip.phase !== "empty" && (!a || this.strip.addr !== a.address)) {
       this.stripSeq++;
       this.strip = emptyStrip();
     }
-    // Two rows, each with its hover: the counts, then the source (R8).
-    const countRow = r.inspector_count_row_px;
-    const lines = this.countLine(list);
-    // "scene <name> could not be read" joins the source row while a pick fell back to the
-    // Station scene, so the count block says why the room looks as it does (rule 20).
-    const source = this.sourceLine() + (this.sceneNote ? "  |  " + this.sceneNote : "");
-    // The demo cast shows two rows (the warning, the counts) and no source row: the demo reads no
-    // sessions. Otherwise the counts and the source. The block stays two rows high either way.
-    const rows = lines.length > 1 ? lines : lines.concat([source]);
-    const counts = rows.reduce((box2, text) => box2.child(div().h(countRow).flex_none().flex().items_center().truncate().when(true, (el) => textMono(el, this.rules.style, 11, this.tok("text_dim"))).tooltip(text).child(text)), v_flex().h(countRow * 2).flex_none());
     const box = v_flex().id("inspector-root").size_full().bg(this.tok("surface_raised")).px(10).py(4)
       .track_focus(this.focus)
       .on_key_down((e, cx) => {
@@ -3757,11 +4221,10 @@ export default class Station extends View {
       // needed you longest (R9, F4). With nobody waiting, an empty-desk selection keeps the
       // hint and a bare view shows the counts only.
       const longest = longestWaiting(list);
-      if (longest) return this.renderLongest(box, longest, row, counts);
+      if (longest) return this.renderLongest(box, longest, row);
       return box
         .when(!!sel, (el) => el.child(div().h(row).flex_none().flex().items_center().when(true, (el) => textUi(el, this.rules.style, 13, this.tok("text"))).child(this.rules.words.select_hint)))
-        .child(div().flex_1())
-        .child(counts);
+        .child(div().flex_1());
     }
     const st = r.states[a.status] || r.states.idle;
     const where = this.deskOf(a);
@@ -3772,7 +4235,7 @@ export default class Station extends View {
     const sp = (spaces() || []).find((x) => x.id === a.space);
     const burn = shared("znd.burn.state");
     const ctx = unitContext(r, burn && burn.data ? burn.data.meter : null, sp && sp.folder ? sp.folder : a.space_name, Date.now());
-    const text = (value, size, token) => div().h(row).flex_none().flex().items_center().truncate().when(true, (el) => textUi(el, this.rules.style, size, this.tok(token))).tooltip(value).child(value);
+    const text = (value, size, token) => fitCell(row, div().flex_1().min_w(0).truncate().when(true, (el) => textUi(el, this.rules.style, size, this.tok(token))).tooltip(value).child(value));
     return box
       .child(text(kicker, 12, "text_muted"))
       .child(text(name, 13, "text"))
@@ -3782,27 +4245,25 @@ export default class Station extends View {
         .when(!!ctx, (el) => el.child(div().flex_1().min_w(0).truncate().when(true, (el) => textUi(el, this.rules.style, 12, this.tok(ctx.warn ? "warn" : "text_muted"))).tooltip(ctx.tip).child(ctx.text))))
       .child(text(a.title || "", 12, "text_muted"))
       .child(this.strip.phase !== "empty" ? this.renderStrip(row) : this.renderQuestion(a, row))
-      .child(div().flex_1())
-      .child(counts);
+      .child(div().flex_1());
   }
 
   // renderLongest: the block of the agent that has needed you longest, when no desk is
   // selected: its name, how long, and Open terminal (R9). It is not a selection.
-  renderLongest(box, a, row, counts) {
+  renderLongest(box, a, row) {
     const r = this.rules;
     const where = this.deskOf(a);
     const name = where.desk ? deskName(where.desk, r.words.no_name) : r.words.no_name;
     const st = r.states[a.status] || r.states.idle;
     const age = fmtAge(r, a.since, Date.now());
     return box
-      .child(div().h(row).flex_none().flex().items_center().truncate().when(true, (el) => textCond(el, this.rules.style, 13, this.tok("text"))).tooltip(name).child(name))
+      .child(fitCell(row, div().flex_1().min_w(0).truncate().when(true, (el) => textCond(el, this.rules.style, 13, this.tok("text"))).tooltip(name).child(name)))
       .child(h_flex().h(row).flex_none().items_center().gap(8)
         .child(div().when(true, (el) => textMono(el, this.rules.style, 12, this.tok(st.colour))).child(st.word))
         .when(!!age, (el) => el.child(div().when(true, (el) => textMono(el, this.rules.style, 12, this.tok("text_dim"))).child(age))))
       .child(h_flex().h(row).flex_none().items_center().gap(8)
         .child(this.button("btn-open", r.words.open_terminal, () => this.openTerminal(a))))
-      .child(div().flex_1())
-      .child(counts);
+      .child(div().flex_1());
   }
 
   // renderQuestion: three rows. The question belongs to a desk that needs you; any other
@@ -3820,7 +4281,7 @@ export default class Station extends View {
       }
     }
     buttons.child(this.button("btn-open", r.words.open_terminal, () => this.openTerminal(a)));
-    const line = (value, size, token) => div().h(row).flex_none().flex().items_center().truncate().when(true, (el) => textUi(el, this.rules.style, size, this.tok(token))).tooltip(value).child(value);
+    const line = (value, size, token) => fitCell(row, div().flex_1().min_w(0).truncate().when(true, (el) => textUi(el, this.rules.style, size, this.tok(token))).tooltip(value).child(value));
     return v_flex().h(row * 3).flex_none()
       .child(line(title, 13, "text"))
       .child(line(detail, 12, "text_muted"))
@@ -3835,10 +4296,35 @@ export default class Station extends View {
     const busy = s.phase === "dry-running" || s.phase === "running";
     const shown = busy ? r.words.working_text : s.text;
     return v_flex().h(row * 3).flex_none()
-      .child(div().h(row).flex_none().flex().items_center().truncate().when(true, (el) => textUi(el, this.rules.style, 13, this.tok("text"))).tooltip(s.title).child(s.title))
-      .child(div().h(row).flex_none().flex().items_center().truncate().when(true, (el) => textUi(el, this.rules.style, 12, s.ok ? this.tok("text_muted") : this.tok("warn"))).tooltip(shown).child(shown))
+      .child(fitCell(row, div().flex_1().min_w(0).truncate().when(true, (el) => textUi(el, this.rules.style, 13, this.tok("text"))).tooltip(s.title).child(s.title)))
+      .child(fitCell(row, div().flex_1().min_w(0).truncate().when(true, (el) => textUi(el, this.rules.style, 12, s.ok ? this.tok("text_muted") : this.tok("warn"))).tooltip(shown).child(shown)))
       .child(h_flex().h(row).flex_none().items_center().gap(8)
         .child(this.button("strip-confirm", "Confirm", (e, cx) => this.confirm(cx), s.phase === "dry", "", true))
         .child(this.button("strip-cancel", "Cancel", (e, cx) => this.cancel(cx))));
   }
+}
+
+// pickerRows: how many rows the scene buttons need at this width, filled from the left as the host wraps them.
+function pickerRows(titles, width) {
+  if (!(width > 0)) return 1;
+  let rows = 1;
+  let x = 8 + 52;
+  for (const t of titles) {
+    const w = Math.max(72, String(t).length * 7.2 + 26) + 8;
+    if (x + w > width - 8 && x > 8) { rows++; x = 8; }
+    x += w;
+  }
+  return rows;
+}
+
+// dockBlockH: the height of the small world's block for its width and the scene's height over width.
+function dockBlockH(width, aspect) {
+  return Math.max(DOCK_BLOCK_H, Math.min(DOCK_HEAD_H + Math.round(width * aspect), DOCK_BLOCK_MAX));
+}
+
+// fitCell (run B47): one text row of the dock. The row is a flex container of fixed height and the width of its
+// parent; the text child is flex_1, min_w(0) and truncate, so a long line cuts with an ellipsis and never pushes
+// the dock wider.
+function fitCell(height, child) {
+  return h_flex().h(height).flex_none().w_full().min_w(0).overflow_hidden().items_center().child(child);
 }

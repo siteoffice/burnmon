@@ -33,7 +33,11 @@
     "znd-dark": { "label": "night", "radius": 9 },
     "znd-light": { "label": "paper", "radius": 9 },
     "arcade": { "label": "arcade", "radius": 0, "mono_ui": true },
-    "afterhours": { "label": "afterhours", "radius": 9 }
+    "afterhours": { "label": "afterhours", "radius": 9 },
+    "blueprint": { "label": "blueprint", "radius": 9, "background": { "image": "skins/blueprint/background.png", "fit": "cover" } },
+    "hi-vis": { "label": "hi-vis", "radius": 9, "background": { "gradient": ["#1E2022", "#2F3336"], "angle": 180 } },
+    "orbit": { "label": "orbit", "radius": 9, "background": { "image": "skins/orbit/background.png", "fit": "cover" } },
+    "comic": { "label": "comic", "radius": 0, "background": { "image": "skins/comic/background.png", "fit": "cover" } }
   },
   "tokens": {
     "text": "foreground",

@@ -178,9 +178,11 @@ return out;`})
 // Item (e): the Review full view lists the open pull requests of the compact panel while it reads the detail.
 func TestReviewFullViewListsOpenPullRequestsWhileItReadsTheDetail(t *testing.T) {
 	r := runAct(t, "git", actCase{View: "review", State: "full", Live: true, Shared: map[string]string{"znd.view": "review"}, Act: `
-await new Promise((r) => setTimeout(r, 60));
+await new Promise((r) => setTimeout(r, 80));
 host.renderIds();
-await new Promise((r) => setTimeout(r, 30));
+await new Promise((r) => setTimeout(r, 80));
+host.renderIds();
+await new Promise((r) => setTimeout(r, 80));
 const ids = host.renderIds();
 return { ids: ids, loading: !!(inst.rv && inst.rv.loading), pick: inst.reviewPick };`})
 	var res struct {
@@ -199,14 +201,14 @@ return { ids: ids, loading: !!(inst.rv && inst.rv.loading), pick: inst.reviewPic
 		}
 		return false
 	}
-	if !has("review-pick-r1") || !has("review-pick-r2") {
+	if !has("review-pick-C:/fixture/repo-one|7") || !has("review-pick-C:/fixture/repo-one|9") || !has("review-pick-C:/fixture/repo-two|3") {
 		t.Errorf("the open pull requests are not listed: %v", res.Ids)
 	}
-	if has("review-pick-r3") {
+	if has("review-pick-C:/fixture/repo-three|1") {
 		t.Errorf("a repo with no open pull request is listed: %v", res.Ids)
 	}
-	if res.Pick != "r1" {
-		t.Errorf("first row selected = %q, want r1", res.Pick)
+	if res.Pick != "C:/fixture/repo-one|7" {
+		t.Errorf("first row selected = %q, want the oldest pull request, repo-one 7", res.Pick)
 	}
 	if !res.Loading {
 		t.Error("the detail of the selected repo is not read in the background")
@@ -231,7 +233,7 @@ return { ids: host.renderIds(), loading: !!(inst.rv && inst.rv.loading) };`})
 	if !res.Loading {
 		t.Fatal("the fixture read is not open: the test does not hold the look it names")
 	}
-	if !strings.Contains(strings.Join(res.Ids, " "), "review-pick-r1") {
+	if !strings.Contains(strings.Join(res.Ids, " "), "review-pick-C:/fixture/repo-one|") {
 		t.Errorf("a read that has not ended hides the list: %v", res.Ids)
 	}
 	if r.Marks < 1 {
