@@ -264,6 +264,7 @@ type Writer struct {
 	MeterDir string
 
 	folders live.StartFolders // the starting folder per session of Store
+	last    agentcount.Tick   // the newest tick whose store reads worked
 	// Started is when the process started, for the first-write log line
 	// (zero: when Run began).
 	Started time.Time
@@ -389,6 +390,11 @@ func (w *Writer) Once() error {
 			storeSrc.OK, storeSrc.Error = false, err.Error()
 		}
 		sparkEvents = wide
+	}
+	if storeSrc.OK {
+		w.last = tick
+	} else if len(tick.Sessions) == 0 {
+		tick = w.last // the count asks the processes about the sessions known so far
 	}
 
 	sources := []snapshot.Source{storeSrc, sysSrc}

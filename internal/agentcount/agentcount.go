@@ -115,7 +115,7 @@ func Decide(in Input) Result {
 		wait[n.ID] = n.Attrs["wait"]
 	}
 	within := func(s graph.Session, d time.Duration) bool {
-		return !s.LastActivity.IsZero() && in.Now.Sub(s.LastActivity) <= d
+		return !s.LastActivity.IsZero() && in.Now.Truncate(time.Second).Sub(s.LastActivity) <= d
 	}
 
 	parent := map[string]string{}

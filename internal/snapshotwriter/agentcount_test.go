@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -194,6 +195,66 @@ func TestUnitsAddUpToTheCount(t *testing.T) {
 	}
 	if open != s.AgentCounts.Open || ended != s.AgentCounts.Ended30Min || subs != s.AgentCounts.Subagents {
 		t.Fatalf("units: %d open, %d ended, %d subagents; count %+v", open, ended, subs, *s.AgentCounts)
+	}
+}
+
+// The state in burn_units follows the count: a session with a background command is
+// working although its turn ended, and nothing of a closed session looks active.
+func TestUnitStateFollowsTheCount(t *testing.T) {
+	w := newAgentWorld(t)
+	ev := func(id, parent, req string, ago time.Duration) schema.Event {
+		return schema.Event{Vendor: "anthropic", Agent: "claude-code", Surface: "cli", SessionID: id, ParentID: parent, RequestID: req,
+			At: w.now.Add(-ago), Model: "claude-sonnet-5", Project: `C:\work\` + id, Input: 10, Output: 1}
+	}
+	if err := w.st.UpsertEvents([]schema.Event{ev("fresh", "", "f1", 3*time.Minute), ev("agent-9", "gone", "g1", 5*time.Second)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.st.UpsertToolCalls([]schema.ToolCall{{Vendor: "anthropic", SessionID: "agent-9", Turn: "g1", Tool: "Edit", At: w.now.Add(-5 * time.Second)}}); err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(w.gr.PidDir, "102.json")
+	b, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(strings.Replace(string(b), `"idle"`, `"shell"`, 1)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s := w.snapshot(t)
+	for _, u := range s.BurnUnits {
+		if want := map[string]string{"fresh": "running", "gone": "dormant"}[u.Project]; want != "" && u.State != want {
+			t.Errorf("unit %s reads %q, want %q: %+v", u.Project, u.State, want, u.Sessions)
+		}
+	}
+	for _, x := range s.WaitsOnYou {
+		if x.SessionID == "fresh" {
+			t.Errorf("a working session waits on you: %+v", x)
+		}
+	}
+	for i := 1; i < len(s.BurnUnits); i++ {
+		a, b := s.BurnUnits[i-1], s.BurnUnits[i]
+		if a.Tokens < b.Tokens || a.Tokens == b.Tokens && a.Project > b.Project {
+			t.Errorf("units are not sorted: %s before %s", a.Project, b.Project)
+		}
+	}
+	for _, n := range s.Nodes {
+		if want := map[string]string{"session:anthropic:agent-1": "true", "session:anthropic:agent-9": "false"}[n.ID]; want != "" && n.Attrs["active"] != want {
+			t.Errorf("%s: active %q, want %q", n.ID, n.Attrs["active"], want)
+		}
+	}
+}
+
+// A store that cannot be read does not turn the count into 0: the sessions of the last
+// good tick are asked again.
+func TestStoreFailureKeepsTheCount(t *testing.T) {
+	w := newAgentWorld(t)
+	wr := newWriter(w.st, filepath.Join(t.TempDir(), "snapshot.json"), noProcesses, w.gr)
+	wr.Now = func() time.Time { return w.now }
+	before := *onceRead(t, wr).AgentCounts
+	w.st.Close()
+	after := onceRead(t, wr)
+	if after.AgentCounts == nil || *after.AgentCounts != before {
+		t.Fatalf("before %+v, after %+v", before, after.AgentCounts)
 	}
 }
 

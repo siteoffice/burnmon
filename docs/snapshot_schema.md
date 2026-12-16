@@ -141,7 +141,8 @@ chart buckets as the row, so the items add up to the row), `tokens_since_start` 
 lifetime figures of the live session or list row, absent for a session only the chart knows) and `no_price`
 (omitted when false) and `live` (true for a session of the live list, also a silent one; omitted when false;
 added in run B32, still version 1), `open`, `active`, `estimated` and `parent_id` (the agent count, as in
-`sessions[]`). A closed session reads `dormant` here. `vendor`, `agent` and `model` are empty for a session only the chart knows. Items sort by `tokens` descending, then by `id`. `znd live --json` prints it too.
+`sessions[]`). `state` follows the agent count here: `dormant` for a closed session and
+its subagents, `waiting` for an open one that is blocked or your turn, never those two for a working one. `vendor`, `agent` and `model` are empty for a session only the chart knows. Items sort by `tokens` descending, then by `id`. `znd live --json` prints it too.
 
 `burn_units_total` (added in run RP, still version 1) is the sum of every item of `burn_units[]`,
 written by the same function (`BurnUnitsTotal`): `tokens`, `cost` (same shape as below, the label is

@@ -334,7 +334,8 @@ func Build(in Input) Snapshot {
 			Open: ls.Open, Active: ls.Active, Estimated: ls.Estimated, PID: ls.PID,
 		})
 		closed := in.Agents != nil && in.Agents.Closed(graph.SessionID(ls.Vendor, ls.SessionID))
-		if ls.Stage == "waiting" && !closed {
+		busy := in.Agents != nil && in.Agents.Of(ls.Vendor, ls.SessionID).State == agentcount.StateWorking
+		if ls.Stage == "waiting" && !closed && !busy {
 			since, _ := time.Parse(time.RFC3339, ls.StageSince)
 			s.WaitsOnYou = append(s.WaitsOnYou, Wait{
 				Vendor: ls.Vendor, SessionID: ls.SessionID, Project: lastFolder(ls.Project),

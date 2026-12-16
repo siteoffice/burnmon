@@ -99,6 +99,9 @@ func TestDecide(t *testing.T) {
 		{"an unattended run whose turn ended is ended while its process still lives",
 			Machine{Pids: []graph.PidFile{file(7, 70, "r", "idle")}, Procs: []graph.Proc{proc(7, 70)}},
 			[]graph.Session{unattended("r", "dormant", time.Second)}, Counts{Ended30Min: 1}},
+		{"the same run 15 minutes later is still ended",
+			Machine{Pids: []graph.PidFile{file(7, 70, "r", "idle")}, Procs: []graph.Proc{proc(7, 70)}},
+			[]graph.Session{unattended("r", "", 15*time.Minute)}, Counts{Ended30Min: 1}},
 		{"an unattended run that works is open, also in a long silent command",
 			Machine{Pids: []graph.PidFile{file(7, 70, "r", "busy")}, Procs: []graph.Proc{proc(7, 70)}},
 			[]graph.Session{unattended("r", "", 15*time.Minute)}, Counts{Open: 1, Working: 1}},
@@ -123,6 +126,15 @@ func TestDecide(t *testing.T) {
 				t.Fatalf("working + your turn + blocked is not open: %+v", got)
 			}
 		})
+	}
+}
+
+// A list row holds whole seconds, so the 30 minute edge is in whole seconds too.
+func TestEndedEdgeIsInWholeSeconds(t *testing.T) {
+	s := claude("a", "", 30*time.Minute)
+	in := Input{Now: now.Add(400 * time.Millisecond), Window: window, Sessions: []graph.Session{s}, Machine: Machine{Procs: []graph.Proc{proc(1, 1)}}}
+	if c := Decide(in).Counts; c.Ended30Min != 1 {
+		t.Fatalf("counts = %+v", c)
 	}
 }
 

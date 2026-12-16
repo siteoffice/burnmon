@@ -102,3 +102,11 @@ console.log(sesRows(snap).map(function(r){ return r.session_id; }).join(',') + '
 		t.Errorf("list:\n%s", html)
 	}
 }
+
+func TestMapGroupLine(t *testing.T) {
+	got := nodeRun(t, nodeStubs+idleFn(t, "mapGroupCount")+`
+console.log([mapGroupCount({sessions:5, subagents:0}), mapGroupCount({sessions:1, subagents:2}), mapGroupCount({sessions:2, subagents:1})].join('|'));`)
+	if got != "5 sessions|1 session, 2 subagents|2 sessions, 1 subagent" {
+		t.Fatalf("got %q", got)
+	}
+}

@@ -83,7 +83,7 @@ func (b *builder) waitStates(byID map[string]Session, own map[string]PidFile) {
 			state = WaitBlocked
 			b.person()
 			b.edge(Edge{From: id, To: personID, Kind: KindWaitsOn, Basis: BasisVendor, Source: SourceClaudePids, AgeSeconds: age})
-		case s.Unattended && !parentRuns[id] && !busy && (s.State == "waiting" || s.State == "dormant"):
+		case s.Unattended && !parentRuns[id] && !busy && (s.State == "waiting" || s.State == "dormant" || s.State == "" && idle):
 			// An ended `claude -p` run: no prompt, no question, no turn for the person.
 			state = WaitDone
 		case s.AskOpen && asksInTranscript[strings.ToLower(s.Agent)]:

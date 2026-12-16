@@ -382,6 +382,7 @@
    "open_count": 2,
    "ended_count": 0,
    "subagent_count": 0,
+   "estimated_count": 2,
    "sessions": [
     {
      "id": "s1",
@@ -445,6 +446,7 @@
    "open_count": 1,
    "ended_count": 0,
    "subagent_count": 0,
+   "estimated_count": 1,
    "sessions": [
     {
      "id": "s3",

@@ -2047,7 +2047,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
   function feedStation(){
     if(station && station.isMounted() && lastBurnSnap && snapHasStages(lastBurnSnap)) {
       var file = bdevFakeMode ? window.__bdevStationFile || null : secReading.status === 'ok' ? secReading.snapshot : null, w = agentWords(file);
-      station.update(BMStation.fromSnapshot(lastBurnSnap, sessionColorDark, file, w.subs ? w.open + ', ' + w.subs : w.tip));
+      station.update(BMStation.fromSnapshot(lastBurnSnap, sessionColorDark, file, w.subs ? w.open + ', ' + w.subs : secReading.status === 'ok' ? w.tip : secNoSnap()));
     }
   }
   // The card from a Station click sits next to the click and always inside

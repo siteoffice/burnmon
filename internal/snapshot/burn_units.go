@@ -280,19 +280,25 @@ func BurnUnitsFromChart(units []BurnUnit, sessions []Session, rows []live.ListRo
 		out[i].Sessions = list
 		out[i].SessionCount = len(list)
 	}
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].Tokens != out[j].Tokens {
-			return out[i].Tokens > out[j].Tokens
-		}
-		return out[i].Project < out[j].Project
-	})
+	sortUnits(out)
 	return out
+}
+
+// sortUnits puts the units in the documented order: tokens high first, then by project.
+func sortUnits(units []BurnUnit) {
+	sort.Slice(units, func(i, j int) bool {
+		if units[i].Tokens != units[j].Tokens {
+			return units[i].Tokens > units[j].Tokens
+		}
+		return units[i].Project < units[j].Project
+	})
 }
 
 // markUnits writes the agent count into the units. Every open session and every
 // session of the list gets an item in its unit, with 0 tokens when the chart has no
 // turn of it, so the open counts add up to agent_counts.open. A closed session reads
-// "dormant" and an open one never does, and the unit takes its state from them.
+// "dormant", one that waits "waiting" and a working one neither, and the unit takes its
+// state from them.
 // Tokens and cost do not change.
 func markUnits(units []BurnUnit, r agentcount.Result, sessions []Session, rows, open []live.ListRow, now time.Time) []BurnUnit {
 	unitAt := map[string]int{}
@@ -340,8 +346,10 @@ func markUnits(units []BurnUnit, r agentcount.Result, sessions []Session, rows, 
 				it.State = "dormant"
 			case a.Open && (a.State != agentcount.StateWorking):
 				it.State = "waiting"
-			case a.Open && it.State == "dormant":
-				it.State = "running" // silent for long while its process works: a long command
+			case a.Open && (it.State == "dormant" || it.State == "waiting"):
+				it.State = "running" // a long or a background command
+			case it.ParentID != "" && !r.Of(vendor[it.ID], a.Root).Open:
+				it.State = "dormant" // a subagent of a closed session
 			}
 			if j == 0 || rank(it.State) < rank(u.State) {
 				u.State = it.State
@@ -360,6 +368,7 @@ func markUnits(units []BurnUnit, r agentcount.Result, sessions []Session, rows, 
 		}
 		u.SessionCount = len(u.Sessions)
 	}
+	sortUnits(units)
 	return units
 }
 
