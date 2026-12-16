@@ -1,7 +1,9 @@
 // znd is one program for Windows and Mac that answers a Foreman spec gate,
 // later runs git recipes, updates mods and writes audit lines. It makes no
-// network call and starts no shell. Every acting command prints what it would
-// do with --dry-run and acts only with --yes.
+// network call and starts no shell, with one exception: `znd browser` talks to
+// 127.0.0.1 only (the headless Chrome it starts), and `znd browser mcp` can
+// fetch the fixed npm package chrome-devtools-mcp once. Every acting command
+// prints what it would do with --dry-run and acts only with --yes.
 package main
 
 import (
@@ -65,6 +67,8 @@ type deps struct {
 	meter func() meterEnv
 	// run is where znd run looks for Foreman; nil means there is nothing to run.
 	run func() runEnv
+	// browser is znd browser; nil means there is nothing to run.
+	browser func() browserSvc
 	// stdin is what znd meter write reads; nil means an empty input.
 	stdin io.Reader
 }
@@ -109,6 +113,7 @@ func realDeps() deps {
 		hub:       func() hubEnv { return realHubEnv(exeDir, dataDir) },
 		meter:     func() meterEnv { return realMeterEnv(exeDir, dataDir) },
 		run:       func() runEnv { return realRunEnv(exeDir, dataDir) },
+		browser:   realBrowser,
 		stdin:     os.Stdin,
 		zndConfig: func() (controlsenv.ZndConfig, error) { return controlsenv.LoadZndConfig(exeDir, dataDir) },
 		env: func(z controlsenv.ZndConfig) controls.Env {
@@ -150,6 +155,9 @@ const usage = "usage: znd answer <gate-wait-id> approve|send-back (--dry-run | -
 		"       znd run start --spec <path> (--dry-run | --yes)\n" +
 		"       znd run quick --project <name> --text \"<one line>\" (--dry-run | --yes)\n" +
 		"       znd meter write   (status line command: reads JSON on standard input, always exits 0)\n" +
+	"       znd browser status --json   (read command)\n" +
+	"       znd browser start|stop (--dry-run | --yes)\n" +
+	"       znd browser mcp   (the line a Claude Code session starts)\n" +
 	"       znd meter install [--claude-settings <file>] (--dry-run | --yes)\n" +
 	"       znd meter uninstall [--claude-settings <file>] (--dry-run | --yes)"
 
@@ -196,6 +204,8 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		return runMeter(args[1:], stdout, stderr, d)
 	case "run":
 		return runZnd(args[1:], stdout, stderr, d)
+	case "browser":
+		return runBrowser(args[1:], stdout, stderr, d)
 	case "--version":
 		fmt.Fprintln(stdout, versionLine())
 		return exitOK
