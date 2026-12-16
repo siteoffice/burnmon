@@ -87,6 +87,14 @@ type Env struct {
 	Targets          func(port int) (pages, attached int, err error)
 	MemoryMB         func(pid int) int
 	Run              func(argv, env []string, in io.Reader, out, errw io.Writer) (int, error) // env is added to the environment
+
+	// The preview commands (contract sections 5 and 6). A nil function means the preview cannot run here.
+	LookPath    func(name string) (string, error)
+	PortHolder  func(port int) (taken bool, program string) // who listens on 127.0.0.1 or ::1 at this port
+	FreePort    func() (int, error)
+	StartServer func(argv []string, cwd string, env []string) (Proc, error) // Kill ends the server and its children
+	OpenPage    func(port int, url string) (id string, err error)           // a new hidden window on the Chrome at port
+	ClosePage   func(port int, id string) error
 }
 
 // Paths are the files of contract section 2.
@@ -352,7 +360,11 @@ func (m Manager) Start() (Status, error) {
 }
 
 type request struct {
-	Op string `json:"op"`
+	Op     string `json:"op"`
+	Folder string `json:"folder"`
+	Config string `json:"config"`
+	URL    string `json:"url"`
+	Hash   string `json:"hash"`
 }
 
 // Stop asks the supervisor to end the browser and returns when the supervisor is gone. A refusal is an error. No
@@ -420,9 +432,11 @@ func (m Manager) Serve() error {
 	}
 	defer release()
 	started := m.E.Now()
+	pv := &previews{}
+	var chromePort int
 	set := func(state, reason string, port int, mem int) error {
 		return writeState(p.State(), stateFile{Status: Status{Schema: 1, State: state, Reason: reason, Port: port,
-			StartedUTC: started.UTC().Format(time.RFC3339), MemoryMB: mem}, Pid: self, Ident: ident})
+			StartedUTC: started.UTC().Format(time.RFC3339), MemoryMB: mem, Windows: pv.windows(chromePort)}, Pid: self, Ident: ident})
 	}
 	fail := func(reason string) error {
 		set("failed", reason, 0, 0)
@@ -465,12 +479,15 @@ func (m Manager) Serve() error {
 		}
 		m.E.Sleep(200 * time.Millisecond)
 	}
+	chromePort = port
+	defer pv.stopAll(m, port) // the job ends them too; this ends them at once and in order
 	mem := m.E.MemoryMB(proc.Pid())
 	set("live", "", port, mem)
 
 	idle := NewIdle(m.E.Now)
 	// shutdown ends Chrome, writes "off", and only then answers the requests that asked for it
 	shutdown := func(reason string, replies []reply) {
+		pv.stopAll(m, port)
 		proc.Kill()
 		select {
 		case <-proc.Done():
@@ -488,9 +505,14 @@ func (m Manager) Serve() error {
 			return fail("Chrome ended by itself")
 		default:
 		}
-		if stop, replies := m.handleRequests(); stop {
+		if stop, replies := m.handleRequests(pv, port); stop {
 			shutdown("stopped by a request", replies)
 			return nil
+		}
+		pv.advance(m, port)
+		if pv.dirty {
+			pv.dirty = false
+			set("live", "", port, m.E.MemoryMB(proc.Pid()))
 		}
 		// a failing Targets counts as nothing attached; the Herdr check runs in any case
 		_, attached, err := m.E.Targets(port)
@@ -531,19 +553,22 @@ func readPortFile(path string) int {
 
 // reply is the answer to one request file. It is written by rename, after the act it names.
 type reply struct {
-	path string
-	ok   bool
+	path    string
+	ok      bool
+	changed bool // launch.json is not what the user was shown
+	refused bool // a precondition is not met
+	msg     string
 }
 
 func (r reply) write() {
-	b, _ := json.Marshal(map[string]any{"ok": r.ok})
+	b, _ := json.Marshal(previewReply{OK: r.ok, Changed: r.changed, Refused: r.refused, Msg: r.msg})
 	writeAtomic(r.path, b)
 }
 
 // handleRequests reads and deletes each request file. It answers a request that is not a stop at once, and returns
 // the answers to a stop for the caller to write after the browser is off. Reply files that nobody took are swept
 // after a minute, so a client that was killed leaves nothing behind.
-func (m Manager) handleRequests() (bool, []reply) {
+func (m Manager) handleRequests(pv *previews, wsPort int) (bool, []reply) {
 	dir := m.E.paths().Requests()
 	ents, _ := os.ReadDir(dir)
 	stop := false
@@ -563,12 +588,17 @@ func (m Manager) handleRequests() (bool, []reply) {
 		var r request
 		readJSONFile(path, &r)
 		os.Remove(path)
-		rp := reply{path: filepath.Join(dir, strings.TrimSuffix(n, ".json")+".reply.json"), ok: r.Op == "stop"}
-		if rp.ok {
+		rpath := filepath.Join(dir, strings.TrimSuffix(n, ".json")+".reply.json")
+		switch r.Op {
+		case "stop":
 			stop = true
-			replies = append(replies, rp)
-		} else {
+			replies = append(replies, reply{path: rpath, ok: true})
+		case "preview", "preview-stop":
+			rp := pv.handle(m, r, wsPort)
+			rp.path = rpath
 			rp.write()
+		default:
+			reply{path: rpath}.write()
 		}
 	}
 	return stop, replies

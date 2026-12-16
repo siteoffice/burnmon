@@ -23,6 +23,27 @@ type fakeBrowser struct {
 	descErr error
 	mcpCode int
 	mcpErr  error
+	planErr error
+	prevErr error
+	plan    browser.PreviewPlan
+	reqs    []browser.PreviewRequest
+	seen    string
+	stopped []string
+}
+
+func (f *fakeBrowser) PreviewPlan(r browser.PreviewRequest) (browser.PreviewPlan, error) {
+	f.calls = append(f.calls, "plan")
+	return f.plan, f.planErr
+}
+func (f *fakeBrowser) Preview(r browser.PreviewRequest, seen string) (browser.Status, error) {
+	f.calls = append(f.calls, "preview")
+	f.reqs, f.seen = append(f.reqs, r), seen
+	return browser.Status{Schema: 1, State: "live", Windows: []browser.Window{}}, f.prevErr
+}
+func (f *fakeBrowser) PreviewStop(folder string) error {
+	f.calls = append(f.calls, "preview-stop")
+	f.stopped = append(f.stopped, folder)
+	return f.prevErr
 }
 
 func (f *fakeBrowser) Status() browser.Status { f.calls = append(f.calls, "status"); return f.status }
@@ -191,5 +212,99 @@ func TestBrowserWithoutServiceFails(t *testing.T) {
 	var out, errb bytes.Buffer
 	if code := run([]string{"browser", "status", "--json"}, &out, &errb, deps{}); code != exitFailed {
 		t.Errorf("exit %d", code)
+	}
+}
+
+func TestBrowserPreviewNeedsFolderAndExactlyOneMode(t *testing.T) {
+	r := newBrowserRig(t)
+	for _, args := range [][]string{
+		{"preview"}, {"preview", "--folder", `C:\w`}, {"preview", "--dry-run"},
+		{"preview", "--folder", `C:\w`, "--dry-run", "--yes"},
+		{"preview", "--folder", `C:\w`, "--yes"},                                   // --yes needs --seen
+		{"preview", "--folder", `C:\w`, "--dry-run", "--seen", "h"},                // --seen is for --yes
+		{"preview", "--folder", `C:\w`, "--dry-run", "--config", "a", "--url", "http://x/"}, // one or the other
+		{"preview", "--folder", `C:\w`, "--dry-run", "--force"},
+		{"preview-stop"}, {"preview-stop", "--folder", `C:\w`}, {"preview-stop", "--folder", `C:\w`, "--dry-run", "--yes"},
+	} {
+		if code, _, errs := r.do(args...); code != exitUsage {
+			t.Errorf("%v: exit %d, want 2 (%s)", args, code, errs)
+		}
+	}
+	if len(r.fake.calls) != 0 || r.auditLines() != nil {
+		t.Errorf("something acted: %v", r.fake.calls)
+	}
+}
+
+func TestBrowserPreviewDryRunPrintsThePlanAndWritesNoAudit(t *testing.T) {
+	r := newBrowserRig(t)
+	r.fake.plan = browser.PreviewPlan{Folder: `C:\w`, Configs: []string{"web"}, Config: "web", Argv: []string{"node", "x.js"},
+		Address: "http://127.0.0.1:4000/", Port: 4000, EnvNames: []string{"A"}, Hash: "abc123"}
+	code, out, errs := r.do("preview", "--folder", `C:\w`, "--config", "web", "--dry-run")
+	if code != exitOK || !strings.Contains(out, `"hash":"abc123"`) || !strings.Contains(out, `"env_names":["A"]`) || !strings.Contains(out, `"address":"http://127.0.0.1:4000/"`) {
+		t.Fatalf("exit %d out %q err %q", code, out, errs)
+	}
+	if strings.Join(r.fake.calls, ",") != "plan" || r.auditLines() != nil {
+		t.Errorf("calls %v audit %v", r.fake.calls, r.auditLines())
+	}
+	r.fake.planErr = &browser.RefusedError{Msg: "port 4000 is held by node.exe"}
+	if code, _, errs := r.do("preview", "--folder", `C:\w`, "--dry-run"); code != exitRefused || !strings.Contains(errs, "node.exe") {
+		t.Errorf("refused dry run: %d %q", code, errs)
+	}
+}
+
+func TestBrowserPreviewYesPassesTheSeenHashAndAuditsOneLine(t *testing.T) {
+	r := newBrowserRig(t)
+	code, out, errs := r.do("preview", "--folder", `C:\w`, "--config", "web", "--yes", "--seen", "abc123")
+	if code != exitOK || !strings.Contains(out, `"state":"live"`) {
+		t.Fatalf("exit %d out %q err %q", code, out, errs)
+	}
+	if r.fake.seen != "abc123" || r.fake.reqs[0].Config != "web" || r.fake.reqs[0].Folder != `C:\w` {
+		t.Errorf("request %+v seen %q", r.fake.reqs, r.fake.seen)
+	}
+	lines := r.auditLines()
+	if len(lines) != 1 || !strings.Contains(lines[0], `"control":"browser.preview"`) || !strings.Contains(lines[0], `"exit_code":0`) {
+		t.Fatalf("audit %q", lines)
+	}
+	if strings.Contains(strings.ToLower(lines[0]), "env") || strings.Contains(lines[0], "abc123") {
+		t.Errorf("the audit line holds more than it should: %s", lines[0])
+	}
+	if code, _, _ := r.do("preview", "--folder", `C:\w`, "--url", "https://example.org/", "--yes", "--seen", "h"); code != exitOK || r.fake.reqs[1].URL != "https://example.org/" {
+		t.Errorf("url preview: %d %+v", code, r.fake.reqs)
+	}
+}
+
+func TestBrowserPreviewChangedFileIsExit3(t *testing.T) {
+	r := newBrowserRig(t)
+	r.fake.prevErr = &browser.ChangedError{Msg: "launch.json changed, look again"}
+	code, _, errs := r.do("preview", "--folder", `C:\w`, "--yes", "--seen", "old")
+	if code != exitChanged || !strings.Contains(errs, "look again") {
+		t.Errorf("exit %d %q", code, errs)
+	}
+	if l := r.auditLines(); len(l) != 1 || !strings.Contains(l[0], `"exit_code":3`) {
+		t.Errorf("audit %q", l)
+	}
+}
+
+func TestBrowserPreviewStopAuditsItsOwnControl(t *testing.T) {
+	r := newBrowserRig(t)
+	if code, _, errs := r.do("preview-stop", "--folder", `C:\w`, "--dry-run"); code != exitOK || r.auditLines() != nil || len(r.fake.stopped) != 0 {
+		t.Errorf("dry run: %d %q %v", code, errs, r.fake.stopped)
+	}
+	if code, _, errs := r.do("preview-stop", "--folder", `C:\w`, "--yes"); code != exitOK {
+		t.Fatalf("exit %d %q", code, errs)
+	}
+	if len(r.fake.stopped) != 1 {
+		t.Errorf("stopped %v", r.fake.stopped)
+	}
+	if l := r.auditLines(); len(l) != 1 || !strings.Contains(l[0], `"control":"browser.preview-stop"`) {
+		t.Errorf("audit %q", l)
+	}
+}
+
+func TestBrowserUsageNamesPreview(t *testing.T) {
+	for _, w := range []string{"preview", "preview-stop", "--folder", "--seen"} {
+		if !strings.Contains(browserUsage, w) {
+			t.Errorf("the usage lacks %q", w)
+		}
 	}
 }

@@ -97,6 +97,8 @@ func RealEnv(home string, noJob bool) Env {
 			return 0, nil
 		},
 	}
+	e.LookPath, e.PortHolder, e.FreePort = exec.LookPath, realPortHolder, realFreePort
+	e.StartServer, e.OpenPage, e.ClosePage = realStartServer, realOpenPage, realClosePage
 	if !noJob {
 		e.Job = MakeJob
 	}
