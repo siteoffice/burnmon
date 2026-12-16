@@ -32,6 +32,8 @@ type BurnUnit struct {
 	OpenCount     int `json:"open_count"`
 	EndedCount    int `json:"ended_count"`
 	SubagentCount int `json:"subagent_count"`
+	// EstimatedCount is how many of OpenCount rest on the last turn (agentcount).
+	EstimatedCount int `json:"estimated_count,omitempty"`
 	// Sessions is the list behind the row, written in the same pass as the row (run B29): the foot strip of
 	// the Burn panel draws it and adds nothing up. Never nil. Additive: schema_version stays 1.
 	Sessions []BurnSession `json:"sessions"`
@@ -347,6 +349,9 @@ func markUnits(units []BurnUnit, r agentcount.Result, sessions []Session, rows, 
 			switch {
 			case a.Open:
 				u.OpenCount++
+				if a.Estimated {
+					u.EstimatedCount++
+				}
 			case a.Active:
 				u.SubagentCount++
 			case a.State == agentcount.StateEnded && it.ParentID == "":

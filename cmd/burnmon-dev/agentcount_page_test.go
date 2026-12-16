@@ -60,6 +60,25 @@ console.log([agentWords(old).open, agentLine(old), agentLine(null)].join('|'));`
 	}
 }
 
+// Acceptance 9 in the Station: one figure per open session and per active subagent, also
+// for a session the one-second read no longer holds. A closed session has no figure.
+func TestStationDrawsWhatIsCounted(t *testing.T) {
+	js := strings.ReplaceAll(stationJS, "\r\n", "\n")
+	i := strings.Index(js, "function fromSnapshot(")
+	body := js[i : i+strings.Index(js[i:], "\n  }\n")+5]
+	got := nodeRun(t, body+`
+var live = {generated_at:'2026-12-16T10:00:00Z', sessions:[{session_id:'gone', agent:'claude-code', stage:'waiting'},
+  {session_id:'p', agent:'claude-code', stage:'delegating', subagents:[{session_id:'s1', agent:'claude-code', stage:'coding'}, {session_id:'s2', stage:'waiting'}]}]};
+var file = {agent_counts:{open:2, subagents:1}, open_sessions:[{session_id:'quiet', agent_state:'your_turn', last_turn:''}, {session_id:'p', agent_state:'working'}],
+  sessions:[{id:'p', open:true}, {id:'s1', parent_id:'p', active:true}, {id:'s2', parent_id:'p'}, {id:'gone', open:false}]};
+function show(f){ return BM(live, null, f, 'w').sessions.map(function(s){ return s.id + ':' + s.stage + ':' + (s.parent || ''); }).join(','); }
+var BM = fromSnapshot;
+console.log(show(file) + '|' + show(null));`)
+	if got != "quiet:waiting:,p:delegating:,s1:coding:p|gone:waiting:,p:delegating:,s1:coding:p,s2:waiting:p" {
+		t.Fatalf("got %s", got)
+	}
+}
+
 // The list shows every open session first, also one that was silent for longer than
 // the list reaches, then the ended ones. State words are the four of the count.
 func TestSessionRowsAreOpenThenEnded(t *testing.T) {

@@ -174,8 +174,11 @@ func Compute(in Input) State {
 	}
 	st.TickerRows = 1 + min(st.Counted, max(in.Settings.TickerRows, 1)-1)
 	st.LongestWaitMin = int(longest / 60)
+	if snap.AgentCounts != nil {
+		st.Agents = snap.AgentCounts.Working // the one agent count
+	}
 	for _, s := range snap.Sessions {
-		if s.ParentID == "" && s.State != "waiting" && s.State != "dormant" {
+		if snap.AgentCounts == nil && s.ParentID == "" && s.State != "waiting" && s.State != "dormant" {
 			st.Agents++
 		}
 	}

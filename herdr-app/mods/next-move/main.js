@@ -1378,7 +1378,7 @@ export default class NextMove extends View {
     if (child && value !== "own") run("layout.select", { stack: this.rules.agents_list.stack, child: child });
   }
 
-  // renderAgents: the agents list under the units rail (decision D1). The label AGENTS, then one row per
+  // renderAgents: the agents list under the units rail (decision D1). The label "AGENTS IN <space>", then one row per
   // terminal of the selected unit: the agent name (the words of the Burn panel), its state word in the
   // colour of that state and its age; a terminal with no agent reads "<name>, no agent". A unit with no
   // terminal reads "no agents". The height is fixed: at most agents_max rows, then "+N more" (rule 6).
@@ -1439,10 +1439,12 @@ export default class NextMove extends View {
       body.push(this.styled(div().flex_none().tooltip(said), Object.assign({}, r.style.body, { colour: view.state === "error" ? "warn" : "text_muted" })).child(said));
     } else body.push(...entries);
     if (rest > 0) body.push(this.styled(div().flex_none().truncate().tooltip(rows.slice(r.agents_max).map((x) => x.name).join(", ")), Object.assign({}, r.style.meta, { size: 12 })).child(fill(r.agents_more, { n: rest })));
+    // The label names the space, so a number smaller than BurnMon's count explains itself.
+    const title = sp && sp.name && !demo ? fill(r.agents_label_in, { space: sp.name }) : r.agents_label;
     // Look 2026-12-13: a divider above the AGENTS label, the same 1 px line as the rail divider.
     return v_flex().size_full().px(10).pb(12).gap(4)
       .child(div().w_full().h(1).flex_none().mb(8).bg(this.tok("line")))
-      .child(h_flex().items_center().gap(8).child(this.label(r.agents_label)).child(div().flex_1()).when(demo, (el) => el.child(this.demoTag())))
+      .child(h_flex().items_center().gap(8).child(this.label(title).flex_1().min_w(0).truncate().tooltip(title)).when(demo, (el) => el.child(this.demoTag())))
       .children(body);
   }
 

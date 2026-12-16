@@ -126,7 +126,7 @@ below), `last_activity` (the newest), `state`, `source`, `age_seconds` (seconds 
 descending, then by `project`. Subagents count as sessions in `session_count`, so no screen shows it any more.
 `znd live --json` prints the same field.
 
-Added, still version 1: `open_count`, `ended_count` and `subagent_count`, the agent count per unit. The
+Added, still version 1: `open_count`, `ended_count`, `subagent_count` and `estimated_count` (left out at 0), the agent count per unit. The
 open counts of all units add up to `agent_counts.open`.
 
 `burn_units[]` may carry `no_price` (bool, omitted when false). It is true when a session of the
