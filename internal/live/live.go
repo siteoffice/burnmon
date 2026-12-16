@@ -88,6 +88,15 @@ type Session struct {
 	// NoPrice is true when a model of the session has no rate in the price book
 	// (or the vendor has no book). The page then reads "no price", never 0.00.
 	NoPrice bool `json:"no_price,omitempty"`
+	// ParentID is the session a subagent works for, also when that session had no
+	// turn inside the running window and so is not in the tree above it.
+	ParentID string `json:"parent_id,omitempty"`
+	// Open, Active, Estimated and PID are internal/agentcount's verdict, filled only
+	// by a caller that runs it. Open is for a session, Active for a subagent.
+	Open      bool  `json:"open,omitempty"`
+	Active    bool  `json:"active,omitempty"`
+	Estimated bool  `json:"estimated,omitempty"`
+	PID       int32 `json:"pid,omitempty"`
 
 	// Stage, StageSince and StageTool are the Station's room for this
 	// session (BurnMon Dev's secret screen, internal/stage), filled only by
@@ -350,6 +359,9 @@ func BuildSnapshot(events []schema.Event, cfg *pricing.Config, now time.Time, bu
 		sessions[g.id] = s
 		runningOrder = append(runningOrder, g.id)
 		if p := turns[0].ParentID; p != "" {
+			if p != g.id {
+				s.ParentID = p
+			}
 			parentOf[g.id] = p
 		}
 	}

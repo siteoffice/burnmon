@@ -581,6 +581,7 @@ func bindDev(e devBindEnv) {
 		// own 60s refresh to move.
 		HeadlineToday int64 `json:"headline_today"`
 	}
+	var startFolders live.StartFolders // a session keeps the project it started in
 	if err := w.Bind("bdevSnapshotNow", func(cursor snapshotCursor) (snapshotPayload, error) {
 		now := time.Now()
 
@@ -634,6 +635,9 @@ func bindDev(e devBindEnv) {
 			if err := live.ApplyStages(burn.Sessions, st, now); err != nil {
 				log.Println("bdevSnapshotNow: stages:", err)
 			}
+		}
+		if err := startFolders.Apply(st, &burn, nil, events); err != nil {
+			log.Println("bdevSnapshotNow: starting folders:", err)
 		}
 		tDone := time.Now()
 

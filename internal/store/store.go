@@ -947,17 +947,19 @@ type SubagentRef struct {
 // SubagentSessions returns every subagent of the given sessions, from the whole events table,
 // not a window. A subagent is a session with a real turn and a parent_id equal to one of keys.
 // The sessions list counts these into its run row, as UnattendedSessions does (RP.3, Q17).
+// No index covers parent_id, so this is one plain scan for all keys together: one term
+// per key made SQLite scan the table once per key.
 func (s *Store) SubagentSessions(keys []SessionKey) ([]SubagentRef, error) {
 	if len(keys) == 0 {
 		return nil, nil
 	}
-	clauses := make([]string, len(keys))
-	args := make([]any, 0, len(keys)*2)
+	want := make(map[SessionKey]bool, len(keys))
+	args := make([]any, len(keys))
 	for i, k := range keys {
-		clauses[i] = "(vendor = ? AND parent_id = ?)"
-		args = append(args, k.Vendor, k.SessionID)
+		want[k] = true
+		args[i] = k.SessionID
 	}
-	rows, err := s.readDB.Query(`SELECT DISTINCT vendor, session_id, parent_id FROM events WHERE (`+strings.Join(clauses, " OR ")+`)
+	rows, err := s.readDB.Query(`SELECT DISTINCT vendor, session_id, parent_id FROM events NOT INDEXED WHERE parent_id IN (?`+strings.Repeat(",?", len(keys)-1)+`)
 	AND NOT (model = '' AND input = 0 AND output = 0) ORDER BY vendor, session_id`, args...)
 	if err != nil {
 		return nil, err
@@ -969,7 +971,9 @@ func (s *Store) SubagentSessions(keys []SessionKey) ([]SubagentRef, error) {
 		if err := rows.Scan(&r.Vendor, &r.SessionID, &r.ParentID); err != nil {
 			return nil, err
 		}
-		out = append(out, r)
+		if want[SessionKey{Vendor: r.Vendor, SessionID: r.ParentID}] {
+			out = append(out, r)
+		}
 	}
 	return out, rows.Err()
 }

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"burnmon/internal/agentcount"
 	"burnmon/internal/live"
 )
 
@@ -26,6 +27,11 @@ type BurnUnit struct {
 	// NoPrice is true when one session of the unit has a model with no rate in
 	// the price book: the cost is then not complete and no screen may show 0.00.
 	NoPrice bool `json:"no_price,omitempty"`
+	// The agent count per unit, additive: open sessions, sessions that ended in the
+	// last 30 minutes, and active subagents. The open counts add up to agent_counts.open.
+	OpenCount     int `json:"open_count"`
+	EndedCount    int `json:"ended_count"`
+	SubagentCount int `json:"subagent_count"`
 	// Sessions is the list behind the row, written in the same pass as the row (run B29): the foot strip of
 	// the Burn panel draws it and adds nothing up. Never nil. Additive: schema_version stays 1.
 	Sessions []BurnSession `json:"sessions"`
@@ -48,6 +54,12 @@ type BurnSession struct {
 	// Live is true for a session of the live list, also one silent for a while (state "dormant"). A list row or a
 	// session only the chart knows has no mark, so the foot strip can tell live idle from ended. Additive.
 	Live bool `json:"live,omitempty"`
+	// The agent count's verdict, additive: Open for a session, Active for a
+	// subagent, ParentID the session a subagent works for.
+	Open      bool   `json:"open"`
+	Active    bool   `json:"active,omitempty"`
+	Estimated bool   `json:"estimated,omitempty"`
+	ParentID  string `json:"parent_id,omitempty"`
 }
 
 // attentionRank orders the Station stages for a unit's state: a waiting
@@ -273,6 +285,77 @@ func BurnUnitsFromChart(units []BurnUnit, sessions []Session, rows []live.ListRo
 		return out[i].Project < out[j].Project
 	})
 	return out
+}
+
+// markUnits writes the agent count into the units. Every open session and every
+// session of the list gets an item in its unit, with 0 tokens when the chart has no
+// turn of it, so the open counts add up to agent_counts.open. A closed session reads
+// "dormant" and an open one never does, and the unit takes its state from them.
+// Tokens and cost do not change.
+func markUnits(units []BurnUnit, r agentcount.Result, sessions []Session, rows, open []live.ListRow, now time.Time) []BurnUnit {
+	unitAt := map[string]int{}
+	itemAt := map[string][2]int{} // session id to unit and item
+	for i := range units {
+		unitAt[units[i].Project] = i
+		for j := range units[i].Sessions {
+			itemAt[units[i].Sessions[j].ID] = [2]int{i, j}
+		}
+	}
+	// A chart item knows no vendor, so the vendor comes from the lists.
+	vendor, parent := map[string]string{}, map[string]string{}
+	for _, s := range sessions {
+		vendor[s.ID], parent[s.ID] = s.Vendor, s.ParentID
+	}
+	for _, row := range append(append([]live.ListRow{}, rows...), open...) {
+		vendor[row.SessionID], parent[row.SessionID] = row.Vendor, row.ParentID
+		if _, ok := itemAt[row.SessionID]; ok {
+			continue
+		}
+		p := row.Project
+		if p == "" {
+			p = unknownUnit
+		}
+		at, _ := time.Parse(time.RFC3339, row.LastTurn)
+		i, ok := unitAt[p]
+		if !ok {
+			i = len(units)
+			unitAt[p] = i
+			units = append(units, BurnUnit{Project: p, State: "dormant", Source: sourceStore, Cost: Cost{Label: CostLabel},
+				LastActivity: row.LastTurn, AgeSeconds: ageSeconds(now, at), Sessions: []BurnSession{}})
+		}
+		units[i].Sessions = append(units[i].Sessions, BurnSession{ID: row.SessionID, Vendor: row.Vendor, Agent: row.Agent, Model: row.Model,
+			State: "dormant", Cost: Cost{Label: CostLabel}, NoPrice: row.NoPrice})
+		itemAt[row.SessionID] = [2]int{i, len(units[i].Sessions) - 1}
+	}
+	for i := range units {
+		u := &units[i]
+		for j := range u.Sessions {
+			it := &u.Sessions[j]
+			a := r.Of(vendor[it.ID], it.ID)
+			it.Open, it.Active, it.Estimated, it.ParentID = a.Open, a.Active, a.Estimated, parent[it.ID]
+			switch {
+			case !a.Open && a.State == agentcount.StateEnded:
+				it.State = "dormant"
+			case a.Open && (a.State != agentcount.StateWorking):
+				it.State = "waiting"
+			case a.Open && it.State == "dormant":
+				it.State = "running" // silent for long while its process works: a long command
+			}
+			if j == 0 || rank(it.State) < rank(u.State) {
+				u.State = it.State
+			}
+			switch {
+			case a.Open:
+				u.OpenCount++
+			case a.Active:
+				u.SubagentCount++
+			case a.State == agentcount.StateEnded && it.ParentID == "":
+				u.EndedCount++
+			}
+		}
+		u.SessionCount = len(u.Sessions)
+	}
+	return units
 }
 
 // BurnTotal is the sum of every burn unit, written by BurnMon so a screen adds

@@ -34,6 +34,7 @@ func agentViewTurns(items []waits.Item) int {
 func TestAgentViewIdleIsYourTurnOnlyAfterTwoPolls(t *testing.T) {
 	st := snapshotTestStore(t)
 	gr, _ := fakeReaders(t, `{"pid":4100,"sessionId":"s2","procStart":"777"}`)
+	alsoRuns(t, gr, "s9")
 	out := idleEntry
 	gr.AgentView = func(ctx context.Context) ([]byte, error) { return []byte(out), nil }
 	w := newWriter(st, filepath.Join(t.TempDir(), "snapshot.json"), noProcesses, gr)
@@ -67,6 +68,7 @@ func TestAgentViewDropsThePullsOwnRuns(t *testing.T) {
 	pull := `{"cwd":` + string(cwd) + `,"kind":"interactive","startedAt":1761213600000,"pid":11,"status":"idle","sessionId":"sp"}`
 	st := snapshotTestStore(t)
 	gr, _ := fakeReaders(t, `{"pid":4100,"sessionId":"s2","procStart":"777"}`)
+	alsoRuns(t, gr, "s9")
 	gr.IgnoreDir = cloudpull.PullDir() // what internal\ingest sets for the app
 	gr.AgentView = func(ctx context.Context) ([]byte, error) { return []byte("[" + pull + "," + idleEntry[1:]), nil }
 	w := newWriter(st, filepath.Join(t.TempDir(), "snapshot.json"), noProcesses, gr)

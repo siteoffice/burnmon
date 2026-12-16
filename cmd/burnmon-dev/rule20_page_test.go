@@ -65,13 +65,13 @@ func TestRule20StoreOpenMessage(t *testing.T) {
 	}
 }
 
-// T-BD23: the Station draws words when no session runs, and names its source.
+// T-BD23: the Station draws words when no session is open, and names its source.
 func TestRule20StationWords(t *testing.T) {
 	b, err := os.ReadFile("station/station.js")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(b), "No running sessions. Source: the live session trails.") {
+	if !strings.Contains(string(b), "No open sessions. Source: the live session trails.") {
 		t.Error("T-BD23: station.js draws no words for an empty Station")
 	}
 }

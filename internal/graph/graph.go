@@ -142,6 +142,9 @@ type Session struct {
 	// Unattended is true for a `claude -p` run (transcript entrypoint sdk-cli).
 	// Nobody sits at it, so an ended one is no wait.
 	Unattended bool
+	// StartProject is the folder the session started in, for the label. Project
+	// stays the folder the repo and sprint links are read from.
+	StartProject string
 }
 
 // AgentState is one entry of `claude agents --json`, the fields the wait
@@ -169,8 +172,26 @@ type PidFile struct {
 	ProcStart int64 // FILETIME, compared with Proc.CreateTime
 	SessionID string
 	Cwd       string
-	Status    string // "busy", "idle"
-	UpdatedAt time.Time
+	Status    string // "busy", "shell" (a command still runs), "idle", "waiting"
+	// WaitingFor says what a "waiting" session waits for, when the file says it.
+	WaitingFor string
+	UpdatedAt  time.Time
+}
+
+// LivePids keeps the files whose process runs: the process id and the start time
+// both match, because Windows reuses ids.
+func LivePids(pids []PidFile, procs []Proc) []PidFile {
+	start := make(map[int32]int64, len(procs))
+	for _, p := range procs {
+		start[p.PID] = p.CreateTime
+	}
+	var out []PidFile
+	for _, pf := range pids {
+		if at, ok := start[pf.PID]; ok && at == pf.ProcStart {
+			out = append(out, pf)
+		}
+	}
+	return out
 }
 
 // MCPServer is one configured MCP server. Token is the text that shows in
@@ -431,7 +452,10 @@ func ProcessID(pid int32, createTime int64) string {
 
 func (b *builder) session(s Session) {
 	id := SessionID(s.Vendor, s.ID)
-	kind, label := KindSession, baseLabel(s.Project)
+	kind, label := KindSession, baseLabel(s.StartProject)
+	if label == "" {
+		label = baseLabel(s.Project)
+	}
 	attrs := map[string]string{"agent": s.Agent}
 	if s.State != "" {
 		attrs["state"] = s.State
@@ -519,13 +543,10 @@ func Build(in Input) Graph {
 	}
 
 	// Claude Code pid files: session to its own process, its MCP servers,
-	// and its own idle status.
-	idle := map[string]PidFile{}
-	for _, pf := range in.Pids {
-		p, ok := procs[pf.PID]
-		if !ok || p.CreateTime != pf.ProcStart {
-			continue // not running, or the pid was reused
-		}
+	// and its own status.
+	own := map[string]PidFile{}
+	for _, pf := range LivePids(in.Pids, in.Procs) {
+		p := procs[pf.PID]
 		sid := SessionID("anthropic", pf.SessionID)
 		if !b.has(sid) {
 			b.node(Node{ID: sid, Kind: KindSession, Label: baseLabel(pf.Cwd), Vendor: "anthropic",
@@ -534,9 +555,7 @@ func Build(in Input) Graph {
 			b.edge(Edge{From: sid, To: b.harness("claude"), Kind: KindRunsIn, Basis: BasisVendor, Source: SourceClaudePids, AgeSeconds: b.age(pf.UpdatedAt)})
 		}
 		b.edge(Edge{From: sid, To: ProcessID(p.PID, p.CreateTime), Kind: KindRunsIn, Basis: BasisVendor, Source: SourceClaudePids, AgeSeconds: b.age(pf.UpdatedAt)})
-		if pf.Status == "idle" {
-			idle[sid] = pf
-		}
+		own[sid] = pf
 		if in.MCPFor == nil {
 			continue
 		}
@@ -563,7 +582,7 @@ func Build(in Input) Graph {
 	// Claude Code and Cowork). Working is anything running, a running
 	// subagent included. Your turn is a session whose turn ended and nothing
 	// runs. Only Blocked draws the line to You. A subagent never waits.
-	b.waitStates(byID, idle)
+	b.waitStates(byID, own)
 
 	// Listening ports of kept processes.
 	for _, l := range in.Listens {

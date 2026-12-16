@@ -38,7 +38,8 @@ function ctlAgentFor(){ return null; }
 function ctlChips(){ return ''; }
 function ctlLines(){ return ''; }
 function secCostLine(){ return ''; }
-var SES_STATE_WORD = {running:'running', idle:'your turn', ended:'ended'};
+var SES_STATE_WORD = {working:'working', your_turn:'your turn', blocked:'blocked', ended:'ended'};
+var AGENT_EST_TIP = 'This tool does not report its process';
 `
 
 // D-S1: one list in the section "Sessions, last 30 min". The Sessions pane, the
@@ -78,7 +79,7 @@ func TestSessionsListColumns(t *testing.T) {
  {vendor:'anthropic',session_id:'b',project:'demo',model:'claude-haiku-9-9',kind:'unattended',state:'ended',last_turn:new Date(Date.now()-1200000).toISOString(),turns:2,tokens:99,cost_usd:0,no_price:true,subagents:0}]`
 	html := nodeRun(t, listJS(t, rows))
 	for _, want := range []string{"<th", ">State<", ">Project<", ">Kind<", ">Model<", ">Turns<", ">Tokens<", "API price equiv.",
-		"running", "1 min", "interactive", "unattended", "claude-sonnet-5", "EUR 1.50", "no price", "ended", "20 min"} {
+		"working", "1 min", "interactive", "unattended", "claude-sonnet-5", "EUR 1.50", "no price", "ended", "20 min"} {
 		if !strings.Contains(html, want) {
 			t.Errorf("list html lacks %q:\n%s", want, html)
 		}
@@ -175,18 +176,18 @@ func TestPageDefaultsEqualGo(t *testing.T) {
 	}
 }
 
-// D-P2: the header and the Agents map read the same two numbers from one function.
+// D-P2: the header, Outcomes and the Agents map read the same numbers from one function.
 func TestOneCountSource(t *testing.T) {
 	page := idlePage()
 	if !strings.Contains(page, "function secCounts(") {
 		t.Fatal("no secCounts")
 	}
-	if !strings.Contains(pageFuncBody(t, "secCounts"), "session_counts") {
-		t.Error("secCounts does not read snapshot.session_counts")
+	if !strings.Contains(pageFuncBody(t, "secCounts"), "agent_counts") {
+		t.Error("secCounts does not read snapshot.agent_counts")
 	}
-	for _, fn := range []string{"secBodyOutcomes", "secBodyAgents"} {
-		if !strings.Contains(pageFuncBody(t, fn), "secCounts(") {
-			t.Errorf("%s does not read secCounts", fn)
+	for _, fn := range []string{"secBodyOutcomes", "secBodyAgents", "renderHeaderOpen"} {
+		if !strings.Contains(pageFuncBody(t, fn), "agentWords(") && !strings.Contains(pageFuncBody(t, fn), "agentLine(") {
+			t.Errorf("%s does not print the words of the count", fn)
 		}
 	}
 	if strings.Contains(pageFuncBody(t, "secBodyOutcomes"), "s.length + '</b> ' +") || strings.Contains(pageFuncBody(t, "secBodyOutcomes"), "' sessions running") {

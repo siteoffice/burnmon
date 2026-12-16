@@ -53,6 +53,9 @@ func (a *app) liveSnapshot(st *store.Store, bucketSeconds ...int) (live.Snapshot
 	if err := live.ApplySessionTotals(snap.Sessions, st, &cfg); err != nil {
 		log.Println("bmLive: session totals:", err)
 	}
+	if err := a.startFolders.Apply(st, &snap, nil, events); err != nil {
+		log.Println("bmLive: starting folders:", err)
+	}
 	storeWait += time.Since(totalsStart)
 	if n := bmLivePolls.Add(1); n%30 == 0 {
 		var mem runtime.MemStats

@@ -153,6 +153,26 @@ func fakeReaders(t *testing.T, pidFile string) (*snapshotwriter.GraphReaders, st
 	return gr, wt
 }
 
+// alsoRuns adds a running Claude Code process for each session id: its process file
+// and its row in the process walk.
+func alsoRuns(t *testing.T, gr *snapshotwriter.GraphReaders, ids ...string) {
+	t.Helper()
+	rows := gr.Rows
+	var more []sysmon.ProcRow
+	for i, id := range ids {
+		pid := 5000 + i
+		body := `{"pid":` + strconv.Itoa(pid) + `,"sessionId":` + strconv.Quote(id) + `,"procStart":"` + strconv.Itoa(pid) + `"}`
+		if err := os.WriteFile(filepath.Join(gr.PidDir, strconv.Itoa(pid)+".json"), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		more = append(more, sysmon.ProcRow{PID: int32(pid), PPID: 1, Name: "claude.exe", CreateTime: int64(pid), Harness: sysmon.HarnessClaude})
+	}
+	gr.Rows = func() ([]sysmon.ProcRow, time.Time) {
+		r, at := rows()
+		return append(r, more...), at
+	}
+}
+
 func findEdge(s snapshot.Snapshot, from, to, kind string) bool {
 	for _, e := range s.Edges {
 		if e.From == from && e.To == to && e.Kind == kind {

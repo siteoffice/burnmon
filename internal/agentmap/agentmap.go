@@ -70,6 +70,34 @@ type Group struct {
 	WaitsOnYou bool   `json:"waits_on_you"`
 	AgeSeconds int64  `json:"age_seconds"`
 	Cards      []Card `json:"cards"`
+	// Sessions and Subagents count the cards, those inside other cards included.
+	Sessions  int `json:"sessions"`
+	Subagents int `json:"subagents"`
+}
+
+func (g *Group) count(cards []Card) {
+	for _, c := range cards {
+		if c.Subagent {
+			g.Subagents++
+		} else {
+			g.Sessions++
+		}
+		g.count(c.Children)
+	}
+}
+
+// OpenOnly leaves out the sessions the agent count calls closed (attr "open") and
+// the subagents that work for no open session any more (attr "active"), so the live
+// map draws exactly what is counted. A node without the attr stays: an older file.
+func OpenOnly(nodes []graph.Node) []graph.Node {
+	out := make([]graph.Node, 0, len(nodes))
+	for _, n := range nodes {
+		if n.Kind == graph.KindSession && n.Attrs["open"] == "false" || n.Kind == graph.KindSubagent && n.Attrs["active"] == "false" {
+			continue
+		}
+		out = append(out, n)
+	}
+	return out
 }
 
 // Idle is a sprint or flow in the graph that has no session working for it.
@@ -273,6 +301,9 @@ func BuildFor(nodes []graph.Node, edges []graph.Edge, noForeman bool) View {
 	}
 	if len(none.Cards) > 0 {
 		v.Groups = append(v.Groups, none)
+	}
+	for i := range v.Groups {
+		v.Groups[i].count(v.Groups[i].Cards)
 	}
 
 	for _, id := range sortedKeys2(m.nodes) {

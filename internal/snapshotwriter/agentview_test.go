@@ -59,6 +59,7 @@ func writeForemanGate(t *testing.T, root string) {
 func TestAgentViewItemsInSnapshot(t *testing.T) {
 	st := snapshotTestStore(t)
 	gr, _ := fakeReaders(t, `{"pid":4100,"sessionId":"s2","procStart":"777"}`)
+	alsoRuns(t, gr, "s1")
 	gr.AgentView = runnerOf(twoEntries, nil)
 	gr.PollAgentViewNow(context.Background())
 	w := newWriter(st, filepath.Join(t.TempDir(), "snapshot.json"), noProcesses, gr)
@@ -135,6 +136,7 @@ func TestAgentViewHangDoesNotBlockTick(t *testing.T) {
 func TestAgentViewSinceIsFirstSeen(t *testing.T) {
 	st := snapshotTestStore(t)
 	gr, _ := fakeReaders(t, `{"pid":4100,"sessionId":"s2","procStart":"777"}`)
+	alsoRuns(t, gr, "s1")
 	t0 := time.Date(2026, 10, 25, 12, 0, 0, 0, time.UTC)
 	clock := t0
 	gr.Now = func() time.Time { return clock }

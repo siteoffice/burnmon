@@ -247,7 +247,7 @@ func runLive(args []string, stdout, stderr io.Writer, d deps) int {
 			return exitUsage
 		}
 	}
-	env := livecmd.Env{Now: d.now, Warn: stderr}
+	env := livecmd.Env{Now: d.now, Warn: stderr, Machine: livecmd.RealMachine}
 	if d.live != nil {
 		env = d.live(stderr)
 	}

@@ -520,7 +520,7 @@
       "kind": "folded",
       "title": "s1",
       "pill": "closed",
-      "line": "10 agents - click to open",
+      "line": "10 sessions - click to open",
       "column": 1,
       "row": 10,
       "group": "frame:sprint:s1",
@@ -532,7 +532,7 @@
         },
         {
           "label": "Contains",
-          "value": "10 agents, 10 boxes"
+          "value": "10 sessions, 10 boxes"
         },
         {
           "label": "What it is",
@@ -546,7 +546,7 @@
       "kind": "folded",
       "title": "s2",
       "pill": "closed",
-      "line": "10 agents - click to open",
+      "line": "10 sessions - click to open",
       "column": 1,
       "row": 11,
       "group": "frame:sprint:s2",
@@ -558,7 +558,7 @@
         },
         {
           "label": "Contains",
-          "value": "10 agents, 10 boxes"
+          "value": "10 sessions, 10 boxes"
         },
         {
           "label": "What it is",

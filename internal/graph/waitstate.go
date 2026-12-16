@@ -33,8 +33,8 @@ func (b *builder) runningChild(s Session) bool {
 
 // waitStates sets attr "wait" on every top-level session, marks running
 // subagents with attr "running", and draws the waits_on edge for Blocked
-// sessions only. idle holds the sessions whose pid file says "idle".
-func (b *builder) waitStates(byID map[string]Session, idle map[string]PidFile) {
+// sessions only. own holds the process file of every session whose process runs.
+func (b *builder) waitStates(byID map[string]Session, own map[string]PidFile) {
 	agents := map[string]AgentState{}
 	for _, a := range b.in.Agents {
 		if a.SessionID != "" {
@@ -65,10 +65,12 @@ func (b *builder) waitStates(byID map[string]Session, idle map[string]PidFile) {
 		if !ok {
 			continue
 		}
-		pf, hasPid := idle[id]
+		pf, hasPid := own[id]
+		idle := hasPid && pf.Status == "idle"
+		busy := hasPid && (pf.Status == "busy" || pf.Status == "shell")
 		a, hasAgent := agents[id]
 		age := b.age(s.LastActivity)
-		if age == 0 && hasPid {
+		if age == 0 && idle {
 			age = b.age(pf.UpdatedAt)
 		}
 		state := WaitWorking
@@ -77,7 +79,11 @@ func (b *builder) waitStates(byID map[string]Session, idle map[string]PidFile) {
 			state = WaitBlocked
 			b.person()
 			b.edge(Edge{From: id, To: personID, Kind: KindWaitsOn, Basis: BasisVendor, Source: SourceAgentView, AgeSeconds: age})
-		case s.Unattended && !parentRuns[id] && (s.State == "waiting" || s.State == "dormant"):
+		case hasPid && pf.Status == "waiting" && pf.WaitingFor != "":
+			state = WaitBlocked
+			b.person()
+			b.edge(Edge{From: id, To: personID, Kind: KindWaitsOn, Basis: BasisVendor, Source: SourceClaudePids, AgeSeconds: age})
+		case s.Unattended && !parentRuns[id] && !busy && (s.State == "waiting" || s.State == "dormant"):
 			// An ended `claude -p` run: no prompt, no question, no turn for the person.
 			state = WaitDone
 		case s.AskOpen && asksInTranscript[strings.ToLower(s.Agent)]:
@@ -89,7 +95,10 @@ func (b *builder) waitStates(byID map[string]Session, idle map[string]PidFile) {
 		case hasAgent && a.Status == "busy":
 			// A background task: the agent view says the session is busy.
 			state = WaitWorking
-		case hasPid || (hasAgent && a.Status == "idle") || s.State == "waiting":
+		case busy && !(hasAgent && a.Status == "idle"):
+			// The same, said by the session's own process file.
+			state = WaitWorking
+		case idle || (hasAgent && a.Status == "idle") || s.State == "waiting":
 			state = WaitYourTurn
 		}
 		b.g.Nodes[i].Attrs["wait"] = state

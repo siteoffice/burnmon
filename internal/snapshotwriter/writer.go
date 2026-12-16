@@ -7,10 +7,12 @@ import (
 	"context"
 	"errors"
 	"log"
+	"os"
 	"path/filepath"
 	"sort"
 	"time"
 
+	"burnmon/internal/agentcount"
 	"burnmon/internal/gitrefs"
 	"burnmon/internal/graph"
 	"burnmon/internal/live"
@@ -107,22 +109,57 @@ func source(name, stamp string, err error) snapshot.Source {
 }
 
 // FlatSessions lists live sessions and their subagents for the graph.
-func FlatSessions(ss []*live.Session) []graph.Session {
-	var out []graph.Session
-	var walk func(ls *live.Session, parent string)
-	walk = func(ls *live.Session, parent string) {
-		last, _ := time.Parse(time.RFC3339, ls.LastTurn)
-		first, _ := time.Parse(time.RFC3339, ls.Start)
-		out = append(out, graph.Session{Vendor: ls.Vendor, Agent: ls.Agent, ID: ls.SessionID, ParentID: parent,
-			Project: ls.Project, State: ls.Stage, Tool: ls.StageTool, FirstActivity: first, LastActivity: last, AskOpen: ls.AskOpen, Unattended: ls.Unattended})
-		for _, sub := range ls.Subagents {
-			walk(sub, ls.SessionID)
-		}
+func FlatSessions(ss []*live.Session) []graph.Session { return agentcount.FlatSessions(ss) }
+
+// machine reads what the computer says about running sessions: the process files
+// and the rows of the last process walk. Files of BurnMon's own cloud pull are left
+// out, they are not sessions of the person.
+func (gr *GraphReaders) machine() (agentcount.Machine, time.Time) {
+	var m agentcount.Machine
+	var at time.Time
+	if gr.Rows != nil {
+		var rows []sysmon.ProcRow
+		rows, at = gr.Rows()
+		m.Procs = procsOf(rows)
 	}
-	for _, ls := range ss {
-		walk(ls, "")
+	readPids(&m, gr.PidDir, gr.IgnoreDir)
+	return m, at
+}
+
+func procsOf(rows []sysmon.ProcRow) []graph.Proc {
+	out := make([]graph.Proc, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, graph.Proc{PID: r.PID, PPID: r.PPID, Name: r.Name, Cmdline: r.Cmdline,
+			CreateTime: r.CreateTime, Harness: string(r.Harness)})
 	}
 	return out
+}
+
+func readPids(m *agentcount.Machine, dir, ignoreDir string) {
+	if _, err := os.Stat(dir); errors.Is(err, os.ErrNotExist) {
+		m.NoPidDir = true
+		return
+	}
+	pids, err := graph.ReadPidFiles(dir)
+	m.PidErr = err
+	for _, pf := range pids {
+		if ignoreDir == "" || !waits.SameDir(pf.Cwd, ignoreDir) {
+			m.Pids = append(m.Pids, pf)
+		}
+	}
+}
+
+// ReadMachine is one read of the process files under home and one process walk,
+// for a command that runs once.
+func ReadMachine(home, ignoreDir string) agentcount.Machine {
+	var m agentcount.Machine
+	readPids(&m, filepath.Join(home, ".claude", "sessions"), ignoreDir)
+	ps := sysmon.NewProcessSampler()
+	if _, err := ps.Tick(false); err == nil {
+		rows, _ := ps.Procs()
+		m.Procs = procsOf(rows)
+	}
+	return m
 }
 
 // TokensSince returns the cost-of-waiting function for waits.Input: the tokens
@@ -155,23 +192,14 @@ func TokensSince(events []schema.Event, now time.Time) func(ids []string, since 
 // buildGraph reads the graph's own sources, builds the live graph, records
 // its live-only edges in the store and returns the graph plus one source
 // entry per input. A failing source drops its own edges and is reported;
-// it never stops the tick.
-func (gr *GraphReaders) buildGraph(st *store.Store, sessions []graph.Session, events []schema.Event, now time.Time, stamp string) (graph.Graph, []snapshot.Source, []waits.Item, []waits.Item, error) {
-	in := graph.Input{Now: now, Sessions: sessions, MCPFor: gr.mcp.For, RepoFor: gr.repos.For, SubagentFor: gr.meta.Lookup,
+// it never stops the tick. decide runs the agent count on the graph; a wait of a
+// session it calls closed is dropped, and it marks what is open in the graph.
+func (gr *GraphReaders) buildGraph(st *store.Store, sessions []graph.Session, m agentcount.Machine, procsAt time.Time, decide func(graph.Graph) agentcount.Result, events []schema.Event, now time.Time, stamp string) (graph.Graph, []snapshot.Source, []waits.Item, []waits.Item, error) {
+	in := graph.Input{Now: now, Sessions: sessions, Procs: m.Procs, ProcsAt: procsAt, Pids: m.Pids, MCPFor: gr.mcp.For, RepoFor: gr.repos.For, SubagentFor: gr.meta.Lookup,
 		MergedFor: gr.merged.Merged, BranchGone: gr.merged.BranchGone, MergedByMessage: gr.merged.MergedByMessage}
-	if gr.Rows != nil {
-		rows, at := gr.Rows()
-		in.ProcsAt = at
-		for _, r := range rows {
-			in.Procs = append(in.Procs, graph.Proc{PID: r.PID, PPID: r.PPID, Name: r.Name, Cmdline: r.Cmdline,
-				CreateTime: r.CreateTime, Harness: string(r.Harness)})
-		}
-	}
-	pids, pidErr := graph.ReadPidFiles(gr.PidDir)
-	in.Pids = pids
 	listens, netErr := gr.Listen()
 	in.Listens = listens
-	sources := []snapshot.Source{source(graph.SourceClaudePids, stamp, pidErr)}
+	sources := []snapshot.Source{source(graph.SourceClaudePids, stamp, m.PidErr)}
 	if gr.ForemanRoot != "" {
 		sprints, flows, readAt, ferr := gr.foreman(now)
 		if ferr == nil {
@@ -208,12 +236,15 @@ func (gr *GraphReaders) buildGraph(st *store.Store, sessions []graph.Session, ev
 		sources = append(sources, source(waits.SourceAgentView, stamp, gr.agentViewRefused))
 	}
 	waitItems, outcomeItems := waits.Build(wi)
+	count := decide(g)
+	waitItems = waits.WithoutClosed(waitItems, count.Closed)
 
 	nodes, edges := g.Recorded()
 	first, err := st.RecordGraph(nodes, edges, now)
 	if err == nil {
 		g.Stamp(first)
 	}
+	count.MarkGraph(g) // after RecordGraph: open is only true for this tick
 	return g, sources, waitItems, outcomeItems, err
 }
 
@@ -231,6 +262,8 @@ type Writer struct {
 	// MeterDir is the folder of the session meter files ("znd meter write").
 	// Empty reads none, and the snapshot has no meter key.
 	MeterDir string
+
+	folders live.StartFolders // the starting folder per session of Store
 	// Started is when the process started, for the first-write log line
 	// (zero: when Run began).
 	Started time.Time
@@ -319,8 +352,22 @@ func (w *Writer) Once() error {
 	storeSrc := snapshot.Source{Name: "store", OK: true, ReadAt: stamp}
 	sysSrc := snapshot.Source{Name: "sysmon", OK: true, ReadAt: stamp}
 
+	// The process walk runs first: the agent count asks which processes live now.
+	groups, perr := w.Procs()
+	if perr != nil {
+		sysSrc.OK, sysSrc.Error = false, perr.Error()
+	}
+	var machine agentcount.Machine
+	var procsAt time.Time
+	if gr != nil {
+		machine, procsAt = gr.machine()
+		if perr != nil {
+			machine.Procs = nil // rows of an older walk do not say what lives now
+		}
+	}
+
 	var snap live.Snapshot
-	var list []live.ListRow
+	var tick agentcount.Tick
 	var sparkEvents []schema.Event // run B43: the last 5 h for burn_spark; nil leaves the field out
 	// One read of the last 5 h (the longer window); the 30 minute chart window is cut from it, oldest first (B43.3 F3).
 	wide, err := st.EventsSince(now.Add(-snapshot.SparkWindow))
@@ -338,24 +385,26 @@ func (w *Writer) Once() error {
 		if err := live.ApplyStages(snap.Sessions, st, now); err != nil {
 			storeSrc.OK, storeSrc.Error = false, err.Error()
 		}
-		if list, err = live.BuildSessionsList(events, snap, st, &cfg, now); err != nil {
+		if tick, err = agentcount.Gather(st, &cfg, now, events, &snap, machine, &w.folders); err != nil {
 			storeSrc.OK, storeSrc.Error = false, err.Error()
 		}
 		sparkEvents = wide
 	}
 
-	groups, err := w.Procs()
-	if err != nil {
-		sysSrc.OK, sysSrc.Error = false, err.Error()
-	}
-
 	sources := []snapshot.Source{storeSrc, sysSrc}
 	g := graph.Build(graph.Input{Now: now})
 	waitItems, outcomeItems := []waits.Item{}, []waits.Item{}
-	if gr != nil {
+	var count agentcount.Result
+	decide := func(g graph.Graph) agentcount.Result {
+		count = tick.Decide(now, time.Duration(cfg.RunningWindowSeconds()*float64(time.Second)), g, machine, &snap)
+		return count
+	}
+	if gr == nil {
+		decide(graph.Build(graph.Input{Now: now, Sessions: tick.Sessions}))
+	} else {
 		var more []snapshot.Source
 		var rerr error
-		g, more, waitItems, outcomeItems, rerr = gr.buildGraph(st, FlatSessions(snap.Sessions), events, now, stamp)
+		g, more, waitItems, outcomeItems, rerr = gr.buildGraph(st, tick.Sessions, machine, procsAt, decide, events, now, stamp)
 		if rerr != nil && sources[0].OK {
 			sources[0].OK, sources[0].Error = false, "record graph: "+rerr.Error()
 		}
@@ -377,8 +426,10 @@ func (w *Writer) Once() error {
 		AgentSessions: gr.agentSessions(),
 		AgentView:     gr.agentViewStatus(),
 
-		SessionsList:  list,
-		SessionCounts: live.CountSessions(list, now, cfg.RunningWindowSeconds()),
+		SessionsList:  tick.Rows,
+		SessionCounts: live.CountSessions(tick.Rows, now, cfg.RunningWindowSeconds()),
+		Agents:        &count,
+		OpenSessions:  tick.Open,
 
 		Meter:       readMeter(w.MeterDir, now),
 		SparkEvents: sparkEvents,
