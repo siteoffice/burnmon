@@ -133,6 +133,11 @@
                           "content": { "mod": "znd-files", "props": { "view": "files" } }
                         },
                         {
+                          "id": "browser",
+                          "type": "block",
+                          "content": { "mod": "browser", "props": { "view": "browser" } }
+                        },
+                        {
                           "id": "review",
                           "type": "block",
                           "content": { "mod": "git", "props": { "view": "review" } }
@@ -227,6 +232,11 @@
                               "id": "panel-files",
                               "type": "block",
                               "content": { "mod": "znd-files", "props": { "view": "panel" } }
+                            },
+                            {
+                              "id": "panel-browser",
+                              "type": "block",
+                              "content": { "mod": "browser", "props": { "view": "panel" } }
                             },
                             {
                               "id": "panel-review",

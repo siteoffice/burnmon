@@ -770,7 +770,7 @@
    },
    "burn": {
     "tokens_last_5min": 50000,
-    "tokens_per_minute": 10000.0,
+    "tokens_per_minute": 10000,
     "cost": {
      "usd": 0.05,
      "eur": 0.045000000000000005,
@@ -780,7 +780,7 @@
     "age_seconds": 3,
     "window_minutes": 30,
     "tokens_last_30min": 300000,
-    "tokens_per_minute_30min": 10000.0,
+    "tokens_per_minute_30min": 10000,
     "cost_30min": {
      "usd": 0.3,
      "eur": 0.27,
@@ -1011,6 +1011,26 @@
    {
     "match": "files outputs",
     "stdout": "{\"schema\":1,\"since_hours\":24,\"limit\":50,\"total\":2,\"truncated\":false,\"store\":\"C:/fixture/store\",\"outputs\":[{\"path\":\"C:/fixture/project-a/out.md\",\"name\":\"out.md\",\"dir\":\"C:/fixture/project-a\",\"kind\":\"md\",\"at\":\"2027-12-11T22:00:00Z\",\"agent\":\"agent-0\",\"session_id\":\"sess-0\",\"calls\":1,\"exists\":true,\"size\":1200,\"secret\":false,\"private\":false},{\"path\":\"C:/fixture/project-a/gone.md\",\"name\":\"gone.md\",\"dir\":\"C:/fixture/project-a\",\"kind\":\"md\",\"at\":\"2027-12-11T21:00:00Z\",\"agent\":\"agent-0\",\"session_id\":\"sess-0\",\"calls\":1,\"exists\":false,\"size\":0,\"secret\":false,\"private\":false}]}"
+   }
+  ]
+ },
+ "browser": {
+  "full": [
+   {
+    "match": "browser status",
+    "stdout": "{\"schema\":1,\"state\":\"live\",\"reason\":\"\",\"port\":9333,\"started_utc\":\"2027-12-11T20:00:00Z\",\"memory_mb\":412,\"sessions\":1,\"windows\":[{\"folder\":\"C:/fixture/project-a\",\"url\":\"http://127.0.0.1:5173/\",\"title\":\"App A1\",\"ws\":\"ws://127.0.0.1:9333/devtools/page/A1\",\"server\":{\"name\":\"dev\",\"port\":5173,\"state\":\"live\",\"error\":\"\"}},{\"folder\":\"C:/fixture/project-b\",\"url\":\"http://127.0.0.1:5173/\",\"title\":\"App B1\",\"ws\":\"ws://127.0.0.1:9333/devtools/page/B1\",\"server\":{\"name\":\"dev\",\"port\":5173,\"state\":\"live\",\"error\":\"\"}}]}"
+   }
+  ],
+  "partial": [
+   {
+    "match": "browser status",
+    "stdout": "{\"schema\":1,\"state\":\"starting\",\"reason\":\"\",\"port\":9333,\"started_utc\":\"2027-12-11T20:00:00Z\",\"memory_mb\":412,\"sessions\":1,\"windows\":[]}"
+   }
+  ],
+  "empty": [
+   {
+    "match": "browser status",
+    "stdout": "{\"schema\":1,\"state\":\"off\",\"reason\":\"\",\"port\":9333,\"started_utc\":\"2027-12-11T20:00:00Z\",\"memory_mb\":412,\"sessions\":1,\"windows\":[]}"
    }
   ]
  }

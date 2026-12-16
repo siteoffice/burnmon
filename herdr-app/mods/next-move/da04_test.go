@@ -137,11 +137,11 @@ func TestDA04T7Units(t *testing.T) {
 // T5: twelve rail entries in the order of 4.4, the divider, the Soon table of seven runs.
 func TestDA04T5Rail(t *testing.T) {
 	r := loadDARules(t)
-	want := []string{"waits", "run", "review", "git", "burn", "files", "skills", "rules", "machine", "plan", "pass", "divider", "world", "theme", "settings"}
+	want := []string{"waits", "run", "review", "git", "burn", "files", "browser", "skills", "rules", "machine", "plan", "pass", "divider", "world", "theme", "settings"}
 	if len(r.Rail) != len(want) {
-		t.Fatalf("rail has %d rows, want %d (eleven panels, a divider and three entries)", len(r.Rail), len(want))
+		t.Fatalf("rail has %d rows, want %d (twelve panels, a divider and three entries)", len(r.Rail), len(want))
 	}
-	labels := map[string]string{"waits": "Waits", "run": "Run", "review": "Review", "git": "Git", "burn": "Burn", "files": "Files", "skills": "Skills", "rules": "Rules", "machine": "Machine", "plan": "Plan", "pass": "Pass", "world": "World", "theme": "Theme", "settings": "Settings"}
+	labels := map[string]string{"waits": "Waits", "run": "Run", "review": "Review", "git": "Git", "burn": "Burn", "files": "Files", "browser": "Browser", "skills": "Skills", "rules": "Rules", "machine": "Machine", "plan": "Plan", "pass": "Pass", "world": "World", "theme": "Theme", "settings": "Settings"}
 	for i, id := range want {
 		if r.Rail[i].ID != id {
 			t.Errorf("rail row %d = %q, want %q", i, r.Rail[i].ID, id)

@@ -44,6 +44,7 @@
     { "id": "git", "label": "Git", "child": "panel-git", "mod": "git", "centre": "git" },
     { "id": "burn", "label": "Burn", "child": "panel-burn", "mod": "burn", "centre": "burn" },
     { "id": "files", "label": "Files", "child": "panel-files", "mod": "znd-files", "centre": "files" },
+    { "id": "browser", "label": "Browser", "child": "panel-browser", "mod": "browser", "centre": "browser" },
     { "id": "skills", "label": "Skills", "child": "panel-skills", "mod": "skills", "centre": "skills" },
     { "id": "rules", "label": "Rules", "child": "panel-rules", "mod": "rules", "centre": "rules" },
     { "id": "machine", "label": "Machine", "child": "panel-machine", "mod": "machine", "centre": "machine" },

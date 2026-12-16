@@ -160,6 +160,18 @@
     "view": "files"
   },
   {
+    "id": "browser",
+    "kind": "mod",
+    "title": "Browser",
+    "does": "Shows the live page of your worktree, and you can click it; znd browser starts and stops it.",
+    "needs": ["groundwork-layout", "znd"],
+    "recommends": [],
+    "source": { "repo": "burnmon", "folder": "herdr-app/mods/browser" },
+    "platforms": ["windows", "macos"],
+    "recipe": "herdr-app/mods/browser/RECIPE.md",
+    "view": "browser"
+  },
+  {
     "id": "plan",
     "kind": "mod",
     "title": "Plan",
