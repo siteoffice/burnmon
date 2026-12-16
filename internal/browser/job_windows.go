@@ -5,6 +5,7 @@ package browser
 import (
 	"os"
 	"os/exec"
+	"sync"
 	"syscall"
 	"unsafe"
 
@@ -57,3 +58,38 @@ func detach(c *exec.Cmd, breakaway bool) {
 }
 
 func canRetryWithoutBreakaway(err error) bool { return err != nil }
+
+func prepareServer(c *exec.Cmd) { hide(c) }
+
+// attachServer puts a started dev server in a job of its own with kill-on-close, so Kill ends it and every child it
+// started, also a child whose parent has ended (blind check R7). It nests in the job of the supervisor. It returns nil
+// when Windows refuses; Kill then walks the children.
+func attachServer(c *exec.Cmd) func() {
+	h, err := windows.CreateJobObject(nil, nil)
+	if err != nil {
+		return nil
+	}
+	info := windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION{}
+	info.BasicLimitInformation.LimitFlags = windows.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+	if _, err := windows.SetInformationJobObject(h, windows.JobObjectExtendedLimitInformation, uintptr(unsafe.Pointer(&info)), uint32(unsafe.Sizeof(info))); err != nil {
+		windows.CloseHandle(h)
+		return nil
+	}
+	ph, err := windows.OpenProcess(windows.PROCESS_SET_QUOTA|windows.PROCESS_TERMINATE, false, uint32(c.Process.Pid))
+	if err != nil {
+		windows.CloseHandle(h)
+		return nil
+	}
+	defer windows.CloseHandle(ph)
+	if err := windows.AssignProcessToJobObject(h, ph); err != nil {
+		windows.CloseHandle(h)
+		return nil
+	}
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			windows.TerminateJobObject(h, 1)
+			windows.CloseHandle(h)
+		})
+	}
+}

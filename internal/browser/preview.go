@@ -6,12 +6,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -39,7 +41,8 @@ type PreviewPlan struct {
 	Note     string   `json:"note"`
 	Hash     string   `json:"hash"`
 
-	env []string // KEY=VALUE for the server, never printed
+	env     []string // KEY=VALUE for the server, never printed
+	secrets []string // the env values, to cut them out of a server error line
 }
 
 // ChangedError means launch.json is not what the user was shown (exit 3 in znd).
@@ -129,11 +132,29 @@ func isCmdFile(p string) bool {
 	return e == ".cmd" || e == ".bat"
 }
 
+// shellNames are programs that run a command line. A dev server is never one of them (blind check S1).
+var shellNames = map[string]bool{"cmd": true, "powershell": true, "pwsh": true, "powershell_ise": true, "sh": true, "bash": true,
+	"zsh": true, "fish": true, "dash": true, "ksh": true, "csh": true, "tcsh": true, "wsl": true, "wscript": true, "cscript": true, "mshta": true}
+
+// programBase is the name of a program without its folder, its extension and, on Windows, the spaces and dots that
+// Windows drops from the end of a name.
+func programBase(p string) string {
+	b := filepath.Base(p)
+	if runtime.GOOS == "windows" {
+		b = strings.TrimRight(b, " .")
+	}
+	b = strings.ToLower(b)
+	for _, e := range []string{".exe", ".com", ".cmd", ".bat"} {
+		b = strings.TrimSuffix(b, e)
+	}
+	return b
+}
+
 // resolveProgram turns runtimeExecutable into the start of an argument list, with no shell (contract section 6).
-// npm and npx run as node with their own cli file. Any other .cmd or .bat is refused with a line that names it.
+// npm and npx run as node with their own cli file. A shell and any other .cmd or .bat is refused with a line that
+// names it. A name with a folder is resolved to the file that Windows would run, and argv shows that file.
 func (m Manager) resolveProgram(name, cwd string) (prefix []string, note string, err error) {
-	base := strings.ToLower(filepath.Base(name))
-	base = strings.TrimSuffix(strings.TrimSuffix(base, ".cmd"), ".exe")
+	base := programBase(name)
 	if base == "npm" || base == "npx" {
 		if m.E.Node == "" {
 			return nil, "", &RefusedError{"node not found; " + base + " runs as node with its own cli file"}
@@ -154,14 +175,32 @@ func (m Manager) resolveProgram(name, cwd string) (prefix []string, note string,
 		}
 		return []string{m.E.Node}, "", nil
 	}
+	if shellNames[base] {
+		return nil, "", &RefusedError{fmt.Sprintf("%s is a shell; a dev server never runs through a shell, so it is refused", filepath.Base(name))}
+	}
 	p := name
+	if runtime.GOOS == "windows" {
+		p = strings.TrimRight(p, " .")
+	}
 	if !strings.ContainsAny(name, `/\`) {
 		var lerr error
-		if p, lerr = m.lookPath(name); lerr != nil || p == "" {
+		if p, lerr = m.lookPath(p); lerr != nil || p == "" {
 			return nil, "", &RefusedError{"program not found: " + name}
 		}
 	} else if !filepath.IsAbs(p) {
 		p = filepath.Join(cwd, p)
+	}
+	if runtime.GOOS == "windows" && filepath.Ext(p) == "" && m.E.Exists != nil {
+		// CreateProcess adds an extension from PATHEXT; find the file that it would run
+		for _, e := range []string{".com", ".exe", ".bat", ".cmd"} {
+			if m.E.Exists(p + e) {
+				p += e
+				break
+			}
+		}
+	}
+	if shellNames[programBase(p)] {
+		return nil, "", &RefusedError{fmt.Sprintf("%s is a shell; a dev server never runs through a shell, so it is refused", filepath.Base(p))}
 	}
 	if isCmdFile(p) {
 		return nil, "", &RefusedError{fmt.Sprintf("%s is a .cmd or .bat program; Windows would run it through cmd.exe and znd starts no shell, so it is refused", filepath.Base(p))}
@@ -169,16 +208,30 @@ func (m Manager) resolveProgram(name, cwd string) (prefix []string, note string,
 	return []string{p}, "", nil
 }
 
-// insideFolder reports whether path stays inside folder, also after symlinks of the parts that exist.
+// insideFolder reports whether path stays inside folder, also after symlinks and junctions of the parts that exist.
 func insideFolder(folder, path string) bool {
-	real := func(p string) string {
-		if r, err := filepath.EvalSymlinks(p); err == nil {
-			return r
-		}
-		return p
-	}
-	rel, err := filepath.Rel(real(folder), real(path))
+	rel, err := filepath.Rel(realPath(folder), realPath(path))
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
+}
+
+// realPath resolves the deepest part of p that exists to its final path (symlinks, junctions, short names) and puts the
+// rest, which does not exist yet, back on.
+func realPath(p string) string {
+	rest, cur := "", filepath.Clean(p)
+	for {
+		if r, err := finalPath(cur); err == nil {
+			if rest == "" {
+				return r
+			}
+			return filepath.Join(r, rest)
+		}
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return filepath.Clean(p)
+		}
+		rest = filepath.Join(filepath.Base(cur), rest)
+		cur = parent
+	}
 }
 
 // PreviewPlan reads launch.json and works out what would start. It starts nothing. With several configurations and
@@ -263,21 +316,35 @@ func (m Manager) PreviewPlan(req PreviewRequest) (PreviewPlan, error) {
 		plan.Argv = append(append(plan.Argv, prefix...), tail...)
 	}
 	plan.Port = cfg.Port
+	effPort := cfg.Port // the port the server is meant to use: the configured one, or the one the url names
 	var injected []string
 	if len(plan.Argv) > 0 {
-		if cfg.Port == 0 && cfg.URL == "" && !cfg.AutoPort {
+		if cfg.Port < 0 || cfg.Port > 65535 {
+			return PreviewPlan{}, &RefusedError{fmt.Sprintf("configuration %s: %d is not a valid port (1 to 65535)", cfg.Name, cfg.Port)}
+		}
+		if effPort == 0 && cfg.URL != "" {
+			effPort = urlPort(cfg.URL)
+		}
+		if effPort == 0 && !cfg.AutoPort {
+			if cfg.URL != "" {
+				return PreviewPlan{}, &RefusedError{"configuration " + cfg.Name + " starts a server, but its url names no port; add a port or autoPort"}
+			}
 			return PreviewPlan{}, &RefusedError{"configuration " + cfg.Name + " starts a server but names no port and no url"}
 		}
+		plan.Port = effPort
 		taken, who := false, ""
-		if cfg.Port > 0 && m.E.PortHolder != nil {
-			taken, who = m.E.PortHolder(cfg.Port)
+		if effPort > 0 && m.E.PortHolder != nil {
+			taken, who = m.E.PortHolder(effPort)
+			if taken && m.ownPreviewPort(folder, effPort) {
+				taken = false // the old server of this worktree holds it, and it goes first
+			}
 		}
-		if cfg.Port == 0 || taken {
+		if effPort == 0 || taken {
 			if !cfg.AutoPort {
 				if who == "" {
 					who = "another program"
 				}
-				return PreviewPlan{}, &RefusedError{fmt.Sprintf("port %d is held by %s; stop it or set autoPort in launch.json", cfg.Port, who)}
+				return PreviewPlan{}, &RefusedError{fmt.Sprintf("port %d is held by %s; stop it or set autoPort in launch.json", effPort, who)}
 			}
 			if m.E.FreePort == nil {
 				return PreviewPlan{}, errors.New("no way to find a free port")
@@ -291,6 +358,11 @@ func (m Manager) PreviewPlan(req PreviewRequest) (PreviewPlan, error) {
 		}
 	}
 	plan.Address = cfg.URL
+	if len(injected) > 0 && cfg.URL != "" {
+		if a, ok := moveURLPort(cfg.URL, effPort, plan.Port); ok {
+			plan.Address = a // the page opens where the server listens
+		}
+	}
 	if plan.Address == "" && plan.Port > 0 {
 		plan.Address = fmt.Sprintf("http://127.0.0.1:%d/", plan.Port)
 	}
@@ -305,6 +377,11 @@ func (m Manager) PreviewPlan(req PreviewRequest) (PreviewPlan, error) {
 		envPairs = append(envPairs, k+"="+v)
 	}
 	sort.Strings(envPairs)
+	for _, v := range cfg.Env {
+		if len(v) >= 3 {
+			plan.secrets = append(plan.secrets, v)
+		}
+	}
 	plan.Hash = hashPlan(plan, cfg.Port, cfg.AutoPort, envPairs, cfg.URL)
 	plan.env = append(envPairs, injected...)
 	for _, p := range plan.env {
@@ -417,6 +494,11 @@ type window struct {
 	state, err        string
 	since             time.Time
 	pageID            string
+	opened            time.Time // when the page was opened last
+	tries             int       // how often the page was opened for a blank result
+	ready             bool      // the page shows an address; only then it has a ws address and a live server
+	wasReady          bool
+	secrets           []string // env values, cut out of the error line
 }
 
 // previews is what the supervisor holds for the preview command. Only the supervisor loop touches it.
@@ -447,7 +529,7 @@ func (pv *previews) windows(wsPort int) []Window {
 	out := []Window{}
 	for _, w := range pv.list {
 		x := Window{Folder: w.folder, URL: w.url, Server: Server{Name: w.name, Port: w.srvPort, State: w.state, Error: w.err}}
-		if w.pageID != "" {
+		if w.pageID != "" && w.ready {
 			x.WS = fmt.Sprintf("ws://127.0.0.1:%d/devtools/page/%s", wsPort, w.pageID)
 		}
 		out = append(out, x)
@@ -477,9 +559,16 @@ func (pv *previews) stopAll(m Manager, wsPort int) {
 // open starts the server of a plan and registers its window. The page opens when the server listens.
 func (pv *previews) open(m Manager, plan PreviewPlan, wsPort int) error {
 	if i := pv.find(plan.Folder); i >= 0 { // one window per worktree: the old one goes first
+		oldPort := pv.list[i].srvPort
 		pv.close(m, i, wsPort)
+		for n := 0; oldPort > 0 && n < 25 && m.E.PortHolder != nil; n++ { // its port must be free for the new server
+			if taken, _ := m.E.PortHolder(oldPort); !taken {
+				break
+			}
+			m.E.Sleep(200 * time.Millisecond)
+		}
 	}
-	w := &window{folder: plan.Folder, name: plan.Config, url: plan.Address, state: "none", since: m.E.Now()}
+	w := &window{folder: plan.Folder, name: plan.Config, url: plan.Address, state: "none", since: m.E.Now(), secrets: plan.secrets}
 	if len(plan.Argv) > 0 {
 		if m.E.StartServer == nil {
 			return errors.New("no way to start a server here")
@@ -494,39 +583,134 @@ func (pv *previews) open(m Manager, plan PreviewPlan, wsPort int) error {
 		if err != nil {
 			return fmt.Errorf("the page did not open: %w", err)
 		}
-		w.pageID = id
+		w.pageID, w.opened, w.tries = id, m.E.Now(), 1
+	} else {
+		w.ready = true
 	}
 	pv.list = append(pv.list, w)
 	pv.dirty = true
 	return nil
 }
 
-// advance moves each starting server on: listening gives the page, an ended process or 60 s gives "failed".
+const (
+	pageReopenAfter = 15 * time.Second // a page that is still blank after this is closed and opened again
+	pageMaxTries    = 3
+)
+
+func blankURL(u string) bool { return u == "" || u == "about:blank" }
+
+// fail ends the life of a window with a reason. The line of the server comes first, with no env value in it.
+func (w *window) fail(msg string) {
+	w.state, w.err = "failed", msg
+}
+
+func (w *window) serverEnded(err error) {
+	line := ""
+	if el, ok := w.srv.(interface{ ErrLine() string }); ok {
+		line = el.ErrLine()
+	}
+	for _, s := range w.secrets {
+		line = strings.ReplaceAll(line, s, "***")
+	}
+	if line != "" {
+		w.fail(line)
+		return
+	}
+	w.fail("the server ended" + exitText(err))
+}
+
+// advance moves each window on: a listening server gives the page, a loaded page gives "live", an ended process or 60 s
+// gives "failed". A page that stays blank is opened again (blind check R1). Only the server of this window counts as the
+// listener, and only when 127.0.0.1 reaches it (R2, R4). A server that ends later fails the window (R6).
 func (pv *previews) advance(m Manager, wsPort int) {
 	for _, w := range pv.list {
-		if w.state != "starting" {
-			continue
+		before := w.state + w.err + w.pageID
+		if w.srv != nil && w.state != "failed" {
+			select {
+			case err := <-w.srv.Done():
+				w.serverEnded(err)
+			default:
+			}
 		}
-		select {
-		case err := <-w.srv.Done():
-			w.state, w.err, pv.dirty = "failed", "the server ended"+exitText(err), true
-			continue
-		default:
-		}
-		if taken, _ := m.E.PortHolder(w.srvPort); taken {
-			w.state, pv.dirty = "live", true
-			if m.E.OpenPage != nil {
-				if id, err := m.E.OpenPage(wsPort, w.url); err == nil {
-					w.pageID = id
+		if w.state == "starting" && w.pageID == "" && w.srv != nil {
+			switch pv.serverPort(m, w) {
+			case PortOurs:
+				if m.E.OpenPage != nil {
+					if id, err := m.E.OpenPage(wsPort, w.url); err == nil {
+						w.pageID, w.opened, w.tries = id, m.E.Now(), 1
+					} else {
+						w.fail("the page did not open: " + err.Error())
+					}
 				} else {
-					w.err = "the page did not open: " + err.Error()
+					w.ready = true
+				}
+			default:
+				if m.E.Now().Sub(w.since) > 60*time.Second {
+					w.srv.Kill()
+					switch pv.serverPort(m, w) {
+					case PortForeign:
+						w.fail(fmt.Sprintf("port %d is held by another program, not by the server", w.srvPort))
+					case PortNotLoopback:
+						w.fail("the server listens, but 127.0.0.1 does not reach it; let it listen on 127.0.0.1")
+					default:
+						w.fail("the server did not listen within 60 seconds")
+					}
 				}
 			}
-		} else if m.E.Now().Sub(w.since) > 60*time.Second {
-			w.state, w.err, pv.dirty = "failed", "the server did not listen within 60 seconds", true
-			w.srv.Kill()
+		}
+		if w.state != "failed" && w.pageID != "" && !w.ready {
+			pv.waitForPage(m, w, wsPort)
+		}
+		if w.ready && w.state == "starting" {
+			w.state = "live"
+		}
+		if before != w.state+w.err+w.pageID || w.ready != w.wasReady {
+			pv.dirty = true
+		}
+		w.wasReady = w.ready
+	}
+}
+
+func (pv *previews) serverPort(m Manager, w *window) PortState {
+	if m.E.ServerPort != nil {
+		return m.E.ServerPort(w.srvPort, w.srv.Pid())
+	}
+	if m.E.PortHolder != nil {
+		if taken, _ := m.E.PortHolder(w.srvPort); taken {
+			return PortOurs
 		}
 	}
+	return PortFree
+}
+
+// waitForPage marks a window ready when its page shows an address. A page that is blank for too long is opened again.
+func (pv *previews) waitForPage(m Manager, w *window, wsPort int) {
+	if m.E.PageURL != nil {
+		if u, err := m.E.PageURL(wsPort, w.pageID); err == nil && !blankURL(u) {
+			w.ready = true
+			return
+		}
+		if m.E.Now().Sub(w.opened) < pageReopenAfter {
+			return
+		}
+		if m.E.ClosePage != nil {
+			m.E.ClosePage(wsPort, w.pageID)
+		}
+		if w.tries >= pageMaxTries {
+			w.fail("the page stayed blank")
+			w.pageID = ""
+			return
+		}
+		id, err := m.E.OpenPage(wsPort, w.url)
+		if err != nil {
+			w.fail("the page did not open: " + err.Error())
+			w.pageID = ""
+			return
+		}
+		w.pageID, w.opened, w.tries = id, m.E.Now(), w.tries+1
+		return
+	}
+	w.ready = true
 }
 
 func exitText(err error) string {
@@ -565,4 +749,38 @@ func (pv *previews) handle(m Manager, r request, wsPort int) reply {
 func failReply(err error) reply {
 	var ref *RefusedError
 	return reply{msg: err.Error(), refused: errors.As(err, &ref)}
+}
+
+// urlPort is the port a url names, 0 when it names none.
+func urlPort(raw string) int {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return 0
+	}
+	n, _ := strconv.Atoi(u.Port())
+	return n
+}
+
+// moveURLPort puts newPort in a loopback url that names oldPort. Any other url stays as it is.
+func moveURLPort(raw string, oldPort, newPort int) (string, bool) {
+	u, err := url.Parse(raw)
+	if err != nil || oldPort == 0 || urlPort(raw) != oldPort {
+		return raw, false
+	}
+	switch u.Hostname() {
+	case "127.0.0.1", "localhost", "::1":
+		u.Host = net.JoinHostPort(u.Hostname(), strconv.Itoa(newPort))
+		return u.String(), true
+	}
+	return raw, false
+}
+
+// ownPreviewPort reports whether the running server of this worktree holds the port (blind check R5).
+func (m Manager) ownPreviewPort(folder string, port int) bool {
+	for _, w := range m.Status().Windows {
+		if folderKey(w.Folder) == folderKey(folder) && w.Server.Port == port {
+			return true
+		}
+	}
+	return false
 }

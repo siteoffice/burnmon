@@ -37,3 +37,9 @@ func killSupervisor(pid int) error {
 func detach(c *exec.Cmd, _ bool) { c.SysProcAttr = &syscall.SysProcAttr{Setsid: true} }
 
 func canRetryWithoutBreakaway(error) bool { return false }
+
+// A dev server stays in the group of the supervisor, so a kill of that group still ends it. Kill walks its children.
+// Built, not started, on the Mac.
+func prepareServer(c *exec.Cmd) {}
+
+func attachServer(c *exec.Cmd) func() { return nil }

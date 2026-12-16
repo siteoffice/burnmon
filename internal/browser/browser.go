@@ -95,7 +95,23 @@ type Env struct {
 	StartServer func(argv []string, cwd string, env []string) (Proc, error) // Kill ends the server and its children
 	OpenPage    func(port int, url string) (id string, err error)           // a new hidden window on the Chrome at port
 	ClosePage   func(port int, id string) error
+
+	// ServerPort says who holds the port of a dev server started as process rootPid (blind check R2 and R4). Nil: the
+	// answer of PortHolder is taken as "ours".
+	ServerPort func(port, rootPid int) PortState
+	// PageURL is the address a page shows now. Nil: every page counts as loaded (blind check R1).
+	PageURL func(port int, id string) (string, error)
 }
+
+// PortState is the answer of Env.ServerPort.
+type PortState int
+
+const (
+	PortFree        PortState = iota // nothing listens
+	PortForeign                      // a program outside the process tree of the server listens
+	PortNotLoopback                  // the server listens, but 127.0.0.1 does not reach it
+	PortOurs                         // the server listens and 127.0.0.1 reaches it
+)
 
 // Paths are the files of contract section 2.
 type Paths struct{ Home string }

@@ -148,7 +148,7 @@ func runBrowser(args []string, stdout, stderr io.Writer, d deps) int {
 			refused = err.Error()
 		}
 	}
-	browserAuditAct(stderr, d, sub, code, refused)
+	browserAuditAct(stderr, d, sub, "", code, refused)
 	return code
 }
 
@@ -244,7 +244,7 @@ parsed:
 			refused = err.Error()
 		}
 	}
-	browserAuditAct(stderr, d, sub, code, refused)
+	browserAuditAct(stderr, d, sub, folder, code, refused)
 	return code
 }
 
@@ -260,8 +260,9 @@ func browserExit(err error) int {
 	return exitFailed
 }
 
-// browserAuditAct writes the one audit line of a confirmed act: the control and the exit code. Nothing else.
-func browserAuditAct(stderr io.Writer, d deps, sub string, code int, refused string) {
+// browserAuditAct writes the one audit line of a confirmed act: the control, the worktree for a preview and the exit
+// code. Nothing else.
+func browserAuditAct(stderr io.Writer, d deps, sub, target string, code int, refused string) {
 	if d.audit == nil {
 		return
 	}
@@ -272,7 +273,7 @@ func browserAuditAct(stderr io.Writer, d deps, sub string, code int, refused str
 		return
 	}
 	defer af.Close()
-	line := controls.AuditLine{Time: env.Now().UTC().Format("2006-01-02T15:04:05Z"), Control: "browser." + sub,
+	line := controls.AuditLine{Time: env.Now().UTC().Format("2006-01-02T15:04:05Z"), Control: "browser." + sub, Target: target,
 		Command: "znd browser " + sub + " --yes", ExitCode: code, Refused: refused}
 	if err := controls.WriteAudit(af, line); err != nil {
 		fmt.Fprintln(stderr, "the audit line cannot be written: "+err.Error())

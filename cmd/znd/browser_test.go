@@ -308,3 +308,19 @@ func TestBrowserUsageNamesPreview(t *testing.T) {
 		}
 	}
 }
+
+// R8 of the blind check: the audit line of a preview names the worktree as its target.
+func TestBrowserPreviewAuditNamesTheWorktreeAsTarget(t *testing.T) {
+	r := newBrowserRig(t)
+	r.do("preview", "--folder", `C:\w`, "--yes", "--seen", "h", "--config", "web")
+	r.do("preview-stop", "--folder", `C:\w`, "--yes")
+	l := r.auditLines()
+	if len(l) != 2 {
+		t.Fatalf("audit %q", l)
+	}
+	for _, line := range l {
+		if !strings.Contains(line, `"target":"C:\\w"`) {
+			t.Errorf("no target: %s", line)
+		}
+	}
+}
