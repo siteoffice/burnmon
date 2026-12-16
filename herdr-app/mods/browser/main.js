@@ -266,6 +266,11 @@ function actArgv(rules, kind, a) {
   return base.concat(tail, seen);
 }
 
+// addressOk: the address field takes http and https with a host, nothing else.
+function addressOk(text) {
+  return /^https?:\/\/[^\s\/?#]+/i.test(String(text || "").trim());
+}
+
 // parsePlan: the JSON of `preview --dry-run`.
 function parsePlan(text) {
   const d = parseJson(text);
@@ -1077,7 +1082,14 @@ export default class ZndBrowser extends View {
     const w = r.words;
     const open = (e, cx) => {
       const v = this.addr ? String(this.addr.value() || "").trim() : "";
-      if (v) this.ask("address", { folder: folder, url: v }, cx);
+      if (!v) return;
+      if (!addressOk(v)) {
+        this.message = w.bad_address;
+        cx.notify();
+        return;
+      }
+      this.message = "";
+      this.ask("address", { folder: folder, url: v }, cx);
     };
     return h_flex().h(r.grid.row + r.grid.gap).flex_none().w_full().gap(r.grid.gap).items_center()
       .child(this.label(w.address_label))

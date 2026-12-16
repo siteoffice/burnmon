@@ -68,6 +68,7 @@
     "choose": "Choose a configuration:",
     "address_hint": "address, http or https",
     "address_label": "ADDRESS",
+    "bad_address": "Only http and https addresses open here.",
     "worktrees": "WORKTREES",
     "empty": "No browser runs. Start preview opens the build of {name}.",
     "empty_no_worktree": "No browser runs. Open a terminal in a worktree, then Start preview.",

@@ -6,6 +6,7 @@ package browserpanel
 // cut out and run. The class that draws is checked by source and by the render driver in internal\modrender.
 
 import (
+	"burnmon/internal/settings"
 	"burnmon/internal/testexec"
 	"encoding/json"
 	"os"
@@ -252,6 +253,88 @@ out.paramsWide = screencastParams(rules, 1500.7);
 	}
 	if !strings.Contains(j(m, "params"), `"maxWidth":900`) || !strings.Contains(j(m, "paramsWide"), `"maxWidth":1500`) || !strings.Contains(j(m, "params"), `"format":"jpeg"`) {
 		t.Errorf("the page is drawn at the width of the part, at least 900: %s %s", j(m, "params"), j(m, "paramsWide"))
+	}
+}
+
+// At zoom 1.25 Herdr reports the area and the click in logical pixels that are 1.25 times smaller. The same spot of
+// the picture must give the same spot in the page at both zooms.
+func TestPositionScalingAtZoomOneAndOneQuarter(t *testing.T) {
+	m := runJS(t, `
+const page = { w: 1280, h: 720 };
+const z = 1.25;
+const at = (zoom, x, y) => scalePoint({ x: x / zoom, y: y / zoom }, { w: 800 / zoom, h: 500 / zoom }, page);
+out.centre1 = at(1, 400, 250);
+out.centre125 = at(z, 400, 250);
+out.corner1 = at(1, 200, 125);
+out.corner125 = at(z, 200, 125);
+out.margin125 = at(z, 100, 5);
+out.size1 = pictureSize({ w: 800, h: 500 }, page);
+out.size125 = pictureSize({ w: 800 / z, h: 500 / z }, page);
+`)
+	if j(m, "centre1") != `{"x":640,"y":360}` || j(m, "centre1") != j(m, "centre125") {
+		t.Errorf("centre: zoom 1 %s, zoom 1.25 %s", j(m, "centre1"), j(m, "centre125"))
+	}
+	if j(m, "corner1") != j(m, "corner125") || j(m, "corner1") == "null" {
+		t.Errorf("corner: zoom 1 %s, zoom 1.25 %s", j(m, "corner1"), j(m, "corner125"))
+	}
+	if j(m, "margin125") != "null" {
+		t.Errorf("a position in the margin gives null at zoom 1.25: %s", j(m, "margin125"))
+	}
+	if j(m, "size1") != `{"h":500,"w":800}` && j(m, "size1") != `{"h":450,"w":800}` {
+		t.Errorf("picture size at zoom 1: %s", j(m, "size1"))
+	}
+	if j(m, "size125") != `{"h":360,"w":640}` {
+		t.Errorf("picture size at zoom 1.25: %s", j(m, "size125"))
+	}
+}
+
+// The key and the values of rules.json are the ones of the one settings table, so the Settings page and the panel
+// cannot drift apart.
+func TestBrowserFpsSettingMatchesTable(t *testing.T) {
+	raw, err := os.ReadFile("rules.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rules struct {
+		Setting    string         `json:"setting"`
+		FpsDefault string         `json:"fps_default"`
+		Fps        map[string]int `json:"fps"`
+	}
+	if err := json.Unmarshal(raw, &rules); err != nil {
+		t.Fatal(err)
+	}
+	s, ok := settings.Find(rules.Setting)
+	if !ok || s.Key != "browser_fps" {
+		t.Fatalf("setting %q is not in the table", rules.Setting)
+	}
+	if s.Default != rules.FpsDefault || len(s.Values) != len(rules.Fps) {
+		t.Errorf("default %q values %d against rules %q %d", s.Default, len(s.Values), rules.FpsDefault, len(rules.Fps))
+	}
+	for _, v := range s.Values {
+		if rules.Fps[v.Value] <= 0 {
+			t.Errorf("value %q has no frame limit in rules.json", v.Value)
+		}
+	}
+	m := runJS(t, `
+out.five = limitFor(rules, "5", false);
+out.fifteen = limitFor(rules, "15", false);
+out.max = limitFor(rules, "max", false);
+out.none = limitFor(rules, undefined, false);
+out.junk = limitFor(rules, "7", false);
+`)
+	if j(m, "five") != "5" || j(m, "fifteen") != "15" || j(m, "max") != "60" || j(m, "none") != "15" || j(m, "junk") != "15" {
+		t.Errorf("limits: %v", m)
+	}
+}
+
+// The address field takes http and https only. Anything else is refused in the panel, before znd is asked.
+func TestAddressFieldTakesHttpAndHttpsOnly(t *testing.T) {
+	m := runJS(t, `
+out.ok = ["http://127.0.0.1:5173/", "https://example.com", " https://example.com/a?b=1 "].map(addressOk);
+out.bad = ["file:///C:/x", "javascript:alert(1)", "ftp://example.com", "example.com", "", "chrome://settings", "http://"].map(addressOk);
+`)
+	if j(m, "ok") != "[true,true,true]" || j(m, "bad") != "[false,false,false,false,false,false,false]" {
+		t.Errorf("address check: ok %s bad %s", j(m, "ok"), j(m, "bad"))
 	}
 }
 
