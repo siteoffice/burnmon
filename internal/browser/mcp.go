@@ -19,6 +19,14 @@ func MCPArgs(profile string) []string {
 		"--no-category-emulation", "--autoConnect", "--userDataDir", profile, "--idleTimeout", "5m"}
 }
 
+// MCPEnv is added to the environment of the control server. It asks the npm registry for news once a day by a
+// process of its own unless this is set (blind check R5); the spec says it runs the fixed version and makes no
+// other network call.
+func MCPEnv() []string { return []string{"CHROME_DEVTOOLS_MCP_NO_UPDATE_CHECKS=1"} }
+
+// InstallEnv is added to the environment of the one-time install: npm keeps its update notice to itself too.
+func InstallEnv() []string { return []string{"NPM_CONFIG_UPDATE_NOTIFIER=false"} }
+
 // InstallArgv runs npm-cli.js with node, not npm.cmd, so no cmd.exe is started (contract section 6).
 func InstallArgv(node, npmCli, dir string) []string {
 	return []string{node, npmCli, "install", "chrome-devtools-mcp@" + MCPVersion, "--prefix", dir, "--ignore-scripts",
@@ -82,7 +90,7 @@ func (m Manager) MCP(in io.Reader, out, errw io.Writer) (int, error) {
 		}
 		fmt.Fprintln(errw, "fetching chrome-devtools-mcp "+MCPVersion+" once")
 		os.MkdirAll(p.MCPDir(), 0o755)
-		if code, err := m.E.Run(InstallArgv(m.E.Node, npm, p.MCPDir()), nil, errw, errw); err != nil || code != 0 {
+		if code, err := m.E.Run(InstallArgv(m.E.Node, npm, p.MCPDir()), InstallEnv(), nil, errw, errw); err != nil || code != 0 {
 			return 0, fmt.Errorf("the install of chrome-devtools-mcp %s failed (exit %d, %v)", MCPVersion, code, err)
 		}
 		js, err = ResolveMCP(p.MCPDir())
@@ -93,7 +101,7 @@ func (m Manager) MCP(in io.Reader, out, errw io.Writer) (int, error) {
 	pid := m.E.Pid()
 	sf := filepath.Join(p.Sessions(), fmt.Sprintf("%d.json", pid))
 	os.MkdirAll(p.Sessions(), 0o755)
-	os.WriteFile(sf, []byte(fmt.Sprintf(`{"pid":%d,"started_utc":%q}`, pid, m.E.Now().UTC().Format("2006-01-02T15:04:05Z"))), 0o644)
+	os.WriteFile(sf, []byte(fmt.Sprintf(`{"pid":%d,"ident":%q,"started_utc":%q}`, pid, m.ident(pid), m.E.Now().UTC().Format("2006-01-02T15:04:05Z"))), 0o644)
 	defer os.Remove(sf)
-	return m.E.Run(append([]string{m.E.Node, js}, MCPArgs(p.Profile())...), in, out, errw)
+	return m.E.Run(append([]string{m.E.Node, js}, MCPArgs(p.Profile())...), MCPEnv(), in, out, errw)
 }

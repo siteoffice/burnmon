@@ -3,15 +3,36 @@
 package browser
 
 import (
+	"os"
 	"os/exec"
 	"syscall"
 )
 
-// MakeJob puts the calling process in its own process group; Kill of a group ends Chrome and the dev servers.
+// MakeJob makes the calling process the leader of a process group. The supervisor started by detach is a session
+// leader already, and the system refuses Setpgid for a session leader, so then the group exists and nothing is
+// done (blind check R8). Chrome and the dev servers stay in this group, and killSupervisor ends the group.
 // Built, not started, on the Mac.
-func MakeJob() error { return syscall.Setpgid(0, 0) }
+func MakeJob() error {
+	if sid, err := syscall.Getsid(0); err == nil && sid == os.Getpid() {
+		return nil
+	}
+	return syscall.Setpgid(0, 0)
+}
 
-func hide(c *exec.Cmd) { c.SysProcAttr = &syscall.SysProcAttr{Setpgid: true} }
+// hide leaves the child in the group of its parent, so a kill of the group ends it too.
+func hide(c *exec.Cmd) {}
+
+// killSupervisor ends the group of the supervisor: the supervisor, Chrome and the dev servers.
+func killSupervisor(pid int) error {
+	if err := syscall.Kill(-pid, syscall.SIGKILL); err == nil {
+		return nil
+	}
+	p, err := os.FindProcess(pid)
+	if err != nil {
+		return err
+	}
+	return p.Kill()
+}
 
 func detach(c *exec.Cmd, _ bool) { c.SysProcAttr = &syscall.SysProcAttr{Setsid: true} }
 

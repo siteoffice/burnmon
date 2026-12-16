@@ -7,6 +7,7 @@ package browser
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -202,10 +203,11 @@ func newMgr(t *testing.T) (*Manager, *fake) {
 		ChromeCandidates: []string{f.chrome},
 		Spawn:            f.spawn, Kill: f.kill, StartChrome: f.startChrome, Job: func() error { f.jobs++; return nil },
 		HerdrRunning: func() bool { return f.herdr }, Targets: f.targets, MemoryMB: func(int) int { return 321 },
-		Pid: func() int { return 7 },
+		Pid: func() int { return 7 }, Identity: f.identity,
 	}}
 	f.m = m
 	f.herdr = true
+	f.alive[7] = true
 	return m, f
 }
 
@@ -228,6 +230,20 @@ type fake struct {
 	sleeps      int
 	onSleep     func(n int)
 	noChrome    bool
+	reused      map[int]string // pid -> identity of a program that got the number after the supervisor died
+	targetErr   error
+	beforeKill  func()
+}
+
+// identity is the fake of "when did this process start and which program is it": a dead pid has none.
+func (f *fake) identity(pid int) string {
+	if id, ok := f.reused[pid]; ok {
+		return id
+	}
+	if f.alive[pid] {
+		return fmt.Sprintf("id-%d", pid)
+	}
+	return ""
 }
 
 func (f *fake) sleep(d time.Duration) {
@@ -274,6 +290,9 @@ type fakeProc struct {
 func (p *fakeProc) Pid() int           { return 555 }
 func (p *fakeProc) Done() <-chan error { return p.done }
 func (p *fakeProc) Kill() error {
+	if p.f.beforeKill != nil {
+		p.f.beforeKill()
+	}
 	p.f.killed = append(p.f.killed, 555)
 	select {
 	case p.done <- nil:
@@ -291,7 +310,12 @@ func (f *fake) startChrome(argv []string) (Proc, error) {
 	return &fakeProc{f: f, done: f.chromeDone}, nil
 }
 
-func (f *fake) targets(port int) (int, int, error) { return 1, f.attached, nil }
+func (f *fake) targets(port int) (int, int, error) {
+	if f.targetErr != nil {
+		return 0, 0, f.targetErr
+	}
+	return 1, f.attached, nil
+}
 
 func TestStatusOffWithoutState(t *testing.T) {
 	m, _ := newMgr(t)
@@ -312,7 +336,7 @@ func TestStatusOffWithoutState(t *testing.T) {
 
 func TestStatusDeadSupervisorIsOffAndSessionsCount(t *testing.T) {
 	m, f := newMgr(t)
-	writeState(m.E.paths().State(), stateFile{Status: Status{Schema: 1, State: "live", Port: 1234}, Pid: 42})
+	writeState(m.E.paths().State(), stateFile{Status: Status{Schema: 1, State: "live", Port: 1234}, Pid: 42, Ident: "id-42"})
 	if st := m.Status(); st.State != "off" {
 		t.Errorf("dead supervisor: %s", st.State)
 	}
@@ -321,8 +345,8 @@ func TestStatusDeadSupervisorIsOffAndSessionsCount(t *testing.T) {
 		t.Errorf("live supervisor: %+v", st)
 	}
 	sd := m.E.paths().Sessions()
-	writeJSON(t, filepath.Join(sd, "900.json"), `{}`)
-	writeJSON(t, filepath.Join(sd, "901.json"), `{}`)
+	writeJSON(t, filepath.Join(sd, "900.json"), `{"pid":900,"ident":"id-900"}`)
+	writeJSON(t, filepath.Join(sd, "901.json"), `{"pid":901,"ident":"id-901"}`)
 	f.alive[900] = true
 	if st := m.Status(); st.Sessions != 1 {
 		t.Errorf("sessions %d, want 1 (a dead pid does not count)", st.Sessions)
@@ -351,7 +375,7 @@ func TestStartRefusals(t *testing.T) {
 func TestStartSpawnsOnceAndSecondStartChangesNothing(t *testing.T) {
 	m, f := newMgr(t)
 	f.spawnWrites = func(pid int) {
-		writeState(m.E.paths().State(), stateFile{Status: Status{Schema: 1, State: "live", Port: 4000}, Pid: pid})
+		writeState(m.E.paths().State(), stateFile{Status: Status{Schema: 1, State: "live", Port: 4000}, Pid: pid, Ident: fmt.Sprintf("id-%d", pid)})
 	}
 	st, err := m.Start()
 	if err != nil || st.State != "live" || len(f.spawned) != 1 {
@@ -528,7 +552,7 @@ func TestServeReportsChromeEndingByItself(t *testing.T) {
 func TestStopWritesRequestThenKillsIfNoReply(t *testing.T) {
 	m, f := newMgr(t)
 	p := m.E.paths()
-	writeState(p.State(), stateFile{Status: Status{Schema: 1, State: "live", Port: 1}, Pid: 42})
+	writeState(p.State(), stateFile{Status: Status{Schema: 1, State: "live", Port: 1}, Pid: 42, Ident: "id-42"})
 	f.alive[42] = true
 	// the supervisor answers at the second sleep
 	f.onSleep = func(n int) {
@@ -550,7 +574,7 @@ func TestStopWritesRequestThenKillsIfNoReply(t *testing.T) {
 	}
 	// no answer: kill after the wait
 	m2, f2 := newMgr(t)
-	writeState(m2.E.paths().State(), stateFile{Status: Status{Schema: 1, State: "live", Port: 1}, Pid: 43})
+	writeState(m2.E.paths().State(), stateFile{Status: Status{Schema: 1, State: "live", Port: 1}, Pid: 43, Ident: "id-43"})
 	f2.alive[43] = true
 	if err := m2.Stop(); err != nil {
 		t.Fatal(err)

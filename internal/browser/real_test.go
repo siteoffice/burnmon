@@ -4,6 +4,7 @@ package browser
 // the real node. They skip when Chrome or node is not found, and they end all they started.
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	gnet "github.com/shirou/gopsutil/v4/net"
 	"github.com/shirou/gopsutil/v4/process"
 
 	"burnmon/internal/testexec"
@@ -202,4 +204,87 @@ loop:
 	if _, err := os.Stat(js); err != nil {
 		t.Errorf("bin file missing: %v", err)
 	}
+}
+
+// chromeNetwork starts a real headless Chrome with the given arguments on a temporary profile, lets it sit on
+// about:blank, and lists what its processes do on the network: a connection to an address that is not loopback, and
+// a socket that listens on more than loopback (blind check R6).
+func chromeNetwork(t *testing.T, args func(profile string) []string, wait time.Duration) []string {
+	t.Helper()
+	env := RealEnv(t.TempDir(), true)
+	chrome := FindChrome(env.ChromeCandidates, env.Exists)
+	if chrome == "" {
+		t.Skip("Chrome not found")
+	}
+	profile := filepath.Join(t.TempDir(), "profile")
+	proc, err := env.StartChrome(append([]string{chrome}, args(profile)...))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		proc.Kill()
+		select {
+		case <-proc.Done():
+		case <-time.After(20 * time.Second):
+		}
+		for i := 0; i < 90 && profileProcs(profile) > 0; i++ {
+			time.Sleep(time.Second)
+		}
+	})
+	for i := 0; i < 300 && readPortFile(filepath.Join(profile, "DevToolsActivePort")) == 0; i++ {
+		time.Sleep(100 * time.Millisecond)
+	}
+	time.Sleep(wait)
+	var found []string
+	ps, _ := process.Processes()
+	for _, pr := range ps {
+		if c, err := pr.Cmdline(); err != nil || !strings.Contains(c, profile) {
+			continue
+		}
+		conns, _ := gnet.ConnectionsPid("all", pr.Pid)
+		for _, c := range conns {
+			remote := c.Raddr.IP
+			if remote != "" && remote != "127.0.0.1" && remote != "::1" && remote != "0.0.0.0" && remote != "::" {
+				found = append(found, fmt.Sprintf("connects: pid %d to %s:%d", pr.Pid, remote, c.Raddr.Port))
+			}
+			local := c.Laddr.IP
+			if (c.Status == "LISTEN" || c.Type == 2) && local != "" && local != "127.0.0.1" && local != "::1" {
+				found = append(found, fmt.Sprintf("pid %d listens on %s:%d (type %d)", pr.Pid, local, c.Laddr.Port, c.Type))
+			}
+		}
+	}
+	return found
+}
+
+// With the flags of ChromeArgs, a blank page opens no socket that listens beyond loopback (measured fix of R6: the
+// baseline had UDP sockets on 0.0.0.0, two of them on port 5353). A few connections to addresses of Google on port 443
+// remain after two rounds of flags; they are logged here and named in ChromeArgs, not failed on.
+func TestRealChromeBlankPageStaysQuiet(t *testing.T) {
+	var listens, connects []string
+	for _, f := range chromeNetwork(t, ChromeArgs, 25*time.Second) {
+		if strings.HasPrefix(f, "connects:") {
+			connects = append(connects, f)
+		} else {
+			listens = append(listens, f)
+		}
+	}
+	if len(listens) > 0 {
+		t.Errorf("a socket listens beyond loopback:\n%s", strings.Join(listens, "\n"))
+	}
+	t.Logf("outside connections that remain: %d\n%s", len(connects), strings.Join(connects, "\n"))
+}
+
+// The baseline: the argument list of commit ec33003, before the repair. It documents what R6 measured. Set
+// ZND_BROWSER_BASELINE=1 to run it; it is expected to find connections, so it only logs.
+func TestRealChromeBaselineFlagsAreNoisy(t *testing.T) {
+	if os.Getenv("ZND_BROWSER_BASELINE") == "" {
+		t.Skip("baseline probe: set ZND_BROWSER_BASELINE=1")
+	}
+	old := func(profile string) []string {
+		return []string{"--headless=new", "--remote-debugging-port=0", "--remote-debugging-address=127.0.0.1", "--user-data-dir=" + profile,
+			"--no-first-run", "--no-default-browser-check", "--disable-sync", "--disable-background-networking", "--disable-component-update",
+			"--disable-default-apps", "--password-store=basic", "--use-mock-keychain", "--window-size=1280,800", "about:blank"}
+	}
+	got := chromeNetwork(t, old, 25*time.Second)
+	t.Logf("baseline: %d findings\n%s", len(got), strings.Join(got, "\n"))
 }

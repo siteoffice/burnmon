@@ -2,9 +2,11 @@ package browser
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -42,30 +44,21 @@ func (p *realProc) Kill() error        { return p.cmd.Process.Kill() }
 // RealEnv is the environment of this laptop. noJob leaves the calling process out of the job (tests).
 func RealEnv(home string, noJob bool) Env {
 	self, _ := os.Executable()
-	node, _ := exec.LookPath("node")
-	if node != "" {
-		if abs, err := filepath.Abs(node); err == nil {
-			node = abs
-		}
-	}
+	node := findNode(exec.LookPath, runtime.GOOS)
 	e := Env{
 		Home: home, Self: self, Node: node, Now: time.Now, Sleep: time.Sleep,
 		Exists: func(p string) bool { _, err := os.Stat(p); return err == nil },
-		Alive:  pidAlive, Pid: os.Getpid,
+		Alive:  pidAlive, Pid: os.Getpid, Identity: processIdentity,
 		ChromeCandidates: DefaultChromeCandidates(runtime.GOOS, os.Getenv),
-		Kill: func(pid int) error {
-			p, err := os.FindProcess(pid)
-			if err != nil {
-				return err
-			}
-			return p.Kill()
-		},
-		HerdrRunning: herdrRunning,
-		Targets:      QueryTargets,
-		MemoryMB:     treeMemoryMB,
+		Kill:             killSupervisor,
+		HerdrRunning:     herdrRunning,
+		Targets:          QueryTargets,
+		MemoryMB:         treeMemoryMB,
 		Spawn: func(argv []string) (int, error) {
+			os.MkdirAll(home, 0o755)
 			for _, breakaway := range []bool{true, false} {
 				c := exec.Command(argv[0], argv[1:]...)
+				c.Dir = home // not the folder of the caller: that folder could not be renamed or removed while the browser runs
 				detach(c, breakaway)
 				if err := c.Start(); err != nil {
 					if breakaway && canRetryWithoutBreakaway(err) {
@@ -89,8 +82,9 @@ func RealEnv(home string, noJob bool) Env {
 			go func() { p.done <- c.Wait() }()
 			return p, nil
 		},
-		Run: func(argv []string, in io.Reader, out, errw io.Writer) (int, error) {
+		Run: func(argv, env []string, in io.Reader, out, errw io.Writer) (int, error) {
 			c := exec.Command(argv[0], argv[1:]...)
+			c.Env = append(os.Environ(), env...)
 			c.Stdin, c.Stdout, c.Stderr = in, out, errw
 			err := c.Run()
 			var ee *exec.ExitError
@@ -107,6 +101,38 @@ func RealEnv(home string, noJob bool) Env {
 		e.Job = MakeJob
 	}
 	return e
+}
+
+// findNode returns the absolute path of node, or "" when it cannot be trusted. Go looks in the current folder first
+// and then returns the error ErrDot with the path: that is a program of the folder, not of the machine, so any
+// error means "not found". On Windows only a file called node.exe counts, never node.cmd (blind check S1).
+func findNode(look func(string) (string, error), goos string) string {
+	p, err := look("node")
+	if err != nil || p == "" {
+		return ""
+	}
+	abs, err := filepath.Abs(p)
+	if err != nil {
+		return ""
+	}
+	if goos == "windows" && !strings.EqualFold(path.Base(filepath.ToSlash(abs)), "node.exe") {
+		return ""
+	}
+	return abs
+}
+
+// processIdentity is the start time and the program of a process, "" when it does not run or cannot be read.
+func processIdentity(pid int) string {
+	p, err := process.NewProcess(int32(pid))
+	if err != nil {
+		return ""
+	}
+	ct, err := p.CreateTime()
+	if err != nil {
+		return ""
+	}
+	exe, _ := p.Exe()
+	return fmt.Sprintf("%d|%s", ct, strings.ToLower(exe))
 }
 
 func pidAlive(pid int) bool {

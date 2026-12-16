@@ -3,6 +3,7 @@
 package browser
 
 import (
+	"os"
 	"os/exec"
 	"syscall"
 	"unsafe"
@@ -24,6 +25,15 @@ func MakeJob() error {
 		return err
 	}
 	return windows.AssignProcessToJobObject(h, windows.CurrentProcess())
+}
+
+// killSupervisor ends the supervisor; its job ends Chrome and the dev servers with it.
+func killSupervisor(pid int) error {
+	p, err := os.FindProcess(pid)
+	if err != nil {
+		return err
+	}
+	return p.Kill()
 }
 
 const (

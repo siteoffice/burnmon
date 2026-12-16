@@ -47,10 +47,12 @@ type Server struct {
 	Error string `json:"error"`
 }
 
-// stateFile is state.json: the status plus the pid of the supervisor that wrote it.
+// stateFile is state.json: the status plus the pid of the supervisor that wrote it and its identity (start time
+// and program), so a program that later gets the same number is not taken for the supervisor.
 type stateFile struct {
 	Status
-	Pid int `json:"pid"`
+	Pid   int    `json:"pid"`
+	Ident string `json:"ident"`
 }
 
 // RefusedError is a precondition that is not met (exit 5 in znd).
@@ -74,6 +76,7 @@ type Env struct {
 	Sleep            func(time.Duration)
 	Exists           func(path string) bool
 	Alive            func(pid int) bool
+	Identity         func(pid int) string // start time and program of a process; "" when it does not run; nil in old tests
 	Pid              func() int
 	ChromeCandidates []string
 	Spawn            func(argv []string) (pid int, err error)
@@ -83,7 +86,7 @@ type Env struct {
 	HerdrRunning     func() bool
 	Targets          func(port int) (pages, attached int, err error)
 	MemoryMB         func(pid int) int
-	Run              func(argv []string, in io.Reader, out, errw io.Writer) (int, error)
+	Run              func(argv, env []string, in io.Reader, out, errw io.Writer) (int, error) // env is added to the environment
 }
 
 // Paths are the files of contract section 2.
@@ -145,6 +148,90 @@ func CheckLoopbackURL(raw string) error {
 	return nil
 }
 
+// ident is the identity of a process, "" when none can be read.
+func (m Manager) ident(pid int) string {
+	if m.E.Identity == nil {
+		return ""
+	}
+	return m.E.Identity(pid)
+}
+
+// running reports whether the process with this number is still the one that wrote the identity. A program that
+// got the number of a dead supervisor has another start time, so it is not taken for it (blind check S3).
+func (m Manager) running(pid int, ident string) bool {
+	if pid <= 0 {
+		return false
+	}
+	if m.E.Identity == nil {
+		return m.E.Alive(pid)
+	}
+	return ident != "" && m.E.Identity(pid) == ident
+}
+
+func (m Manager) lockFile() string { return filepath.Join(m.E.Home, "supervisor.lock") }
+
+// readLock reads the pid and identity of the supervisor that holds the lock.
+func (m Manager) readLock() (int, string, bool) {
+	b, err := os.ReadFile(m.lockFile())
+	if err != nil {
+		return 0, "", false
+	}
+	parts := strings.SplitN(string(b), "\n", 2)
+	var pid int
+	if _, err := fmt.Sscanf(strings.TrimSpace(parts[0]), "%d", &pid); err != nil || pid <= 0 {
+		return 0, "", false
+	}
+	id := ""
+	if len(parts) == 2 {
+		id = strings.TrimSpace(parts[1])
+	}
+	return pid, id, true
+}
+
+// takeLock makes this process the only supervisor. A lock of a dead owner is taken over. It is the first thing
+// Serve does, before it touches any other file (blind check S2).
+func (m Manager) takeLock(pid int, ident string) (func(), bool) {
+	if err := os.MkdirAll(m.E.Home, 0o755); err != nil {
+		return nil, false
+	}
+	path := m.lockFile()
+	body := fmt.Sprintf("%d\n%s", pid, ident)
+	for i := 0; i < 3; i++ {
+		f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+		if err == nil {
+			f.WriteString(body)
+			f.Close()
+			return func() {
+				if cur, err := os.ReadFile(path); err == nil && string(cur) == body {
+					os.Remove(path)
+				}
+			}, true
+		}
+		opid, oident, ok := m.readLock()
+		if !ok { // a lock that is just being written looks empty for a moment
+			m.E.Sleep(100 * time.Millisecond)
+			opid, oident, ok = m.readLock()
+		}
+		if ok && opid != pid && m.running(opid, oident) {
+			return nil, false
+		}
+		os.Remove(path)
+	}
+	return nil, false
+}
+
+// supervisor finds the living supervisor: the owner of the lock, else the writer of a live or starting state.
+func (m Manager) supervisor() (int, string, bool) {
+	if pid, id, ok := m.readLock(); ok && m.running(pid, id) {
+		return pid, id, true
+	}
+	var sf stateFile
+	if readJSONFile(m.E.paths().State(), &sf) == nil && (sf.State == "live" || sf.State == "starting") && m.running(sf.Pid, sf.Ident) {
+		return sf.Pid, sf.Ident, true
+	}
+	return 0, "", false
+}
+
 // Status reads state.json. A live or starting state whose supervisor is gone counts as off.
 func (m Manager) Status() Status {
 	p := m.E.paths()
@@ -152,7 +239,7 @@ func (m Manager) Status() Status {
 	st := Status{Schema: 1, State: "off", Windows: []Window{}}
 	if err := readJSONFile(p.State(), &sf); err == nil {
 		st = sf.Status
-		if (st.State == "live" || st.State == "starting") && !m.E.Alive(sf.Pid) {
+		if (st.State == "live" || st.State == "starting") && !m.running(sf.Pid, sf.Ident) {
 			st = Status{Schema: 1, State: "off"}
 		}
 	}
@@ -160,21 +247,36 @@ func (m Manager) Status() Status {
 	if st.Windows == nil {
 		st.Windows = []Window{}
 	}
-	st.Sessions = CountSessions(p.Sessions(), m.E.Alive)
+	st.Sessions = m.countSessions()
 	return st
 }
 
-// CountSessions counts the sessions/<pid>.json files whose pid still runs.
-func CountSessions(dir string, alive func(int) bool) int {
-	ents, _ := os.ReadDir(dir)
+// countSessions counts the sessions/<pid>.json files whose process still is the one that wrote them.
+func (m Manager) countSessions() int {
+	ents, _ := os.ReadDir(m.E.paths().Sessions())
 	n := 0
 	for _, e := range ents {
-		var pid int
-		if _, err := fmt.Sscanf(strings.TrimSuffix(e.Name(), ".json"), "%d", &pid); err == nil && pid > 0 && alive(pid) {
+		var s struct {
+			Pid   int    `json:"pid"`
+			Ident string `json:"ident"`
+		}
+		if readJSONFile(filepath.Join(m.E.paths().Sessions(), e.Name()), &s) != nil || s.Pid <= 0 {
+			continue
+		}
+		if m.running(s.Pid, s.Ident) {
 			n++
 		}
 	}
 	return n
+}
+
+// writeAtomic writes through a temp file and a rename, so a reader never sees half a file.
+func writeAtomic(path string, b []byte) error {
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
 }
 
 func (m Manager) chrome() (string, error) {
@@ -185,6 +287,7 @@ func (m Manager) chrome() (string, error) {
 	return c, nil
 }
 
+// preflight finds Chrome and refuses a profile that holds an account. Start and Serve both run it.
 func (m Manager) preflight() (string, error) {
 	c, err := m.chrome()
 	if err != nil {
@@ -227,7 +330,7 @@ func (m Manager) Start() (Status, error) {
 	deadline := m.E.Now().Add(30 * time.Second)
 	for {
 		var sf stateFile
-		if readJSONFile(m.E.paths().State(), &sf) == nil && sf.Pid == pid {
+		if readJSONFile(m.E.paths().State(), &sf) == nil && (sf.Pid == pid || m.running(sf.Pid, sf.Ident)) {
 			switch sf.State {
 			case "live":
 				return m.Status(), nil
@@ -236,7 +339,10 @@ func (m Manager) Start() (Status, error) {
 			}
 		}
 		if !m.E.Alive(pid) {
-			return Status{}, errors.New("the supervisor ended before it reported")
+			// a second start: its supervisor left at once because another one runs, so wait for that one
+			if _, _, other := m.supervisor(); !other {
+				return Status{}, errors.New("the supervisor ended before it reported")
+			}
 		}
 		if !m.E.Now().Before(deadline) {
 			return Status{}, errors.New("the browser did not report live within 30 seconds")
@@ -249,14 +355,11 @@ type request struct {
 	Op string `json:"op"`
 }
 
-// Stop asks the supervisor to end the browser. No answer within 15 s: its pid is killed, and its job ends the rest.
+// Stop asks the supervisor to end the browser and returns when the supervisor is gone. A refusal is an error. No
+// end within 15 s: its pid is killed if it still is the same process, and its job ends the rest.
 func (m Manager) Stop() error {
-	st := m.Status()
-	if st.State == "off" {
-		return nil
-	}
-	var sf stateFile
-	if err := readJSONFile(m.E.paths().State(), &sf); err != nil {
+	pid, ident, ok := m.supervisor()
+	if !ok {
 		return nil
 	}
 	p := m.E.paths()
@@ -266,36 +369,66 @@ func (m Manager) Stop() error {
 	if err := os.MkdirAll(p.Requests(), 0o755); err != nil {
 		return err
 	}
-	if err := os.WriteFile(req, []byte(`{"op":"stop"}`), 0o644); err != nil {
+	if err := writeAtomic(req, []byte(`{"op":"stop"}`)); err != nil {
 		return err
 	}
+	defer os.Remove(reply)
 	deadline := m.E.Now().Add(15 * time.Second)
 	for m.E.Now().Before(deadline) {
-		if _, err := os.Stat(reply); err == nil || !m.E.Alive(sf.Pid) {
-			os.Remove(reply)
+		var r struct {
+			OK *bool `json:"ok"`
+		}
+		if readJSONFile(reply, &r) == nil && r.OK != nil && !*r.OK {
+			os.Remove(req)
+			return errors.New("the supervisor refused the stop request")
+		}
+		if m.ended(pid, ident) {
 			os.Remove(req)
 			return nil
 		}
 		m.E.Sleep(200 * time.Millisecond)
 	}
 	os.Remove(req)
-	return m.E.Kill(sf.Pid)
+	if !m.ended(pid, ident) { // checked again: the number may belong to another program by now
+		return m.E.Kill(pid)
+	}
+	return nil
 }
 
-// Serve is the supervisor (hidden command "znd browser serve"). It runs until stop, idle, or Chrome ends.
+// ended reports that the supervisor is gone, or has written "off" and let go of the lock, so it only has to exit.
+func (m Manager) ended(pid int, ident string) bool {
+	if !m.running(pid, ident) {
+		return true
+	}
+	var sf stateFile
+	if readJSONFile(m.E.paths().State(), &sf) != nil || sf.Pid != pid || sf.State != "off" {
+		return false
+	}
+	lp, _, held := m.readLock()
+	return !held || lp != pid
+}
+
+// Serve is the supervisor (hidden command "znd browser serve"). It runs until stop, idle, or Chrome ends. Only one
+// runs: a second one leaves at once and writes nothing.
 func (m Manager) Serve() error {
 	p := m.E.paths()
 	self := m.E.Pid()
+	ident := m.ident(self)
+	release, ok := m.takeLock(self, ident)
+	if !ok {
+		return nil
+	}
+	defer release()
 	started := m.E.Now()
 	set := func(state, reason string, port int, mem int) error {
 		return writeState(p.State(), stateFile{Status: Status{Schema: 1, State: state, Reason: reason, Port: port,
-			StartedUTC: started.UTC().Format(time.RFC3339), MemoryMB: mem}, Pid: self})
+			StartedUTC: started.UTC().Format(time.RFC3339), MemoryMB: mem}, Pid: self, Ident: ident})
 	}
 	fail := func(reason string) error {
 		set("failed", reason, 0, 0)
 		return errors.New(reason)
 	}
-	chrome, err := m.chrome()
+	chrome, err := m.preflight()
 	if err != nil {
 		return fail(err.Error())
 	}
@@ -305,6 +438,7 @@ func (m Manager) Serve() error {
 		}
 	}
 	set("starting", "", 0, 0)
+	m.clearRequests() // a request from before is not for this browser
 	portFile := filepath.Join(p.Profile(), "DevToolsActivePort")
 	os.Remove(portFile) // Chrome never deletes it, so an old one would give a dead port
 	deadline := started.Add(30 * time.Second)
@@ -335,13 +469,17 @@ func (m Manager) Serve() error {
 	set("live", "", port, mem)
 
 	idle := NewIdle(m.E.Now)
-	shutdown := func(reason string) {
+	// shutdown ends Chrome, writes "off", and only then answers the requests that asked for it
+	shutdown := func(reason string, replies []reply) {
 		proc.Kill()
 		select {
 		case <-proc.Done():
 		case <-time.After(5 * time.Second):
 		}
 		set("off", reason, 0, 0)
+		for _, r := range replies {
+			r.write()
+		}
 	}
 	for tick := 1; ; tick++ {
 		m.E.Sleep(time.Second)
@@ -350,21 +488,31 @@ func (m Manager) Serve() error {
 			return fail("Chrome ended by itself")
 		default:
 		}
-		if m.handleRequests() {
-			shutdown("stopped by a request")
+		if stop, replies := m.handleRequests(); stop {
+			shutdown("stopped by a request", replies)
 			return nil
 		}
-		pages, attached, err := m.E.Targets(port)
-		_ = pages
-		if err == nil {
-			if stop, why := idle.Check(attached, m.E.HerdrRunning()); stop {
-				shutdown(why)
-				return nil
-			}
+		// a failing Targets counts as nothing attached; the Herdr check runs in any case
+		_, attached, err := m.E.Targets(port)
+		if err != nil {
+			attached = 0
+		}
+		if stop, why := idle.Check(attached, m.E.HerdrRunning()); stop {
+			shutdown(why, nil)
+			return nil
 		}
 		if tick%10 == 0 {
 			set("live", "", port, m.E.MemoryMB(proc.Pid()))
 		}
+	}
+}
+
+// clearRequests deletes every file in the requests folder.
+func (m Manager) clearRequests() {
+	dir := m.E.paths().Requests()
+	ents, _ := os.ReadDir(dir)
+	for _, e := range ents {
+		os.Remove(filepath.Join(dir, e.Name()))
 	}
 }
 
@@ -381,27 +529,47 @@ func readPortFile(path string) int {
 	return port
 }
 
-// handleRequests answers each request file and reports whether one of them asked to stop.
-func (m Manager) handleRequests() bool {
+// reply is the answer to one request file. It is written by rename, after the act it names.
+type reply struct {
+	path string
+	ok   bool
+}
+
+func (r reply) write() {
+	b, _ := json.Marshal(map[string]any{"ok": r.ok})
+	writeAtomic(r.path, b)
+}
+
+// handleRequests reads and deletes each request file. It answers a request that is not a stop at once, and returns
+// the answers to a stop for the caller to write after the browser is off. Reply files that nobody took are swept
+// after a minute, so a client that was killed leaves nothing behind.
+func (m Manager) handleRequests() (bool, []reply) {
 	dir := m.E.paths().Requests()
 	ents, _ := os.ReadDir(dir)
 	stop := false
+	var replies []reply
 	for _, e := range ents {
 		n := e.Name()
-		if !strings.HasSuffix(n, ".json") || strings.HasSuffix(n, ".reply.json") {
+		path := filepath.Join(dir, n)
+		if strings.HasSuffix(n, ".reply.json") {
+			if info, err := e.Info(); err == nil && time.Since(info.ModTime()) > time.Minute {
+				os.Remove(path)
+			}
+			continue
+		}
+		if !strings.HasSuffix(n, ".json") {
 			continue
 		}
 		var r request
-		path := filepath.Join(dir, n)
 		readJSONFile(path, &r)
 		os.Remove(path)
-		ok := r.Op == "stop"
-		reply := filepath.Join(dir, strings.TrimSuffix(n, ".json")+".reply.json")
-		b, _ := json.Marshal(map[string]any{"ok": ok})
-		os.WriteFile(reply, b, 0o644)
-		if ok {
+		rp := reply{path: filepath.Join(dir, strings.TrimSuffix(n, ".json")+".reply.json"), ok: r.Op == "stop"}
+		if rp.ok {
 			stop = true
+			replies = append(replies, rp)
+		} else {
+			rp.write()
 		}
 	}
-	return stop
+	return stop, replies
 }

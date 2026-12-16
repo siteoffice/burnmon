@@ -19,7 +19,7 @@ func TestMCPInstallsOnceThenRunsNodeWithItsOwnFile(t *testing.T) {
 	writeJSON(t, npm, "//")
 	var calls [][]string
 	var sessionSeen bool
-	m.E.Run = func(argv []string, in io.Reader, out, errw io.Writer) (int, error) {
+	m.E.Run = func(argv, env []string, in io.Reader, out, errw io.Writer) (int, error) {
 		calls = append(calls, argv)
 		if strings.Contains(strings.Join(argv, " "), "install") {
 			writeJSON(t, filepath.Join(p.MCPDir(), "node_modules", "chrome-devtools-mcp", "package.json"),
