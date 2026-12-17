@@ -19,13 +19,19 @@ func pullStripFixture(t *testing.T, cfg *pricing.Config, status cloudpull.Status
 // pullStripFixtureAt is pullStripFixture on another day: one cloud row of 17 Nov, 700 tokens.
 func pullStripFixtureAt(t *testing.T, cfg *pricing.Config, status cloudpull.Status, now time.Time) Payload {
 	t.Helper()
+	return pullStripFixtureLast(t, cfg, status, now, time.Date(2026, 11, 12, 16, 43, 0, 0, time.UTC))
+}
+
+// pullStripFixtureLast is pullStripFixtureAt with another newest drop row.
+func pullStripFixtureLast(t *testing.T, cfg *pricing.Config, status cloudpull.Status, now, last time.Time) Payload {
+	t.Helper()
 	st, err := store.Open(filepath.Join(t.TempDir(), "burnmon.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer st.Close()
 	oldLast, oldStatus := cloudLastMeasured, cloudPullStatus
-	cloudLastMeasured = func() (time.Time, bool) { return time.Date(2026, 11, 12, 16, 43, 0, 0, time.UTC), true }
+	cloudLastMeasured = func() (time.Time, bool) { return last, true }
 	cloudPullStatus = func() cloudpull.Status { return status }
 	defer func() { cloudLastMeasured, cloudPullStatus = oldLast, oldStatus }()
 	ev := []schema.Event{{Vendor: "anthropic", Agent: "cowork-cloud", SessionID: "session_A", RequestID: "r1",

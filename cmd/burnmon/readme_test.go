@@ -123,11 +123,11 @@ func TestReadmeWhichAppSectionAndCloudWording(t *testing.T) {
 			}
 		}
 	}
-	// The burnmon-cloud plugin returned as a mod (2026-11-24) that waits on
-	// Anthropic: the README says so, and not the old 1.x set-up steps.
-	if !strings.Contains(appFlat, "The `burnmon-cloud` plugin returns as a mod, version 2.0.0") ||
-		!strings.Contains(appFlat, "Today it delivers nothing") {
-		t.Error("cmd\\burnmon\\README.md does not say burnmon-cloud returns as a mod that delivers nothing yet")
+	// The burnmon-cloud plugin returned as a mod (2026-11-24) that runs only when
+	// published to an organization: the README says so, and not the old 1.x set-up steps.
+	if !strings.Contains(appFlat, "The `burnmon-cloud` plugin returns as a mod, version 2.1.0") ||
+		!strings.Contains(appFlat, "published to your Claude organization") {
+		t.Error("cmd\\burnmon\\README.md does not say burnmon-cloud returns as a mod that needs the organization")
 	}
 	for _, gone := range []string{"Set it up once:", "Install the plugin \"BurnMon cloud\"", "Start BurnMon once. It creates"} {
 		if strings.Contains(appFlat, gone) {
