@@ -627,7 +627,7 @@ func TestWiring(t *testing.T) {
 			t.Errorf("rail entry git = %+v", e)
 		}
 	}
-	if got := strings.Join(order, ","); got != "waits,run,review,git,burn,files,skills,rules,machine,plan,pass,divider,world,theme,settings" {
+	if got := strings.Join(order, ","); got != "waits,run,review,git,burn,files,browser,skills,rules,machine,plan,pass,divider,world,theme,settings" {
 		t.Errorf("rail order changed: %s", got)
 	}
 	if _, ok := rail.Soon["git"]; ok {
@@ -666,7 +666,7 @@ func TestWiring(t *testing.T) {
 		}
 	}
 	for _, mod := range []string{"burn", "next-move", "station"} {
-		if !strings.Contains(readFile(t, herdrRoot+"/mods/"+mod+"/main.js"), `["terminals", "waits", "review", "plan", "hub-pass", "settings", "burn", "git", "rules", "skills", "machine", "files", "run", "world"]`) {
+		if !strings.Contains(readFile(t, herdrRoot+"/mods/"+mod+"/main.js"), `["terminals", "waits", "review", "plan", "hub-pass", "settings", "burn", "git", "rules", "skills", "machine", "browser", "files", "run", "world"]`) {
 			t.Errorf("%s keptView does not know the git view", mod)
 		}
 	}

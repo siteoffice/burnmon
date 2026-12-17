@@ -159,8 +159,8 @@ func TestRailGivesEveryBuiltEntryTwoLevels(t *testing.T) {
 			}
 		})
 	}
-	if built != 11 {
-		t.Errorf("want 11 built entries (waits, run, review, git, burn, files, skills, rules, machine, plan, pass), got %d", built)
+	if built != 12 {
+		t.Errorf("want 12 built entries (waits, run, review, git, burn, files, browser, skills, rules, machine, plan, pass), got %d", built)
 	}
 }
 

@@ -51,6 +51,7 @@ const (
 	idSceneLight = "scene_light"
 	idPlanWeeks  = "plan_weeks"
 	idDockWorld  = "world_in_dock"
+	idBrowserFps = "browser_fps"
 )
 
 // sceneName is the name of a scene folder: 1 to 40 of a-z, 0-9 and a hyphen.
@@ -87,6 +88,9 @@ var table = []Setting{
 	{Key: idPlanWeeks, Title: "Planning horizon", Group: "Plan",
 		Values:  []Value{{"2", "2 weeks"}, {"4", "4 weeks"}},
 		Default: "2", Help: "The Plan view shows two or four weeks, each as its seven days."},
+	{Key: idBrowserFps, Title: "Browser frame rate", Group: "Browser",
+		Values:  []Value{{"5", "5 per second"}, {"15", "15 per second"}, {"max", "As fast as it can"}},
+		Default: "15", Help: "Most pictures per second the Browser panel draws.", Needs: "browser"},
 }
 
 // Table returns a copy of the table, in screen order.

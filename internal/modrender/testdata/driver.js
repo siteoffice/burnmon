@@ -32,6 +32,7 @@ let sizeHandlers = [];
 let ids = [];
 let marks = 0;
 let timers = [];
+let minText = Infinity;
 function el(tag) {
   made++;
   const self = { tag, [OPEN]: null };
@@ -48,6 +49,7 @@ function el(tag) {
       if (prop === "children") return (cs) => { if (self[OPEN]) throw new Error("element `" + tag + "` was already added to a parent"); for (const c of (Array.isArray(cs) ? cs : [cs])) adopt(proxy, c); return proxy; };
       return (...args) => {
         if (LENGTH.has(prop)) checkLength(prop, args);
+        if (prop === "text_size" && typeof args[0] === "number") minText = Math.min(minText, args[0]);
         return proxy;
       };
     },
@@ -86,12 +88,35 @@ function makeHost(state, view, c0) {
     if (state === "error") return { exit_code: 1, code: 1, stdout: "", stderr: "fixture: the command failed" };
     return { exit_code: 0, code: 0, stdout: state === "empty" ? "{}" : "{}", stderr: "" };
   }
+  const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
+  const sockets = [];
+  const written = [];
+  const unlinked = [];
+  const WebSocket = { connect: async (url) => {
+    const sock = { url, sent: [], closed: false, queue: [], waiter: null,
+      push(m) { if (this.waiter) { const w = this.waiter; this.waiter = null; w(m); } else this.queue.push(m); },
+      read() { if (this.queue.length) return Promise.resolve(this.queue.shift()); return new Promise((r) => { this.waiter = r; }); },
+      // A write takes a moment, as on the real socket; a second write that starts before the first ends is counted (R9 of the blind check of run B52).
+      inflight: 0, maxInflight: 0,
+      async write(d) { this.inflight++; this.maxInflight = Math.max(this.maxInflight, this.inflight); await sleepMs(1); this.sent.push(JSON.parse(d)); this.inflight--; }, async close() { this.closed = true; } };
+    sockets.push(sock);
+    return sock;
+  } };
   const host = {
+    sleepMs, sockets, written, unlinked, WebSocket, Buffer,
+    writeFile: async (p) => { written.push(p); }, unlink: async (p) => { unlinked.push(p); }, mkdir: async () => {},
+    dirFiles: c0.dir_files || [], readdir: async () => host.dirFiles.slice(), execLog: [], execHook: null, sizeHandlers: () => sizeHandlers, timers: () => timers,
+    hiddenNow: !!c0.hidden,
     appHome: () => appHome, home: () => appHome + "/home", checking: () => !c0.live,
-    theme: () => colors, themes: () => [], settings: () => ({ theme: "night", rail: "text" }), fonts: () => [],
+    theme: () => colors, themes: () => [], settings: () => Object.assign({ theme: "night", rail: "text" }, c0.settings || {}), fonts: () => [],
     props: () => ({ view }), shared: (k) => store[k], setShared: (k, v) => { store[k] = v; },
     run: (name, args) => { calls.push({ name, args }); return null; },
-    exec: (cmd, args) => (state === "loading" ? never : Promise.resolve(answer([cmd, ...(args || [])]))),
+    exec: (cmd, args) => {
+      host.execLog.push([cmd, ...(args || [])].join(" "));
+      const hooked = host.execHook ? host.execHook([cmd, ...(args || [])]) : undefined;
+      if (hooked !== undefined) return Promise.resolve(hooked);
+      return state === "loading" ? never : Promise.resolve(answer([cmd, ...(args || [])]));
+    },
     readTextFile: async (p) => {
       // The burn snapshot file the writer keeps: fresh in the full and partial states, absent otherwise.
       if (p.endsWith("/.burnmon/snapshot.json")) {
@@ -103,15 +128,21 @@ function makeHost(state, view, c0) {
     },
     writeTextFile: async () => null, watchFolder: () => Object.assign(never, { stop() {} }), pickFolder: async () => null,
     agents: () => (world ? fixtures.world.agents.slice(0, c0.n === undefined ? 99 : c0.n) : []), spaces: () => (world ? fixtures.world.spaces : []), terminals: () => (world ? fixtures.world.terminals : []), panes: () => [],
-    focused: () => (world ? { space: "s1", tab: "t1", pane: "p1", terminal: "s1/t1/p1", shown: null, agent: "s1/t1/p1", cwd: "C:/fixture/project-a" } : null), window: () => ({ width: 1152, height: 648, visible: !c0.hidden }),
+    focused: () => (world ? { space: "s1", tab: "t1", pane: "p1", terminal: "s1/t1/p1", shown: null, agent: "s1/t1/p1", cwd: "C:/fixture/project-a" } : null), window: () => ({ width: 1152, height: 648, visible: !host.hiddenNow }),
   };
   host.calls = calls;
   return host;
 }
 
+let inRender = 0;
+
 function cxStub(pending) {
   const cx = {
-    notify() {}, stop_propagation() {}, write_to_clipboard() {}, focus_handle: () => ({ focus() {}, is_focused: () => false }),
+    notify() {}, stop_propagation() {}, write_to_clipboard() {}, focus_handle: () => {
+      // The real host refuses a focus handle made during render (S1 of the blind check of run B52): a mod makes its handles in init.
+      if (inRender > 0) throw new Error("cx.focus_handle() cannot run during render");
+      return { focus() {}, is_focused: () => false };
+    },
     spawn(fn) { pending.push(Promise.resolve().then(() => fn(cx))); },
     timer: { every(ms, fn) { timers.push(fn); } },
   };
@@ -128,7 +159,7 @@ function loadClass(host) {
 
 (async () => {
   for (const c of cases) {
-    let error = ""; made = 0; marks = 0; timers = []; let inst0 = null; let host0 = null; let cx0 = null;
+    let error = ""; made = 0; marks = 0; minText = Infinity; timers = []; let inst0 = null; let host0 = null; let cx0 = null;
     // A mod catches a draw failure and says it in the view (rule 20); the refusal still counts here.
     const logged = [];
     console.log = (...a) => { logged.push(a.join(" ")); };
@@ -140,6 +171,8 @@ function loadClass(host) {
       const pending = [];
       const cx = cxStub(pending); cx0 = cx;
       const inst = new Mod(); inst0 = inst;
+      const drawn = inst.render.bind(inst);
+      inst.render = (rcx) => { inRender++; try { return drawn(rcx); } finally { inRender--; } };
       inst.init({ view: c.view }, cx);
       await Promise.race([Promise.allSettled(pending), new Promise((r) => setTimeout(r, 150))]);
       sizeHandlers = [];
@@ -170,7 +203,7 @@ function loadClass(host) {
     }
     const refusal = logged.find((l) => /expected a number|already added to a parent/.test(l));
     if (!error && refusal) error = refusal;
-    realLog(JSON.stringify({ marks, result, calls: host0 ? host0.calls : [], view: c.view, scene: c.scene || "", state: c.state, error, elements: made, kind: inst0 && inst0.scene ? inst0.scene.kind : "" }));
+    realLog(JSON.stringify({ marks, result, calls: host0 ? host0.calls : [], view: c.view, scene: c.scene || "", state: c.state, error, elements: made, min_text: minText === Infinity ? 0 : minText, kind: inst0 && inst0.scene ? inst0.scene.kind : "" }));
   }
   process.exit(0);
 })();

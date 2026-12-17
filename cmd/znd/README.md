@@ -1,7 +1,9 @@
 # znd
 
 One program for Windows and Mac. It answers a Foreman spec gate, runs a git recipe,
-updates mod folders and writes audit lines. It makes no network call and starts no shell.
+updates mod folders and writes audit lines. It makes no network call and starts no shell. One exception:
+`znd browser` talks to 127.0.0.1 only, and `znd browser mcp` can fetch the fixed npm package
+chrome-devtools-mcp 1.16.0 once.
 
 Every acting command takes exactly one of `--dry-run` (print, change nothing) or `--yes`
 (act). A button press equals `--yes`. Every act writes a start line and a result line to
@@ -18,6 +20,9 @@ Every acting command takes exactly one of `--dry-run` (print, change nothing) or
     znd settings show --json
     znd settings set <key> <value> (--dry-run | --yes)
     znd meter write
+    znd browser status --json
+    znd browser start|stop (--dry-run | --yes)
+    znd browser mcp
     znd meter install [--claude-settings <file>] (--dry-run | --yes)
     znd meter uninstall [--claude-settings <file>] (--dry-run | --yes)
     znd --version
@@ -43,6 +48,13 @@ Every acting command takes exactly one of `--dry-run` (print, change nothing) or
   `meter_chain` of `znd.json` runs after the write (bound 5 s, no shell) and its output is printed instead; on a
   failure, a timeout or empty output the own line is printed. `znd live --json` and the snapshot file carry the
   block `meter`.
+- `browser`: one headless Chrome (never Edge) on 127.0.0.1, own profile in `%LOCALAPPDATA%\ZND\browser`, held with
+  its supervisor in one Windows job. `status --json` reads only (schema 1: state off, starting, live or failed, port,
+  memory, sessions, windows). `start` and `stop` act (exit 5 when Chrome is missing or the profile holds an account;
+  one audit line, control `browser.start` or `browser.stop`). The browser stops by itself after 30 minutes with no
+  attached page, or 2 minutes with no herdr-app process. `mcp` runs chrome-devtools-mcp 1.16.0 with node, with the
+  privacy flags, against the profile folder; it fetches the package once with npm-cli.js (no cmd.exe). The hidden
+  `serve` is the supervisor that `start` launches. `preview` comes with a later run.
 - `meter install` / `meter uninstall`: acting commands for the hand of the owner, never run by a panel. They edit
   `statusLine` in `~\.claude\settings.json` (or the file of `--claude-settings`): install moves a command that was
   there to `meter_chain`, uninstall puts it back. The old file is kept as `settings.json.prev`.

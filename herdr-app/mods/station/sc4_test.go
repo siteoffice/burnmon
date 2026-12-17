@@ -770,7 +770,7 @@ func TestLayoutHasThemesChild(t *testing.T) {
 	for _, c := range centre.Children {
 		ids = append(ids, c.ID)
 	}
-	if centre.Active != "terminals" || strings.Join(ids, ",") != "terminals,settings,waits,burn,git,rules,skills,machine,files,review,plan,hub-pass,run,themes,world" {
+	if centre.Active != "terminals" || strings.Join(ids, ",") != "terminals,settings,waits,burn,git,rules,skills,machine,files,browser,review,plan,hub-pass,run,themes,world" {
 		t.Errorf("centre = active %q, children %v", centre.Active, ids)
 	}
 }

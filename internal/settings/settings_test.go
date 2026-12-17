@@ -34,6 +34,7 @@ func TestTableRows(t *testing.T) {
 		"world_in_dock":               {"Theme", "show", ""},
 		"git_read":                    {"Git", "local", ""},
 		"plan_weeks":                  {"Plan", "2", ""},
+		"browser_fps":                 {"Browser", "15", "browser"},
 	}
 	rows := Table()
 	if len(rows) != len(want) {
@@ -45,7 +46,7 @@ func TestTableRows(t *testing.T) {
 			t.Errorf("unexpected key %q", s.Key)
 			continue
 		}
-		if s.Group != w.group || s.Default != w.def || s.Needs != w.needs || s.Title == "" || s.Help == "" || (s.Key != "scene" && s.Key != "skin" && s.Key != "scene_light" && s.Key != "git_read" && len(s.Values) != 2) {
+		if s.Group != w.group || s.Default != w.def || s.Needs != w.needs || s.Title == "" || s.Help == "" || (s.Key != "scene" && s.Key != "skin" && s.Key != "scene_light" && s.Key != "git_read" && s.Key != "browser_fps" && len(s.Values) != 2) {
 			t.Errorf("%s = %+v", s.Key, s)
 		}
 		if !s.Allowed(s.Default) {
@@ -280,5 +281,22 @@ func TestSmallWorldKeyHasShowAndHide(t *testing.T) {
 	}
 	if !s.Allowed("show") || !s.Allowed("hide") || s.Allowed("") || s.Allowed("working") || s.Allowed("world") {
 		t.Error("world_in_dock must allow show and hide and refuse the rest")
+	}
+}
+
+// Run B52.2: the frame limit of the Browser panel is a key of its own: 5, 15 or max, default 15.
+func TestBrowserFpsKeyAllowsFiveFifteenMax(t *testing.T) {
+	s, ok := Find("browser_fps")
+	if !ok {
+		t.Fatal("browser_fps is not in the table")
+	}
+	if s.Title != "Browser frame rate" || s.Group != "Browser" || s.Default != "15" || s.Help == "" || s.Needs != "browser" {
+		t.Errorf("browser_fps = %+v", s)
+	}
+	if len(s.Values) != 3 || s.Values[0].Value != "5" || s.Values[1].Value != "15" || s.Values[2].Value != "max" {
+		t.Errorf("values = %+v", s.Values)
+	}
+	if !s.Allowed("5") || !s.Allowed("15") || !s.Allowed("max") || s.Allowed("10") || s.Allowed("") || s.Allowed("60") {
+		t.Error("browser_fps must allow 5, 15 and max and refuse everything else")
 	}
 }
