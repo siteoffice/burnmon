@@ -22,13 +22,15 @@ type size struct {
 }
 
 type browserCase struct {
-	View   string            `json:"view"`
-	State  string            `json:"state"`
-	Live   bool              `json:"live,omitempty"`
-	Hidden bool              `json:"hidden,omitempty"`
-	Shared map[string]string `json:"shared,omitempty"`
-	Sizes  []size            `json:"sizes,omitempty"`
-	Act    string            `json:"act,omitempty"`
+	View     string                 `json:"view"`
+	State    string                 `json:"state"`
+	Live     bool                   `json:"live,omitempty"`
+	Hidden   bool                   `json:"hidden,omitempty"`
+	Shared   map[string]string      `json:"shared,omitempty"`
+	Sizes    []size                 `json:"sizes,omitempty"`
+	Act      string                 `json:"act,omitempty"`
+	Settings map[string]interface{} `json:"settings,omitempty"`
+	DirFiles []string               `json:"dir_files,omitempty"`
 }
 
 type browserResult struct {
@@ -231,5 +233,223 @@ func TestBrowserShowsSlowLaptopWords(t *testing.T) {
 	_, calmOut := runBrowser(t, []browserCase{{View: "panel", State: "full", Live: true, Shared: shownPanel, Sizes: dockSize, Act: strings.Replace(act, "SLOW", "false", 1)}}, true)
 	if strings.Contains(calmOut, "slow, laptop busy") {
 		t.Error("the slow words are drawn while the laptop is not slow")
+	}
+}
+
+// Run B52, turn B52.4: the repairs of the blind check C:\ZND\10_holding\04_assets\2026-12-16_live-browser-panel_blind_check.md.
+
+func runBrowserAct(t *testing.T, c browserCase) map[string]interface{} {
+	t.Helper()
+	res, _ := runBrowser(t, []browserCase{c}, false)
+	if res[0].Error != "" {
+		t.Fatal(res[0].Error)
+	}
+	var m map[string]interface{}
+	if err := json.Unmarshal(res[0].Result, &m); err != nil {
+		t.Fatalf("result %s: %v", res[0].Result, err)
+	}
+	return m
+}
+
+func jsonOf(v interface{}) string { b, _ := json.Marshal(v); return string(b) }
+
+// S2: every view clears the picture files when the status is not live, also files it never wrote itself.
+func TestBrowserClearsFrameFilesWhenNotLive(t *testing.T) {
+	m := runBrowserAct(t, browserCase{View: "panel", State: "empty", Live: true, Shared: shownPanel, Sizes: dockSize, Act: `
+host.dirFiles = ["100_1.jpg", "100_2.jpg", "note.txt"];
+await inst.readStatus(true);
+await host.sleepMs(60);
+return { unlinked: host.unlinked };`})
+	u := jsonOf(m["unlinked"])
+	if !strings.Contains(u, "/data/browser/100_1.jpg") || !strings.Contains(u, "/data/browser/100_2.jpg") {
+		t.Errorf("a status that is not live must clear the old frame files, unlinked: %s", u)
+	}
+	if strings.Contains(u, "note.txt") {
+		t.Errorf("only .jpg frame files may go, unlinked: %s", u)
+	}
+}
+
+// S2: a new stream clears the files of old streams (a Herdr restart, a mod reload) and keeps its own.
+func TestBrowserNewStreamClearsOldFrameFiles(t *testing.T) {
+	m := runBrowserAct(t, browserCase{View: "panel", State: "full", Live: true, Shared: shownPanel, Sizes: dockSize, DirFiles: []string{"1_1.jpg", "1_2.jpg"}, Act: frameJS + `
+await open();
+const s = host.sockets[0];
+s.push(frame(Date.now())); await host.sleepMs(90);
+return { unlinked: host.unlinked, written: host.written };`})
+	u := jsonOf(m["unlinked"])
+	if !strings.Contains(u, "/data/browser/1_1.jpg") || !strings.Contains(u, "/data/browser/1_2.jpg") {
+		t.Errorf("a new stream must clear the files of old streams, unlinked: %s", u)
+	}
+	if n := strings.Count(jsonOf(m["written"]), ".jpg"); n != 1 {
+		t.Errorf("one frame wanted, got %d", n)
+	}
+}
+
+// R8: sizes and positions of the host are window px; above zoom 100 percent they are divided by the zoom.
+func TestBrowserDividesSizesAndPositionsByZoom(t *testing.T) {
+	m := runBrowserAct(t, browserCase{View: "panel", State: "full", Live: true, Shared: shownPanel, Sizes: dockSize, Settings: map[string]interface{}{"zoom": 1.25}, Act: `
+for (const h of host.sizeHandlers()) h({ width: 1250, height: 750 }, cx);
+inst.page = { w: 1000, h: 600 };
+return { box: inst.box, pt: inst.pagePoint({ local_position: { x: 500, y: 300 } }) };`})
+	if jsonOf(m["box"]) != `{"h":600,"w":1000}` {
+		t.Errorf("the box at zoom 1.25 must be the size divided by 1.25, got %s", jsonOf(m["box"]))
+	}
+	if jsonOf(m["pt"]) != `{"x":400,"y":240}` {
+		t.Errorf("a click at window px 500,300 at zoom 1.25 lands at 400,240, got %s", jsonOf(m["pt"]))
+	}
+}
+
+// R9: messages to the page go out one after the other, in order, and none is lost.
+func TestBrowserSendsMessagesOneAfterTheOther(t *testing.T) {
+	m := runBrowserAct(t, browserCase{View: "panel", State: "full", Live: true, Shared: shownPanel, Sizes: dockSize, Act: frameJS + `
+await open();
+const s = host.sockets[0];
+await host.sleepMs(50);
+const before = s.sent.length;
+for (const k of "abcdefghijkl") inst.keyDown({ keystroke: k, key: k, key_char: k }, cx);
+await host.sleepMs(400);
+const keys = s.sent.slice(before).filter((m) => m.method === "Input.dispatchKeyEvent");
+return { max: s.maxInflight, keys: keys.length, order: keys.filter((m) => m.params.type !== "keyUp").map((m) => m.params.key).join("") };`})
+	if jsonOf(m["max"]) != "1" {
+		t.Errorf("at most one write at a time on the socket, got %s", jsonOf(m["max"]))
+	}
+	if jsonOf(m["keys"]) != "24" || jsonOf(m["order"]) != `"abcdefghijkl"` {
+		t.Errorf("12 keys give 24 messages in order, got %s %s", jsonOf(m["keys"]), jsonOf(m["order"]))
+	}
+}
+
+// R10: the page is drawn at the width of the part, at least 900 wide.
+func TestBrowserSetsThePageSizeToThePart(t *testing.T) {
+	act := frameJS + `
+await open();
+const s = host.sockets[0];
+const o = s.sent.filter((m) => m.method === "Emulation.setDeviceMetricsOverride").map((m) => m.params);
+const c = s.sent.filter((m) => m.method === "Page.startScreencast").map((m) => m.params);
+return { box: inst.box, o, c };`
+	for _, tc := range []struct {
+		sizes []size
+		w     int
+	}{{dockSize, 900}, {centreSize, 1000}} {
+		m := runBrowserAct(t, browserCase{View: "panel", State: "full", Live: true, Shared: shownPanel, Sizes: tc.sizes, Act: act})
+		var o []struct{ Width, Height float64 }
+		if err := json.Unmarshal([]byte(jsonOf(m["o"])), &o); err != nil || len(o) < 1 {
+			t.Fatalf("no page size sent for %v: %s", tc.sizes[0], jsonOf(m["o"]))
+		}
+		last := o[len(o)-1]
+		box := tc.sizes[0]
+		if int(last.Width) != tc.w {
+			t.Errorf("part %dx%d: page width %v, want %d", box.Width, box.Height, last.Width, tc.w)
+		}
+		if want := float64(tc.w) * float64(box.Height) / float64(box.Width); last.Height < want-2 || last.Height > want+2 {
+			t.Errorf("part %dx%d: page height %v, want about %v", box.Width, box.Height, last.Height, want)
+		}
+		if !strings.Contains(jsonOf(m["c"]), `"maxWidth":`+jsonOf(tc.w)) {
+			t.Errorf("the screencast must ask for width %d: %s", tc.w, jsonOf(m["c"]))
+		}
+	}
+}
+
+// R5: no launch.json is a fact of one worktree.
+func TestBrowserNoLaunchJsonIsPerWorktree(t *testing.T) {
+	m := runBrowserAct(t, browserCase{View: "panel", State: "full", Live: true, Shared: shownPanel, Sizes: dockSize, Act: `
+host.execHook = (argv) => argv.join(" ").includes("--dry-run") ? { code: 2, exit_code: 2, stdout: "", stderr: "refused: no .claude\\launch.json in C:/fixture/project-a" } : undefined;
+await inst.ask("preview", { folder: "C:/fixture/project-a" }, cx);
+return { a: inst.noLaunchHere("C:/fixture/project-a"), b: inst.noLaunchHere("C:/fixture/project-b"), a2: inst.noLaunchHere("c:\fixture\project-a\sub") };`})
+	if jsonOf(m["a"]) != "true" || jsonOf(m["b"]) != "false" {
+		t.Errorf("no launch.json sticks to every worktree: alpha %s, beta %s", jsonOf(m["a"]), jsonOf(m["b"]))
+	}
+}
+
+// R6: "the page closed itself" only for a worktree that had a page.
+func TestBrowserClosedItselfOnlyForAWorktreeThatHadAPage(t *testing.T) {
+	m := runBrowserAct(t, browserCase{View: "browser", State: "full", Live: true, Shared: shownFull, Sizes: centreSize, Act: `
+inst.render(cx);
+host.execHook = (argv) => argv.join(" ").includes("browser status") ? { code: 0, exit_code: 0, stderr: "", stdout: JSON.stringify({ schema: 1, state: "live", reason: "", port: 9333, started_utc: "2027-12-11T20:00:00Z", memory_mb: 1, sessions: 0, windows: [{ folder: "C:/fixture/project-b", url: "http://127.0.0.1:1/", title: "", ws: "ws://127.0.0.1:9333/devtools/page/B1", server: { name: "", port: 0, state: "none", error: "" } }] }) } : undefined;
+await inst.readStatus(true);
+const closedA = inst.closedHere("C:/fixture/project-a");
+const closedC = inst.closedHere("C:/fixture/project-c");
+const closedB = inst.closedHere("C:/fixture/project-b");
+return { closedA, closedB, closedC };`})
+	if jsonOf(m["closedA"]) != "true" || jsonOf(m["closedC"]) != "false" || jsonOf(m["closedB"]) != "false" {
+		t.Errorf("closed itself: alpha (had a page) %s, gamma (never) %s, beta (has one) %s", jsonOf(m["closedA"]), jsonOf(m["closedC"]), jsonOf(m["closedB"]))
+	}
+}
+
+// R7: after Confirm the panel reads the status each second until the server is live or failed, and says "starting".
+func TestBrowserReadsStatusEachSecondAfterAPreviewStart(t *testing.T) {
+	m := runBrowserAct(t, browserCase{View: "panel", State: "full", Live: true, Shared: shownPanel, Sizes: dockSize, Act: `
+const doc = (state) => ({ code: 0, exit_code: 0, stderr: "", stdout: JSON.stringify({ schema: 1, state: "live", reason: "", port: 9333, started_utc: "2027-12-11T20:00:00Z", memory_mb: 1, sessions: 0, windows: [{ folder: "C:/fixture/project-a", url: "http://127.0.0.1:5173/", title: "", ws: "ws://127.0.0.1:9333/devtools/page/A1", server: { name: "dev", port: 5173, state, error: "" } }] }) });
+let serverState = "starting";
+host.execHook = (argv) => {
+  const j = argv.join(" ");
+  if (j.includes("browser status")) return doc(serverState);
+  if (j.includes("browser preview")) return { code: 0, exit_code: 0, stdout: "{}", stderr: "" };
+  return undefined;
+};
+inst.confirm = { kind: "preview", a: { folder: "C:/fixture/project-a" }, plan: { hash: "h", configs: ["web"] }, choose: false, lines: ["x"], name: "project-a" };
+await inst.doConfirm(cx);
+host.execLog.length = 0;
+for (let i = 0; i < 3; i++) { for (const f of host.timers().slice()) f(cx); await host.sleepMs(60); }
+const reads = host.execLog.filter((l) => l.includes("browser status")).length;
+inst.render(cx);
+const word = inst.wordNow();
+serverState = "live";
+for (let i = 0; i < 2; i++) { for (const f of host.timers().slice()) f(cx); await host.sleepMs(60); }
+host.execLog.length = 0;
+for (let i = 0; i < 3; i++) { for (const f of host.timers().slice()) f(cx); await host.sleepMs(60); }
+const after = host.execLog.filter((l) => l.includes("browser status")).length;
+return { reads, word, after };`})
+	if jsonOf(m["reads"]) != "3" {
+		t.Errorf("a starting server needs a status read at each of 3 ticks, got %s", jsonOf(m["reads"]))
+	}
+	if jsonOf(m["word"]) != `"starting"` {
+		t.Errorf("the state word while the server starts is starting, got %s", jsonOf(m["word"]))
+	}
+	if jsonOf(m["after"]) != "0" {
+		t.Errorf("once the server is live the 10 s rhythm returns, got %s reads in 3 ticks", jsonOf(m["after"]))
+	}
+}
+
+// R7: the words of the page area while the dev server starts.
+func TestBrowserSaysStartingWhileTheServerStarts(t *testing.T) {
+	_, out := runBrowser(t, []browserCase{{View: "panel", State: "full", Live: true, Shared: shownPanel, Sizes: dockSize, Act: `
+host.execHook = (argv) => argv.join(" ").includes("browser status") ? { code: 0, exit_code: 0, stderr: "", stdout: JSON.stringify({ schema: 1, state: "live", reason: "", port: 9333, started_utc: "2027-12-11T20:00:00Z", memory_mb: 1, sessions: 0, windows: [{ folder: "C:/fixture/project-a", url: "http://127.0.0.1:5173/", title: "", ws: "ws://127.0.0.1:9333/devtools/page/A1", server: { name: "dev", port: 5173, state: "starting", error: "" } }] }) } : undefined;
+await inst.readStatus(true);
+inst.render(cx);
+return 1;`}}, true)
+	if !strings.Contains(out, "starting the dev server of project-a") {
+		t.Error("the page area must say that the dev server of project-a starts")
+	}
+}
+
+// R4 and R3: the foot strip is tall enough for its rows, and the confirm strip is tall enough for its wrapped lines.
+func TestBrowserConfirmStripShowsTheWholeCommand(t *testing.T) {
+	m := runBrowserAct(t, browserCase{View: "panel", State: "full", Live: true, Shared: shownPanel, Sizes: dockSize, Act: `
+const confirmLines = inst.constructor.__eval("confirmLines");
+const plan = { folder: "C:/fixture/project-a", configs: ["web"], config: "web", argv: ["C:\\Program Files\\nodejs\\node.exe", "server.js", "alpha", "47311"], cwd: "C:/fixture/project-a", address: "http://127.0.0.1:47311/", env_names: ["API_KEY"], note: "npm runs this script through cmd.exe", hash: "abc" };
+inst.confirm = { kind: "preview", a: { folder: "C:/fixture/project-a" }, plan, choose: false, lines: confirmLines(inst.rules, "preview", plan, "", "project-a"), name: "project-a" };
+inst.box = { w: 360, h: 300 };
+return { lines: inst.confirm.lines, px: inst.stripPx(inst.confirm.lines) };`})
+	lines := jsonOf(m["lines"])
+	if !strings.Contains(lines, `runs: \"C:\\Program Files\\nodejs\\node.exe\" server.js alpha 47311`) {
+		t.Errorf("the strip must show the exact command with quotes around a path with a space: %s", lines)
+	}
+	if strings.Contains(lines, "znd") {
+		t.Errorf("the command is the one of launch.json, not a znd command: %s", lines)
+	}
+	if px, _ := m["px"].(float64); px < 132 {
+		t.Errorf("five lines and the buttons need at least 132 px, got %v", m["px"])
+	}
+}
+
+// R6: a window that has no socket address while its server is live is a page that closed itself.
+func TestBrowserSaysThePageClosedItselfWhenTheWindowHasNoSocket(t *testing.T) {
+	_, out := runBrowser(t, []browserCase{{View: "panel", State: "full", Live: true, Shared: shownPanel, Sizes: dockSize, Act: `
+host.execHook = (argv) => argv.join(" ").includes("browser status") ? { code: 0, exit_code: 0, stderr: "", stdout: JSON.stringify({ schema: 1, state: "live", reason: "", port: 9333, started_utc: "2027-12-11T20:00:00Z", memory_mb: 1, sessions: 0, windows: [{ folder: "C:/fixture/project-a", url: "http://127.0.0.1:5173/", title: "", ws: "", server: { name: "dev", port: 5173, state: "live", error: "" } }] }) } : undefined;
+await inst.readStatus(true);
+inst.render(cx);
+return 1;`}}, true)
+	if !strings.Contains(out, "The page closed itself.") {
+		t.Error("a live server with no socket address must say that the page closed itself")
 	}
 }

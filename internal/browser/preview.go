@@ -498,6 +498,7 @@ type window struct {
 	tries             int       // how often the page was opened for a blank result
 	ready             bool      // the page shows an address; only then it has a ws address and a live server
 	wasReady          bool
+	checked           time.Time // when a ready page was looked at last
 	secrets           []string // env values, cut out of the error line
 }
 
@@ -595,6 +596,7 @@ func (pv *previews) open(m Manager, plan PreviewPlan, wsPort int) error {
 const (
 	pageReopenAfter = 15 * time.Second // a page that is still blank after this is closed and opened again
 	pageMaxTries    = 3
+	pageCheckEvery  = 5 * time.Second // a ready page is looked at this often, to see that it was not closed
 )
 
 func blankURL(u string) bool { return u == "" || u == "about:blank" }
@@ -663,6 +665,14 @@ func (pv *previews) advance(m Manager, wsPort int) {
 		}
 		if w.ready && w.state == "starting" {
 			w.state = "live"
+		}
+		// A page that was closed after it was ready: the window keeps its server, loses its socket address, and the
+		// panel says "the page closed itself" (R6 of the blind check of run B52).
+		if w.state == "live" && w.ready && w.pageID != "" && m.E.PageURL != nil && m.E.Now().Sub(w.checked) >= pageCheckEvery {
+			w.checked = m.E.Now()
+			if _, err := m.E.PageURL(wsPort, w.pageID); errors.Is(err, ErrNoPage) {
+				w.pageID, w.ready = "", false
+			}
 		}
 		if before != w.state+w.err+w.pageID || w.ready != w.wasReady {
 			pv.dirty = true

@@ -64,7 +64,7 @@ Herdr facts:
 - Mouse, wheel and key events with a position inside the element: DOCUMENTED in gpui-kit.d.ts (row L3 waits for Wilco's real click).
 - Click and typing into the page from outside: MEASURED (spec, research answer 1).
 - The late-frame limit of 500 ms for 3 s and the return after 10 s under 250 ms: MEASURED lateness of 118 to 672 ms in B50.1, the limit values are chosen by lane A, for the gate.
-- The Settings row `browser_fps`: STILL-ASSUMED, the Settings page row is built in B52.2.
+- The Settings row `browser_fps`: built (B52.2, commit f54ff6d); the Settings page shows it.
 
 ## 4. Watch out
 

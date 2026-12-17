@@ -234,8 +234,11 @@ func realPageURL(port int, id string) (string, error) {
 			return t.URL, nil
 		}
 	}
-	return "", errors.New("no such page")
+	return "", ErrNoPage
 }
+
+// ErrNoPage: the Chrome answers, and the page is not in its list any more (the page was closed).
+var ErrNoPage = errors.New("no such page")
 
 // cdpCall sends one command on the browser address of the Chrome at port and returns its result.
 func cdpCall(port int, method string, params any) (json.RawMessage, error) {

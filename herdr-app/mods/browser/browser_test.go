@@ -470,7 +470,7 @@ func TestSourceRules(t *testing.T) {
 	if ack < 0 || write < 0 || ack > write {
 		t.Error("the receipt must be sent before the frame file is written")
 	}
-	if regexp.MustCompile(`await\s+this\.send\(`).MatchString(src) || regexp.MustCompile(`await\s+s\.write\(`).MatchString(src) {
+	if regexp.MustCompile(`await\s+this\.send\(`).MatchString(src) || strings.Count(src, "await s.write(") != 1 || strings.Index(src, "await s.write(") < strings.Index(src, "async pump(") {
 		t.Error("the receipt must not wait for the socket")
 	}
 	for _, m := range regexp.MustCompile(`(?:wss?|https?)://[^\s"'`+"`"+`)]+`).FindAllString(src, -1) {
@@ -613,5 +613,138 @@ func TestRegistered(t *testing.T) {
 		if !strings.Contains(cat, need) {
 			t.Errorf("catalog lacks %s", need)
 		}
+	}
+}
+
+// Run B52, turn B52.4: the pure rules repaired after the blind check C:\ZND\10_holding\04_assets\2026-12-16_live-browser-panel_blind_check.md.
+
+// R2: late frames and a late timer are two sources with one state each. A timer on time must not end the lateness of
+// the frames, so frames 900 ms late for 60 s with a timer on time every second make the panel slow after 3 s.
+func TestLateFramesStaySlowWhileTheTimerIsOnTime(t *testing.T) {
+	m := runJS(t, `
+let st = null, t0 = 7000000;
+for (let ms = 0; ms <= 60000; ms += 100) {
+  st = slowStep(rules, st, t0 + ms, 900, "frame");
+  if (ms % 1000 === 0) st = slowStep(rules, st, t0 + ms, 0, "timer");
+  if (ms === 2900) out.at3s = st.slow;
+}
+out.slow = st.slow;
+// the same with a still page after the lateness: only the timer feeds, on time, so slow ends after 10 s
+for (let ms = 60100; ms <= 71000; ms += 1000) st = slowStep(rules, st, t0 + ms, 0, "timer");
+out.back = st.slow;
+`)
+	if j(m, "slow") != "true" {
+		t.Error("frames 900 ms late for 60 s, with a timer on time, must make the panel slow and keep it slow")
+	}
+	if j(m, "at3s") != "false" {
+		t.Error("slow needs 3 s of lateness")
+	}
+	if j(m, "back") != "false" {
+		t.Error("slow must end after 10 s of calm when only the timer feeds")
+	}
+}
+
+// R3: the confirm strip shows the command of launch.json and nothing else; a part with a space is in quotes.
+func TestConfirmLineIsTheCommandOfLaunchJson(t *testing.T) {
+	m := runJS(t, `
+const plan = { folder: "C:\\wt", configs: ["web"], argv: ["C:\\Program Files\\nodejs\\node.exe", "server.js", "a b", "47311"], cwd: "C:\\wt", address: "http://127.0.0.1:47311/", env_names: [], note: "", hash: "h" };
+out.lines = confirmLines(rules, "preview", plan, "", "wt");
+out.none = confirmLines(rules, "address", { folder: "C:\\wt", configs: [], argv: [], cwd: "C:\\wt", address: "https://example.com/", env_names: [], hash: "h" }, "", "wt");
+out.q = [quoteArg("plain"), quoteArg("two words"), quoteArg('say "hi"'), quoteArg("")];
+`)
+	lines := j(m, "lines")
+	if !strings.Contains(lines, `runs: \"C:\\Program Files\\nodejs\\node.exe\" server.js \"a b\" 47311`) {
+		t.Errorf("the command line is not the exact command: %s", lines)
+	}
+	if strings.Contains(lines, "znd") {
+		t.Errorf("znd is not part of the command of launch.json: %s", lines)
+	}
+	if !strings.Contains(j(m, "none"), "opens a page only") {
+		t.Errorf("an address starts no program: %s", j(m, "none"))
+	}
+	if j(m, "q") != `["plain","\"two words\"","\"say \\\"hi\\\"\"","\"\""]` {
+		t.Errorf("quoting: %s", j(m, "q"))
+	}
+}
+
+// R3 and R4: the strip height covers the wrapped lines and the buttons; the foot covers its two rows and the gap.
+func TestStripAndFootHeightsCoverTheirContent(t *testing.T) {
+	m := runJS(t, `
+out.five = stripPx(rules, ["a", "b", "c", "d", "e"], 600);
+out.one = stripPx(rules, ["a"], 600);
+out.longNarrow = stripPx(rules, ["x".repeat(120)], 300);
+out.longWide = stripPx(rules, ["x".repeat(120)], 1200);
+out.rows = [rules.compact.foot_rows, rules.full.foot_rows, rules.grid.row, rules.grid.gap];
+`)
+	if f, _ := m["five"].(float64); f < 132 {
+		t.Errorf("five lines and the buttons need 132 px, got %v", m["five"])
+	}
+	if a, _ := m["longNarrow"].(float64); a <= m["longWide"].(float64) {
+		t.Errorf("a long line wraps on a narrow part: narrow %v, wide %v", m["longNarrow"], m["longWide"])
+	}
+	rows := m["rows"].([]interface{})
+	need := 8 + 24 + 8 + 22.0
+	if rows[0].(float64)*rows[2].(float64) < need || rows[1].(float64)*rows[2].(float64) < need {
+		t.Errorf("the foot needs %v px for the gap, the buttons, the gap and the line: compact %v rows, full %v rows of %v px", need, rows[0], rows[1], rows[2])
+	}
+}
+
+// R11: one state word per worktree: a failed dev server is failed, a starting one is starting, a live browser with
+// no page for this worktree is off.
+func TestStateWordPerWorktree(t *testing.T) {
+	m := runJS(t, `
+const live = { state: "live", windows: [] };
+const srv = (state) => ({ folder: "C:/wt", ws: "ws://127.0.0.1:1/devtools/page/a", server: { state } });
+out.two = [stateWord(live, false), stateWord(live, true), stateWord({ state: "off", windows: [] }, false), stateWord(null, false)];
+out.failed = stateWord(live, false, srv("failed"), false);
+out.starting = stateWord(live, false, srv("starting"), false);
+out.ok = [stateWord(live, false, srv("live"), false), stateWord(live, false, srv("none"), false), stateWord(live, true, srv("live"), false)];
+out.nopage = [stateWord(live, false, null, false), stateWord(live, false, null, true)];
+out.browserFailed = stateWord({ state: "failed", windows: [] }, false, null, true);
+`)
+	if j(m, "two") != `["live","paused","off","off"]` {
+		t.Errorf("the two-argument word is unchanged: %s", j(m, "two"))
+	}
+	if j(m, "failed") != `"failed"` || j(m, "starting") != `"starting"` {
+		t.Errorf("server failed %s, server starting %s", j(m, "failed"), j(m, "starting"))
+	}
+	if j(m, "ok") != `["live","live","paused"]` {
+		t.Errorf("a page with a live or no server is live (paused when hidden): %s", j(m, "ok"))
+	}
+	if j(m, "nopage") != `["off","starting"]` || j(m, "browserFailed") != `"failed"` {
+		t.Errorf("no page: %s, browser failed: %s", j(m, "nopage"), j(m, "browserFailed"))
+	}
+}
+
+// R7: the status is read each second while a started preview is not yet live or failed, for at most pending_ms.
+func TestStatusDueWhilePending(t *testing.T) {
+	m := runJS(t, `
+const t0 = 1000000;
+out.idle = statusDue(rules, t0, t0 + 1000, true, false, false);
+out.pending = statusDue(rules, t0, t0 + 1000, true, false, true);
+out.hidden = statusDue(rules, t0, t0 + 1000, false, false, true);
+out.pendingDone = pendingOver(rules, t0, t0 + rules.pending_ms + 1);
+out.pendingOn = pendingOver(rules, t0, t0 + 1000);
+`)
+	if j(m, "idle") != "false" || j(m, "pending") != "true" || j(m, "hidden") != "false" {
+		t.Errorf("status due: idle %s, pending %s, hidden %s", j(m, "idle"), j(m, "pending"), j(m, "hidden"))
+	}
+	if j(m, "pendingDone") != "true" || j(m, "pendingOn") != "false" {
+		t.Errorf("pending limit: over %s, on %s", j(m, "pendingDone"), j(m, "pendingOn"))
+	}
+}
+
+// S2: which files of the frame folder go.
+func TestSweepListKeepsFilesOfActiveStreams(t *testing.T) {
+	m := runJS(t, `
+const names = ["10_1.jpg", "10_2.jpg", "20_1.jpg", "note.txt", "x.jpg", "30_4.jpg"];
+out.none = sweepList(names, []);
+out.keep = sweepList(names, [20, "30"]);
+`)
+	if j(m, "none") != `["10_1.jpg","10_2.jpg","20_1.jpg","30_4.jpg"]` {
+		t.Errorf("with no active stream every frame file goes, other files stay: %s", j(m, "none"))
+	}
+	if j(m, "keep") != `["10_1.jpg","10_2.jpg"]` {
+		t.Errorf("the files of active streams stay: %s", j(m, "keep"))
 	}
 }

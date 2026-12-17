@@ -14,7 +14,7 @@
 import { View, div, image } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState, ScrollHandle } from "gpui-base";
 import { appHome, exec, readTextFile, checking, theme, run, props, shared, setShared, spaces, focused, window, settings, fonts } from "herdr";
-import { writeFile, unlink, mkdir } from "fs/promises";
+import { writeFile, unlink, mkdir, readdir } from "fs/promises";
 import { WebSocket } from "websocket";
 import { Buffer } from "buffer";
 
@@ -70,10 +70,18 @@ function parseStatus(text) {
 
 // stateWord: one of off, starting, live, paused, failed. Paused is a state of the panel: the browser lives, the
 // Herdr window is hidden, so the stream is closed.
-function stateWord(doc, hidden) {
+// With a win argument (null for a worktree with no page) the word is the one of that worktree: a failed or starting dev
+// server is failed or starting, a live browser with no page here is off, or starting while a started preview waits.
+function stateWord(doc, hidden, win, pending) {
   if (!doc) return "off";
-  if (doc.state === "live" && hidden) return "paused";
-  return ["off", "starting", "live", "failed"].indexOf(doc.state) >= 0 ? doc.state : "failed";
+  const base = ["off", "starting", "live", "failed"].indexOf(doc.state) >= 0 ? doc.state : "failed";
+  if (win === undefined) return base === "live" && hidden ? "paused" : base;
+  if (base === "off" && pending) return "starting";
+  if (base !== "live") return base;
+  if (!win) return pending ? "starting" : "off";
+  const sv = win.server && win.server.state;
+  if (sv === "failed" || sv === "starting") return sv;
+  return hidden ? "paused" : "live";
 }
 
 function folderKey(p) {
@@ -132,17 +140,21 @@ function frameLate(nowMs, stampSec) {
 
 // slowStep (contract 4a): late means a frame or a 1 s timer reached the mod more than late_ms after its time. Late
 // for late_hold_ms without a break: slow. Slow ends after calm_hold_ms under calm_ms. A still page sends no frames, so
-// only the timer feeds it, and a timer on time is calm. st: {slow, lateSince, calmSince}.
-function slowStep(rules, st, nowMs, lateMs) {
-  const s = Object.assign({ slow: false, lateSince: 0, calmSince: 0 }, st || {});
+// only the timer feeds it, and a timer on time is calm. Each source (frame, timer) keeps its own run of lateness, so a
+// timer on time does not end the lateness of the frames (R2 of the blind check of run B52). The calm run is shared:
+// any sample over calm_ms restarts it. st: {slow, calmSince, lateBy: {source: since}}.
+function slowStep(rules, st, nowMs, lateMs, source) {
+  const s = Object.assign({ slow: false, calmSince: 0, lateBy: {} }, st || {});
+  s.lateBy = Object.assign({}, s.lateBy);
+  const key = source || "frame";
   const k = rules.slow;
   if (lateMs > k.late_ms) {
     s.calmSince = 0;
-    if (!s.lateSince) s.lateSince = nowMs;
-    if (nowMs - s.lateSince >= k.late_hold_ms) s.slow = true;
+    if (!s.lateBy[key]) s.lateBy[key] = nowMs;
+    if (nowMs - s.lateBy[key] >= k.late_hold_ms) s.slow = true;
     return s;
   }
-  s.lateSince = 0;
+  s.lateBy[key] = 0;
   if (s.slow) {
     if (lateMs < k.calm_ms) {
       if (!s.calmSince) s.calmSince = nowMs;
@@ -155,6 +167,16 @@ function slowStep(rules, st, nowMs, lateMs) {
     }
   }
   return s;
+}
+
+// sweepList: the frame files in a folder listing that no active stream owns. A frame file is <start>_<n>.jpg; starts is
+// the list of the starts of the streams that run. With none running every frame file goes (S2 of the blind check).
+function sweepList(names, starts) {
+  const keep = (starts || []).map((x) => String(x));
+  return (names || []).filter((n) => {
+    const m = String(n).match(/^(\d+)_\d+\.jpg$/);
+    return !!m && keep.indexOf(m[1]) < 0;
+  });
 }
 
 // trimFrames: the files written so far, oldest first. The last keep stay; the rest are to be deleted.
@@ -189,9 +211,19 @@ function pictureSize(box, page) {
   return { w: Math.floor(page.w * s), h: Math.floor(page.h * s) };
 }
 
-// screencastParams: the width of the page is the width of the part, at least min_width, scaled down by the picture.
+// pageSizeFor: the page is drawn at the width of the part, at least min_width, and has the proportions of the part. A
+// part with no size yet gets start_height (R10 of the blind check of run B52).
+function pageSizeFor(rules, box) {
+  const bw = Math.floor(Number(box && box.w) || 0);
+  const bh = Math.floor(Number(box && box.h) || 0);
+  const w = Math.max(rules.frames.min_width, bw);
+  const h = bw > 0 && bh > 0 ? Math.floor((w * bh) / bw) : rules.frames.start_height;
+  return { w: w, h: Math.max(1, Math.min(h, rules.frames.max_height)) };
+}
+
+// screencastParams: the screencast asks for the width of the page; the picture is scaled down to the part.
 function screencastParams(rules, boxW) {
-  const w = Math.max(rules.frames.min_width, Math.floor(Number(boxW) || 0));
+  const w = pageSizeFor(rules, { w: boxW, h: 0 }).w;
   return { format: "jpeg", quality: rules.frames.quality, maxWidth: w, maxHeight: rules.frames.max_height, everyNthFrame: 1 };
 }
 
@@ -288,13 +320,34 @@ function noLaunch(stderr) {
   return /no \.claude[\\/]launch\.json/i.test(String(stderr || ""));
 }
 
+// quoteArg: one part of a command line; a part with a space or a quote is put in quotes, as a person would type it.
+function quoteArg(a) {
+  const t = String(a);
+  return t === "" || /[\s"]/.test(t) ? '"' + t.replace(/"/g, '\\"') + '"' : t;
+}
+
+// stripPx: the height of the confirm strip for its lines at a width: each line wraps at char_px per character, then the
+// gaps, the buttons and the top gap (R3 and R4 of the blind check of run B52).
+function stripPx(rules, lines, widthPx) {
+  const k = rules.strip;
+  const cpl = Math.max(10, Math.floor((Number(widthPx) || k.min_width_px) / k.char_px));
+  let rows = 0;
+  for (const l of lines) rows += Math.max(1, Math.ceil(String(l).length / cpl));
+  return rows * k.line_px + (lines.length + 1) * k.gap_px + (k.button_px || 24) + k.pad_px;
+}
+
+// pendingOver: a started preview is watched for at most pending_ms.
+function pendingOver(rules, atMs, nowMs) {
+  return nowMs - atMs > rules.pending_ms;
+}
+
 // confirmLines: what the confirm strip shows: the exact command, the folder and the address. Env values never show.
 function confirmLines(rules, kind, plan, text, name) {
   const w = rules.words;
   if (kind === "start") return [String(text || "")];
   if (kind === "stop") return [w.confirm_stop_all];
   if (kind === "preview_stop") return [fill(w.confirm_stop_one, { name: name })];
-  const out = [fill(w.confirm_run, { argv: (plan.argv && plan.argv.length ? plan.argv.join(" ") : "(opens a page only)") })];
+  const out = [fill(w.confirm_run, { argv: (plan.argv && plan.argv.length ? plan.argv.map(quoteArg).join(" ") : "(opens a page only)") })];
   out.push(fill(w.confirm_cwd, { cwd: plan.cwd || plan.folder }));
   out.push(fill(w.confirm_address, { address: plan.address }));
   if (plan.env_names && plan.env_names.length) out.push(fill(w.confirm_env, { names: plan.env_names.join(", ") }));
@@ -334,10 +387,11 @@ function emptyText(rules, win, name, noLaunchFlag, closed) {
   return fill(win === "nopage" ? w.no_page : w.empty, { name: name });
 }
 
-// statusDue: the status is read when the panel opens, after each act and every status_ms while a view shows.
-function statusDue(rules, atMs, nowMs, shown, force) {
+// statusDue: the status is read when the panel opens, after each act, every status_ms while a view shows, and at each
+// tick while a started preview is still starting (pending).
+function statusDue(rules, atMs, nowMs, shown, force, pending) {
   if (!shown) return false;
-  return !!force || !atMs || nowMs - atMs >= rules.status_ms;
+  return !!force || !!pending || !atMs || nowMs - atMs >= rules.status_ms;
 }
 
 // driverLine: who drives, memory and age for the foot strip (UI rule 17).
@@ -531,7 +585,11 @@ export default class ZndBrowser extends View {
     this.tokensRead = false;
     this.missingTokens = {};
     this.focus = cx.focus_handle();
+    // Focus handles are made here and never in render (the host refuses cx.focus_handle() during render, S1 of the blind
+    // check of run B52). The buttons and the list rows take one each from the pool; a row past the pool has no keyboard stop.
     this.fhs = {};
+    this.fhPool = [];
+    for (let i = 0; i < 48; i++) this.fhPool.push(cx.focus_handle());
     this.listScroll = ScrollHandle.new();
     this.box = { w: 0, h: 0 };
     this.page = { w: 0, h: 0 };
@@ -544,16 +602,21 @@ export default class ZndBrowser extends View {
     this.n = 0;
     this.start = 0;
     this.lastDrawMs = 0;
-    this.slowSt = { slow: false, lateSince: 0, calmSince: 0 };
+    this.slowSt = { slow: false, calmSince: 0, lateBy: {} };
     this.esc = { lastMs: 0 };
     this.lastMoveMs = 0;
     this.streamErr = "";
     this.confirm = null;
     this.busy = false;
     this.message = "";
-    this.noLaunch = false;
-    this.closedSeen = false;
-    this.hadPage = false;
+    // Per worktree, never one flag for all (R5, R6 of the blind check of run B52): the folders with no launch.json, the
+    // folders that have had a page, and the started preview that the panel still waits for.
+    this.noLaunchFor = {};
+    this.seenPages = {};
+    this.pending = null;
+    this.outq = [];
+    this.pumping = null;
+    this.metrics = null;
     this.statusAt = 0;
     this.wasShown = false;
     this.addr = null;
@@ -612,7 +675,7 @@ export default class ZndBrowser extends View {
     if (!this.rules) return;
     const st = this.cur();
     if (st.running) return;
-    if (!statusDue(this.rules, st.atMs, Date.now(), true, force)) return;
+    if (!statusDue(this.rules, st.atMs, Date.now(), true, force, this.pendingActive(st.doc, st.atMs))) return;
     setShared(SLOT, Object.assign({}, st, { running: true }));
     const res = await znd(this.rules, this.rules.argv_status);
     const fail = failText(this.rules, res);
@@ -620,6 +683,84 @@ export default class ZndBrowser extends View {
     const err = fail || (doc ? "" : this.rules.words.bad_output);
     setShared(SLOT, { doc: doc || (fail ? null : st.doc), err: err, atMs: Date.now(), running: false });
     this.statusAt = Date.now();
+    // A browser that is not live has no stream, so no picture file may stay (S2 of the blind check): this covers a stop by
+    // znd itself, an idle stop, a crash and a restart of Herdr, when no view pressed a button.
+    if (doc && doc.state !== "live") {
+      this.clearFrames();
+      await this.sweepFrames([]);
+    }
+  }
+
+  // sweepFrames: every frame file in the frame folder that no active stream owns goes.
+  async sweepFrames(starts) {
+    let names = [];
+    try { names = await readdir(appHome() + "/" + this.rules.frames.dir); } catch (e) { names = []; }
+    for (const n of sweepList(names, starts)) unlink(appHome() + "/" + this.rules.frames.dir + "/" + n).catch(() => {});
+  }
+
+  // pendingActive: a started preview that is not yet live, failed or past pending_ms. Ends itself.
+  // atMs is when doc was read: a status older than the act says nothing about it.
+  pendingActive(doc, atMs) {
+    const p = this.pending;
+    if (!p) return false;
+    if (pendingOver(this.rules, p.at, Date.now())) {
+      this.pending = null;
+      return false;
+    }
+    if (doc && atMs >= p.at) {
+      const win = pickWindow(doc, p.folder);
+      const sv = win && win.server ? win.server.state : "";
+      if (doc.state === "failed" || (win && sv !== "starting")) {
+        this.pending = null;
+        return false;
+      }
+    }
+    return true;
+  }
+
+  // matchKey: the key of a per-worktree map that holds the folder, or "". A terminal in a subfolder counts for its worktree.
+  matchKey(map, folder) {
+    const c = folderKey(folder);
+    for (const k of Object.keys(map)) if (c === k || c.indexOf(k + "/") === 0) return k;
+    return "";
+  }
+
+  noLaunchHere(folder) {
+    return !!this.matchKey(this.noLaunchFor, folder);
+  }
+
+  // closedHere: the browser lives, this worktree had a page, and it has none now.
+  closedHere(folder) {
+    const doc = this.cur().doc;
+    if (!doc || doc.state !== "live" || pickWindow(doc, folder)) return false;
+    return !!this.matchKey(this.seenPages, folder);
+  }
+
+  forget(folder) {
+    const k = this.matchKey(this.seenPages, folder);
+    if (k) delete this.seenPages[k];
+  }
+
+  zoomNow() {
+    let z = 1;
+    try { z = Number((settings() || {}).zoom); } catch (e) { z = 1; }
+    return z > 0 ? z : 1;
+  }
+
+  // wordFor: the state word of the worktree of win (null: no page here).
+  wordFor(doc, hidden, win) {
+    return stateWord(doc, hidden, win || null, !!this.pendingActive(doc, this.cur().atMs));
+  }
+
+  wordNow() {
+    const doc = this.cur().doc;
+    return this.wordFor(doc, this.hidden(), pickWindow(doc, this.folderNow()));
+  }
+
+  // stripPx: the height of the confirm strip for these lines at the width of this view.
+  stripPx(lines) {
+    const extra = this.kind === "panel" ? 0 : this.rules.full.list_px + this.rules.grid.gap;
+    return stripPx(this.rules, lines, this.box.w > 0 ? this.box.w + extra : 0);
   }
 
   // startTimer: a 1 s timer that decides whether a status read is due and feeds the slow laptop rule with its own
@@ -631,7 +772,7 @@ export default class ZndBrowser extends View {
       const late = Math.max(0, now - this.lastTick - this.rules.tick_ms);
       this.lastTick = now;
       if (this.hidden() || !this.shownNow()) return;
-      this.slowSt = slowStep(this.rules, this.slowSt, now, late);
+      this.slowSt = slowStep(this.rules, this.slowSt, now, late, "timer");
       cx2.spawn(async (cx3) => {
         if (!this.tokensOk) await this.loadStatic();
         await this.readStatus(false);
@@ -654,7 +795,7 @@ export default class ZndBrowser extends View {
   }
 
   fh(id) {
-    if (!this.fhs[id]) this.fhs[id] = this.rcx ? this.rcx.focus_handle() : this.focus;
+    if (!this.fhs[id]) this.fhs[id] = this.fhPool.pop() || null;
     return this.fhs[id];
   }
 
@@ -682,7 +823,8 @@ export default class ZndBrowser extends View {
     const o = this.rules.style.button_other;
     const accent = this.tok("accent");
     const fill2 = tint(accent, "26", this.tok("surface_hover"));
-    return div().id(id).h(b.h).min_w(b.min_w).px(b.pad_x).flex().items_center().justify_center().flex_none().rounded(b.radius).track_focus(this.fh(id))
+    return div().id(id).h(b.h).min_w(b.min_w).px(b.pad_x).flex().items_center().justify_center().flex_none().rounded(b.radius)
+      .when(!!this.fh(id), (el) => el.track_focus(this.fh(id)))
       .border_1().border_color(other ? this.tok(o.line_colour) : accent)
       .when(!other, (el) => el.bg(fill2))
       .when(!on, (el) => el.opacity(this.rules.button_off_opacity))
@@ -707,7 +849,8 @@ export default class ZndBrowser extends View {
   // syncStream: opens the stream when it is wanted and not open for this page, closes it when it is not wanted.
   // Called from every render, so a hidden panel closes the socket and draws nothing.
   syncStream(cx, win, wanted) {
-    const key = wanted ? win.ws : "";
+    // The stream waits for the size of the part, so it opens with the right page size (R10).
+    const key = wanted && this.box.w > 0 ? win.ws : "";
     if (key === this.streamKey) return;
     this.closeStream();
     if (!key) return;
@@ -723,14 +866,52 @@ export default class ZndBrowser extends View {
     const s = this.sock;
     this.sock = null;
     this.streamKey = "";
+    this.outq = [];
+    this.metrics = null;
+    const starts = parseJson(String(shared("znd.browser.starts") || "{}")) || {};
+    if (starts[this.kind]) {
+      delete starts[this.kind];
+      setShared("znd.browser.starts", JSON.stringify(starts));
+    }
     if (s) s.close().catch(() => {});
   }
 
+  // send: messages to the page go out one after the other, in order. The host allows a few open writes on a socket and
+  // drops the rest without a word (R9 of the blind check of run B52). Of several waiting mouse moves only the last stays.
   send(method, params) {
     const s = this.sock;
     if (!s) return;
-    this.msgId++;
-    s.write(JSON.stringify({ id: this.msgId, method: method, params: params || {} })).catch(() => {});
+    if (method === "Input.dispatchMouseEvent" && params && params.type === "mouseMoved") {
+      this.outq = this.outq.filter((m) => !(m.method === method && m.params.type === "mouseMoved"));
+    }
+    this.outq.push({ method: method, params: params || {} });
+    this.pump(s);
+  }
+
+  async pump(s) {
+    if (this.pumping === s) return;
+    this.pumping = s;
+    while (this.outq.length && this.sock === s) {
+      const m = this.outq.shift();
+      this.msgId++;
+      try {
+        await s.write(JSON.stringify({ id: this.msgId, method: m.method, params: m.params }));
+      } catch (e) {
+        if (!this.sendFailed) console.log("browser: a message to the page was not sent: " + String(e));
+        this.sendFailed = String(e);
+      }
+    }
+    if (this.pumping === s) this.pumping = null;
+    if (this.outq.length && this.sock && this.sock !== s) this.pump(this.sock);
+  }
+
+  // sendMetrics: the page is drawn at the width of the part (R10). Sent at the start and when the part changes by 8 px.
+  sendMetrics(force) {
+    const p = pageSizeFor(this.rules, this.box);
+    const m = this.metrics;
+    if (!force && m && Math.abs(m.w - p.w) < 8 && Math.abs(m.h - p.h) < 8) return;
+    this.metrics = p;
+    this.send("Emulation.setDeviceMetricsOverride", { width: p.w, height: p.h, deviceScaleFactor: 1, mobile: false });
   }
 
   // runStream: connect, start the screencast and read messages until the generation changes. A frame is acknowledged
@@ -748,10 +929,16 @@ export default class ZndBrowser extends View {
       this.sock = sock;
       this.start = Math.max(Date.now(), (Number(shared("znd.browser.start")) || 0) + 1);
       setShared("znd.browser.start", this.start);
+      // The starts of the running streams: files of any other start are old and go (S2).
+      const starts = parseJson(String(shared("znd.browser.starts") || "{}")) || {};
+      starts[this.kind] = this.start;
+      setShared("znd.browser.starts", JSON.stringify(starts));
+      this.sweepFrames(Object.keys(starts).map((k) => starts[k]));
       this.n = 0;
       this.lastDrawMs = 0;
       try { await mkdir(appHome() + "/" + this.rules.frames.dir, { recursive: true }); } catch (e) { /* exists */ }
       this.send("Page.enable", {});
+      this.sendMetrics(true);
       this.send("Page.startScreencast", screencastParams(this.rules, this.box.w));
       while (gen === this.gen) {
         const m = await sock.read();
@@ -776,7 +963,7 @@ export default class ZndBrowser extends View {
     // the receipt first, and without waiting
     this.send("Page.screencastFrameAck", { sessionId: p.sessionId });
     const md = p.metadata || {};
-    this.slowSt = slowStep(this.rules, this.slowSt, now, frameLate(now, md.timestamp));
+    this.slowSt = slowStep(this.rules, this.slowSt, now, frameLate(now, md.timestamp), "frame");
     const limit = limitFor(this.rules, (settings() || {})[this.rules.setting], this.slowSt.slow);
     if (!shouldDraw(limit, this.lastDrawMs, now)) return;
     this.lastDrawMs = now;
@@ -806,8 +993,11 @@ export default class ZndBrowser extends View {
 
   // ---- input ------------------------------------------------------------------------------------------------------
 
+  // pagePoint: event positions are window px; the box is in logical px, so the position is divided by the zoom (R8).
   pagePoint(e) {
-    return scalePoint(e && e.local_position, this.box, this.page);
+    const lp = e && e.local_position;
+    const z = this.zoomNow();
+    return scalePoint(lp ? { x: lp.x / z, y: lp.y / z } : null, this.box, this.page);
   }
 
   mouseDown(e, cx) {
@@ -875,7 +1065,7 @@ export default class ZndBrowser extends View {
     const dry = await znd(r, actArgv(r, kind, Object.assign({ mode: "dry" }, a)));
     this.busy = false;
     if (dry.code !== 0 || dry.rejected) {
-      if (kind === "preview" && noLaunch(dry.stderr)) this.noLaunch = true;
+      if (kind === "preview" && noLaunch(dry.stderr)) this.noLaunchFor[folderKey(a.folder)] = true;
       this.message = noLaunch(dry.stderr) ? r.words.no_launch : failText(r, dry);
       this.confirm = null;
       cx.notify();
@@ -915,8 +1105,22 @@ export default class ZndBrowser extends View {
     this.busy = false;
     this.confirm = null;
     this.message = res.code === 0 && !res.rejected ? "" : failText(r, res);
-    if (c.kind === "stop") this.clearFrames();
-    if (c.kind === "preview_stop") this.clearFrames();
+    const ok = res.code === 0 && !res.rejected;
+    if ((c.kind === "preview" || c.kind === "address") && ok) {
+      const k = this.matchKey(this.noLaunchFor, c.a.folder);
+      if (k) delete this.noLaunchFor[k];
+      this.pending = { folder: c.a.folder, at: Date.now() };
+    }
+    if (c.kind === "stop") {
+      this.clearFrames();
+      this.seenPages = {};
+      this.pending = null;
+    }
+    if (c.kind === "preview_stop") {
+      this.clearFrames();
+      this.forget(c.a.folder);
+      this.pending = null;
+    }
     await this.readStatus(true);
     cx.notify();
   }
@@ -950,10 +1154,12 @@ export default class ZndBrowser extends View {
     const win = pickWindow(doc, this.folderNow());
     const hidden = this.hidden();
     this.syncStream(cx, win, streamWanted(shown, hidden, doc, win));
-    if (this.hadPage && doc && doc.state === "live" && !win) this.closedSeen = true;
+    // The worktrees that have had a page, so "closed itself" is said only for one of them (R6).
+    if (doc && doc.state !== "live") this.seenPages = {};
+    else if (doc) for (const w of doc.windows) this.seenPages[folderKey(w.folder)] = true;
     if (win) {
-      this.hadPage = true;
-      this.closedSeen = false;
+      const k = this.matchKey(this.noLaunchFor, win.folder);
+      if (k) delete this.noLaunchFor[k];
     }
     return this.kind === "panel" ? this.renderCompact(cx, st, doc, win, hidden) : this.renderFull(cx, st, doc, win, hidden);
   }
@@ -987,8 +1193,13 @@ export default class ZndBrowser extends View {
     const area = v_flex().id("browser-page").flex_1().min_h(0).w_full().items_center().justify_center().overflow_hidden().bg(this.tok("surface_raised"))
       .track_focus(this.focus)
       .on_size_change((size, cx) => {
-        if (Math.abs(size.width - this.box.w) >= 1 || Math.abs(size.height - this.box.h) >= 1) {
-          this.box = { w: size.width, h: size.height };
+        // The host reports window px; the mod works in logical px, so the size is divided by the zoom (R8).
+        const z = this.zoomNow();
+        const w = size.width / z;
+        const h = size.height / z;
+        if (Math.abs(w - this.box.w) >= 1 || Math.abs(h - this.box.h) >= 1) {
+          this.box = { w: w, h: h };
+          if (this.sock) this.sendMetrics(false);
           cx.notify();
         }
       });
@@ -1010,12 +1221,24 @@ export default class ZndBrowser extends View {
       return area;
     }
     if (doc.state === "off" || !win) {
-      const closed = this.closedSeen && doc.state === "live";
-      say(emptyText(r, doc.state === "live" ? "nopage" : "", name, this.noLaunch, closed), "text_muted");
+      if (this.pending && !win) {
+        say(fill(w.preview_starting, { name: name }), "text_muted");
+        return area;
+      }
+      const folder = this.folderNow();
+      say(emptyText(r, doc.state === "live" ? "nopage" : "", name, this.noLaunchHere(folder), this.closedHere(folder)), "text_muted");
       return area;
     }
     if (win.server && win.server.state === "failed" && win.server.error) {
       say(win.server.error, "warn");
+      return area;
+    }
+    if (win.server && win.server.state === "starting") {
+      say(fill(w.server_starting, { name: name }), "text_muted");
+      return area;
+    }
+    if (!localWs(win.ws)) {
+      say(w.page_closed, "text_muted");
       return area;
     }
     if (this.streamErr) {
@@ -1043,18 +1266,19 @@ export default class ZndBrowser extends View {
 
   // strip: the confirm strip, at the foot, in place of the buttons while a command waits for Confirm. It shows the
   // exact command, the folder and the address, or the choice of configurations.
-  strip(rows) {
+  strip(px) {
     const r = this.rules;
     const w = r.words;
     const c = this.confirm;
-    const box = v_flex().id("browser-strip").w_full().flex_none().h(rows * r.grid.row).overflow_hidden().gap(2);
+    const box = v_flex().id("browser-strip").w_full().flex_none().h(px).overflow_hidden().gap(r.strip.gap_px);
     if (c.choose) {
       box.child(this.ui(div().h(r.grid.row).flex().items_center(), 12, "text_muted").child(w.choose));
       const line = h_flex().gap(r.grid.gap).items_center().flex_wrap();
       c.plan.configs.forEach((n, i) => line.child(this.button("browser-pick-" + i, n, (e, cx) => this.pick(n, cx), !this.busy, true)));
       box.child(line);
     } else {
-      c.lines.forEach((t) => box.child(this.mono(div().h(r.grid.row - 4).w_full().min_w(0).truncate().tooltip(t), 11, "text").child(t)));
+      // The lines wrap, so the command of launch.json shows whole (R3).
+      c.lines.forEach((t) => box.child(this.mono(div().w_full().min_w(0).whitespace_normal().tooltip(t), 11, "text").child(t)));
     }
     const acts = h_flex().gap(r.grid.gap).items_center().flex_none()
       .child(this.button("browser-confirm", w.confirm, (e, cx) => this.doConfirm(cx), !c.choose && !this.busy, false, this.busy ? w.reading : ""))
@@ -1101,7 +1325,7 @@ export default class ZndBrowser extends View {
     const r = this.rules;
     const w = r.words;
     const foot = v_flex().id("browser-foot").w_full().flex_none().h(rows * r.grid.row).pt(r.grid.gap).gap(r.grid.gap).overflow_hidden();
-    if (this.confirm) return this.strip(rows).pt(r.grid.gap);
+    if (this.confirm) return this.strip(this.confirm.choose ? rows * r.grid.row : this.stripPx(this.confirm.lines)).pt(r.grid.gap);
     foot.child(this.footButtons(doc, win, folder, full));
     const line = this.message || driverLine(r, doc, Date.now()) || (this.kind === "panel" ? w.foot_compact : "");
     foot.child(this.mono(div().h(r.grid.row).w_full().min_w(0).truncate().tooltip(line), 11, this.message ? "warn" : "text_muted").child(line));
@@ -1112,10 +1336,10 @@ export default class ZndBrowser extends View {
     const r = this.rules;
     const folder = this.folderNow();
     const name = lastPart(win ? win.folder : folder);
-    const word = stateWord(doc, hidden);
+    const word = this.wordFor(doc, hidden, win);
     const body = v_flex().id("browser-panel").size_full().p(12).gap(r.grid.gap).on_scroll_wheel(zoomWheelHandler(settings, this.base.zoom, run))
       .child(this.headRow([this.label(r.words.panel_label, "accent")], word, win, name, r.grid.row + r.grid.gap));
-    if (this.noLaunch && !this.confirm) body.child(this.addressRow(folder));
+    if (this.noLaunchHere(folder) && !this.confirm) body.child(this.addressRow(folder));
     body.child(this.pageArea(st, doc, win, name, word));
     body.child(this.foot(doc, win, folder, false, this.confirm ? r.compact.strip_rows : r.compact.foot_rows));
     return body;
@@ -1127,13 +1351,14 @@ export default class ZndBrowser extends View {
     const w = r.words;
     const folder = this.folderNow();
     const name = lastPart(win ? win.folder : folder);
-    const word = stateWord(doc, hidden);
+    const word = this.wordFor(doc, hidden, win);
     const wins = doc && Array.isArray(doc.windows) ? doc.windows : [];
     const list = v_flex().id("browser-list").flex_1().min_h(0).w_full().overflow_y_scrollbar().track_scroll(this.listScroll);
     list.child(h_flex().h(r.grid.row).px(8).items_center().child(this.label(w.worktrees, "accent")));
     wins.forEach((x, i) => {
       const sel = win && x.folder === win.folder;
-      list.child(h_flex().id("browser-win-" + i).h(r.grid.row).px(8).gap(8).items_center().track_focus(this.fh("win-" + i))
+      list.child(h_flex().id("browser-win-" + i).h(r.grid.row).px(8).gap(8).items_center()
+        .when(!!this.fh("win-" + i), (el) => el.track_focus(this.fh("win-" + i)))
         .bg(sel ? this.tok("surface_selected") : this.tok("surface"))
         .hover((s) => s.bg(this.tok("surface_hover")))
         .on_click(() => { setShared("znd.browser.pick", x.folder); this.rcx.notify(); })
@@ -1144,7 +1369,7 @@ export default class ZndBrowser extends View {
     if (wins.length === 0) list.child(this.ui(div().px(8).h(r.grid.row), 11, "text_muted").child(fill(w.count_pages, { n: 0 })));
     const listCol = v_flex().id("browser-listcol").w(r.full.list_px).flex_none().h_full().min_h(0).child(list);
     const middle = v_flex().flex_1().min_w(0).h_full().gap(r.grid.gap);
-    if (this.noLaunch && !this.confirm) middle.child(this.addressRow(folder));
+    if (this.noLaunchHere(folder) && !this.confirm) middle.child(this.addressRow(folder));
     middle.child(this.pageArea(st, doc, win, name, word));
     return v_flex().id("browser-root").size_full().bg(this.tok("surface")).p(r.grid.gap).gap(r.grid.gap)
       .on_scroll_wheel(zoomWheelHandler(settings, this.base.zoom, run))

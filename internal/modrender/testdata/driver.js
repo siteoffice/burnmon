@@ -96,19 +96,27 @@ function makeHost(state, view, c0) {
     const sock = { url, sent: [], closed: false, queue: [], waiter: null,
       push(m) { if (this.waiter) { const w = this.waiter; this.waiter = null; w(m); } else this.queue.push(m); },
       read() { if (this.queue.length) return Promise.resolve(this.queue.shift()); return new Promise((r) => { this.waiter = r; }); },
-      async write(d) { this.sent.push(JSON.parse(d)); }, async close() { this.closed = true; } };
+      // A write takes a moment, as on the real socket; a second write that starts before the first ends is counted (R9 of the blind check of run B52).
+      inflight: 0, maxInflight: 0,
+      async write(d) { this.inflight++; this.maxInflight = Math.max(this.maxInflight, this.inflight); await sleepMs(1); this.sent.push(JSON.parse(d)); this.inflight--; }, async close() { this.closed = true; } };
     sockets.push(sock);
     return sock;
   } };
   const host = {
     sleepMs, sockets, written, unlinked, WebSocket, Buffer,
     writeFile: async (p) => { written.push(p); }, unlink: async (p) => { unlinked.push(p); }, mkdir: async () => {},
+    dirFiles: c0.dir_files || [], readdir: async () => host.dirFiles.slice(), execLog: [], execHook: null, sizeHandlers: () => sizeHandlers, timers: () => timers,
     hiddenNow: !!c0.hidden,
     appHome: () => appHome, home: () => appHome + "/home", checking: () => !c0.live,
     theme: () => colors, themes: () => [], settings: () => Object.assign({ theme: "night", rail: "text" }, c0.settings || {}), fonts: () => [],
     props: () => ({ view }), shared: (k) => store[k], setShared: (k, v) => { store[k] = v; },
     run: (name, args) => { calls.push({ name, args }); return null; },
-    exec: (cmd, args) => (state === "loading" ? never : Promise.resolve(answer([cmd, ...(args || [])]))),
+    exec: (cmd, args) => {
+      host.execLog.push([cmd, ...(args || [])].join(" "));
+      const hooked = host.execHook ? host.execHook([cmd, ...(args || [])]) : undefined;
+      if (hooked !== undefined) return Promise.resolve(hooked);
+      return state === "loading" ? never : Promise.resolve(answer([cmd, ...(args || [])]));
+    },
     readTextFile: async (p) => {
       // The burn snapshot file the writer keeps: fresh in the full and partial states, absent otherwise.
       if (p.endsWith("/.burnmon/snapshot.json")) {
@@ -126,9 +134,15 @@ function makeHost(state, view, c0) {
   return host;
 }
 
+let inRender = 0;
+
 function cxStub(pending) {
   const cx = {
-    notify() {}, stop_propagation() {}, write_to_clipboard() {}, focus_handle: () => ({ focus() {}, is_focused: () => false }),
+    notify() {}, stop_propagation() {}, write_to_clipboard() {}, focus_handle: () => {
+      // The real host refuses a focus handle made during render (S1 of the blind check of run B52): a mod makes its handles in init.
+      if (inRender > 0) throw new Error("cx.focus_handle() cannot run during render");
+      return { focus() {}, is_focused: () => false };
+    },
     spawn(fn) { pending.push(Promise.resolve().then(() => fn(cx))); },
     timer: { every(ms, fn) { timers.push(fn); } },
   };
@@ -157,6 +171,8 @@ function loadClass(host) {
       const pending = [];
       const cx = cxStub(pending); cx0 = cx;
       const inst = new Mod(); inst0 = inst;
+      const drawn = inst.render.bind(inst);
+      inst.render = (rcx) => { inRender++; try { return drawn(rcx); } finally { inRender--; } };
       inst.init({ view: c.view }, cx);
       await Promise.race([Promise.allSettled(pending), new Promise((r) => setTimeout(r, 150))]);
       sizeHandlers = [];
