@@ -119,6 +119,16 @@ const d30ReadJS = `(function(){
   };
 })()`
 
+// withAgentCounts adds the agent count of the example's one session and its subagent.
+func withAgentCounts(snap []byte) ([]byte, error) {
+	var m map[string]any
+	if err := json.Unmarshal(snap, &m); err != nil {
+		return nil, err
+	}
+	m["agent_counts"] = map[string]int{"open": 1, "working": 1, "your_turn": 0, "blocked": 0, "ended_30min": 0, "subagents": 1, "estimated": 0}
+	return json.Marshal(m)
+}
+
 func d30Fail(format string, args ...any) error { return fmt.Errorf("d30: "+format, args...) }
 
 func d30Read() (d30Page, error) {
@@ -169,6 +179,10 @@ func caseD30(hwnd uintptr, args []string) error {
 	}
 	snap, err := read("snapshot_example.json")
 	if err != nil {
+		return err
+	}
+	// The overview prints the one agent count (agent_counts); the example file comes from before it.
+	if snap, err = withAgentCounts(snap); err != nil {
 		return err
 	}
 	view, err := read("agentmap_example.json")
@@ -263,8 +277,7 @@ func caseD30(hwnd uintptr, args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := d30Has("overview", p.Overview, "1 open, 1 running,", "1 subagent,", fmt.Sprintf("%d waiting on you", wc.Counts.Blocked),
-		fmt.Sprintf("%d your turn", wc.Counts.YourTurn), "sprint-example", "Open the full map"); err != nil {
+	if err := d30Has("overview", p.Overview, "1 open: 1 working, 0 your turn, 0 blocked. 1 subagent", "sprint-example", "Open the full map"); err != nil {
 		return err
 	}
 	if p.HasBoxes || p.Anims > 0 || p.MapOn {
@@ -526,7 +539,7 @@ func caseD30(hwnd uintptr, args []string) error {
 	if p, err = apply(true, "ok", true); err != nil {
 		return err
 	}
-	if err := d30Has("plain overview", p.Overview, "1 helper,", fmt.Sprintf("%d waiting for you", wc.Counts.Blocked)); err != nil {
+	if err := d30Has("plain overview", p.Overview, "1 open: 1 working, 0 your turn, 0 waiting for you. 1 helper"); err != nil {
 		return err
 	}
 	if err := d30Eval(`document.getElementById('secAgentsSlot').click()`); err != nil {
