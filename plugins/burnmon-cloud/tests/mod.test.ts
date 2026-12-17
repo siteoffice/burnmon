@@ -15,7 +15,7 @@ const line = (uuid: string, req: string, msg: string) =>
 // "C:\mnt\..."); the cloud runs on Linux, so the fake world compares in that form.
 const norm = (p: string) => p.replace(/\\/g, '/').replace(/^[A-Za-z]:/, '')
 
-function world(on: any, opts: { entry?: string; files?: Record<string, string> }) {
+function world(on: any, opts: { entry?: string; files?: Record<string, string>; tools?: string[]; reply?: (e: any) => any }) {
   const writes: { path: string; text: string }[] = []
   const calls: any[] = []
   const files = opts.files ?? {}
@@ -30,8 +30,9 @@ function world(on: any, opts: { entry?: string; files?: Record<string, string> }
   }))
   on('fs.stat', (_: any, e: any) => ({ value: { size: (files[norm(e.path)] ?? '').length, mtimeMs: 0, kind: 'file' } }))
   on('fs.read', (_: any, e: any) => ({ value: (files[norm(e.path)] ?? '').slice(e.offset ?? 0) }))
-  on('fs.write', (_: any, e: any) => { writes.push({ path: norm(e.path), text: e.text }); return { value: undefined } })
-  on('mcp.call', (_: any, e: any) => { calls.push(e); return { value: { content: [], isError: false } } })
+  on('fs.write', (_: any, e: any) => { writes.push({ path: norm(e.path), text: e.text }); files[norm(e.path)] = e.text; return { value: undefined } })
+  on('mcp.call', (_: any, e: any) => { calls.push(e); return { value: opts.reply?.(e) ?? { content: [], isError: false } } })
+  on('tool.list', () => ({ value: (opts.tools ?? []).map((name) => ({ name, description: '', mcp: true })) }))
   on('turn.step', async function* (_: any, e: any) {
     return { turnId: e.turnId, index: e.index, answer: '', toolUses: [], stopReason: 'end_turn', usage: usage(e.agentId ? 7 : 120) }
   })
@@ -85,7 +86,7 @@ test('a row the transcript does not hold yet carries a step key, and gets its id
   await step($, { turnId: 't9', index: 3, model: 'claude-opus-5-5', messageCount: 3 })
   let rows = rowsOf(w.writes.at(-1)!.text)
   expect(rows[0].request_id).toBe('')
-  expect(rows[0].step_key).toBe('turn-t9-3')
+  expect(rows[0].step_key).toBe(`turn-t9-3-${Date.UTC(2026, 10, 24, 10, 0, 0)}`)
   // The main transcript is written late: the row lands before the settle timer.
   w.files[MAIN] = line('u-main', 'req_9', 'msg_9') + '\n'
   await $.turn.complete({ answer: 'x', durationMs: 1, isAborted: false, turnId: 't9', reason: 'answer' })
@@ -121,4 +122,68 @@ test('a failing copy or write never stops the turn', async ($, on) => {
   const c = await $.turn.complete({ answer: 'done', durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' })
   expect(c.text).toBe('done')
   await clock.advance(60000)
+})
+
+const OUT = '/mnt/user-data/outputs/burnmon-cloud-sess-1.jsonl'
+const NOW = Date.UTC(2026, 10, 24, 10, 0, 0)
+const DROPBOX = ['mcp__Google_Drive__create_file', 'mcp__Dropbox__create_file']
+const end = (turnId: string) => ({ answer: 'x', durationMs: 1, isAborted: false, turnId, reason: 'answer' as const })
+const noFolder = { content: [{ type: 'text', text: '[NOT_FOUND] Parent path not found (reason: PARENT_NOT_FOUND)' }], isError: true }
+
+test('with Dropbox connected each turn saves only its new rows, in a file of its own', async ($, on) => {
+  const w = world(on, { entry: 'remote_cowork', tools: DROPBOX })
+  await step($, { turnId: 't1', index: 0, model: 'claude-opus-5-5', messageCount: 3 })
+  await $.turn.complete(end('t1'))
+  await w.clock.advance(60000)
+  await step($, { turnId: 't2', index: 0, model: 'claude-opus-5-5', messageCount: 5 })
+  await $.turn.complete(end('t2'))
+  await w.clock.advance(60000)
+  expect(w.calls.map((c) => [c.server, c.tool])).toEqual([['Dropbox', 'create_file'], ['Dropbox', 'create_file']])
+  expect(w.calls[0].args.path).toBe(`/burnmon/cloud/mod-sess-1-${NOW}.jsonl`)
+  expect(w.calls[1].args.path).toBe(`/burnmon/cloud/mod-sess-1-${NOW + 60000}.jsonl`)
+  const second = rowsOf(w.calls[1].args.content)
+  expect(second.length).toBe(1)
+  expect(second[0].step_key).toBe(`turn-t2-0-${NOW + 60000}`)
+  expect(second[0].saved).toBeUndefined()
+})
+
+test('without the Dropbox folder the desktop copy is used, and Dropbox is asked once', async ($, on) => {
+  const w = world(on, { entry: 'remote_cowork', tools: DROPBOX, reply: (e) => e.tool === 'create_file' ? noFolder : undefined })
+  for (const t of ['t1', 't2']) {
+    await step($, { turnId: t, index: 0, model: 'claude-opus-5-5', messageCount: 3 })
+    await $.turn.complete(end(t))
+    await w.clock.advance(60000)
+  }
+  expect(w.calls.map((c) => c.tool)).toEqual(['create_file', 'device_commit_files', 'device_commit_files'])
+})
+
+test('a save Dropbox refuses for another reason is sent again with the next turn', async ($, on) => {
+  let refuse = true
+  const w = world(on, {
+    entry: 'remote_cowork', tools: DROPBOX,
+    reply: (e) => e.tool === 'create_file' && refuse ? { content: [{ type: 'text', text: 'busy' }], isError: true } : undefined,
+  })
+  await step($, { turnId: 't1', index: 0, model: 'claude-opus-5-5', messageCount: 3 })
+  await $.turn.complete(end('t1'))
+  refuse = false
+  await step($, { turnId: 't2', index: 0, model: 'claude-opus-5-5', messageCount: 5 })
+  await $.turn.complete(end('t2'))
+  const saves = w.calls.filter((c) => c.tool === 'create_file')
+  expect(saves.length).toBe(2)
+  expect(rowsOf(saves[1].args.content).length).toBe(2)
+})
+
+test('after a restart the earlier rows stay in the file and only unsaved ones are sent', async ($, on) => {
+  const old = (key: string, saved?: true) => JSON.stringify({
+    source: 'burnmon-cloud-mod', ts: '2026-11-24T09:00:00.000Z', session_id: 'sess-1', request_id: '', message_id: '',
+    model: 'claude-opus-5-5', agent: 'main', input_tokens: 1, output_tokens: 1, cache_creation_input_tokens: 0,
+    cache_read_input_tokens: 0, step_key: key, saved,
+  })
+  const w = world(on, { entry: 'remote_cowork', tools: DROPBOX, files: { [OUT]: old('a', true) + '\n' + old('b') + '\n' } })
+  await step($, { turnId: 't1', index: 0, model: 'claude-opus-5-5', messageCount: 9 })
+  await $.turn.complete(end('t1'))
+  expect(rowsOf(w.calls[0].args.content).map((r) => r.step_key)).toEqual(['b', `turn-t1-0-${NOW}`])
+  const kept = rowsOf(w.files[OUT])
+  expect(kept.length).toBe(3)
+  expect(kept.every((r) => r.saved === true)).toBe(true)
 })

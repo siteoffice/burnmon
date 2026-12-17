@@ -1,4 +1,4 @@
-// burnmon-cloud 2.0.0: counts the tokens of a Cowork (Cloud) session for
+// burnmon-cloud 2.1.0: counts the tokens of a Cowork (Cloud) session for
 // BurnMon on the linked computer. Plan:
 // 02_roadmap/2026-11-24_cloud_mod_route_plan.md in the burnmon repo.
 //
@@ -9,12 +9,19 @@
 // transcript, found by the uuid of the request's newest assistant row, so a
 // request BurnMon also reads from a pulled transcript counts once (plan
 // section 4a). The rows are rewritten whole into the session's outputs
-// folder; at the end of a main turn, once the file has settled, the file is
-// copied to ~/.burnmon/cloud on the computer with remote-devices.
+// folder, and read back from it after a restart: a cloud session can lose the
+// module's memory between two messages. At the end of a main turn the new rows
+// go out one of two ways:
+// - the person's own Dropbox, when the Dropbox connector is on and the folder
+//   /burnmon/cloud exists there (making that folder is the switch): one new file
+//   per turn with that turn's rows;
+// - else, once the file has settled, the whole file is copied to
+//   ~/.burnmon/cloud on the computer with remote-devices.
 
 const SOURCE = 'burnmon-cloud-mod'
 const OUT_DIR = '/mnt/user-data/outputs'
 const DEVICE_DIR = '~/.burnmon/cloud'
+const DROPBOX_DIR = '/burnmon/cloud'
 // Rows kept in the file. BurnMon keeps what it read before, so dropping the
 // oldest rows loses nothing and keeps one file far under 4 MiB.
 const MAX_ROWS = 10000
@@ -25,9 +32,11 @@ const SETTLE_MS = 10000
 const TAIL_BYTES = 1048576
 
 // The session's state; register starts it over on every load.
-let st = { active: undefined, sid: undefined, timer: undefined, rows: [] }
+const fresh = () => ({ active: undefined, sid: undefined, timer: undefined, rows: [], hasDropboxFolder: true })
+let st = fresh()
 
-export const stepKey = (turnId, index) => `turn-${turnId}-${index}`
+// The time keeps the key unique when a restarted session counts its turns anew.
+export const stepKey = (turnId, index, ms) => `turn-${turnId}-${index}-${ms}`
 
 // The uuid of the newest assistant row of a $.session.messages answer.
 export function newestAssistantUuid(rows) {
@@ -59,7 +68,8 @@ export function findIds(text, uuid) {
 }
 
 // One file line: the drop format BurnMon reads (internal/adapter/claude/cloud.go,
-// cloudRow), with step_key only while the ids are not known.
+// cloudRow), with step_key only while the ids are not known. saved marks a row
+// that is in Dropbox already; BurnMon ignores it.
 export function rowLine(row) {
   const out = {
     source: SOURCE, ts: row.ts, session_id: row.session_id, request_id: row.request_id,
@@ -68,6 +78,7 @@ export function rowLine(row) {
     cache_creation_input_tokens: row.cache_creation_input_tokens, cache_read_input_tokens: row.cache_read_input_tokens,
   }
   if (!row.request_id && !row.message_id) out.step_key = row.step_key
+  if (row.saved) out.saved = true
   return JSON.stringify(out)
 }
 
@@ -82,7 +93,8 @@ async function isActive($) {
 async function resolveIds($) {
   const byFile = new Map()
   for (const r of st.rows) {
-    if (r.request_id || r.message_id || !r.uuid || !r.file) continue
+    // A saved row keeps the key it was saved under, or it would count twice.
+    if (r.saved || r.request_id || r.message_id || !r.uuid || !r.file) continue
     if (!byFile.has(r.file)) byFile.set(r.file, [])
     byFile.get(r.file).push(r)
   }
@@ -114,6 +126,31 @@ async function commitFile($) {
   })
 }
 
+// The Dropbox connector's server name in this session; other connectors have a
+// create_file tool too.
+async function dropboxServer($) {
+  const name = (await $.tool.list()).map((t) => t.name).find((n) => /^mcp__.*dropbox.*__create_file$/i.test(n))
+  return name && name.slice('mcp__'.length, -'__create_file'.length)
+}
+
+// Saves the rows not saved yet as one new file. True when Dropbox holds them
+// all; false sends this turn through the desktop copy.
+async function saveToDropbox($) {
+  if (!st.hasDropboxFolder) return false
+  const server = await dropboxServer($)
+  if (!server) return false
+  const todo = st.rows.filter((r) => !r.saved)
+  if (todo.length === 0) return true
+  const path = `${DROPBOX_DIR}/mod-${st.sid}-${await $.clock.now()}.jsonl`
+  const r = await $.mcp.call(server, 'create_file', { path, content: todo.map(rowLine).join('\n') + '\n' })
+  if (r.isError) {
+    if (r.content.some((b) => /PARENT_NOT_FOUND/.test(b.text || ''))) st.hasDropboxFolder = false
+    return false
+  }
+  for (const row of todo) row.saved = true
+  return true
+}
+
 // After the file settled: late ids first (they mean one more write and one
 // more wait), else the copy to the computer.
 async function afterSettle($) {
@@ -132,19 +169,33 @@ function settleLater($) {
   st.timer = $.clock.after(SETTLE_MS, () => afterSettle($))
 }
 
+// The rows an earlier run of this session left in the outputs folder.
+async function loadRows($) {
+  try {
+    const text = await $.fs.read(outPath())
+    return text.split('\n').filter(Boolean).map((l) => JSON.parse(l))
+  } catch (_) {
+    return []
+  }
+}
+
 async function recordStep($, e, r) {
-  if (st.sid === undefined) st.sid = await $.session.id()
+  if (st.sid === undefined) {
+    st.sid = await $.session.id()
+    st.rows = await loadRows($)
+  }
   const sub = e.agentId !== undefined
   const read = await $.session.messages(sub ? { agentId: e.agentId, last: 2 } : { last: 2 })
   const { transcriptPath } = await $.session.info()
   const u = r.usage
+  const now = await $.clock.now()
   st.rows.push({
-    ts: new Date(await $.clock.now()).toISOString(), session_id: st.sid, request_id: '', message_id: '',
+    ts: new Date(now).toISOString(), session_id: st.sid, request_id: '', message_id: '',
     model: u.model || e.model, agent: sub ? 'agent-' + e.agentId : 'main',
     input_tokens: u.input_tokens || 0, output_tokens: u.output_tokens || 0,
     cache_creation_input_tokens: u.cache_creation_input_tokens || 0,
     cache_read_input_tokens: u.cache_read_input_tokens || 0,
-    step_key: stepKey(e.turnId, e.index),
+    step_key: stepKey(e.turnId, e.index, now),
     uuid: newestAssistantUuid(read),
     file: transcriptPath ? (sub ? subagentTranscript(transcriptPath, e.agentId) : transcriptPath) : '',
   })
@@ -154,12 +205,14 @@ async function recordStep($, e, r) {
 
 async function finishTurn($) {
   await resolveIds($)
+  let isSaved = false
+  try { isSaved = await saveToDropbox($) } catch (_) { /* the desktop copy is next */ }
   await writeRows($)
-  settleLater($)
+  if (!isSaved) settleLater($)
 }
 
 export const register = (on) => {
-  st = { active: undefined, sid: undefined, timer: undefined, rows: [] }
+  st = fresh()
 
   on('turn.step', async function* ($, e, next) {
     const r = yield* next(e)

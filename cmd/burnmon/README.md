@@ -269,17 +269,18 @@ in `burnmon-dev.exe`. It is off by default, and without it the Cowork (Cloud) ro
 
 ### Cowork in the cloud
 
-The `burnmon-cloud` plugin returns as a mod, version 2.0.0, in `plugins\burnmon-cloud`. Today it delivers nothing: a
-person's mods do not load in Cowork (Cloud) sessions yet (measured 2026-11-23). It is built so it works the day
-Anthropic opens mods there, and until then the line under the vendor strip says "cloud mod: no delivery yet" while it
-shows a pull reason. Once a file has landed, the line says "cloud mod: newest delivery" with its local date and time.
+The `burnmon-cloud` plugin returns as a mod, version 2.1.0, in `plugins\burnmon-cloud`. It runs when it is published to
+your Claude organization (measured 2026-12-16). Added as a personal plugin only, it delivers nothing. Until the first file
+lands, the line under the vendor strip says "cloud mod: no delivery yet" while it shows a pull reason. Once a file has
+landed, the line says "cloud mod: newest delivery" with its local date and time.
 
 - What it does: only inside a Cowork (Cloud) session, it keeps one row per model request, main and subagent: time,
   session and request ids, model and token counts. No prompts, no answers, no tool input, no paths. At the end of each
   turn the Claude app copies that file to `~\.burnmon\cloud\mod-<session>.jsonl` on this computer. Anywhere else, for
   example in Claude Code on your laptop, it does nothing.
-- What it needs: add it as a personal plugin, and connect the folder `~\.burnmon` to the cloud sessions you want counted
-  (in a Cowork Project, add it once to the Project's folders). Create the folder yourself if it is not there.
+- What it needs: publish it to your Claude organization, and connect the folder `~\.burnmon` to the cloud sessions you want
+  counted (in a Cowork Project, add it once to the Project's folders). Create the folder yourself if it is not there.
+  The plugin's README describes a second way, through your own Dropbox.
 - Counted once: a request read both from the mod's file and by Read Cowork (Cloud) sessions counts once, because both
   carry the request id of the session's own transcript.
 

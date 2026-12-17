@@ -3,9 +3,8 @@
 Counts the tokens of Cowork sessions that run in Anthropic's cloud, for
 [BurnMon](https://github.com/siteoffice/burnmon), the local token and cost monitor.
 
-Version 2.0.0 is a mod. It waits on Anthropic: a person's mods do not load in Cowork (Cloud)
-sessions yet (measured 2026-11-23), so today it delivers nothing. BurnMon says "cloud mod: no
-delivery yet" until the first file lands.
+Version 2.1.0 is a mod. It runs in Cowork (Cloud) when the plugin is published to your Claude organization (measured
+2026-12-16). Added as a personal plugin only, its hooks do not run there, so it does nothing yet on Pro and Max.
 
 ## What it does
 
@@ -15,18 +14,30 @@ delivery yet" until the first file lands.
   ids, model, input, output, cache write and cache read tokens. No prompts, no answers, no tool
   input, no paths. The ids are read from the session's own transcript so BurnMon counts a request
   once, also when it reads the same session another way.
-- It rewrites `/mnt/user-data/outputs/burnmon-cloud-<session>.jsonl` and, about 10 seconds after
-  each turn ends, the Claude app copies it to `~/.burnmon/cloud/mod-<session>.jsonl` on your
-  computer (`remote-devices`, `device_commit_files`).
-- No network, no telemetry. A failing step never stops your session; the rows then stay in the
+- It keeps the rows in `/mnt/user-data/outputs/burnmon-cloud-<session>.jsonl` and sends them out at the end of each turn,
+  one of two ways:
+  - **Desktop copy (default).** About 10 seconds after the turn the Claude app copies the file to
+    `~/.burnmon/cloud/mod-<session>.jsonl` on your computer (`remote-devices`, `device_commit_files`). Not yet tested
+    from a mod in a real cloud session.
+  - **Your own Dropbox.** Used when the Dropbox connector is on and the folder `/burnmon/cloud` exists in your Dropbox. Each
+    turn becomes one small file there. For people whose Claude app is signed in to another account.
+- No server of ours, no telemetry. A failing step never stops your session; the rows then stay in the
   session's outputs folder.
 
 ## Set up
 
 1. Install BurnMon. Create the folder `~/.burnmon/cloud` if it is not there.
-2. Add this plugin as a personal plugin.
-3. Connect the folder `~/.burnmon` to the cloud sessions you want counted. In a Cowork Project,
-   add it once to the Project's folders.
+2. Publish this plugin to your Claude organization.
+3. Desktop copy: connect the folder `~/.burnmon` to the cloud sessions you want counted. In a Cowork Project, add it once
+   to the Project's folders. The Claude app must be open and signed in to the same account.
+4. Dropbox instead: add the Dropbox connector, make the folder `burnmon\cloud` in your Dropbox, and link the `.burnmon`
+   folder next to `burnmon.exe` to `Dropbox\burnmon`. BurnMon needs no setting. Link `.burnmon`, not `cloud`: BurnMon does not
+   follow a link placed at `cloud` itself.
+
+   ```powershell
+   # runs in: PowerShell, in the folder of burnmon.exe, when it has no .burnmon folder yet
+   New-Item -ItemType Junction -Path .\.burnmon -Target "$HOME\Dropbox\burnmon"
+   ```
 
 ## Licence
 

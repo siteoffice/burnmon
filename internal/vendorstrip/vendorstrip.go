@@ -171,9 +171,12 @@ func Build(st *store.Store, cfg *pricing.Config, now time.Time) (Payload, error)
 	}
 
 	last, haveLast := cloudLastMeasured()
+	modAt, modDelivered := cloudModNewest()
 
-	// With the cloud pull on, the old drop rows no longer decide the marker:
-	// a good pull means plain numbers, a failing one means not measured.
+	// With the cloud pull on, the drop rows of the retired 1.x plugin do not
+	// decide the marker: a good pull means plain numbers, a failing one means
+	// not measured. Rows the burnmon-cloud mod delivered do count: a period
+	// that holds the newest of them is partial, whatever the pull says.
 	pull, reason, unread := CloudPullOff, "", 0
 	var copied time.Time // newest cloud usage inside the copies; zero when the status does not say
 	var reasons []cloudpull.Reason
@@ -188,6 +191,10 @@ func Build(st *store.Store, cfg *pricing.Config, now time.Time) (Payload, error)
 			pull, reason = CloudPullFailed, s.Reason
 		}
 	}
+	modMeasured := modDelivered && haveLast
+	if modMeasured && !copied.IsZero() && last.After(copied) {
+		copied = last
+	}
 
 	rows := make([]Row, 0, len(totals))
 	var total Row
@@ -199,6 +206,12 @@ func Build(st *store.Store, cfg *pricing.Config, now time.Time) (Payload, error)
 		r := Row{Agent: t.Agent, AgentLabel: label, Today: t.Today, Week: t.Week, Month: t.Month}
 		if pull == CloudPullFailed && t.Agent == "cowork-cloud" {
 			r.TodayNote, r.WeekNote, r.MonthNote = NoteNotMeasured, NoteNotMeasured, NoteNotMeasured
+			if modMeasured {
+				r.TodayNote = cloudNote(dayStart(now), last)
+				r.WeekNote = cloudNote(weekStart(now), last)
+				r.MonthNote = cloudNote(monthStart(now), last)
+				total.TodayNote, total.WeekNote, total.MonthNote = NotePartial, NotePartial, NotePartial
+			}
 		}
 		if pull == CloudPullPartial && t.Agent == "cowork-cloud" {
 			r.TodayNote, r.WeekNote, r.MonthNote = NotePartial, NotePartial, NotePartial
@@ -246,8 +259,8 @@ func Build(st *store.Store, cfg *pricing.Config, now time.Time) (Payload, error)
 		p.CloudMeasuredUntil = last.In(time.Local).Format("2006-01-02 15:04")
 	}
 	p.CloudMod = "cloud mod: no delivery yet"
-	if at, ok := cloudModNewest(); ok {
-		p.CloudMod = "cloud mod: newest delivery " + at.In(time.Local).Format("2006-01-02 15:04")
+	if modDelivered {
+		p.CloudMod = "cloud mod: newest delivery " + modAt.In(time.Local).Format("2006-01-02 15:04")
 		p.CloudModDelivered = true
 	}
 	switch {
@@ -269,6 +282,8 @@ func Build(st *store.Store, cfg *pricing.Config, now time.Time) (Payload, error)
 			// The CLI said not found; the page may still open, so give it to compare.
 			p.CloudTip += " Open one in the browser to compare: https://claude.ai/code/" + top.Example
 		}
+	case pull == CloudPullFailed && modMeasured:
+		p.CloudTip = "Cowork (Cloud) partly measured, by the cloud mod. The pull fails: " + reason
 	case pull == CloudPullFailed:
 		p.CloudTip = "Cowork (Cloud) not measured: " + reason
 	case pull == CloudPullOff && haveLast:
