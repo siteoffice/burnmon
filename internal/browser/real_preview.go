@@ -65,9 +65,10 @@ func (p *serverProc) Done() <-chan error { return p.done }
 // ErrLine is the first error line the server printed, or its first line of stderr.
 func (p *serverProc) ErrLine() string { return p.catch.line() }
 
-// Kill ends the server and every child it started. With a job (Windows) that is one call, also when the parent has ended
-// already. Without one it walks the children, children first, and does nothing once the server has ended, because the
-// number of an ended process may belong to another program now (blind check R7).
+// Kill ends the server and every child it started. With a job (Windows) or a process group (macOS and Linux) that is
+// one call, also when the parent has ended already. Without either it walks the children, children first, and does
+// nothing once the server has ended, because the number of an ended process may belong to another program now (blind
+// check R7).
 func (p *serverProc) Kill() error {
 	if p.kill != nil {
 		p.kill()

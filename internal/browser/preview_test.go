@@ -195,7 +195,10 @@ func TestPreviewNeverUsesAShellOrACmdProgram(t *testing.T) {
 
 func TestPreviewNpmAndNpxRunAsNodeWithTheirCliFile(t *testing.T) {
 	m, _, _ := previewMgr(t)
-	dir := `C:\node\node_modules\npm\bin`
+	// Built with this system's separator: on macOS and Linux a backslash is no folder separator.
+	base := filepath.FromSlash("C:/node")
+	m.E.Node = filepath.Join(base, "node.exe")
+	dir := filepath.Join(base, "node_modules", "npm", "bin")
 	m.E.Exists = func(p string) bool {
 		return p == filepath.Join(dir, "npm-cli.js") || p == filepath.Join(dir, "npx-cli.js")
 	}
@@ -206,7 +209,7 @@ func TestPreviewNpmAndNpxRunAsNodeWithTheirCliFile(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", c.prog, err)
 		}
-		want := `C:\node\node.exe|` + filepath.Join(dir, c.cli) + `|run|dev`
+		want := m.E.Node + "|" + filepath.Join(dir, c.cli) + "|run|dev"
 		if strings.Join(plan.Argv, "|") != want {
 			t.Errorf("%s: argv %q", c.prog, plan.Argv)
 		}
