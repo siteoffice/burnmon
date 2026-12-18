@@ -18,7 +18,7 @@ type da05Rules struct {
 		SkinTip      string `json:"skin_tip"`
 		WorldView    string `json:"world_view"`
 		WorldTip     string `json:"world_tip"`
-		Sessions     string `json:"sessions_line"`
+		Sessions     string `json:"open_count"`
 		NeedsYou     string `json:"needs_you_line"`
 	} `json:"words"`
 	DemoTTL int `json:"demo_ttl_ms"`
@@ -70,7 +70,7 @@ func TestDA05T9BurnLine(t *testing.T) {
 	line := fnSlice(t, src, "  renderLine(cx) {", "\n  // renderStrip is")
 	// Run B49: the buttons are gone, the world status is drawn last at the right end;
 	// the not measured words come from lineState (view.parts), the slots that give way from lineSlots.
-	order := []string{"w.line_label", "view.parts", "costText", "w.sessions_line", "headerWord(r, st, now)", "lineStatus("}
+	order := []string{"w.line_label", "view.parts", "costText", "openText(r, n, count.estimated)", "headerWord(r, st, now)", "lineStatus("}
 	last := -1
 	for _, need := range order {
 		at := strings.Index(line, need)

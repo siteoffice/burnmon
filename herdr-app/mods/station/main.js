@@ -259,6 +259,14 @@ function pickSource(rules, snap, nowMs) {
   return age > rules.stale_factor * tick ? "waits" : "snapshot";
 }
 
+// elsewhereCount: the open sessions of BurnMon's agent count that run in no Herdr terminal. open is open_sessions
+// of a fresh snapshot, pids the process ids of every Herdr terminal. A session without a process id (Codex, Copilot)
+// may run in a Herdr terminal, so it is left out. Null when the file does not say.
+function elsewhereCount(open, pids) {
+  if (!Array.isArray(open)) return null;
+  return open.filter((s) => s.pid != null && pids.indexOf(String(s.pid)) < 0).length;
+}
+
 // pickQuestion: the entry whose id is agentview:pid:<pid>, else the first entry of this
 // project whose kind is a gate or a session wait, else null (spec scope 4).
 function pickQuestion(rules, items, pid, project) {
@@ -2454,7 +2462,7 @@ export default class Station extends View {
       const snap = await readJson(home() + "/.burnmon/snapshot.json");
       const now = Date.now();
       if (pickSource(this.rules, snap, now) === "snapshot") {
-        this.state = { items: snap.wait_items, source: "snapshot", loaded: true };
+        this.state = { items: snap.wait_items, source: "snapshot", loaded: true, open: snap.agent_counts ? snap.open_sessions : null, old: !snap.agent_counts };
         this.failStreak = 0;
         this.goodMs = now;
       } else if (force || now - this.waitsMs >= this.rules.waits_min_interval_ms || !this.state.loaded) {
@@ -2480,7 +2488,7 @@ export default class Station extends View {
         this.failStreak = failed ? this.failStreak + 1 : 0;
         if (failed && this.failStreak < 2 && this.goodMs && this.state.source !== "none") {
           const age = fmtAge(this.rules, this.goodMs, now);
-          this.state = Object.assign({}, this.state, { slow: fill(this.rules.words.slow_text, { age: age }) });
+          this.state = Object.assign({}, this.state, { slow: fill(this.rules.words.slow_text, { age: age }), open: null });
         } else {
           this.state = st;
           if (st.source !== "none") this.goodMs = now;
@@ -3739,6 +3747,16 @@ export default class Station extends View {
       .child(div().h(gridRow).flex_none().truncate().when(true, (el) => textUi(el, this.rules.style, 11, this.tok("text_muted"))).child(w.foot_compact));
   }
 
+  // hereText: "2 here, 3 elsewhere": Herdr's own agents, and the open sessions outside Herdr. Without a fresh
+  // snapshot of a BurnMon that counts, only "2 here".
+  hereText(list) {
+    const w = this.rules.words;
+    const pids = [];
+    for (const t of terminals() || []) pids.push(...this.pidsOf(t));
+    const out = elsewhereCount(this.state && this.state.open, pids);
+    return fill(w.here, { n: list.length }) + (out === null ? "" : ", " + fill(w.elsewhere, { n: out }));
+  }
+
   // countLine: the counts, the first line of the count block.
   countLine(list) {
     const w = this.rules.words;
@@ -3758,7 +3776,7 @@ export default class Station extends View {
     }
     const working = list.filter((x) => x.status === "working").length;
     const need = list.filter((x) => x.status === "blocked").length;
-    return [[list.length + " " + (list.length === 1 ? w.agent : w.agents), working + " " + w.working, need + " " + w.need_you, this.buildText()].join("  |  ")];
+    return [[this.hereText(list), working + " " + w.working, need + " " + w.need_you, this.buildText()].join("  |  ")];
   }
 
   // buildText: the build time and the image count of the scene in use, from the shared value the floor
@@ -3842,7 +3860,7 @@ export default class Station extends View {
     const title = fill(T.title, { title: String((this.scene && ((this.scene.data && this.scene.data.title) || this.scene.title)) || "").toUpperCase() }) + (demo ? T.demo_title : "");
     // one count line for both places: a scene with counts_words takes the segments of the stage texts (done
     // included), the others keep the plain template
-    const counts = (T.counts_words ? stageCountSegments(T, c).map((g) => g.txt).join("") : fill(T.counts, { working: c.working, needs: c.needs, idle: c.idle })) + (demo ? T.demo_counts : "");
+    const counts = (T.counts_words ? stageCountSegments(T, c).map((g) => g.txt).join("") : fill(T.counts, { working: c.working, needs: c.needs, idle: c.idle })) + (demo ? T.demo_counts : "  |  " + this.hereText(agents() || []));
     return v_flex().h(T.h).flex_none()
       .child(h_flex().flex_1().min_h(0).px(12).items_center().gap(12)
         .child(div().flex_1().min_w(0).truncate().when(true, (el) => textCond(el, this.rules.style, 11, this.tok("text_muted"))).tooltip(title).child(title))
@@ -3902,7 +3920,7 @@ export default class Station extends View {
   sourceLine() {
     if (!this.state.loaded) return this.rules.source_words.reading;
     const slow = this.state.slow ? "  |  " + this.state.slow : "";
-    if (this.state.source === "snapshot") return this.rules.source_words.snapshot + slow;
+    if (this.state.source === "snapshot") return this.rules.source_words.snapshot + (this.state.old ? "  |  " + this.rules.words.count_needs_newer : "") + slow;
     if (this.state.source === "foreman") return this.rules.source_words.foreman + slow;
     if (this.state.reject) return this.state.reject;
     return this.rules.source_words.none;

@@ -24,6 +24,7 @@ import (
 	"burnmon/internal/cloudpull"
 	"burnmon/internal/dataset"
 	"burnmon/internal/ingest"
+	"burnmon/internal/live"
 	"burnmon/internal/pricing"
 	"burnmon/internal/report"
 	"burnmon/internal/scan"
@@ -110,6 +111,8 @@ func setupLog(dataDir string) {
 // ---------------------------------------------------------------------------
 
 type app struct {
+	startFolders live.StartFolders // a session keeps the project it started in
+
 	cfg         pricing.Config
 	seat        string
 	monthsN     int

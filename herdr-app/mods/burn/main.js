@@ -366,6 +366,12 @@ function detailRows(data, detail) {
       noPrice: !!s.no_price,
       // live: BurnMon marks a session of its live list (run B32); an older one writes no mark.
       live: !!s.live,
+      // counted: BurnMon wrote the agent count. ended: a closed session, or a subagent that no longer works.
+      counted: s.open !== undefined,
+      open: !!s.open,
+      estimated: !!s.estimated,
+      ended: s.open !== undefined && !s.open && !s.active,
+      parent: s.parent_id || "",
       sinceTokens: s.tokens_since_start === undefined ? null : Number(s.tokens_since_start) || 0,
       sinceEur: s.cost_since_start ? s.cost_since_start.eur || 0 : null,
     }));
@@ -373,7 +379,24 @@ function detailRows(data, detail) {
   return data.sessions.filter((s) => s.folder === detail).map((s) => Object.assign({ sinceTokens: null, sinceEur: null }, s));
 }
 
-// stripRows: the order and the cut of the foot strip (run B32). Groups: a session that asks for a look
+// openText and countText: the agent count in words. BurnMon counts (internal/agentcount), the mod prints: "3 open
+// (1 estimated)", and for a unit "3 open, 11 ended, 2 subagents". A file without the counts is of an older BurnMon.
+function openText(rules, n, estimated) {
+  return fill(rules.words.open_count, { n: n }) + (estimated ? fill(rules.words.estimated_count, { n: estimated }) : "");
+}
+function countText(rules, u) {
+  if (u.open_count === undefined) return rules.words.count_needs_newer;
+  const subs = u.subagent_count ? ", " + fill(u.subagent_count === 1 ? rules.words.subagent_count : rules.words.subagents_count, { n: u.subagent_count }) : "";
+  return openText(rules, u.open_count, u.estimated_count) + ", " + fill(rules.words.ended_count, { n: u.ended_count }) + subs;
+}
+
+// rowName: who a row of the detail is: the agent and the model, after the word "subagent" for a subagent.
+function rowName(rules, s) {
+  return [s.parent ? rules.words.subagent : "", s.agent || s.vendor, s.model].filter((x) => x).join(", ") || rules.words.no_name_session;
+}
+
+// stripRows: the order and the cut of the foot strip (run B32). With the agent count in the file: the open sessions
+// first, each with its subagents right under it, then the ended sessions. Groups inside them: a session that asks for a look
 // (state "waiting"), a live one at work, a live idle one (state "dormant"), the rest (ended, dormant, unknown;
 // a row that is not live counts as the rest, it is not running). Inside a group tokens high first, a tie keeps
 // the order of the input. With more rows than detail_rows the last line takes the place of the last row and
@@ -386,13 +409,21 @@ function stripRows(rules, all) {
   };
   const sorted = all.map((s, i) => ({ s: s, i: i, g: group(s) }));
   sorted.sort((a, b) => a.g - b.g || b.s.tokens - a.s.tokens || a.i - b.i);
-  const rows = sorted.map((x) => x.s);
+  let rows = sorted.map((x) => x.s);
+  const counted = rows.some((s) => s.counted);
+  if (counted) {
+    const under = (p) => rows.filter((s) => s.parent === p.id).sort((a, b) => (a.ended ? 1 : 0) - (b.ended ? 1 : 0));
+    const tops = rows.filter((s) => !s.parent).sort((a, b) => (a.ended ? 1 : 0) - (b.ended ? 1 : 0));
+    const placed = [];
+    for (const p of tops) placed.push(p, ...under(p));
+    rows = placed.concat(rows.filter((s) => placed.indexOf(s) < 0));
+  }
   if (rows.length <= rules.detail_rows) return { shown: rows, more: "" };
   const shown = rows.slice(0, rules.detail_rows - 1);
   const hidden = rows.slice(shown.length);
-  const liveHidden = hidden.filter((s) => s.live).length;
+  const liveHidden = hidden.filter((s) => (counted ? s.open : s.live)).length;
   let more = fill(rules.words.more, { n: hidden.length });
-  if (liveHidden > 0) more += fill(rules.words.live_hidden, { k: liveHidden, live: rules.words.live });
+  if (liveHidden > 0) more += fill(rules.words.live_hidden, { k: liveHidden, live: counted ? rules.words.open : rules.words.live });
   return { shown: shown, more: more };
 }
 
@@ -475,6 +506,8 @@ function normDoc(doc) {
     // burn_units_total: tokens, cost { eur, label } and no_price over all units, written by BurnMon (Q9).
     total: doc.burn_units_total || null,
     burn: doc.burn || null,
+    // agent_counts: the one agent count; null in a file of an older BurnMon.
+    agents: doc.agent_counts || null,
     // meter: the 5 hour and week limits and the context fill per session ("znd meter write"); null without a file.
     meter: doc.meter || null,
     // burn_chart: BurnMon's token total per 60 s slot of the last 30 minutes; the strip draws it as it is.
@@ -1057,9 +1090,10 @@ export default class Burn extends View {
       .child(this.label(w.line_label));
     // The right end: a spacer, then the world status the Station writes (run B49). The skin and World buttons are gone.
     const tail = (used) => this.lineTail(r, demo, used || 0);
-    // "<N> sessions, <M> needs you" from Herdr's agents; the second part is red while M is above 0.
+    // "<N> open" from BurnMon's agent count, "<M> needs you" from Herdr's agents; the second part is red while M is above 0.
     const list = agents() || [];
-    const n = demo ? dm.sessions : list.length;
+    const count = demo ? { open: dm.sessions } : st.data ? st.data.agents : null;
+    const n = count ? count.open : -1;
     const m = demo ? dm.needs_you : list.filter((a) => a.status === "blocked").length;
     const view = demo ? { state: "full", text: "", todo: "", parts: "" } : lineState(r, st, n, now);
     if (view.state === "error" || view.state === "loading") {
@@ -1097,7 +1131,7 @@ export default class Burn extends View {
       const bf = burnFigures(st.data.burn, w);
       costText = fmtCost(r, bf.cost && bf.cost.eur) + " " + bf.word + " (" + costLabel(r, bf.cost) + ")";
     }
-    const sessionsText = view.state === "empty" ? view.text + ", " : fill(n === 1 ? w.session_line : w.sessions_line, { n: n });
+    const sessionsText = view.state === "empty" ? view.text + ", " : (count ? openText(r, n, count.estimated) : w.count_needs_newer) + ", ";
     const needsText = fill(w.needs_you_line, { m: m });
     const word = demo ? w.demo : headerWord(r, st, now);
     // When the slots do not fit, the source text is cut first, then EUR per hour; the needs-you count never (run B38).
@@ -1297,10 +1331,10 @@ export default class Burn extends View {
     const perMin = perMinFig + " " + w.tokens_per_minute;
     const perMinShort = perMinFig + w.per_min_short;
     // What a narrow list leaves out of the row is on the hover: sessions, terminals, tokens per minute, last activity.
-    const tip = [u.project, costText + " (" + ((u.cost && u.cost.label) || "") + ")", perMin, u.session_count + " " + w.sessions, terms + " " + w.terminals, fmtAge(r, ageSec)].join(" | ");
+    const tip = (u.estimated_count ? [w.estimated_tip] : []).concat([u.project, costText + " (" + ((u.cost && u.cost.label) || "") + ")", perMin, countText(r, u), terms + " " + w.terminals, fmtAge(r, ageSec)]).join(" | ");
     // Look 2026-12-14 (Wilco, "Burn centre view gives not all information"): one row left the name 0 px at a 232 or
     // 300 px list column (dot 8, state 84, sessions 28, cost 104, gaps). The unit now takes two grid rows: the name
-    // and the cost on top, the state word, tokens per minute and sessions under it. The state word is never cut.
+    // and the cost on top, the state word, the agent count and tokens per minute under it (a cut takes the last first). The state word is never cut.
     const line1 = h_flex().w_full().h(r.row_px).gap(8).items_center()
       .child(div().w(8).h(8).flex_none().rounded(2).bg(this.tok(this.stateToken(u.state))))
       .child(textCond(div().flex_1().min_w(0).truncate(), this.rules.style, 13, this.tok("text")).tooltip(u.project).child(u.project))
@@ -1308,8 +1342,7 @@ export default class Burn extends View {
     const line2 = h_flex().w_full().h(r.row_px).gap(8).items_center()
       .child(div().w(8).flex_none())
       .child(div().w(r.state_cell_px).flex_none().when(true, (el) => textMono(el, this.rules.style, 11, this.tok("text_muted"))).child(stateWord(r, u.state)))
-      .child(div().w(r.tpm_cell_px).flex_none().truncate().when(true, (el) => textMono(el, this.rules.style, 11, this.tok("text_muted"))).tooltip(perMin).child(perMinShort))
-      .child(div().flex_1().min_w(0).truncate().when(true, (el) => textMono(el, this.rules.style, 11, this.tok("text_muted"))).tooltip(tip).child(u.session_count + " " + w.sessions));
+      .child(div().flex_1().min_w(0).truncate().when(true, (el) => textMono(el, this.rules.style, 11, this.tok("text_muted"))).tooltip(tip).child(countText(r, u) + "  " + perMinShort));
     return v_flex().id("unit-" + u.project).w_full().flex_none().h(r.row_px * 2).px(8).tooltip(tip)
       .bg(this.selected === u.project ? this.tok("surface_selected") : this.tok("surface"))
       .hover((s) => s.bg(this.tok("surface_hover")))
@@ -1350,16 +1383,17 @@ export default class Burn extends View {
       const tokTip = s.sinceTokens === null ? String(s.tokens) : String(s.tokens) + " (" + fmtTokens(r, s.sinceTokens) + " " + w.since_start + ")";
       const costTip = s.sinceEur === null ? cost : cost + " (" + fmtCost(r, s.sinceEur, s.noPrice) + " " + w.since_start + ")";
       const heights = sparkBars(sparkFor(st.data.spark, s.id), r.spark.max_px);
-      const who = [s.vendor, s.agent, s.model].filter((x) => x).join(" | ");
+      const who = [s.vendor, s.agent, s.model, s.estimated ? w.estimated_tip : ""].filter((x) => x).join(" | ");
       const spark = heights === null
         ? div().flex_1().min_w(0).truncate().when(true, (el) => textUi(el, this.rules.style, 11, this.tok("text_dim"))).tooltip(w.spark_none).child(w.spark_none)
         : h_flex().flex_1().min_w(0).h(r.spark.max_px).items_end().gap(r.spark.gap_px).tooltip(w.spark_hover)
           .children(heights.map((px) => div().flex_1().h(px).bg(this.tok("accent"))));
       // Look 2026-12-14: the session says who it is (agent, model, vendor) in its own column, not only on the hover.
-      const whoText = [s.agent || s.vendor, s.model].filter((x) => x).join(", ") || w.no_name_session;
-      return h_flex().h(r.row_px).gap(8).items_center().tooltip(who)
+      const whoText = rowName(r, s);
+      const word = s.ended ? w.ended : stateWord(r, s.state);
+      return h_flex().h(r.row_px).gap(8).items_center().pl(s.parent ? r.sub_indent_px : 0).when(s.ended, (el) => el.opacity(r.ended_opacity)).tooltip(who)
         .child(div().w(8).h(8).flex_none().rounded(2).bg(this.tok(this.stateToken(s.state))))
-        .child(div().w(r.state_cell_px).flex_none().when(true, (el) => textMono(el, this.rules.style, 12, this.tok("text_muted"))).child(stateWord(r, s.state)))
+        .child(div().w(r.state_cell_px).flex_none().when(true, (el) => textMono(el, this.rules.style, 12, this.tok("text_muted"))).child(word))
         .child(textCond(div().w(r.who_cell_px).flex_none().truncate(), this.rules.style, 13, this.tok("text")).tooltip(who || whoText).child(whoText))
         .child(spark)
         .child(div().w(r.tokens_cell_px).flex_none().when(true, (el) => textMono(el, this.rules.style, 12, this.tok("text"))).tooltip(tokTip).child(fmtTokens(r, s.tokens)))
@@ -1368,7 +1402,7 @@ export default class Burn extends View {
     // Look 2026-12-14: a head line names the selected unit and its figures above its sessions.
     const unit = (st.data.units || []).find((x) => x.project === this.selected);
     if (unit) {
-      const head = fill(w.detail_head, { unit: unit.project, n: String(unit.session_count), tpm: fmtTokens(r, (Number(unit.tokens) || 0) / 30), cost: fmtCost(r, unit.cost && unit.cost.eur, unit.no_price) });
+      const head = fill(w.detail_head, { unit: unit.project, n: countText(r, unit), tpm: fmtTokens(r, (Number(unit.tokens) || 0) / 30), cost: fmtCost(r, unit.cost && unit.cost.eur, unit.no_price) });
       rows.unshift(div().w_full().h(r.row_px).mt(8).flex().items_center().truncate().when(true, (el) => textUi(el, this.rules.style, 13, this.tok("text"))).tooltip(head).child(head));
     }
     if (strip.more) {

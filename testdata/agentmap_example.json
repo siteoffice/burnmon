@@ -49,7 +49,9 @@
             }
           ]
         }
-      ]
+      ],
+      "sessions": 1,
+      "subagents": 1
     }
   ],
   "idle": [],

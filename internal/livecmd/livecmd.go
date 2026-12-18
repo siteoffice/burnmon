@@ -15,7 +15,10 @@ import (
 	"os"
 	"time"
 
+	"burnmon/internal/agentcount"
+	"burnmon/internal/cloudpull"
 	"burnmon/internal/dataset"
+	"burnmon/internal/graph"
 	"burnmon/internal/live"
 	"burnmon/internal/meter"
 	"burnmon/internal/pricing"
@@ -39,6 +42,10 @@ type Env struct {
 	// MeterDir is the folder of the session meter files ("znd meter write"). Empty
 	// means no meter block, so a test never reads this laptop's own meter files.
 	MeterDir string
+	// Machine reads the process files and the process walk for the agent count. Nil
+	// reads neither, so every open session is estimated and a test never reads this
+	// laptop's own sessions.
+	Machine func() agentcount.Machine
 	// Collect is the one pass that brings the store up to date. Nil means the
 	// real pass over the session trails on this machine.
 	Collect func(st *store.Store, cfg *pricing.Config) error
@@ -72,6 +79,15 @@ func (e Env) warn() io.Writer {
 	return e.Warn
 }
 
+// RealMachine is Env.Machine for this computer.
+func RealMachine() agentcount.Machine {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return agentcount.Machine{PidErr: err}
+	}
+	return snapshotwriter.ReadMachine(home, cloudpull.PullDir())
+}
+
 // document is what "live --json" prints: every field the alias printed before
 // (live.Snapshot, same names and types), plus the fields of the snapshot file
 // that the Herdr Burn panel reads, built by the same snapshot.Build the writer
@@ -82,8 +98,11 @@ type document struct {
 	WrittenAt     string `json:"written_at"`
 	TickSeconds   int    `json:"tick_seconds"`
 	live.Snapshot
-	Burn      snapshot.Burn       `json:"burn"`
-	BurnUnits []snapshot.BurnUnit `json:"burn_units"`
+	// AgentCounts and OpenSessions are the one agent count, from the same function as the file.
+	AgentCounts  *agentcount.Counts  `json:"agent_counts"`
+	OpenSessions []live.ListRow      `json:"open_sessions"`
+	Burn         snapshot.Burn       `json:"burn"`
+	BurnUnits    []snapshot.BurnUnit `json:"burn_units"`
 	// BurnUnitsTotal is the one sum of the units (Q9); the Burn mod sums nothing.
 	BurnUnitsTotal snapshot.BurnTotal `json:"burn_units_total"`
 	// BurnChart is the same 30 minute token list the file holds (burn strip).
@@ -166,17 +185,31 @@ func Run(w io.Writer, args []string, env Env) int {
 		return 1
 	}
 
+	var machine agentcount.Machine
+	if env.Machine != nil {
+		machine = env.Machine()
+	}
+	var folders live.StartFolders
+	tick, err := agentcount.Gather(st, &cfg, now, events, &snap, machine, &folders)
+	if err != nil {
+		fmt.Fprintln(warn, "internal error:", err)
+		return 1
+	}
+	g := graph.Build(graph.Input{Now: now, Sessions: tick.Sessions, Pids: machine.Pids, Procs: machine.Procs, Tick: snapshotwriter.Tick})
+	count := tick.Decide(now, time.Duration(cfg.RunningWindowSeconds()*float64(time.Second)), g, machine, &snap)
+
 	if !*jsonOut {
 		fmt.Fprintln(warn, "live currently only supports --json")
 	}
 	file := snapshot.Build(snapshot.Input{
 		Now: now, TickSeconds: int(snapshotwriter.Tick / time.Second), FXUSDEUR: cfg.FXUSDEUR, Live: snap,
+		SessionsList: tick.Rows, Agents: &count, OpenSessions: tick.Open,
 		Meter: readMeter(env.MeterDir, now),
 	})
 	lastFolderNames(&snap)
 	b, err := json.MarshalIndent(document{
 		SchemaVersion: file.SchemaVersion, WrittenAt: file.WrittenAt, TickSeconds: file.TickSeconds,
-		Snapshot: snap, Burn: file.Burn, BurnUnits: file.BurnUnits, BurnUnitsTotal: file.BurnUnitsTotal,
+		Snapshot: snap, AgentCounts: file.AgentCounts, OpenSessions: file.OpenSessions, Burn: file.Burn, BurnUnits: file.BurnUnits, BurnUnitsTotal: file.BurnUnitsTotal,
 		BurnChart: file.BurnChart, Meter: file.Meter, BurnSpark: snapshot.BuildBurnSpark(sparkEvents, now),
 	}, "", " ")
 	if err != nil {

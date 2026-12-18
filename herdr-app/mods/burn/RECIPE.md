@@ -12,19 +12,20 @@ the two plan bars "5h" and "week" from the `meter` block of the document (the pe
 "5 h and week: not measured" (or "week: not measured" for one missing part) with a hover that says how to switch the
 meter on when there is no meter file;
 the cost of the last 5 minutes with its label
-"API price equivalent"; "<N> sessions, <M> needs you" from Herdr's agents (the second part in red while M is
-above 0); the source (file or collector) and the age of the data; a gap; the skin name, a button that opens
+"API price equivalent"; "<N> open" from BurnMon's agent count (`agent_counts`, the one count; "(1 estimated)" after it when a tool does not
+report its process) and "<M> needs you" from Herdr's agents (the second part in red while M is above 0); the source (file or collector) and the age of the data; a gap; the skin name, a button that opens
 the theme picker; and the button "World", which shows the Station floor over the whole body and, pressed again, goes back to the view before it.
 The tokens per minute and the 30 minute strip moved to the compact Burn panel of the cockpit.
 The cockpit demo (a split pane of the next-move mod with the prop `cockpit_demo`) draws the two bars of
-`Main.png` (5h 49 percent, week 24 percent), the cost "EUR 8.21/h", "3 sessions, 1 needs you", the skin
+`Main.png` (5h 49 percent, week 24 percent), the cost "EUR 8.21/h", "3 open, 1 needs you", the skin
 "night" and the word "demo"; the two buttons are off with the hover "demo".
 
 **The view Burn** (fills the centre stack, opened from the Views list). Three parts, each of fixed size:
 - **Header line** (one row): the totals of all units (tokens, cost with label) and the source word.
 - **Unit rows** (layout v2, run B41): one dense row per `burn_units[]` item (rule 7), the top spender first (cost
-  high first, a tie by tokens). Cells: state mark and word, unit, cost; the session count from a 300 px list column,
-  the tokens per minute from 360 px. Terminals and last activity are on the hover. The top unit is selected on open.
+  high first, a tie by tokens). Cells: state mark and word, unit, cost, and under them "3 open, 11 ended, 2 subagents" with the tokens
+  per minute after it; a narrow list column cuts the end of that text. The numbers are `open_count`, `ended_count` and
+  `subagent_count` of the unit, written by BurnMon; the mod counts no session. Terminals and last activity are on the hover. The top unit is selected on open.
 - **Detail** (right section, run B41): first the 5 h bar and the week bar over the full detail width, each with its
   value against its limit ("5h 49% of limit, resets 14:00"; no meter file: "5 h and week: not measured" with the hover
   that says how to switch the meter on). Under them the sessions of the selected unit, one row each: state word,
@@ -41,10 +42,11 @@ The cockpit demo (a split pane of the next-move mod with the prop `cockpit_demo`
   last 30 minutes, the hover holds the lifetime total with "since start". A live session with no turn
   in 30 minutes shows with 0 tokens. An older BurnMon writes no such list: the detail then shows the flat
   `sessions[]` with lifetime figures.
-  Order of the rows (run B32): sessions that ask for a look (needs you), then live ones at work, then live
+  Order of the rows: the open sessions first, each with its subagents right under it (moved in, with the word
+  "subagent"), then the ended ones, dimmed, with the word "ended". Inside open and ended (run B32): sessions that ask for a look (needs you), then live ones at work, then live
   idle ones, then the rest (ended, dormant); inside a group tokens high first. `burn_units[].sessions[].live`
   (additive) marks the live ones. With more rows than eight the last line reads "N more below", and
-  "N more below (k live)" when k hidden rows are live. An older BurnMon writes no `live` mark and no
+  "N more below (k open)" when k hidden rows are open. An older BurnMon writes no `live` mark and no
   `burn_units[].sessions[]`. The strip then reads the flat `sessions[]`: a row of the collector shape counts as
   live, a row of the file shape does not. Of the not live rows only a waiting one goes first; a working one
   sorts with the ended ones, by tokens.
@@ -187,7 +189,10 @@ On Windows and on the Mac, with Herdr showing the `groundwork` layout and the `b
 - At 16:9 and full window, no zone moves when rows change, and no page scrollbar shows.
 - `herdr-app check` passes on the mod folder (A12 is MEASURED: the command works).
 
-**The burn line in five states (run B38).** Empty: "No sessions". Loading: "reading BurnMon". Partial: the
+**A file of an older BurnMon** has no `agent_counts`. The line and the unit rows then say "the agent count needs a newer
+BurnMon"; tokens and cost show as before, and the detail keeps its old order.
+
+**The burn line in five states (run B38).** Empty: "No sessions" (no open session). Loading: "reading BurnMon". Partial: the
 words above for the part that is not measured. Error: "BurnMon Dev closed" and what to do. Full: all slots. When the
 slots do not fit the window, the source text is cut first, then EUR per hour; the sessions and needs-you slot is
 never cut, and the cut text moves to its hover. Widths are estimated from the text length. The line has no zoom

@@ -51,21 +51,24 @@ func (e AgentEntry) isIdle() bool { return e.Status == "idle" && !e.Waiting() }
 // either slash). BurnMon's own cloud pull starts claude there; those runs are
 // not sessions of the person.
 func WithoutDir(entries []AgentEntry, dir string) []AgentEntry {
-	norm := func(p string) string {
-		return strings.ToLower(strings.TrimRight(strings.ReplaceAll(p, "/", `\`), `\`))
-	}
-	d := norm(dir)
-	if d == "" {
+	if normDir(dir) == "" {
 		return entries
 	}
 	out := entries[:0:0]
 	for _, e := range entries {
-		if norm(e.Cwd) != d {
+		if !SameDir(e.Cwd, dir) {
 			out = append(out, e)
 		}
 	}
 	return out
 }
+
+func normDir(p string) string {
+	return strings.ToLower(strings.TrimRight(strings.ReplaceAll(p, "/", `\`), `\`))
+}
+
+// SameDir compares two folders case-insensitively, either slash.
+func SameDir(a, b string) bool { return normDir(a) == normDir(b) }
 
 // ParseAgentView parses the output of `claude agents --json`. Anything that
 // is not a JSON array (a warning line before it, nothing, an object) is an

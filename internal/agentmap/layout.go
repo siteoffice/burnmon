@@ -338,14 +338,6 @@ func (b *builder) boxCount(c Card) int {
 	return n
 }
 
-func (b *builder) agentCount(c Card) int {
-	n := 1
-	for _, k := range c.Children {
-		n += b.agentCount(k)
-	}
-	return n
-}
-
 func (b *builder) height(c Card) int {
 	h := b.toolCount(c)
 	if b.subsFolded(c) {
@@ -388,14 +380,6 @@ func (b *builder) groupBoxes(g Group) int {
 	n := 0
 	for _, c := range g.Cards {
 		n += b.boxCount(c)
-	}
-	return n
-}
-
-func (b *builder) groupAgents(g Group) int {
-	n := 0
-	for _, c := range g.Cards {
-		n += b.agentCount(c)
 	}
 	return n
 }
@@ -784,14 +768,17 @@ func BuildLayout(in LayoutInput) Layout {
 			Count: b.groupBoxes(g), FirstRow: start, FirstCol: 1, LastCol: b.toolsCol}
 		if folded[g.ID] {
 			id := "fold:" + fid
-			agents := b.groupAgents(g)
-			facts := []Fact{{"Kind", "closed group"}, {"Contains", fmt.Sprintf("%d agents, %d boxes", agents, fr.Count)}, {"What it is", fr.Explain}}
+			agents := plural(g.Sessions, "session", "sessions")
+			if g.Subagents > 0 {
+				agents += ", " + plural(g.Subagents, b.w.subKind, b.w.subKind+"s")
+			}
+			facts := []Fact{{"Kind", "closed group"}, {"Contains", fmt.Sprintf("%s, %d boxes", agents, fr.Count)}, {"What it is", fr.Explain}}
 			pill := "closed"
 			if b.groupWaits(g) {
 				pill = b.w.waitsPill
 			}
 			b.l.Boxes = append(b.l.Boxes, Box{ID: id, Kind: "folded", Title: g.Label, Pill: pill,
-				Line: plural(agents, "agent", "agents") + " - click to open", Column: 1, Row: row, Group: fid, WaitsOnYou: b.groupWaits(g), Facts: facts, Tag: "group"})
+				Line: agents + " - click to open", Column: 1, Row: row, Group: fid, WaitsOnYou: b.groupWaits(g), Facts: facts, Tag: "group"})
 			fr.Folded, fr.LastRow, fr.LastCol = true, row, 1
 			for _, c := range g.Cards {
 				if h := b.m.harnessOf(c.ID); h != "" {

@@ -15,12 +15,12 @@ func TestWithSessionsList(t *testing.T) {
 	}
 	var m struct {
 		List   []map[string]any `json:"sessions_list"`
-		Counts map[string]int   `json:"session_counts"`
+		Counts map[string]int   `json:"agent_counts"`
 	}
 	if err := json.Unmarshal(out, &m); err != nil {
 		t.Fatal(err)
 	}
-	if len(m.List) != 8 || m.Counts["running"] != 8 || m.Counts["open"] != 6 {
+	if len(m.List) != 8 || m.Counts["working"] != 4 || m.Counts["your_turn"] != 2 || m.Counts["open"] != 6 {
 		t.Fatalf("rows %d counts %v", len(m.List), m.Counts)
 	}
 	for _, k := range []string{"vendor", "session_id", "project", "model", "kind", "state", "last_turn", "turns", "tokens", "cost_usd", "no_price", "subagents"} {

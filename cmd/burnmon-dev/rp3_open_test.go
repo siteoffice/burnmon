@@ -56,7 +56,7 @@ func TestSessionStateWordsHaveOneMeaning(t *testing.T) {
 	}
 	js := pageHTML[i:i+strings.Index(pageHTML[i:], "};")+2] + "\n" + pageHTML[j:j+strings.Index(pageHTML[j:], "};")+2] + `
 // the list state that each Plain state means, where they mean the same
-var same = {dormant: 'ended', waiting: 'idle'};
+var same = {dormant: 'ended', waiting: 'your_turn'};
 var bad = [];
 Object.keys(SES_STATE_WORD).forEach(function(ls) {
   var w = SES_STATE_WORD[ls];
@@ -66,7 +66,7 @@ Object.keys(SES_STATE_WORD).forEach(function(ls) {
 });
 // both mean the same state, so both read the same word (RP.5 F12)
 Object.keys(same).forEach(function(ps) { if (SEC_STATE_PLAIN[ps] !== SES_STATE_WORD[same[ps]]) bad.push('plain ' + ps + ' reads ' + SEC_STATE_PLAIN[ps] + ' but list ' + same[ps] + ' reads ' + SES_STATE_WORD[same[ps]]); });
-if (SES_STATE_WORD.idle !== 'your turn') bad.push('idle reads ' + SES_STATE_WORD.idle);
+if (SES_STATE_WORD.your_turn !== 'your turn') bad.push('your_turn reads ' + SES_STATE_WORD.your_turn);
 if (SEC_STATE_PLAIN.dormant !== 'ended') bad.push('plain dormant reads ' + SEC_STATE_PLAIN.dormant);
 Object.keys(SES_STATE_WORD).forEach(function(k) { if (SES_STATE_WORD[k] === 'idle') bad.push('idle word in list'); });
 console.log(bad.join('; ') || 'ok');`
@@ -78,7 +78,7 @@ console.log(bad.join('; ') || 'ok');`
 		t.Errorf("state words: %s", got)
 	}
 	body := between(t, pageHTML, "function sesListHTML(rows, plain){", "\n  }\n")
-	if !strings.Contains(body, "SES_STATE_WORD[x.state]") {
+	if !strings.Contains(body, "SES_STATE_WORD[st]") {
 		t.Error("the list does not print its state through SES_STATE_WORD")
 	}
 }

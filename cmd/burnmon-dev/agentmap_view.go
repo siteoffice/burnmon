@@ -128,7 +128,7 @@ func agentMapFor(env agentMapEnv, req agentMapRequest, now time.Time) (agentMapP
 			p.Layout = agentmap.BuildLayout(agentmap.LayoutInput{Plain: in.Plain, NoForeman: in.NoForeman})
 			return p, nil
 		}
-		in.Nodes, in.Edges = r.Snapshot.Nodes, r.Snapshot.Edges
+		in.Nodes, in.Edges = agentmap.OpenOnly(r.Snapshot.Nodes), r.Snapshot.Edges
 		in.Counts = &r.Snapshot.WaitCounts
 		in.Evidence = map[string]agentmap.Evidence{}
 		for _, s := range r.Snapshot.Sessions {

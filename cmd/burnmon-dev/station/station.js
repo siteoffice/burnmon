@@ -21,8 +21,9 @@
 //   'iso' is the 3D Station in a small host, the I key.)
 //   st.update({now: ms, sessions: [{id, parent, agent, color, project,
 //              model, stage, since, tool, ctx, tokens}]});
-//   BMStation.fromSnapshot(snap, colorFn) turns a bmLive snapshot into
-//   that update shape.
+//   BMStation.fromSnapshot(snap, colorFn, file, words) turns a bmLive snapshot into
+//   that update shape. file is the snapshot file: its open sessions and active
+//   subagents are the figures, and words is the count to print.
 (function(){
   'use strict';
 
@@ -291,7 +292,7 @@
   // [top, face, line, door post].
   var THEME_DEF = {
     space: {
-      id: 'space', names: {}, props: PROPS, hud: ['STATION', 'on board'],
+      id: 'space', names: {}, props: PROPS, hud: ['STATION'],
       vendor: VENDOR_SPRITE, vendorDef: 'astronautB', agentScale: 1.5, tint: '#8f9fc4',
       wall: ['corridor_wall_SW', 'corridor_wall_NW'], pylon: 'structure_SE', rover: ['rover_', 1.3],
       lit: /^structure_closed|^structure_detailed|desk_computer|machine_|satellite|gate_/, litStatus: /desk_computer|machine_|satellite|gate_/,
@@ -309,7 +310,7 @@
         archive: 'DRAWING OFFICE', uplink: 'DELIVERY GATE', plan: 'SITE OFFICE', airlock: 'SITE ENTRANCE', fab: 'BUILD ZONE', think: "FOREMAN'S HUT",
         test: 'INSPECTION', brief: 'TOOLBOX TALK', lounge: 'CANTEEN', recycler: 'SKIP', cryo: 'PARKING', core: 'CRANE'
       },
-      props: SITE_PROPS, hud: ['SITE', 'on site'],
+      props: SITE_PROPS, hud: ['SITE'],
       vendor: SITE_VENDOR, vendorDef: 'workerC', agentScale: 1.6, tint: '#e6e2da',
       wall: ['site_fence_SW', 'site_fence_NW'], pylon: 'site_light_SE', rover: ['site_loader_', 1],
       lit: /^site_screen|^site_generator|^site_frame/, litStatus: /^site_screen|^site_generator|^site_frame/,
@@ -444,7 +445,7 @@
     // a core in WebView2, measured; uicheck d23, STATUS alpha.9).
     var propCv = null, propItems = [], dirtyProps = true;
     var agents = {}, order = [], slotTaken = {}, first = true, hoverId = null, placed = [];
-    var lastModelAt = 0, modelNow = 0, clockSkew = 0;
+    var lastModelAt = 0, modelNow = 0, clockSkew = 0, hudWords = '';
     var rovers = ROVER_STARTS.map(function(r){ return {x: r.x, y: r.y, path: [], face: 'SE', next: r.next, hover: false, helloUntil: 0, box: null}; });
     var burn = {last: 0, at: 0, rate: 0};
     var spin = 0;                   // tower crane jib angle (site core), added to every step
@@ -725,7 +726,7 @@
     function update(model){
       if(!model) return;
       var now = performance.now();
-      modelNow = model.now || Date.now(); lastModelAt = now;
+      modelNow = model.now || Date.now(); lastModelAt = now; hudWords = model.words || '';
       var seen = {};
       (model.sessions || []).forEach(function(s){
         if(!s || !s.id) return;
@@ -1783,10 +1784,10 @@
         return '<div class="bms-row' + (n ? '' : ' bms-zero') + '"><i style="background:' + STAGES[k].color + '"></i><span>' + STAGES[k].label + '</span><b>' + n + '</b></div>';
       }).join('');
       hud.innerHTML =
-        '<div class="bms-title">' + TH.hud[0] + ' <span>' + total + ' agent' + (total === 1 ? '' : 's') + ' ' + TH.hud[1] + '</span></div>' +
+        '<div class="bms-title">' + TH.hud[0] + ' <span>' + esc(hudWords) + '</span></div>' +
         (mode === 'full' ? '<div class="bms-legend">' + rows + '</div>' :
           '<div class="bms-strip">' + STAGE_ORDER.filter(function(k){ return counts[k]; }).map(function(k){ return '<span><i style="background:' + STAGES[k].color + '"></i>' + STAGES[k].label + ' ' + counts[k] + '</span>'; }).join('') + '</div>') +
-        (total ? '' : '<div class="bms-hint">No running sessions. Source: the live session trails.</div>') +
+        (total ? '' : '<div class="bms-hint">No open sessions. Source: the live session trails.</div>') +
         '<div class="bms-hint">' + (mode === 'full' ? 'P or Esc to leave' : 'O to leave') + ' \u00b7 drag to pan \u00b7 wheel to zoom \u00b7 double-click to reset</div>';
     }
 
@@ -1955,8 +1956,8 @@
   // ---- snapshot adapter --------------------------------------------------------
   // Flattens bmLive's Sessions (with nested Subagents) into the update shape.
   // Each Session carries stage/stage_since/stage_tool from internal/stage.
-  function fromSnapshot(snap, colorFn){
-    var out = [], now = snap && snap.generated_at ? Date.parse(snap.generated_at) : Date.now();
+  function fromSnapshot(snap, colorFn, file, words){
+    var out = [], byId = {}, now = snap && snap.generated_at ? Date.parse(snap.generated_at) : Date.now();
     function walk(list, parent){
       (list || []).forEach(function(s){
         var id = s.session_id;
@@ -1968,11 +1969,30 @@
           ctx: s.context_window ? s.context / s.context_window : null,
           cloud_age: s.cloud_age || ''
         });
+        byId[id] = out[out.length - 1];
         walk(s.subagents, id);
       });
     }
     walk(snap && snap.sessions, null);
-    return {now: now, sessions: out};
+    // One figure per open session and per active subagent, as the file counts them. The
+    // one-second read gives the stage; a session it does not hold was silent for long.
+    if(file && file.agent_counts){
+      out = (file.open_sessions || []).map(function(r){
+        var a = byId[r.session_id] || {id: r.session_id, agent: r.agent, project: r.project, model: r.model,
+          color: colorFn ? colorFn(r.session_id, r.agent) : null, stage: r.agent_state === 'working' ? 'thinking' : 'waiting',
+          since: r.last_turn ? Date.parse(r.last_turn) : null, tool: '', tokens: r.tokens, ctx: null, cloud_age: ''};
+        a.parent = null;
+        return a;
+      });
+      (file.sessions || []).forEach(function(s){
+        if(!s.active) return;
+        var a = byId[s.id] || {id: s.id, agent: s.agent, project: s.project, model: s.model, color: colorFn ? colorFn(s.id, s.agent) : null,
+          stage: s.state, since: null, tool: '', tokens: s.tokens, ctx: null, cloud_age: ''};
+        a.parent = s.parent_id;
+        out.push(a);
+      });
+    }
+    return {now: now, sessions: out, words: words || ''};
   }
 
   // ---- styles -------------------------------------------------------------------

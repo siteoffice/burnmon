@@ -109,6 +109,9 @@ func runLive(args []string) int {
 		_, dataDir := store.ExeAndDataDir()
 		liveEnv.MeterDir = filepath.Join(dataDir, "meter")
 	}
+	if liveEnv.Machine == nil {
+		liveEnv.Machine = livecmd.RealMachine
+	}
 	return runLiveTo(os.Stdout, args)
 }
 

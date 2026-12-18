@@ -118,6 +118,18 @@ type Input struct {
 	TokensSince func(sessionNodeIDs []string, since time.Time) (tokens int64, partial bool)
 }
 
+// WithoutClosed drops the items whose session is closed: nobody can answer it any
+// more. closed gets the item id. The order stays.
+func WithoutClosed(items []Item, closed func(id string) bool) []Item {
+	out := []Item{}
+	for _, it := range items {
+		if !closed(it.ID) {
+			out = append(out, it)
+		}
+	}
+	return out
+}
+
 func itoa(n int) string { return strconv.Itoa(n) }
 
 func utc(t time.Time) string { return t.UTC().Format(time.RFC3339) }

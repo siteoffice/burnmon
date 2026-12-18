@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"burnmon/internal/agentcount"
 	"burnmon/internal/graph"
 	"burnmon/internal/live"
 	"burnmon/internal/meter"
@@ -83,6 +84,12 @@ type Session struct {
 	// NoPrice is true when a model of the session has no rate in the price book;
 	// cost then reads 0 and a reader shows "no price". Additive.
 	NoPrice bool `json:"no_price,omitempty"`
+	// The agent count's verdict, additive. Open is for a session, never for a
+	// subagent; Active is for a subagent that works for an open session.
+	Open      bool  `json:"open"`
+	Active    bool  `json:"active,omitempty"`
+	Estimated bool  `json:"estimated,omitempty"`
+	PID       int32 `json:"pid,omitempty"`
 }
 
 // Burn is the recent token rate across every session, running or not.
@@ -157,6 +164,12 @@ type Snapshot struct {
 	// recent_unattended_hours are gone: BurnMon reads old runs from the store.
 	SessionsList  []live.ListRow `json:"sessions_list"`
 	SessionCounts live.Counts    `json:"session_counts"`
+
+	// Added to version 1 as new fields only: the one agent count, and one row per
+	// open session, also one silent for longer than the lists above reach. They
+	// replace session_counts, which older readers still use.
+	AgentCounts  *agentcount.Counts `json:"agent_counts,omitempty"`
+	OpenSessions []live.ListRow     `json:"open_sessions"`
 
 	// Run B4, added to version 1 as a new field only: sessions[] rolled up per
 	// project folder, the one sum the Herdr Burn panel reads.
@@ -246,6 +259,11 @@ type Input struct {
 	SessionsList  []live.ListRow
 	SessionCounts live.Counts
 
+	// From agentcount.Tick.Decide, which also marked Live and SessionsList. Nil
+	// leaves agent_counts out, and no session counts as open or closed.
+	Agents       *agentcount.Result
+	OpenSessions []live.ListRow
+
 	// B8: the writer's agent view state; nil leaves agent_view out.
 	AgentView *AgentViewStatus
 
@@ -290,6 +308,11 @@ func Build(in Input) Snapshot {
 		AgentSessions: append([]AgentSession{}, in.AgentSessions...),
 		SessionsList:  append([]live.ListRow{}, in.SessionsList...),
 		SessionCounts: in.SessionCounts,
+		OpenSessions:  append([]live.ListRow{}, in.OpenSessions...),
+	}
+	if in.Agents != nil {
+		c := in.Agents.Counts
+		s.AgentCounts = &c
 	}
 	if in.AgentView != nil {
 		av := *in.AgentView
@@ -298,6 +321,9 @@ func Build(in Input) Snapshot {
 
 	var walk func(ls *live.Session, parent string)
 	walk = func(ls *live.Session, parent string) {
+		if parent == "" {
+			parent = ls.ParentID
+		}
 		last, _ := time.Parse(time.RFC3339, ls.LastTurn)
 		age := ageSeconds(in.Now, last)
 		s.Sessions = append(s.Sessions, Session{
@@ -305,8 +331,11 @@ func Build(in Input) Snapshot {
 			Project: lastFolder(ls.Project), Model: ls.Model, State: ls.Stage, StateSince: ls.StageSince,
 			Tokens: ls.Tokens, Cost: cost(ls.Cost, in.FXUSDEUR),
 			LastActivity: ls.LastTurn, Source: sourceStore, AgeSeconds: age, CloudAge: ls.CloudAge, NoPrice: ls.NoPrice,
+			Open: ls.Open, Active: ls.Active, Estimated: ls.Estimated, PID: ls.PID,
 		})
-		if ls.Stage == "waiting" {
+		closed := in.Agents != nil && in.Agents.Closed(graph.SessionID(ls.Vendor, ls.SessionID))
+		busy := in.Agents != nil && in.Agents.Of(ls.Vendor, ls.SessionID).State == agentcount.StateWorking
+		if ls.Stage == "waiting" && !closed && !busy {
 			since, _ := time.Parse(time.RFC3339, ls.StageSince)
 			s.WaitsOnYou = append(s.WaitsOnYou, Wait{
 				Vendor: ls.Vendor, SessionID: ls.SessionID, Project: lastFolder(ls.Project),
@@ -323,6 +352,9 @@ func Build(in Input) Snapshot {
 	}
 
 	s.BurnUnits = BurnUnitsFromChart(BurnUnitsWindow(s.Sessions, in.SessionsList, in.Now, in.FXUSDEUR), s.Sessions, in.SessionsList, in.Live, in.Now, in.FXUSDEUR)
+	if in.Agents != nil {
+		s.BurnUnits = markUnits(s.BurnUnits, *in.Agents, s.Sessions, in.SessionsList, in.OpenSessions, in.Now)
+	}
 	s.BurnUnitsTotal = BurnUnitsTotal(s.BurnUnits)
 	s.BurnChart = BuildBurnChart(in.Live)
 	s.Meter = in.Meter

@@ -658,7 +658,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     <div class="pressuretext" id="pressureChip">PRESSURE -</div>
   </div>
   <div class="hltotal" id="hlToday">-</div>
-  <div class="hstat" id="hdrSessions">- sessions</div>
+  <div class="hstat" id="hdrSessions">- open</div>
   <div class="hstat"><b id="hdrBurnRate">-</b>/min</div>
   <div class="hstat"><b id="hdrTokMin">-</b> tok/min</div>
   <div class="hstat">CPU <b id="hdrCPU">-</b></div>
@@ -2045,7 +2045,10 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
   // opened) would send every agent to the lounge for one beat.
   function snapHasStages(b){ return !(b && b.sessions && b.sessions.length && !b.sessions[0].stage); }
   function feedStation(){
-    if(station && station.isMounted() && lastBurnSnap && snapHasStages(lastBurnSnap)) station.update(BMStation.fromSnapshot(lastBurnSnap, sessionColorDark));
+    if(station && station.isMounted() && lastBurnSnap && snapHasStages(lastBurnSnap)) {
+      var file = bdevFakeMode ? window.__bdevStationFile || null : secReading.status === 'ok' ? secReading.snapshot : null, w = agentWords(file);
+      station.update(BMStation.fromSnapshot(lastBurnSnap, sessionColorDark, file, w.subs ? w.open + ', ' + w.subs : secReading.status === 'ok' ? w.tip : secNoSnap()));
+    }
   }
   // The card from a Station click sits next to the click and always inside
   // the window; the size follows the content, so this runs on every resize
@@ -2402,11 +2405,16 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     return chart.slice(-n);
   }
 
-  function sessionsLabel(n){ return n + (n === 1 ? ' session' : ' sessions'); }
+  // The header shows the count of the snapshot file, not of the one-second read below.
+  function renderHeaderOpen(){
+    var el = document.getElementById('hdrSessions');
+    if(!el) return;
+    var ok = secReading.status === 'ok', w = agentWords(ok ? secReading.snapshot : null);
+    el.textContent = w.open;
+    el.title = ok ? w.tip : secNoSnap();
+  }
 
   function renderHeaderBurn(snap){
-    var sessionsEl = document.getElementById('hdrSessions');
-    if(sessionsEl) sessionsEl.textContent = sessionsLabel((snap.sessions || []).length);
     var chart = snap.chart || [];
     var bucketSeconds = snap.bucket_seconds || 60;
     var recent = recentBuckets(chart, 300, bucketSeconds);
@@ -4041,7 +4049,8 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
   };
   // The word of each state of the sessions list. A session that waits on the person reads "your turn", as in Waits on
   // you; the old word "idle" meant two things (rule 15, RP.3 Q16).
-  var SES_STATE_WORD = {running:'running', idle:'your turn', ended:'ended'};
+  var SES_STATE_WORD = {working:'working', your_turn:'your turn', blocked:'blocked', ended:'ended'};
+  var AGENT_EST_TIP = 'This tool does not report its process, so BurnMon counts it as open for 10 minutes after its last turn.';
   var secState = { plain:false, scrollbar:false, parts:{}, standard:{}, plainSet:{}, groups:[], stationTheme:'space', toast:true, lamp:{ enabled:false, position:'top-center', language:'en', lines:true, foreman_items:true, ticker_rows:1, size:150, monitor:'', theme:'system', motion:'lively', quiet:'hide', backdrop:'clear', burn_floor:300000 }, sectionsPct:pctDefaults(PCT_DEFAULT_SECTIONS), panesPct:pctDefaults(PCT_DEFAULT_PANES) };
   var secReading = { status:'missing', age_seconds:0 };
   // secLine is Go's sentence about the snapshot. The window opens before the
@@ -4099,15 +4108,22 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     });
     return out.join(' ');
   }
-  // The two session numbers every part reads (D-P2): running is the sessions with a
-  // turn inside the running window, open the sessions not ended. They come from Go
-  // (live.CountSessions); an older snapshot is counted from its running sessions.
-  function secCounts(snap){
-    var c = snap && snap.session_counts;
-    if(c) return { running: c.running || 0, open: c.open || 0 };
-    var s = ((snap && snap.sessions) || []).filter(function(x){ return !x.parent_id; }), open = 0;
-    s.forEach(function(x){ if(x.state !== 'dormant') open++; });
-    return { running: s.length, open: open };
+  // The one agent count (internal\agentcount): every part of the page prints these
+  // numbers and counts nothing itself. null means the file comes from an older BurnMon.
+  function secCounts(snap){ return (snap && snap.agent_counts) || null; }
+  // The words of the count: the number of open sessions, their states, the subagents,
+  // and the hover text. Plain keeps its own words and the same numbers.
+  function agentWords(snap){
+    var c = secCounts(snap), plain = secState.plain;
+    if(!c) return { open:'- open', states:'', subs:'', tip:'The agent count needs a newer BurnMon.' };
+    var states = c.working + ' working, ' + c.your_turn + ' your turn, ' + c.blocked + (plain ? ' waiting for you' : ' blocked');
+    return { open: c.open + ' open' + (c.estimated ? ' (' + c.estimated + ' estimated)' : ''), states: states,
+      subs: c.subagents + (plain ? ' helper' : ' subagent') + (c.subagents === 1 ? '' : 's'),
+      tip: states + (c.estimated ? '. ' + AGENT_EST_TIP : '') };
+  }
+  function agentLine(snap){
+    var w = agentWords(snap);
+    return secCounts(snap) ? w.open + ': ' + w.states + '. ' + w.subs : w.tip;
   }
   function secLabel(c){ return (c && c.label) || 'API price equivalent'; }
   function secWord(state){ return secState.plain ? (SEC_STATE_PLAIN[state] || state) : state; }
@@ -4428,10 +4444,8 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     return html;
   }
   function secBodyOutcomes(snap){
-    var s = snap.sessions || [], waiting = 0, busy = 0, o = snap.outcome_items || [], cn = secCounts(snap);
-    s.forEach(function(x){ if(x.state === 'waiting') waiting++; else if(x.state !== 'dormant') busy++; });
-    var html = (secAged(snap) ? secAgedLine() : '') + '<div><b>' + cn.running + '</b> running, <b>' + cn.open + '</b> open, ' +
-      '<b>' + busy + '</b> at work, <b>' + waiting + '</b> ' + esc(secState.plain ? 'waiting for you' : 'waiting') + '</div>';
+    var o = snap.outcome_items || [];
+    var html = (secAged(snap) ? secAgedLine() : '') + '<div title="' + esc(agentWords(snap).tip) + '">' + esc(agentLine(snap)) + '</div>';
     if(!o.length) html += '<div>' + esc(secState.plain ? 'Nothing finished in the last 24 hours.' : 'Nothing finished or failed in the last 24 hours.') + '</div>';
     var rows = '';
     o.forEach(function(it){ rows += secItemRow(it, true); });
@@ -4452,10 +4466,9 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
   }
   // R7: the small, read-only overview of the agent map. One click opens the
   // full map (mapOpenView below). It draws text only and never animates.
-  function mapCardCount(cards){
-    var n = 0;
-    (cards || []).forEach(function(c){ n += 1 + mapCardCount(c.children); });
-    return n;
+  function mapGroupCount(g){
+    return g.sessions + (g.sessions === 1 ? ' session' : ' sessions') +
+      (g.subagents ? ', ' + g.subagents + (secState.plain ? ' helper' : ' subagent') + (g.subagents === 1 ? '' : 's') : '');
   }
   function secBodyAgents(){
     var v = secAgentMap, plain = secState.plain, html = '';
@@ -4463,25 +4476,16 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
       html = '<div class="secstub">' + esc(plain ? 'No current numbers. Open the map to look at the last 24 hours.' :
         'No current snapshot. Open the map for the last 24 hours.') + '</div>';
     } else {
-      var c = v.counts || {};
-      function n(k, one, many){ return '<b>' + k + '</b> ' + esc(k === 1 ? one : many); }
-      var nWait = secReading.snapshot && secReading.snapshot.wait_counts ? secWaitCounts().blocked : (c.waiting || 0);
-      var nTurn = secReading.snapshot && secReading.snapshot.wait_counts ? secWaitCounts().your_turn : 0;
-      var cn = secCounts(secReading.snapshot);
-      var totals = cn.open + ' open, ' + cn.running + ' running, ' + (c.subagents || 0) + ' ' +
-        ((c.subagents || 0) === 1 ? (plain ? 'helper' : 'subagent') : (plain ? 'helpers' : 'subagents')) + ', ' + nWait + ' ' +
-        (plain ? 'waiting for you' : 'waiting on you') + (nTurn ? ' ' + nTurn + ' your turn' : '');
-      html = '<div class="maptotals" title="' + esc(totals) + '"><b>' + cn.open + '</b> open, <b>' + cn.running + '</b> running, ' + n(c.subagents || 0, plain ? 'helper' : 'subagent', plain ? 'helpers' : 'subagents') +
-        ', <b>' + nWait + '</b> ' + esc(plain ? 'waiting for you' : 'waiting on you') +
-        (nTurn ? ' <span class="dim">' + nTurn + ' your turn</span>' : '') + '</div>';
+      var snap = secReading.snapshot, totals = agentLine(snap), est = secCounts(snap) && secCounts(snap).estimated;
+      html = '<div class="maptotals" title="' + esc(totals + (est ? '. ' + AGENT_EST_TIP : '')) + '">' + esc(totals) + '</div>';
       var groups = v.groups || [];
       groups.slice(0, 3).forEach(function(g){
-        html += '<div class="secrow" title="' + esc(g.label + (g.status ? ' ' + g.status : '') + ', ' + mapCardCount(g.cards) + (mapCardCount(g.cards) === 1 ? ' agent' : ' agents')) + '"><span><b>' + esc(g.label) + '</b>' + (g.status ? ' <span class="dim">' + esc(g.status) + '</span>' : '') + '</span>' +
-          '<span>' + mapCardCount(g.cards) + (mapCardCount(g.cards) === 1 ? ' agent' : ' agents') + '</span></div>';
+        html += '<div class="secrow" title="' + esc(g.label + (g.status ? ' ' + g.status : '') + ', ' + mapGroupCount(g)) + '"><span><b>' + esc(g.label) + '</b>' + (g.status ? ' <span class="dim">' + esc(g.status) + '</span>' : '') + '</span>' +
+          '<span>' + esc(mapGroupCount(g)) + '</span></div>';
       });
       if(groups.length > 3) html += '<div class="dim">' + (groups.length - 3) + ' more</div>';
-      if(!groups.length) html += '<div class="dim">' + esc(plain ? 'Nothing is running.' : 'No running sessions.') + '</div>';
-      if((v.idle || []).length) html += '<div class="dim">' + v.idle.length + ' ' + esc(plain ? 'jobs with no running session' : 'sprints or flows with no session') + '</div>';
+      if(!groups.length) html += '<div class="dim">' + esc(plain ? 'Nothing is open.' : 'No open sessions.') + '</div>';
+      if((v.idle || []).length) html += '<div class="dim">' + v.idle.length + ' ' + esc(plain ? 'jobs with no open session' : 'sprints or flows with no session') + '</div>';
     }
     return '<button type="button" class="mapopen" id="secAgentsSlot" data-act="open-map" data-src="' + (v ? 'live' : '24') + '">' + html +
       '<span class="sechint">' + esc(plain ? 'Click to open the full map (M)' : 'Open the full map (M)') + '</span></button>';
@@ -4491,23 +4495,32 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
       'Not built yet. Changes waiting to be saved will appear here.' :
       'Not built yet. Branch and worktree state will appear here.');
   }
-  // The one sessions list (run U, D-S3): every session with a turn in the last 30
-  // minutes, in the order Go gives it (running, idle, ended). Fixed table: cells clip
+  // sesRows: every open session first (Go's order: blocked, your turn, working), also one
+  // that was silent for longer than 30 minutes, then the ended ones of the last 30 minutes.
+  // A file of an older BurnMon has no open_sessions and keeps its own list.
+  function sesRows(snap){
+    if(!snap.open_sessions || !snap.agent_counts && !snap.open_sessions.length) return snap.sessions_list || [];
+    return snap.open_sessions.concat((snap.sessions_list || []).filter(function(r){ return !r.open; }));
+  }
+  // The one sessions list (run U, D-S3): the rows of sesRows. Fixed table: cells clip
   // with an ellipsis and carry the full text as hover text, so nothing scrolls
   // sideways. A model with no rate reads "no price", never 0.00. A parent row
   // includes its subagents; the hover on the project says how many.
   function sesListHTML(rows, plain){
-    if(!rows || !rows.length) return '<div>' + esc('No sessions in the last 30 minutes. Source: the live trails of Claude Code, Codex, Copilot and Hermes on this computer.') + '</div>';
+    if(!rows || !rows.length) return '<div>' + esc('No open sessions, and none that ended in the last 30 minutes. Source: the live trails of Claude Code, Codex, Copilot and Hermes on this computer.') + '</div>';
+    // An older file has only state: running, idle or ended.
+    function sesState(x){ return x.agent_state || {running:'working', idle:'your_turn'}[x.state] || x.state; }
     function cell(txt, cls, tip){ return '<td' + (cls ? ' class="' + cls + '"' : '') + ' title="' + esc(tip || txt) + '">' + esc(txt) + '</td>'; }
     var ctls = rows.map(function(x){
-      var ag = x.state === 'ended' ? null : ctlAgentFor('session:' + x.vendor + ':' + x.session_id);
+      var ag = sesState(x) === 'ended' ? null : ctlAgentFor('session:' + x.vendor + ':' + x.session_id);
       return ag ? { chips: ctlChips(ag.id), lines: ctlLines(ag.id) } : { chips: '', lines: '' };
     });
     var withCtl = ctls.some(function(c){ return !!(c.chips || c.lines); });
     var body = rows.map(function(x, i){
-      var sec = (Date.now() - new Date(x.last_turn).getTime()) / 1000;
+      var st = sesState(x), word = SES_STATE_WORD[st] || st, sec = (Date.now() - new Date(x.last_turn).getTime()) / 1000;
+      var when = x.last_turn ? ', last turn ' + secDurExact(sec) + ' ago' : ', no turn yet';
       var subs = x.subagents ? ', includes ' + x.subagents + (x.subagents === 1 ? ' subagent' : ' subagents') : '';
-      return '<tr class="sesrow ses-' + esc(x.state) + '"><td title="' + esc((SES_STATE_WORD[x.state] || x.state) + ', last turn ' + secDurExact(sec) + ' ago' + (x.cloud_age ? ', ' + x.cloud_age : '')) + '">' + esc((SES_STATE_WORD[x.state] || x.state) + ' ' + secDur(sec)) + (x.cloud_age ? ' · ' + esc(x.cloud_age) : '') + '</td>' +
+      return '<tr class="sesrow ses-' + esc(st) + '"><td title="' + esc(word + when + (x.cloud_age ? ', ' + x.cloud_age : '') + (x.estimated ? '. ' + AGENT_EST_TIP : '')) + '">' + esc(word + (x.last_turn ? ' ' + secDur(sec) : '')) + (x.cloud_age ? ' · ' + esc(x.cloud_age) : '') + '</td>' +
         cell(secBase(x.project), '', x.project + subs) + cell(x.kind) + cell(x.model || '-') + cell(String(x.turns || 0), 'num') +
         cell(fmtTokens(x.tokens), 'num') + cell(x.no_price ? 'no price' : fmtCost(x.cost_usd), 'num') +
         (withCtl ? '<td class="ctlcell">' + ctls[i].chips + '</td>' : '') + '</tr>' +
@@ -4524,7 +4537,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     var el = document.getElementById('sessionsList');
     if(!el) return;
     var snap = secReading.status === 'ok' ? secReading.snapshot : null;
-    el.innerHTML = snap ? sesListHTML(snap.sessions_list, secState.plain) : secStub(secNoSnap());
+    el.innerHTML = snap ? sesListHTML(sesRows(snap), secState.plain) : secStub(secNoSnap());
   }
   function secBodyProcesses(snap){
     var p = snap.processes || [], bad = (snap.sources || []).filter(function(s){ return s.name === 'sysmon' && !s.ok; });
@@ -4644,6 +4657,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     var host = document.getElementById('secHost');
     if(!host) return;
     var r = secReading, head = secHeadline(r), snap = r.status === 'ok' ? r.snapshot : null;
+    renderHeaderOpen();
     var age = document.getElementById('hdrSnapAge');
     if(age){ age.textContent = head.text + ' (snapshot.json)'; age.style.color = head.down ? 'var(--amber)' : ''; }
     ctlPrune();

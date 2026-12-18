@@ -24,7 +24,7 @@ const onelistInstallPct = `{"sections_pct":{"standard":{"status":20,"sessions_30
 var onelistInstallOff = map[string]bool{"outcomes": true, "burn": true, "git": true, "processes": true, "todo": true}
 
 // withSessionsList returns snap with a sessions_list of n invented rows and the
-// two counts, the way the snapshot writer writes them.
+// agent count, the way the snapshot writer writes them.
 func withSessionsList(snap []byte, n int) ([]byte, error) {
 	var m map[string]any
 	if err := json.Unmarshal(snap, &m); err != nil {
@@ -43,11 +43,22 @@ func withSessionsList(snap []byte, n int) ([]byte, error) {
 			"vendor": "anthropic", "session_id": fmt.Sprintf("example-list-%d", i), "agent": "claude-code",
 			"project": fmt.Sprintf("example-project-%d", i), "model": "claude-example", "kind": []string{"interactive", "unattended"}[i%2],
 			"state": st, "last_turn": now.Add(-time.Duration(i+1) * 3 * time.Minute).UTC().Format(time.RFC3339),
+			"agent_state": map[string]string{"running": "working", "idle": "your_turn", "ended": "ended"}[st], "open": st != "ended",
 			"turns": i + 2, "tokens": 12000 * (i + 1), "cost_usd": 0.5 * float64(i+1), "no_price": i == 3, "subagents": i % 3,
 		})
 	}
 	m["sessions_list"] = rows
-	m["session_counts"] = map[string]int{"running": n, "open": open}
+	openRows := []map[string]any{}
+	counts := map[string]int{"open": open, "ended_30min": n - open}
+	for _, r := range rows {
+		if r["open"] == true {
+			openRows = append(openRows, r)
+			counts[r["agent_state"].(string)]++
+		}
+	}
+	m["open_sessions"] = openRows
+	m["agent_counts"] = map[string]int{"open": open, "working": counts["working"], "your_turn": counts["your_turn"], "blocked": 0,
+		"ended_30min": n - open, "subagents": 0, "estimated": 0}
 	return json.Marshal(m)
 }
 

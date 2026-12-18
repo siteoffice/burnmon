@@ -41,6 +41,15 @@ type ListRow struct {
 	Subagents int     `json:"subagents"`
 	// CloudAge is OF28's age label of a Cowork (Cloud) session's data, empty for every other agent.
 	CloudAge string `json:"cloud_age,omitempty"`
+	// ParentID is set on the row of a subagent whose session has no row of its own.
+	// Such a row is never part of a session count.
+	ParentID string `json:"parent_id,omitempty"`
+	// AgentState, Open, Estimated and PID are internal/agentcount's verdict:
+	// working, your_turn, blocked or ended. State above keeps its old meaning.
+	AgentState string `json:"agent_state,omitempty"`
+	Open       bool   `json:"open,omitempty"`
+	Estimated  bool   `json:"estimated,omitempty"`
+	PID        int32  `json:"pid,omitempty"`
 }
 
 // Counts are the two session numbers every part of the page reads: Running is
@@ -71,8 +80,9 @@ func CountSessions(rows []ListRow, now time.Time, runningWindowSeconds float64) 
 // are the windowed events BuildSnapshot read; snap is that snapshot after
 // ApplySessionTotals and ApplyStages, whose stages say idle or ended inside the
 // running window. Lifetime totals come from the store, as the Sessions list
-// always had them.
-func BuildSessionsList(events []schema.Event, snap Snapshot, st *store.Store, cfg *pricing.Config, now time.Time) ([]ListRow, error) {
+// always had them. silent holds the last turn of sessions that are open although
+// that turn is older than the window; each gets a row too.
+func BuildSessionsList(events []schema.Event, snap Snapshot, st *store.Store, cfg *pricing.Config, now time.Time, silent ...schema.Event) ([]ListRow, error) {
 	windowStart := now.Add(-ChartWindow)
 	groups := map[store.SessionKey][]schema.Event{}
 	var keys []store.SessionKey
@@ -85,6 +95,15 @@ func BuildSessionsList(events []schema.Event, snap Snapshot, st *store.Store, cf
 			keys = append(keys, k)
 		}
 		groups[k] = append(groups[k], e)
+	}
+	keep := map[store.SessionKey]bool{}
+	for _, e := range silent {
+		k := store.SessionKey{Vendor: e.Vendor, SessionID: e.SessionID}
+		if _, ok := groups[k]; !ok {
+			keys = append(keys, k)
+			groups[k] = []schema.Event{e}
+			keep[k] = true
+		}
 	}
 	last := map[store.SessionKey]schema.Event{}
 	for _, k := range keys {
@@ -107,7 +126,7 @@ func BuildSessionsList(events []schema.Event, snap Snapshot, st *store.Store, cf
 	members := map[store.SessionKey][]store.SessionKey{}
 	var roots []store.SessionKey
 	for _, k := range keys {
-		if last[k].At.Before(windowStart) {
+		if last[k].At.Before(windowStart) && !keep[k] {
 			continue
 		}
 		r := root(k)
@@ -167,6 +186,9 @@ func BuildSessionsList(events []schema.Event, snap Snapshot, st *store.Store, cf
 		row := ListRow{Vendor: k.Vendor, SessionID: k.SessionID, Agent: l.Agent, Model: l.Model,
 			Project: lastFolder(firstNonEmptyProject(groups[k])), Kind: KindInteractive,
 			LastTurn: l.At.UTC().Format(time.RFC3339), Subagents: len(members[k]) - 1}
+		if p := groups[k][0].ParentID; p != k.SessionID {
+			row.ParentID = p
+		}
 		if l.Entrypoint == "sdk-cli" && l.Agent != coworkCloudAgent {
 			row.Kind = KindUnattended
 		}
@@ -204,8 +226,7 @@ func BuildSessionsList(events []schema.Event, snap Snapshot, st *store.Store, cf
 			default:
 				row.State = StateRunning
 			}
-		} else if c, ok := asks[k]; ok && row.Kind == KindInteractive && c.ResultBytes == nil &&
-			isAskTool(c.Tool) && c.Turn == l.RequestID {
+		} else if c, ok := asks[k]; ok && row.Kind == KindInteractive && AskOpen(c, l) {
 			row.State = StateIdle
 		}
 		rows = append(rows, row)

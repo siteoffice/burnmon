@@ -51,7 +51,9 @@ func ReadPidFiles(dir string) ([]PidFile, error) {
 			Cwd       string `json:"cwd"`
 			ProcStart any    `json:"procStart"`
 			Status    string `json:"status"`
-			UpdatedAt int64  `json:"updatedAt"`
+			// WaitingFor has the same name and values as in "claude agents --json".
+			WaitingFor string `json:"waitingFor"`
+			UpdatedAt  int64  `json:"updatedAt"`
 		}
 		if err := json.Unmarshal(b, &raw); err != nil {
 			return nil, fmt.Errorf("%s: unknown format: %w", name, err)
@@ -61,7 +63,7 @@ func ReadPidFiles(dir string) ([]PidFile, error) {
 		if raw.PID == nil || raw.SessionID == "" || !ok || perr != nil {
 			return nil, fmt.Errorf("%s: unknown format: pid, sessionId or procStart missing or changed", name)
 		}
-		pf := PidFile{PID: *raw.PID, ProcStart: n, SessionID: raw.SessionID, Cwd: raw.Cwd, Status: raw.Status}
+		pf := PidFile{PID: *raw.PID, ProcStart: n, SessionID: raw.SessionID, Cwd: raw.Cwd, Status: raw.Status, WaitingFor: raw.WaitingFor}
 		if raw.UpdatedAt > 0 {
 			pf.UpdatedAt = time.UnixMilli(raw.UpdatedAt)
 		}

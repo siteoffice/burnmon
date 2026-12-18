@@ -73,10 +73,10 @@ var HubWords = map[string]string{"new": "new", "changed": "changed", "waiting": 
 // test keeps the two files equal.
 var PlanWords = map[string]string{"fixed": "fixed", "planned": "planned"}
 
-// BurnWords is the one word of the Burn foot strip that no other map holds: a session that is live, used in
-// the "+N more (k live)" line (rule 15). It is not a state of an agent. The Burn mod's rules.json holds the
-// same word; a test keeps the two files equal.
-var BurnWords = map[string]string{"live": "live"}
+// BurnWords are the words of the Burn detail that no other map holds: a session that is open or ended, as BurnMon's
+// agent count says, a subagent, and "live" for the "+N more (k live)" line of a file without that count (rule 15).
+// The Burn mod's rules.json holds the same words; a test keeps the two files equal.
+var BurnWords = map[string]string{"live": "live", "open": "open", "ended": "ended", "subagent": "subagent"}
 
 // AgentWords are the names of the six vendors a unit or session shows (run B36: the word test reads them from the
 // agent_words block of burn and next-move). They are names, not states.

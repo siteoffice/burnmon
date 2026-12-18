@@ -45,9 +45,12 @@ of the graph edge they come from) and its `age_seconds`. `agent_sessions[]` item
 | `tick_seconds` | the write interval |
 | `sources[]` | `name`, `ok`, `read_at`, `error` (only when not ok). One entry per input: `store`, `sysmon`, and the graph's sources, and `agent_view` when it is on (see "More sources"). A failing source is reported here and the file is still written |
 | `sessions[]` | running sessions and subagents, flat. See below |
+| `agent_counts` | the one agent count: how many sessions are open, and their states. See "The agent count" |
+| `open_sessions[]` | one row per open session, also one silent for longer than `sessions[]` reaches. See "The agent count" |
+| `session_counts` | replaced by `agent_counts`, kept for older readers: `running` (a turn inside the running window) and `open` (a list row that is not `ended`). It asks no process |
 | `burn` | token rate over the last 5 minutes, all sessions |
 | `processes[]` | per harness: `harness`, `cpu_pct`, `mem_mb`, `io_bps`, `source`, `age_seconds` |
-| `waits_on_you[]` | sessions whose turn ended and who wait for a person: `vendor`, `session_id`, `project`, `since`, `waiting_seconds`, `source`, `age_seconds` |
+| `waits_on_you[]` | open sessions whose turn ended and who wait for a person: `vendor`, `session_id`, `project`, `since`, `waiting_seconds`, `source`, `age_seconds` |
 | `wait_items[]` | items that wait on the person (added in R9, still version 1). See "Waits and outcomes" |
 | `outcome_items[]` | items finished or failed in the last 24 hours (added in R9, still version 1). See "Waits and outcomes" |
 | `wait_counts` | the count of `wait_items[]` per `group`: `blocked`, `your_turn`, `done`. See "The wait contract" |
@@ -60,6 +63,39 @@ of the graph edge they come from) and its `age_seconds`. `agent_sessions[]` item
 | `agent_sessions[]` | the last agent view poll (added in R10, still version 1). See "Agent sessions" |
 | `agent_view` | the writer's agent view state (added in B8, still version 1). See "Agent view state" |
 
+### The agent count: agent_counts and open_sessions[] (still version 1)
+
+One function decides how many agents there are: `internal\agentcount\agentcount.go`. No page and no
+Herdr mod counts sessions itself. A reader that finds no `agent_counts` has a file of an older BurnMon:
+it says that the count needs a newer BurnMon and does not count.
+
+- **Open session**: a top-level session whose process is alive. For Claude Code a file in
+  `%USERPROFILE%\.claude\sessions` names the session, and its process id and process start time match a
+  running process. A tool with no such file (Codex, Copilot, Hermes, Cowork) counts as open for the
+  running window (10 minutes) after its last turn, and is `estimated`. The same rule holds for Claude
+  Code in a tick where the files or the process walk could not be read.
+- **State** of an open session, one of three: `blocked` (it asks a question or a permission),
+  `your_turn` (its turn ended) or `working` (everything else). It is the graph's `wait` value.
+- **Ended**: not open, with a turn in the last 30 minutes. An unattended run (`claude -p`) whose turn
+  ended is ended.
+- **Active subagent**: it works for an open session, its last turn is inside the running window and its
+  stage is not `waiting` or `dormant`. It is never part of a session count.
+
+`agent_counts` has `open`, `working`, `your_turn`, `blocked`, `ended_30min`, `subagents` and `estimated`
+(how many of `open` are estimated). `working` + `your_turn` + `blocked` is always `open`.
+
+`open_sessions[]` has one row per open session, so its length is `agent_counts.open`: blocked first, then
+your turn, then working. A row has the fields of `sessions_list[]`. `sessions[]` and `sessions_list[]` keep
+their meaning (a turn inside the running window, a turn in the last 30 minutes), which is why an open session
+that was silent for longer is in this list and not in those. `last_turn` is empty for a session with no turn yet.
+
+Every row of `sessions_list[]` and `open_sessions[]` also has `agent_state` (`working`, `your_turn`,
+`blocked` or `ended`), `open`, `estimated` and `pid` (each left out when false or unknown). `state` keeps its
+old values and meaning. A row with `parent_id` is a subagent whose session is in no list; it is never counted.
+
+`project` is the folder of the first stored event of a session, for its whole life, also when the session
+changes folder. A subagent has the project of its session. This holds for every live list, not for History.
+
 ### sessions[]
 
 `vendor`, `agent`, `id`, `parent_id` (subagents only), `project`, `model`, `state`,
@@ -67,6 +103,10 @@ of the graph edge they come from) and its `age_seconds`. `agent_sessions[]` item
 (seconds since `last_activity`). `project` is the last folder name of the working folder, never
 the full folder (run RP, privacy). `znd live --json` cuts `sessions[].project` and `chart_projects`
 the same way.
+
+Added, still version 1: `open` (the agent count calls this session open; always false for a subagent),
+`active` (a subagent that works for an open session; left out when false), `estimated` and `pid` (left out
+when false or unknown).
 
 `state` is one of the Station stages: `arriving`, `reading`, `fetching`, `planning`,
 `coding`, `running`, `thinking`, `delegating`, `waiting`, `dormant`, `compacting`. It is
@@ -83,20 +123,26 @@ last folder name of the session's `project`, and a session with no project goes 
 below), `last_activity` (the newest), `state`, `source`, `age_seconds` (seconds since
 `last_activity`). `state` is the one with the highest attention among the unit's sessions:
 `waiting` first, then the stages in the order listed above, `dormant` last. Items sort by `tokens`
-descending, then by `project`. Subagents count as sessions. `znd live --json` prints the same field.
+descending, then by `project`. Subagents count as sessions in `session_count`, so no screen shows it any more.
+`znd live --json` prints the same field.
+
+Added, still version 1: `open_count`, `ended_count`, `subagent_count` and `estimated_count` (left out at 0), the agent count per unit. The
+open counts of all units add up to `agent_counts.open`.
 
 `burn_units[]` may carry `no_price` (bool, omitted when false). It is true when a session of the
 unit has a model with no rate in the price book. A reader must not show such a cost as 0.00.
 
 `burn_units[].sessions[]` (added in run B29, still version 1) is the list behind the row, built in the
 same pass, never null. One item per session: every live session of the unit (a subagent is its own item),
-also one with no turn in the last 30 minutes (0 tokens), and every session with a chart turn in the window.
+also one with no turn in the last 30 minutes (0 tokens), every session with a chart turn in the window, and every open session.
 `session_count` is the length of the list. Item fields: `id`, `vendor`, `agent`, `model`, `state`
 (`dormant` for a session that is only a list row or only in the chart), `tokens` and `cost` (the last 30 minutes, from the same
 chart buckets as the row, so the items add up to the row), `tokens_since_start` and `cost_since_start` (the
 lifetime figures of the live session or list row, absent for a session only the chart knows) and `no_price`
 (omitted when false) and `live` (true for a session of the live list, also a silent one; omitted when false;
-added in run B32, still version 1). `vendor`, `agent` and `model` are empty for a session only the chart knows. Items sort by `tokens` descending, then by `id`. `znd live --json` prints it too.
+added in run B32, still version 1), `open`, `active`, `estimated` and `parent_id` (the agent count, as in
+`sessions[]`). `state` follows the agent count here: `dormant` for a closed session and
+its subagents, `waiting` for an open one that is blocked or your turn, never those two for a working one. `vendor`, `agent` and `model` are empty for a session only the chart knows. Items sort by `tokens` descending, then by `id`. `znd live --json` prints it too.
 
 `burn_units_total` (added in run RP, still version 1) is the sum of every item of `burn_units[]`,
 written by the same function (`BurnUnitsTotal`): `tokens`, `cost` (same shape as below, the label is
@@ -135,7 +181,7 @@ specific), `source`, `age_seconds`.
 | `device` | `device:local` | label `This PC`; no host name |
 | `harness` | `harness:<name>` | `claude`, `claude-desktop`, `codex`, `copilot-cli`, `copilot-vscode`, `hermes`, `cowork-cloud` |
 | `session` | `session:<vendor>:<id>` | `<id>` is `sessions[].id`; attrs `agent`, `state`, and `tool` while the session runs one (the tool's name only, never its arguments; an MCP tool's name carries its server's name, so a reader that shows it should not show it as is) |
-| `subagent` | `session:<vendor>:<id>` | attrs `agent_type`, `model` when the harness records them |
+| `subagent` | `session:<vendor>:<id>` | attrs `agent_type`, `model` when the harness records them, and `active` (`true` or `false`, see "The agent count"). A `session` node has `open` in the same way |
 | `process` | `process:<pid>:<start time>` | label is the image name; attrs `pid`, `harness`. The start time keeps a reused pid apart. Command lines are never written |
 | `mcp` | `mcp:<name>` | the server name from the MCP config |
 | `port` | `port:tcp:<n>` | a listening TCP port |
@@ -219,7 +265,8 @@ can be older than `written_at` because those files are read at most every tick a
 
 Two arrays added under the compatibility rule above: new top-level fields only, so
 `schema_version` stays 1. Both are always arrays, newest first (by `since`). `waits_on_you[]`
-stays for older readers. The outcome window is 24 hours: an outcome older than that is not
+stays for older readers. A session that is closed is in none of `wait_items[]`, `waits_on_you[]`, `wait_counts`
+and `next_move`: nobody can answer it any more. Foreman items do not change. The outcome window is 24 hours: an outcome older than that is not
 listed.
 
 ### Item fields

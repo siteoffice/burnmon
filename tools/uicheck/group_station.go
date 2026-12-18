@@ -106,6 +106,10 @@ const d23FakeJS = `(function(){
     todo: { enabled: false }, todo_tasks: { items: [] }, headline_today: 0,
     burn: { generated_at: iso(nowMs), running_window_seconds: 600, sessions: sessions, window_start: iso(ws), bucket_seconds: 60, chart: chart, turns: [] } };
   window.__bdevEnterFakeMode();
+  // The count of the snapshot file: the three sessions, one of them a subagent that works.
+  window.__bdevStationFile = { agent_counts: { open: 2, working: 1, your_turn: 1, blocked: 0, ended_30min: 0, subagents: 1, estimated: 0 },
+    open_sessions: [{ session_id: 'fake-st-1', agent_state: 'working' }, { session_id: 'fake-st-3', agent_state: 'your_turn' }],
+    sessions: [{ id: 'fake-st-2', parent_id: 'fake-st-1', active: true }] };
   window.__bdevPaintFake(snap);
   return true;
 })()`
@@ -191,7 +195,7 @@ func caseD23(hwnd uintptr, args []string) error {
 	}
 
 	step("P opens the full Station and it draws", vkP, func(s d23State) bool {
-		return s.Overlay && s.FullCanvas && s.Lit > 500 && strings.Contains(s.Hud, "3 agents") &&
+		return s.Overlay && s.FullCanvas && s.Lit > 500 && strings.Contains(s.Hud, "2 open, 1 subagent") &&
 			d23Theme(s, start)
 	})
 	// The fake agents walk in from the airlock; give them time to reach their
@@ -232,7 +236,7 @@ func caseD23(hwnd uintptr, args []string) error {
 		return !s.Overlay && s.Theme == start
 	})
 	step("O swaps the chart for the plan view and it draws", vkO, func(s d23State) bool {
-		return s.Panel && !s.BarsShown && !s.AxisShown && !s.TickerShown && s.PanelH > 0 && s.PanelH <= s.ZoneH && s.Lit > 500 && strings.Contains(s.Hud, "3 agents")
+		return s.Panel && !s.BarsShown && !s.AxisShown && !s.TickerShown && s.PanelH > 0 && s.PanelH <= s.ZoneH && s.Lit > 500 && strings.Contains(s.Hud, "2 open, 1 subagent")
 	})
 	if err := d23Shot(hwnd, "d23-station-panel"); err != nil {
 		return err
@@ -279,7 +283,7 @@ func caseD23(hwnd uintptr, args []string) error {
 	// frame as O, the isometric projection instead of the plan.
 	step("I swaps the chart for the 3D Station and it draws", vkI, func(s d23State) bool {
 		return s.Panel && s.View == "iso" && !s.BarsShown && !s.AxisShown && !s.TickerShown && s.PanelH > 0 && s.PanelH <= s.ZoneH && s.Lit > 500 &&
-			strings.Contains(s.Hud, "3 agents") && !s.Overlay
+			strings.Contains(s.Hud, "2 open, 1 subagent") && !s.Overlay
 	})
 	if err := d23Shot(hwnd, "d23-station-iso"); err != nil {
 		return err

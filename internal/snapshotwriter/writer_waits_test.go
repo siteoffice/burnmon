@@ -32,6 +32,7 @@ func twoLiveSessions(t *testing.T, st *store.Store, project string) {
 func TestOnceWritesWaitCounts(t *testing.T) {
 	st := snapshotTestStore(t)
 	gr, wt := fakeReaders(t, `{"pid":4100,"sessionId":"s2","procStart":"777","status":"busy"}`)
+	alsoRuns(t, gr, "s1")
 	twoLiveSessions(t, st, wt)
 	gr.AgentView = runnerOf(blockedAndIdle, nil)
 	gr.PollAgentViewNow(context.Background())
@@ -116,6 +117,7 @@ func TestWriterWithoutForemanRoot(t *testing.T) {
 func TestWriterEmptyRootKeepsSessionWait(t *testing.T) {
 	st := snapshotTestStore(t)
 	gr, wt := fakeReaders(t, `{"pid":4100,"sessionId":"s2","procStart":"777","status":"busy"}`)
+	alsoRuns(t, gr, "s1")
 	twoLiveSessions(t, st, wt)
 	gr.ForemanRoot = ""
 	gr.AgentView = runnerOf(blockedAndIdle, nil)
