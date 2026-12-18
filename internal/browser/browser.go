@@ -499,6 +499,10 @@ func (m Manager) Serve() error {
 	defer pv.stopAll(m, port) // the job ends them too; this ends them at once and in order
 	mem := m.E.MemoryMB(proc.Pid())
 	set("live", "", port, mem)
+	// the control server is fetched now, not at the first session start (Wilco's look, 2026-12-18)
+	if m.E.Node != "" && m.E.Run != nil {
+		go m.EnsureMCP(io.Discard)
+	}
 
 	idle := NewIdle(m.E.Now)
 	// shutdown ends Chrome, writes "off", and only then answers the requests that asked for it

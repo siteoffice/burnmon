@@ -71,3 +71,31 @@ func TestMCPNeedsNode(t *testing.T) {
 		t.Errorf("%v", err)
 	}
 }
+
+// Wilco's look, 2026-12-18: a session gave the control server 30 s, and the first fetch took longer. EnsureMCP lets
+// the supervisor fetch it when the browser goes live; a second call finds it and runs nothing.
+func TestEnsureMCPFetchesOnceAndThenFindsIt(t *testing.T) {
+	m, _ := newMgr(t)
+	p := m.E.paths()
+	node := filepath.Join(t.TempDir(), "node.exe")
+	m.E.Node = node
+	writeJSON(t, filepath.Join(filepath.Dir(node), "node_modules", "npm", "bin", "npm-cli.js"), "//")
+	runs := 0
+	m.E.Run = func(argv, env []string, in io.Reader, out, errw io.Writer) (int, error) {
+		runs++
+		writeJSON(t, filepath.Join(p.MCPDir(), "node_modules", "chrome-devtools-mcp", "package.json"),
+			`{"version":"1.16.0","bin":{"chrome-devtools-mcp":"build/index.js"}}`)
+		return 0, nil
+	}
+	js, err := m.EnsureMCP(io.Discard)
+	if err != nil || !strings.HasSuffix(js, filepath.Join("build", "index.js")) || runs != 1 {
+		t.Fatalf("first: %q %v runs %d", js, err, runs)
+	}
+	if _, err := m.EnsureMCP(io.Discard); err != nil || runs != 1 {
+		t.Errorf("second: %v runs %d", err, runs)
+	}
+	m.E.Node = ""
+	if _, err := m.EnsureMCP(io.Discard); err == nil {
+		t.Error("no node must refuse")
+	}
+}

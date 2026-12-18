@@ -79,22 +79,7 @@ func (m Manager) MCP(in io.Reader, out, errw io.Writer) (int, error) {
 	if m.Status().State != "live" {
 		fmt.Fprintln(errw, "no browser runs: start the browser in Herdr, panel Browser")
 	}
-	if m.E.Node == "" {
-		return 0, &RefusedError{"node not found; the control server needs Node.js"}
-	}
-	js, err := ResolveMCP(p.MCPDir())
-	if errors.Is(err, ErrMCPMissing) {
-		npm := FindNpmCli(m.E.Node, m.E.Exists)
-		if npm == "" {
-			return 0, &RefusedError{"npm-cli.js not found next to node; cannot fetch chrome-devtools-mcp " + MCPVersion}
-		}
-		fmt.Fprintln(errw, "fetching chrome-devtools-mcp "+MCPVersion+" once")
-		os.MkdirAll(p.MCPDir(), 0o755)
-		if code, err := m.E.Run(InstallArgv(m.E.Node, npm, p.MCPDir()), InstallEnv(), nil, errw, errw); err != nil || code != 0 {
-			return 0, fmt.Errorf("the install of chrome-devtools-mcp %s failed (exit %d, %v)", MCPVersion, code, err)
-		}
-		js, err = ResolveMCP(p.MCPDir())
-	}
+	js, err := m.EnsureMCP(errw)
 	if err != nil {
 		return 0, err
 	}
@@ -104,4 +89,28 @@ func (m Manager) MCP(in io.Reader, out, errw io.Writer) (int, error) {
 	os.WriteFile(sf, []byte(fmt.Sprintf(`{"pid":%d,"ident":%q,"started_utc":%q}`, pid, m.ident(pid), m.E.Now().UTC().Format("2006-01-02T15:04:05Z"))), 0o644)
 	defer os.Remove(sf)
 	return m.E.Run(append([]string{m.E.Node, js}, MCPArgs(p.Profile())...), MCPEnv(), in, out, errw)
+}
+
+// EnsureMCP returns the file of the control server and fetches the fixed version once when it is missing. The
+// supervisor calls it when the browser is live, so a Claude Code session never waits for the fetch: a session gives
+// a server 30 s to answer, and the first fetch took longer on 2026-12-18 (Wilco's look).
+func (m Manager) EnsureMCP(errw io.Writer) (string, error) {
+	p := m.E.paths()
+	if m.E.Node == "" {
+		return "", &RefusedError{"node not found; the control server needs Node.js"}
+	}
+	js, err := ResolveMCP(p.MCPDir())
+	if errors.Is(err, ErrMCPMissing) {
+		npm := FindNpmCli(m.E.Node, m.E.Exists)
+		if npm == "" {
+			return "", &RefusedError{"npm-cli.js not found next to node; cannot fetch chrome-devtools-mcp " + MCPVersion}
+		}
+		fmt.Fprintln(errw, "fetching chrome-devtools-mcp "+MCPVersion+" once")
+		os.MkdirAll(p.MCPDir(), 0o755)
+		if code, err := m.E.Run(InstallArgv(m.E.Node, npm, p.MCPDir()), InstallEnv(), nil, errw, errw); err != nil || code != 0 {
+			return "", fmt.Errorf("the install of chrome-devtools-mcp %s failed (exit %d, %v)", MCPVersion, code, err)
+		}
+		js, err = ResolveMCP(p.MCPDir())
+	}
+	return js, err
 }
