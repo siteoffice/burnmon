@@ -179,6 +179,12 @@ function sweepList(names, starts) {
   });
 }
 
+// underFrame: the frame drawn under the current one, so the panel never shows an empty area while a new file loads.
+function underFrame(list, cur) {
+  const i = (list || []).lastIndexOf(cur);
+  return i > 0 ? list[i - 1] : "";
+}
+
 // trimFrames: the files written so far, oldest first. The last keep stay; the rest are to be deleted.
 function trimFrames(list, keep) {
   const n = Math.max(0, list.length - keep);
@@ -1259,8 +1265,15 @@ export default class ZndBrowser extends View {
       .on_mouse_move((e) => this.mouseMove(e))
       .on_scroll_wheel((e, cx) => this.wheel(e, cx))
       .on_key_down((e, cx) => this.keyDown(e, cx));
-    if (size.w > 0 && size.h > 0) area.child(image(this.frame).w(size.w).h(size.h));
-    else area.child(image(this.frame).w_full().h_full());
+    // Herdr loads a picture file before it draws it and shows nothing meanwhile, so a new frame alone blinks (Wilco's
+    // look, 2026-12-18). The frame before it lies underneath until the new one has loaded; it is one of the kept files.
+    const fixed = size.w > 0 && size.h > 0;
+    const pic = (f) => (fixed ? image(f).w(size.w).h(size.h) : image(f).size_full()).absolute().top(0).left(0);
+    const stack = fixed ? div().relative().w(size.w).h(size.h) : div().relative().size_full();
+    const prev = underFrame(this.frames, this.frame);
+    if (prev) stack.child(pic(prev));
+    stack.child(pic(this.frame));
+    area.child(stack);
     return area;
   }
 

@@ -748,3 +748,17 @@ out.keep = sweepList(names, [20, "30"]);
 		t.Errorf("the files of active streams stay: %s", j(m, "keep"))
 	}
 }
+
+// Wilco's look of 2026-12-18: the panel blinked once per frame, because Herdr draws nothing while a new picture file
+// loads. The frame before the current one lies underneath it; the first frame has nothing under it.
+func TestUnderFrameKeepsThePreviousPicture(t *testing.T) {
+	m := runJS(t, `
+out.two = underFrame(["a.jpg", "b.jpg"], "b.jpg");
+out.one = underFrame(["a.jpg"], "a.jpg");
+out.none = underFrame([], "");
+out.four = underFrame(["a", "b", "c", "d"], "d");
+`)
+	if j(m, "two") != `"a.jpg"` || j(m, "one") != `""` || j(m, "none") != `""` || j(m, "four") != `"c"` {
+		t.Errorf("underFrame: %v", m)
+	}
+}
