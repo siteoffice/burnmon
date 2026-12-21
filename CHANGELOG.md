@@ -2,15 +2,20 @@
 
 Releases up to `v0.6.0` are described on the GitHub releases page.
 
-## Unreleased: the Herdr cockpit, Windows
+## v0.7.0, 2026-12-22: the Herdr cockpit, Windows
 
-The Herdr layout, its mods, skins and world scenes, `znd.exe`, and the live Browser panel. This part lists the safety
-repairs made before the tag and what is known and not fixed.
+The first release with the Herdr cockpit: a layout, 14 mods, eight skins, 22 world scenes, `znd.exe`
+that the panels run, and a live Browser panel. This part lists what is new, the safety repairs made before the tag, and what
+is known and not fixed.
 
 ### New
 
 - A Windows zip of its own for the Herdr cockpit, `herdr-cockpit-<tag>-windows-amd64.zip`, with an installer that
   deletes nothing and keeps a copy of each file it replaces.
+
+- Anthropic prices for Opus 5.6 and Sonnet 5.6.
+- BurnMon Dev and Herdr count the running agents in the same way, from live processes.
+- Cloud usage can come in through a Dropbox folder.
 
 ### Fixed for safety
 
