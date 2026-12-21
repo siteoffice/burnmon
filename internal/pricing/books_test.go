@@ -110,3 +110,34 @@ func TestOpenAIBookPricesTerraAndLuna(t *testing.T) {
 		}
 	}
 }
+
+// TestOpenAIBookRatesOfDecember pins the rates OpenAI publishes on its own pages, read 2026-12-21: the corrected
+// gpt-5.6-sol and the six models that were missing. The older table in pricing.go must not say something else.
+func TestOpenAIBookRatesOfDecember(t *testing.T) {
+	cfg := Defaults()
+	want := map[string][3]float64{
+		"gpt-5.6-sol":   {5.00, 0.50, 30.00},
+		"gpt-6.3-astra": {8.00, 0.40, 40.00},
+		"gpt-6.2-sol":   {2.00, 0.10, 10.00},
+		"gpt-6.1-sol":   {2.00, 0.10, 10.00},
+		"gpt-6.1-terra": {1.00, 0.05, 5.00},
+		"gpt-6-cyber":   {20.00, 2.00, 100.00},
+		"gpt-5.6-cyber": {12.50, 1.25, 75.00},
+	}
+	for id, w := range want {
+		got := cfg.OpenAIBook.Models[id]
+		if [3]float64{got.In, got.CachedIn, got.Out} != w || got.Label == "" {
+			t.Errorf("%s: book has %+v, want %v", id, got, w)
+		}
+	}
+	table := OpenAIPriceBookDate
+	if cfg.OpenAIBook.Date != "2026-12-21" || table != cfg.OpenAIBook.Date {
+		t.Errorf("dates: book %q, table %q", cfg.OpenAIBook.Date, table)
+	}
+	for id, b := range cfg.OpenAIBook.Models {
+		p, ok := cfg.OpenAIPrices[id]
+		if !ok || p.In != b.In || p.CachedIn != b.CachedIn || p.Out != b.Out || p.Label != b.Label {
+			t.Errorf("%s: pricing.go has %+v, the book has %+v", id, p, b)
+		}
+	}
+}

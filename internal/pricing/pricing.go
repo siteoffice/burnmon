@@ -38,7 +38,7 @@ type OpenAIModelPrice struct {
 // pages, printed by `burnmon-cli.exe price-check`.
 const (
 	AnthropicPriceBookDate = "2026-09-22"
-	OpenAIPriceBookDate    = "2026-09-22"
+	OpenAIPriceBookDate    = "2026-12-21"
 
 	// ContextWindowBookDate is when the context_window table below was last
 	// checked against platform.claude.com/docs/en/build-with-claude/context-windows,
@@ -432,15 +432,21 @@ func Defaults() Config {
 			"haiku":  {Label: "Haiku", In: 1.0, Out: 5.0},
 			"fable":  {Label: "Fable", In: 10.0, Out: 50.0},
 		},
-		// OpenAI list prices, USD per million tokens, checked 2026-09-22
-		// against developers.openai.com/api/docs/pricing (see
-		// SESSION_LOG.md, v0.1 Step 2). Only the model ids actually seen in
-		// Wilco's own ~/.codex/sessions trail: "codex-auto-review", also
-		// seen there, has no published per-token rate and is deliberately
-		// left out, so it prices as 0/unpriced.
+		// OpenAI list prices, USD per million tokens, standard tier, short context, checked on OpenAI's own pages on
+		// OpenAIPriceBookDate. The same models and rates as books/openai_api.json; a test keeps the two equal.
+		// "codex-auto-review", seen in the Codex trail, has no published per-token rate and is left out, so it prices
+		// as 0/unpriced. OpenAI charges more for a prompt over 272,000 input tokens; this table does not know that.
 		OpenAIPrices: map[string]OpenAIModelPrice{
+			"gpt-6.3-astra": {Label: "GPT-6.3 Astra", In: 8.00, CachedIn: 0.40, Out: 40.00},
+			"gpt-6.2-sol":   {Label: "GPT-6.2 Sol", In: 2.00, CachedIn: 0.10, Out: 10.00},
+			"gpt-6.1-sol":   {Label: "GPT-6.1 Sol", In: 2.00, CachedIn: 0.10, Out: 10.00},
+			"gpt-6.1-terra": {Label: "GPT-6.1 Terra", In: 1.00, CachedIn: 0.05, Out: 5.00},
+			"gpt-6-cyber":   {Label: "GPT-6 Cyber", In: 20.00, CachedIn: 2.00, Out: 100.00},
 			"gpt-6-astra":   {Label: "GPT-6 Astra", In: 10.00, CachedIn: 1.00, Out: 50.00},
-			"gpt-5.6-sol":   {Label: "GPT-5.6 Sol", In: 4.00, CachedIn: 0.40, Out: 20.00},
+			"gpt-6-sol":     {Label: "GPT-6 Sol", In: 2.00, CachedIn: 0.20, Out: 10.00},
+			"gpt-6-luna":    {Label: "GPT-6 Luna", In: 0.10, CachedIn: 0.01, Out: 0.50},
+			"gpt-5.6-cyber": {Label: "GPT-5.6 Cyber", In: 12.50, CachedIn: 1.25, Out: 75.00},
+			"gpt-5.6-sol":   {Label: "GPT-5.6 Sol", In: 5.00, CachedIn: 0.50, Out: 30.00},
 			"gpt-5.6-terra": {Label: "GPT-5.6 Terra", In: 2.00, CachedIn: 0.20, Out: 12.00},
 			"gpt-5.6-luna":  {Label: "GPT-5.6 Luna", In: 0.20, CachedIn: 0.02, Out: 1.20},
 		},

@@ -1,11 +1,17 @@
 {
-  "date": "2026-09-29",
+  "date": "2026-12-21",
   "source": "https://developers.openai.com/api/docs/pricing",
   "models": {
+    "gpt-6.3-astra": {"label": "GPT-6.3 Astra", "in": 8.00, "cached_in": 0.40, "out": 40.00},
+    "gpt-6.2-sol": {"label": "GPT-6.2 Sol", "in": 2.00, "cached_in": 0.10, "out": 10.00},
+    "gpt-6.1-sol": {"label": "GPT-6.1 Sol", "in": 2.00, "cached_in": 0.10, "out": 10.00, "source": "https://developers.openai.com/api/docs/models/gpt-6.1-sol", "date": "2026-12-21"},
+    "gpt-6.1-terra": {"label": "GPT-6.1 Terra", "in": 1.00, "cached_in": 0.05, "out": 5.00},
+    "gpt-6-cyber": {"label": "GPT-6 Cyber", "in": 20.00, "cached_in": 2.00, "out": 100.00, "source": "https://developers.openai.com/api/docs/models/gpt-6-cyber", "date": "2026-12-21"},
     "gpt-6-astra": {"label": "GPT-6 Astra", "in": 10.00, "cached_in": 1.00, "out": 50.00},
     "gpt-6-sol": {"label": "GPT-6 Sol", "in": 2.00, "cached_in": 0.20, "out": 10.00},
     "gpt-6-luna": {"label": "GPT-6 Luna", "in": 0.10, "cached_in": 0.01, "out": 0.50},
-    "gpt-5.6-sol": {"label": "GPT-5.6 Sol", "in": 4.00, "cached_in": 0.40, "out": 20.00},
+    "gpt-5.6-cyber": {"label": "GPT-5.6 Cyber", "in": 12.50, "cached_in": 1.25, "out": 75.00, "source": "https://developers.openai.com/api/docs/models/gpt-5.6-cyber", "date": "2026-12-21"},
+    "gpt-5.6-sol": {"label": "GPT-5.6 Sol", "in": 5.00, "cached_in": 0.50, "out": 30.00, "source": "https://developers.openai.com/api/docs/models/gpt-5.6-sol", "date": "2026-12-21"},
     "gpt-5.6-terra": {"label": "GPT-5.6 Terra", "in": 2.00, "cached_in": 0.20, "out": 12.00, "source": "https://developers.openai.com/api/docs/models/gpt-5.6-terra", "date": "2026-11-20"},
     "gpt-5.6-luna": {"label": "GPT-5.6 Luna", "in": 0.20, "cached_in": 0.02, "out": 1.20, "source": "https://developers.openai.com/api/docs/models/gpt-5.6-luna", "date": "2026-11-20"}
   }
