@@ -7,6 +7,11 @@ Releases up to `v0.6.0` are described on the GitHub releases page.
 The Herdr layout, its mods, skins and world scenes, `znd.exe`, and the live Browser panel. This part lists the safety
 repairs made before the tag and what is known and not fixed.
 
+### New
+
+- A Windows zip of its own for the Herdr cockpit, `herdr-cockpit-<tag>-windows-amd64.zip`, with an installer that
+  deletes nothing and keeps a copy of each file it replaces.
+
 ### Fixed for safety
 
 - Every start of a preview and of the browser writes a line in `controls-audit.ndjson` first. No line, no start. The
