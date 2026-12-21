@@ -465,6 +465,8 @@ func Defaults() Config {
 		// published context window (also unpriced, see OpenAIPrices) and is
 		// deliberately left out, so its gauge shows tokens only.
 		ContextWindows: map[string]int64{
+			"claude-opus-5-6":           1_000_000,
+			"claude-sonnet-5-6":         1_000_000,
 			"claude-opus-5-5":           1_000_000,
 			"claude-sonnet-5":           1_000_000,
 			"claude-haiku-4-5-20251001": 200_000,
