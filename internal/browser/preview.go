@@ -318,11 +318,7 @@ func (m Manager) PreviewPlan(req PreviewRequest) (PreviewPlan, error) {
 		if strings.HasPrefix(cfg.Program, "-") {
 			return PreviewPlan{}, &RefusedError{fmt.Sprintf("program %q is a flag for node, not a program", cfg.Program)}
 		}
-		file := cfg.Program
-		if !filepath.IsAbs(file) {
-			file = filepath.Join(plan.Cwd, file)
-		}
-		if !insideFolder(folder, file) {
+		if !insideFolder(folder, resolveIn(plan.Cwd, cfg.Program)) {
 			return PreviewPlan{}, &RefusedError{fmt.Sprintf("program %q must stay inside the worktree %s", cfg.Program, folder)}
 		}
 		prefix = []string{m.E.Node, cfg.Program}

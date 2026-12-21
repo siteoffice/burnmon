@@ -98,9 +98,7 @@ func scriptsFor(base string, args []string, cwd string) scriptPlan {
 					i++
 					val = args[i]
 				}
-				if dir = val; !filepath.IsAbs(dir) {
-					dir = filepath.Join(cwd, dir)
-				}
+				dir = resolveIn(cwd, val)
 			case "--workspace", "-w", "--workspaces", "-ws", "--filter", "--script-shell", "--node-options", "--userconfig", "--globalconfig":
 				p.warnings = append(p.warnings, flag+" can change which script runs, or how; the script line shown may not be the one that runs")
 			default:
@@ -171,6 +169,22 @@ func scriptsFor(base string, args []string, cwd string) scriptPlan {
 		p.warnings = append(p.warnings, fmt.Sprintf("package.json has no script %q", name))
 	}
 	return p
+}
+
+// resolveIn is the file that a program started in cwd opens for p. On Windows `\x` and `D:x` are not absolute for Go,
+// but they leave cwd: the first starts at the root of the drive, the second on another drive.
+func resolveIn(cwd, p string) string {
+	switch vol := filepath.VolumeName(p); {
+	case filepath.IsAbs(p):
+		return p
+	case vol != "" && !strings.EqualFold(vol, filepath.VolumeName(cwd)):
+		return vol + string(filepath.Separator) + p[len(vol):]
+	case vol != "":
+		return filepath.Join(cwd, p[len(vol):])
+	case p != "" && os.IsPathSeparator(p[0]):
+		return filepath.VolumeName(cwd) + p
+	}
+	return filepath.Join(cwd, p)
 }
 
 // packageDir is the folder of the nearest package.json, from dir up, as npm looks for it. None: dir.

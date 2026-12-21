@@ -319,6 +319,10 @@ func TestN5ProgramOutsideTheWorktreeIsRefused(t *testing.T) {
 		}
 		bad = append(bad, "link/evil.js")
 	}
+	if runtime.GOOS == "windows" { // not absolute for Go, and still not under cwd
+		vol := filepath.VolumeName(outside)
+		bad = append(bad, strings.TrimPrefix(filepath.Join(outside, "evil.js"), vol), "Q:evil.js")
+	}
 	for _, p := range bad {
 		_, err := planFor(t, m, folder, fmt.Sprintf(`{"name":"w","program":%q,"port":4000}`, p))
 		refusedWith(t, err, p, "inside the worktree")
