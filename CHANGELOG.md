@@ -41,7 +41,7 @@ Preview and browser:
 - A program that runs under your own account can write a request file or call `znd` itself. The audit line shows the
   start, it does not prevent it.
 - The base list holds PATH, and that is the PATH of the session that started the browser first.
-- With a blank page, Chrome can still call a few Google addresses, among them the check for dangerous sites.
+- With a blank page, Chrome still fetches a key from www.gstatic.com for its check of dangerous sites. This check stays on.
 - `znd.json` keeps one earlier status line command for all logins. A second `znd meter install` replaces it; the dry
   run warns.
 

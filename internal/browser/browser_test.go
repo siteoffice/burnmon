@@ -605,6 +605,22 @@ func TestDescribeNamesProgramProfileAndAddress(t *testing.T) {
 	}
 }
 
+// The question to www.google.com at the start (may this browser use the AI mode of the address bar) is switched off.
+func TestChromeArgsAskNoAIModeQuestion(t *testing.T) {
+	n := 0
+	for _, a := range ChromeArgs("p") {
+		if v, ok := strings.CutPrefix(a, "--disable-features="); ok {
+			n++
+			if l := "," + v + ","; !strings.Contains(l, ",AimEnabled,") || !strings.Contains(l, ",AimServerRequestOnStartupEnabled,") {
+				t.Errorf("the start request stays on: %s", v)
+			}
+		}
+	}
+	if n != 1 {
+		t.Errorf("%d lists of features: Chrome reads only the last", n)
+	}
+}
+
 // P-R6: the browser does not look up the hosts of its own background services. Only those hosts are named, so any page
 // still opens, a sign-in with Google on a page works, and the check for dangerous sites stays.
 func TestChromeArgsBlockOnlyItsOwnBackgroundHosts(t *testing.T) {

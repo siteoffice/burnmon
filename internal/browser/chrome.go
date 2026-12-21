@@ -44,8 +44,7 @@ func DefaultChromeCandidates(goos string, getenv func(string) string) []string {
 // backgroundHosts serve only the browser itself: updates, field trials, model downloads, push messages. With these
 // names not found, Chrome cannot call them, while every page still opens. Two hosts are left out on purpose.
 // accounts.google.com: a page may need it for a sign-in (--gaia-url moves the browser's own account check away from it).
-// safebrowsing.googleapis.com: it warns about dangerous sites. The list comes from the names of the services, not from
-// a measure; the effect on a real Chrome is measured by TestRealChromeBlankPageStaysQuiet.
+// safebrowsing.googleapis.com: it warns about dangerous sites. The list comes from the names of the services.
 var backgroundHosts = []string{"clients2.google.com", "clients4.google.com", "clientservices.googleapis.com", "update.googleapis.com",
 	"optimizationguide-pa.googleapis.com", "content-autofill.googleapis.com", "android.clients.google.com", "mtalk.google.com",
 	"edgedl.me.gvt1.com", "redirector.gvt1.com"}
@@ -58,10 +57,10 @@ func hostRules() string {
 	return strings.Join(r, ", ")
 }
 
-// Measured with a real Chrome on a blank page before the host rules (real_test.go): the flags remove the UDP sockets
-// on 0.0.0.0, two of them on port 5353, that the first list had. Two or three connections to addresses of Google on
-// port 443 remained. A rule that blocks all names would stop them but also stop browsing, and any site may be opened
-// (spec scope 8).
+// Measured on Windows with a blank page for 60 s, with the net log of Chrome: no socket listens beyond loopback, and two
+// requests went out. www.google.com/async/folae asks if the address bar may use its AI mode; the two Aim features switch
+// that off. www.gstatic.com/ohttp_gateway/hpke_public_keys fetches a key for the check of dangerous sites. That one
+// stays: pages need the host too, and the check protects the user. The recipe names it.
 // ChromeArgs is the argument list of the browser: headless, a port Chrome picks on 127.0.0.1, an own profile, and
 // flags for no first run, no sync and no background network.
 func ChromeArgs(profile string) []string {
@@ -85,7 +84,7 @@ func ChromeArgs(profile string) []string {
 		"--disable-search-engine-choice-screen",
 		"--no-service-autorun",
 		"--disable-component-extensions-with-background-pages",
-		"--disable-features=MediaRouter,DialMediaRouteProvider,GlobalMediaControls,OptimizationHints,OptimizationGuideModelDownloading,OptimizationHintsFetching,Translate,AutofillServerCommunication,CertificateTransparencyComponentUpdater,PrivacySandboxSettings4",
+		"--disable-features=MediaRouter,DialMediaRouteProvider,GlobalMediaControls,OptimizationHints,OptimizationGuideModelDownloading,OptimizationHintsFetching,Translate,AutofillServerCommunication,CertificateTransparencyComponentUpdater,PrivacySandboxSettings4,AimEnabled,AimServerRequestOnStartupEnabled",
 		"--disable-component-update",
 		"--disable-default-apps",
 		"--password-store=basic",

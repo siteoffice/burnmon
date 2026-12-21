@@ -72,9 +72,10 @@ Herdr facts:
 - A page that moves all the time costs processor time while the panel shows.
 - Video, sound, file pickers, print and browser dialogs do not show in the picture.
 - A page that closes itself: the panel says so and offers Start preview.
-- Chrome with a blank page connected to 2 or 3 Google addresses on port 443 (measured on Windows in run B50). Ten of its
-  background hosts are blocked by name since the safety run; that is not measured again. Not blocked, on purpose:
-  safebrowsing.googleapis.com (warns about dangerous sites) and accounts.google.com (a page may need it to sign in).
+- With a blank page Chrome makes one outside call that is left on: www.gstatic.com/ohttp_gateway/hpke_public_keys, the key for
+  the check of dangerous sites. Measured on Windows on 2026-12-21 with the net log of Chrome. A second call,
+  www.google.com/async/folae (AI mode of the address bar), is switched off since; that is not measured again. Ten background
+  hosts are blocked by name.
 - A dev server that listens beyond 127.0.0.1 shows a warning in the foot strip. It is not stopped.
 - A session without the MCP entry cannot drive the page; after a restart of the browser a running session must reconnect its server.
 - Chrome cannot refuse another program of the same user on the port: the port is on 127.0.0.1 only, picked fresh at each start.
