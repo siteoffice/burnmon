@@ -51,11 +51,16 @@ const meterUsage = "usage: znd meter write   (status line command, reads JSON on
 
 // realMeterEnv is the meter on this machine: the meter folder in the BurnMon
 // data folder (so the Mac gets its own data folder) and the user settings file
-// of Claude Code.
+// of Claude Code. Claude Code reads that file from CLAUDE_CONFIG_DIR when it is
+// set, so a second login has its own settings file and needs its own install.
 func realMeterEnv(exeDir, dataDir string) meterEnv {
-	home, _ := os.UserHomeDir()
+	claudeDir := os.Getenv("CLAUDE_CONFIG_DIR")
+	if claudeDir == "" {
+		home, _ := os.UserHomeDir()
+		claudeDir = filepath.Join(home, ".claude")
+	}
 	return meterEnv{Dir: filepath.Join(dataDir, "meter"), Now: time.Now, ExeDir: exeDir, DataDir: dataDir,
-		ClaudeSettings: filepath.Join(home, ".claude", "settings.json"), RunChain: execChain}
+		ClaudeSettings: filepath.Join(claudeDir, "settings.json"), RunChain: execChain}
 }
 
 func fileExists(p string) bool {
@@ -241,6 +246,9 @@ func runMeterInstall(install bool, args []string, stdout, stderr io.Writer, env 
 				changes = append(changes, *zc) // the chain is kept first: a failed second write leaves it harmless
 			}
 			note = fmt.Sprintf("# change: your status line command moves to %s in %s: %s", meter.ChainKey, zndFilePath(env), chain)
+			if old := meterChain(env); old != "" && old != chain {
+				note += fmt.Sprintf("\n# warning: %s holds the command of another install and is replaced, znd keeps one: %s", meter.ChainKey, old)
+			}
 		}
 		changes = append(changes, fileChange{path: claudeFile, old: oldClaude, next: next, existed: claudeExists})
 	} else {
