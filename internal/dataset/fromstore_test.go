@@ -135,7 +135,7 @@ func TestSessionsFromEventsPricesOpenAIEvents(t *testing.T) {
 		t.Fatalf("got %d sessions, want 1", len(sessions))
 	}
 	s := sessions[0]
-	want := (1000*4.00 + 500*0.40 + 100*20.00) / 1e6
+	want := (1000*5.00 + 500*0.50 + 100*30.00) / 1e6
 	if diff := s.Cost - want; diff > 1e-9 || diff < -1e-9 {
 		t.Fatalf("Cost = %v, want %v (gpt-5.6-sol list price)", s.Cost, want)
 	}

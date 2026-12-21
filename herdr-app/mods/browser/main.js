@@ -354,11 +354,19 @@ function confirmLines(rules, kind, plan, text, name) {
   if (kind === "stop") return [w.confirm_stop_all];
   if (kind === "preview_stop") return [fill(w.confirm_stop_one, { name: name })];
   const out = [fill(w.confirm_run, { argv: (plan.argv && plan.argv.length ? plan.argv.map(quoteArg).join(" ") : "(opens a page only)") })];
+  for (const s of plan.scripts || []) out.push(fill(w.confirm_script, { line: s }));
   out.push(fill(w.confirm_cwd, { cwd: plan.cwd || plan.folder }));
   out.push(fill(w.confirm_address, { address: plan.address }));
   if (plan.env_names && plan.env_names.length) out.push(fill(w.confirm_env, { names: plan.env_names.join(", ") }));
+  for (const x of plan.warnings || []) out.push(fill(w.confirm_warning, { text: x }));
+  if (plan.last_start) out.push(plan.last_start);
   if (plan.note) out.push(plan.note);
   return out;
+}
+
+// exposedLine: the warning of the status when the dev server of this worktree listens beyond 127.0.0.1.
+function exposedLine(win) {
+  return (win && win.server && win.server.warning) || "";
 }
 
 function exitWord(rules, res) {
@@ -1340,8 +1348,9 @@ export default class ZndBrowser extends View {
     const foot = v_flex().id("browser-foot").w_full().flex_none().h(rows * r.grid.row).pt(r.grid.gap).gap(r.grid.gap).overflow_hidden();
     if (this.confirm) return this.strip(this.confirm.choose ? rows * r.grid.row : this.stripPx(this.confirm.lines)).pt(r.grid.gap);
     foot.child(this.footButtons(doc, win, folder, full));
-    const line = this.message || driverLine(r, doc, Date.now()) || (this.kind === "panel" ? w.foot_compact : "");
-    foot.child(this.mono(div().h(r.grid.row).w_full().min_w(0).truncate().tooltip(line), 11, this.message ? "warn" : "text_muted").child(line));
+    const warn = this.message || exposedLine(win);
+    const line = warn || driverLine(r, doc, Date.now()) || (this.kind === "panel" ? w.foot_compact : "");
+    foot.child(this.mono(div().h(r.grid.row).w_full().min_w(0).truncate().tooltip(line), 11, warn ? "warn" : "text_muted").child(line));
     return foot;
   }
 

@@ -38,7 +38,7 @@ Every acting button runs the dry run first and shows it in the confirm strip. Co
 
 | Button | Program subcommand | Confirm text | Audit line |
 |---|---|---|---|
-| Start preview | znd browser preview --folder <worktree> | the argument list of launch.json, the folder, the address, the env names | control browser.preview, target the worktree, exit code |
+| Start preview | znd browser preview --folder <worktree> | the argument list of launch.json, the package.json script, the folder, the address, the env names, each warning, who started the preview that runs now | control browser.preview, target the worktree, exit code |
 | Open address | znd browser preview --folder <worktree> --url <address> | the address and "opens a page only and starts no server" | control browser.preview |
 | Stop | znd browser preview-stop --folder <worktree> | "ends the dev server and the page of <worktree>" | control browser.preview-stop |
 | Stop all (full view) | znd browser stop | "ends the browser, every dev server and every page" | control browser.stop |
@@ -72,6 +72,11 @@ Herdr facts:
 - A page that moves all the time costs processor time while the panel shows.
 - Video, sound, file pickers, print and browser dialogs do not show in the picture.
 - A page that closes itself: the panel says so and offers Start preview.
+- With a blank page Chrome makes one outside call that is left on: www.gstatic.com/ohttp_gateway/hpke_public_keys, the key for
+  the check of dangerous sites. Two calls to www.google.com are switched off by feature name (the AI mode of the address
+  bar, and the early connection to the search engine), and ten background hosts are blocked by name. Measure it again after
+  a new Chrome version: TestRealChromeBlankPageStaysQuiet with ZND_BROWSER_STRICT=1.
+- A dev server that listens beyond 127.0.0.1 shows a warning in the foot strip. It is not stopped.
 - A session without the MCP entry cannot drive the page; after a restart of the browser a running session must reconnect its server.
 - Chrome cannot refuse another program of the same user on the port: the port is on 127.0.0.1 only, picked fresh at each start.
 - No znd on the PATH of Herdr: the panel says "znd not found; install it from the catalog".

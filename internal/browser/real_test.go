@@ -264,7 +264,22 @@ func chromeNetwork(t *testing.T, args func(profile string) []string, wait time.D
 	for i := 0; i < 300 && readPortFile(filepath.Join(profile, "DevToolsActivePort")) == 0; i++ {
 		time.Sleep(100 * time.Millisecond)
 	}
-	time.Sleep(wait)
+	// look every second: a short connection would be gone at the end
+	var found []string
+	seen := map[string]bool{}
+	for end := time.Now().Add(wait); time.Now().Before(end); time.Sleep(time.Second) {
+		for _, f := range networkNow(profile) {
+			if !seen[f] {
+				seen[f] = true
+				found = append(found, f)
+			}
+		}
+	}
+	return found
+}
+
+// networkNow is one look at the sockets of the processes of a profile.
+func networkNow(profile string) []string {
 	var found []string
 	ps, _ := process.Processes()
 	for _, pr := range ps {
@@ -287,11 +302,12 @@ func chromeNetwork(t *testing.T, args func(profile string) []string, wait time.D
 }
 
 // With the flags of ChromeArgs, a blank page opens no socket that listens beyond loopback (measured fix of R6: the
-// baseline had UDP sockets on 0.0.0.0, two of them on port 5353). A few connections to addresses of Google on port 443
-// remain after two rounds of flags; they are logged here and named in ChromeArgs, not failed on.
+// baseline had UDP sockets on 0.0.0.0, two of them on port 5353). It looks for 60 s. A connection to an outside address
+// is logged. One is expected, the key for the check of dangerous sites (see ChromeArgs); with ZND_BROWSER_STRICT=1 more
+// than one fails.
 func TestRealChromeBlankPageStaysQuiet(t *testing.T) {
 	var listens, connects []string
-	for _, f := range chromeNetwork(t, ChromeArgs, 25*time.Second) {
+	for _, f := range chromeNetwork(t, ChromeArgs, 60*time.Second) {
 		if strings.HasPrefix(f, "connects:") {
 			connects = append(connects, f)
 		} else {
@@ -300,6 +316,9 @@ func TestRealChromeBlankPageStaysQuiet(t *testing.T) {
 	}
 	if len(listens) > 0 {
 		t.Errorf("a socket listens beyond loopback:\n%s", strings.Join(listens, "\n"))
+	}
+	if len(connects) > 1 && os.Getenv("ZND_BROWSER_STRICT") != "" {
+		t.Errorf("Chrome makes more than the one expected outside connection with a blank page")
 	}
 	t.Logf("outside connections that remain: %d\n%s", len(connects), strings.Join(connects, "\n"))
 }

@@ -762,3 +762,25 @@ out.four = underFrame(["a", "b", "c", "d"], "d");
 		t.Errorf("underFrame: %v", m)
 	}
 }
+
+// The confirm strip shows what the dry run warns about, and the foot shows a server that other machines can reach.
+func TestSafetyLinesOfTheDryRunAndTheStatus(t *testing.T) {
+	m := runJS(t, `
+const plan = { folder: "C:\\wt", configs: ["web"], argv: ["node", "npm-cli.js", "run", "dev"], cwd: "C:\\wt", address: "http://127.0.0.1:5173/", env_names: ["NODE_OPTIONS"], hash: "abc",
+  scripts: ["predev: echo a", "dev: vite"], warnings: ["env NODE_OPTIONS can make the server run other code"], last_start: "the preview that runs here was started by a request file" };
+out.lines = confirmLines(rules, "preview", plan, "", "wt");
+out.old = confirmLines(rules, "preview", { folder: "f", configs: [], argv: [], cwd: "f", address: "a", env_names: [], hash: "h" }, "", "wt").length;
+out.exposed = [exposedLine({ server: { warning: "listens on 0.0.0.0:4001" } }), exposedLine({ server: {} }), exposedLine(null)];
+`)
+	for _, want := range []string{"script: predev: echo a", "script: dev: vite", "warning: env NODE_OPTIONS", "started by a request file"} {
+		if !strings.Contains(j(m, "lines"), want) {
+			t.Errorf("the strip lacks %q: %s", want, j(m, "lines"))
+		}
+	}
+	if j(m, "old") != "3" || j(m, "exposed") != `["listens on 0.0.0.0:4001","",""]` {
+		t.Errorf("old plan %s, foot %s", j(m, "old"), j(m, "exposed"))
+	}
+	if !strings.Contains(readFile(t, "main.js"), "const warn = this.message || exposedLine(win)") {
+		t.Error("the foot does not show the warning")
+	}
+}

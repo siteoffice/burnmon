@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -100,7 +101,7 @@ func (p *serverProc) Kill() error {
 func realStartServer(argv []string, cwd string, env []string) (Proc, error) {
 	c := exec.Command(argv[0], argv[1:]...)
 	c.Dir = cwd
-	c.Env = append(os.Environ(), env...)
+	c.Env = serverEnv(os.Environ(), env)
 	prepareServer(c)
 	catch := &errCatch{}
 	c.Stdout, c.Stderr = catch.sink(false), catch.sink(true)
@@ -197,6 +198,34 @@ func realServerPort(port, root int) PortState {
 	return state
 }
 
+// realExposed lists the TCP listeners of a process and its children that are not on loopback, as address:port.
+func realExposed(root int) []string {
+	conns, err := gnet.Connections("tcp")
+	if err != nil {
+		return nil
+	}
+	ours := map[int32]bool{}
+	seen := map[string]bool{}
+	var out []string
+	for _, c := range conns {
+		if c.Status != "LISTEN" || c.Pid <= 0 || !beyondLoopback(c.Laddr.IP) {
+			continue
+		}
+		in, known := ours[c.Pid]
+		if !known {
+			in = inTree(root, int(c.Pid))
+			ours[c.Pid] = in
+		}
+		at := net.JoinHostPort(c.Laddr.IP, fmt.Sprint(c.Laddr.Port))
+		if in && !seen[at] {
+			seen[at] = true
+			out = append(out, at)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
 // inTree reports whether pid is root or one of its descendants, by the parent numbers, which stay after a parent ended.
 func inTree(root, pid int) bool {
 	cur := int32(pid)
@@ -217,25 +246,36 @@ func inTree(root, pid int) bool {
 
 // realPageURL is the address that a page of the Chrome at port shows now.
 func realPageURL(port int, id string) (string, error) {
+	u, _, err := realPageInfo(port, id)
+	return u, err
+}
+
+func realPageTitle(port int, id string) string {
+	_, t, _ := realPageInfo(port, id)
+	return t
+}
+
+func realPageInfo(port int, id string) (url, title string, err error) {
 	res, err := cdpCall(port, "Target.getTargets", map[string]any{})
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	var r struct {
 		TargetInfos []struct {
 			TargetID string `json:"targetId"`
 			URL      string `json:"url"`
+			Title    string `json:"title"`
 		} `json:"targetInfos"`
 	}
 	if err := json.Unmarshal(res, &r); err != nil {
-		return "", err
+		return "", "", err
 	}
 	for _, t := range r.TargetInfos {
 		if t.TargetID == id {
-			return t.URL, nil
+			return t.URL, t.Title, nil
 		}
 	}
-	return "", ErrNoPage
+	return "", "", ErrNoPage
 }
 
 // ErrNoPage: the Chrome answers, and the page is not in its list any more (the page was closed).
