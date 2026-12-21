@@ -604,3 +604,28 @@ func TestDescribeNamesProgramProfileAndAddress(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// P-R6: the browser does not look up the hosts of its own background services. Only those hosts are named, so any page
+// still opens, a sign-in with Google on a page works, and the check for dangerous sites stays.
+func TestChromeArgsBlockOnlyItsOwnBackgroundHosts(t *testing.T) {
+	var rules string
+	n := 0
+	for _, a := range ChromeArgs("p") {
+		if v, ok := strings.CutPrefix(a, "--host-resolver-rules="); ok {
+			rules, n = v, n+1
+		}
+	}
+	if n != 1 {
+		t.Fatalf("%d host rules", n)
+	}
+	for _, h := range []string{"clientservices.googleapis.com", "update.googleapis.com", "optimizationguide-pa.googleapis.com", "android.clients.google.com", "mtalk.google.com", "clients2.google.com"} {
+		if !strings.Contains(rules, "MAP "+h+" ~NOTFOUND") {
+			t.Errorf("no rule for %s: %s", h, rules)
+		}
+	}
+	for _, h := range []string{"*", "accounts.google.com", "www.google.com", "safebrowsing", "fonts."} {
+		if strings.Contains(rules, h) {
+			t.Errorf("the rules touch %s: %s", h, rules)
+		}
+	}
+}

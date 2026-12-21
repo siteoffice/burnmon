@@ -41,10 +41,27 @@ func DefaultChromeCandidates(goos string, getenv func(string) string) []string {
 	return []string{"/usr/bin/google-chrome", "/usr/bin/google-chrome-stable"}
 }
 
-// Measured with a real Chrome on a blank page (real_test.go): these flags remove the UDP sockets on 0.0.0.0, two of
-// them on port 5353, that the first list had. Two or three connections to addresses of Google on port 443 remain; no
-// flag tried stopped them. A flag that blocks all name lookups would stop them but also stop browsing, and any site
-// may be opened (spec scope 8), so they stay and the recipe names them.
+// backgroundHosts serve only the browser itself: updates, field trials, model downloads, push messages. With these
+// names not found, Chrome cannot call them, while every page still opens. Two hosts are left out on purpose.
+// accounts.google.com: a page may need it for a sign-in (--gaia-url moves the browser's own account check away from it).
+// safebrowsing.googleapis.com: it warns about dangerous sites. The list comes from the names of the services, not from
+// a measure; the effect on a real Chrome is measured by TestRealChromeBlankPageStaysQuiet.
+var backgroundHosts = []string{"clients2.google.com", "clients4.google.com", "clientservices.googleapis.com", "update.googleapis.com",
+	"optimizationguide-pa.googleapis.com", "content-autofill.googleapis.com", "android.clients.google.com", "mtalk.google.com",
+	"edgedl.me.gvt1.com", "redirector.gvt1.com"}
+
+func hostRules() string {
+	var r []string
+	for _, h := range backgroundHosts {
+		r = append(r, "MAP "+h+" ~NOTFOUND")
+	}
+	return strings.Join(r, ", ")
+}
+
+// Measured with a real Chrome on a blank page before the host rules (real_test.go): the flags remove the UDP sockets
+// on 0.0.0.0, two of them on port 5353, that the first list had. Two or three connections to addresses of Google on
+// port 443 remained. A rule that blocks all names would stop them but also stop browsing, and any site may be opened
+// (spec scope 8).
 // ChromeArgs is the argument list of the browser: headless, a port Chrome picks on 127.0.0.1, an own profile, and
 // flags for no first run, no sync and no background network.
 func ChromeArgs(profile string) []string {
@@ -73,6 +90,8 @@ func ChromeArgs(profile string) []string {
 		"--disable-default-apps",
 		"--password-store=basic",
 		"--use-mock-keychain",
+		"--gaia-url=http://127.0.0.1:9",
+		"--host-resolver-rules=" + hostRules(),
 		"--window-size=1280,800",
 		"about:blank",
 	}
