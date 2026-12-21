@@ -51,6 +51,15 @@ To build it yourself: `.\build.ps1` from `C:\ZND\50_projects\burnmon` builds the
 `build.ps1` does not copy `znd.exe`: copy it by hand to `%LOCALAPPDATA%\Programs\znd`, the folder on your PATH.
 `bash scripts/package.sh <tag>` on a Mac builds the macOS zip. Details are in each README, section 3.
 
+## Herdr cockpit
+
+`herdr-app` holds a layout, mods, skins and world scenes for Herdr, and `znd.exe` is the program they run
+(`cmd\znd\README.md`).
+
+- Windows: tested. Mac: built, not tested.
+- Academy: coming (January 2027).
+- What is fixed and what is known and not fixed: `CHANGELOG.md`.
+
 ## More
 
 - Status now: `STATUS.md`. Priorities: `02_roadmap\roadmap.md`. Dates: `DEADLINES.md`.

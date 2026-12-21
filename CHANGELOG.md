@@ -1,0 +1,65 @@
+# Changelog
+
+Releases up to `v0.6.0` are described on the GitHub releases page.
+
+## Unreleased: the Herdr cockpit, Windows
+
+The Herdr layout, its mods, skins and world scenes, `znd.exe`, and the live Browser panel. This part lists the safety
+repairs made before the tag and what is known and not fixed.
+
+### Fixed for safety
+
+- Every start of a preview and of the browser writes a line in `controls-audit.ndjson` first. No line, no start. The
+  line and the next dry run say which `znd` command confirmed the preview, or that none did.
+- The dry run of `znd browser preview` shows the `package.json` script that runs. A change in any script of that file
+  asks for a new confirm.
+- The dry run warns about env names that can run other code, such as `NODE_OPTIONS` and `PATH`.
+- A dev server gets a fixed base list of the environment and its own values. It no longer sees the environment of the
+  session that started the browser. A variable that your server needs goes into `env` of `launch.json`.
+- `program` in `launch.json` must stay inside the worktree.
+- `znd browser status` and the Browser panel warn when a dev server listens beyond 127.0.0.1.
+- User names and passwords in addresses are masked in every audit line.
+- `znd browser preview --yes` prints a status that holds the new page. The status has the page title, and its memory
+  counts the dev servers.
+- `znd meter install` and `uninstall` use the settings file in `CLAUDE_CONFIG_DIR` when that is set.
+- Chrome no longer looks up ten hosts of its own background services.
+- OpenAI prices of 2026-12-21: GPT-5.6 Sol is 5.00 / 0.50 / 30.00 USD per million tokens, and six models are new.
+
+### Known limits
+
+Platforms:
+- Mac: the Herdr part is built, not tested.
+- Academy: coming in January 2027.
+
+Prices:
+- OpenAI charges more for a prompt over 272,000 input tokens. BurnMon uses the short rate, so it counts such a request
+  too low.
+
+Preview and browser:
+- The dry run covers `package.json` scripts, not the files that a script runs. Arguments of `node` can name a file
+  outside the worktree; the dry run shows them.
+- A program that runs under your own account can write a request file or call `znd` itself. The audit line shows the
+  start, it does not prevent it.
+- The base list holds PATH, and that is the PATH of the session that started the browser first.
+- With a blank page, Chrome can still call a few Google addresses, among them the check for dangerous sites.
+- `znd.json` keeps one earlier status line command for all logins. A second `znd meter install` replaces it; the dry
+  run warns.
+
+Browser panel:
+- A terminal in a subfolder of a worktree does not find the `launch.json` of the worktree.
+- A worktree picked in the full view stays picked when you change terminals. Start preview acts on the picked one.
+- With the compact and the full view both open, the page is drawn twice.
+- After a change of worktree the old picture stays until the first new frame. A click in that moment goes to the new
+  page.
+- While the status is read, the panel shows a text and no grid rows.
+- After a lost connection the panel tries again at each draw, without a pause.
+
+World and dock:
+- Cat cafe and Day city: the roof lies under the empty top floor. Warm office: the side wall stands above a low
+  building. Pixel office: the siren stands on the stair tower.
+- Neon hub: the lights on the roads do not move. The glow of the needs-you lamp can reach under the top bar (Pixel
+  office, Pixel station, Warm office) or past the edge (Day city, Metro).
+- Small world on Hide: whether the block comes back and the burn line stays current is not tested in a live Herdr.
+- At a narrow window the status in the burn line can be cut at the edge. Ages and counts in the heads of compact panels
+  at 400 px are not measured.
+- The next date in the banner can come late, because its arrival does not redraw the banner.

@@ -22,6 +22,8 @@ Every acting command takes exactly one of `--dry-run` (print, change nothing) or
     znd meter write
     znd browser status --json
     znd browser start|stop (--dry-run | --yes)
+    znd browser preview --folder <worktree> [--config <name> | --url <address>] (--dry-run | --yes --seen <hash>)
+    znd browser preview-stop --folder <worktree> (--dry-run | --yes)
     znd browser mcp
     znd meter install [--claude-settings <file>] (--dry-run | --yes)
     znd meter uninstall [--claude-settings <file>] (--dry-run | --yes)
@@ -54,9 +56,15 @@ Every acting command takes exactly one of `--dry-run` (print, change nothing) or
   one audit line, control `browser.start` or `browser.stop`). The browser stops by itself after 30 minutes with no
   attached page, or 2 minutes with no herdr-app process. `mcp` runs chrome-devtools-mcp 1.16.0 with node, with the
   privacy flags, against the profile folder; it fetches the package once with npm-cli.js (no cmd.exe). The hidden
-  `serve` is the supervisor that `start` launches. `preview` comes with a later run.
+  `serve` is the supervisor that `start` launches; it writes its own audit line before Chrome starts.
+- `browser preview`: starts the dev server of `.claude\launch.json` and opens its page. `--dry-run` prints a plan:
+  `argv`, `cwd`, `address`, `env_names`, `scripts` (the package.json lines that run), `warnings` and `last_start` (who
+  confirmed the preview that runs there now). `--yes` needs the `hash` of that plan. A change of `launch.json` or of a
+  script gives exit 3. The supervisor writes a start line with the confirmer in `via` before the server starts. The
+  server gets a base list of the environment plus `env` of `launch.json`. `program` outside the worktree is refused.
+  In `status`, `server.warning` is set when the server listens beyond 127.0.0.1.
 - `meter install` / `meter uninstall`: acting commands for the hand of the owner, never run by a panel. They edit
-  `statusLine` in `~\.claude\settings.json` (or the file of `--claude-settings`): install moves a command that was
+  `statusLine` in `settings.json` of `CLAUDE_CONFIG_DIR`, else of `~\.claude` (or the file of `--claude-settings`): install moves a command that was
   there to `meter_chain`, uninstall puts it back. The old file is kept as `settings.json.prev`.
 
 ## Exit codes

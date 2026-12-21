@@ -38,7 +38,7 @@ Every acting button runs the dry run first and shows it in the confirm strip. Co
 
 | Button | Program subcommand | Confirm text | Audit line |
 |---|---|---|---|
-| Start preview | znd browser preview --folder <worktree> | the argument list of launch.json, the folder, the address, the env names | control browser.preview, target the worktree, exit code |
+| Start preview | znd browser preview --folder <worktree> | the argument list of launch.json, the package.json script, the folder, the address, the env names, each warning, who started the preview that runs now | control browser.preview, target the worktree, exit code |
 | Open address | znd browser preview --folder <worktree> --url <address> | the address and "opens a page only and starts no server" | control browser.preview |
 | Stop | znd browser preview-stop --folder <worktree> | "ends the dev server and the page of <worktree>" | control browser.preview-stop |
 | Stop all (full view) | znd browser stop | "ends the browser, every dev server and every page" | control browser.stop |
@@ -72,6 +72,10 @@ Herdr facts:
 - A page that moves all the time costs processor time while the panel shows.
 - Video, sound, file pickers, print and browser dialogs do not show in the picture.
 - A page that closes itself: the panel says so and offers Start preview.
+- Chrome with a blank page connected to 2 or 3 Google addresses on port 443 (measured on Windows in run B50). Ten of its
+  background hosts are blocked by name since the safety run; that is not measured again. Not blocked, on purpose:
+  safebrowsing.googleapis.com (warns about dangerous sites) and accounts.google.com (a page may need it to sign in).
+- A dev server that listens beyond 127.0.0.1 shows a warning in the foot strip. It is not stopped.
 - A session without the MCP entry cannot drive the page; after a restart of the browser a running session must reconnect its server.
 - Chrome cannot refuse another program of the same user on the port: the port is on 127.0.0.1 only, picked fresh at each start.
 - No znd on the PATH of Herdr: the panel says "znd not found; install it from the catalog".
