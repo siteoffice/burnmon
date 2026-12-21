@@ -35,7 +35,8 @@ func TestSkinArtDraws(t *testing.T) {
 	}
 }
 
-// The committed pictures equal what the script draws now (compared as pixels, not bytes).
+// The committed pictures equal what the script draws now (compared as pixels, not bytes). A colour value may differ by
+// 1: an Apple silicon processor rounds a multiply and add once, others round it twice, so a value on the edge flips.
 func TestSkinArtCommittedMatches(t *testing.T) {
 	dir := t.TempDir()
 	if err := write(dir); err != nil {
@@ -44,8 +45,32 @@ func TestSkinArtCommittedMatches(t *testing.T) {
 	for _, name := range []string{"blueprint", "orbit", "comic"} {
 		got := readPix(t, filepath.Join(dir, name, "background.png"))
 		want := readPix(t, filepath.Join("..", "..", "herdr-app", "skins", name, "background.png"))
-		if got != want {
-			t.Errorf("%s: committed background.png differs from the script output; run with SKIN_ART_WRITE=1", name)
+		if n, most := pixDiff(got, want); most > 1 {
+			t.Errorf("%s: committed background.png differs from the script output (%d values, at most by %d); run with SKIN_ART_WRITE=1", name, n, most)
+		}
+	}
+}
+
+// pixDiff counts the values that differ and gives the largest difference. Another size counts as the largest.
+func pixDiff(a, b string) (n, most int) {
+	if len(a) != len(b) {
+		return max(len(a), len(b)), 255
+	}
+	for i := range len(a) {
+		if d := max(a[i], b[i]) - min(a[i], b[i]); d > 0 {
+			n, most = n+1, max(most, int(d))
+		}
+	}
+	return n, most
+}
+
+func TestPixDiff(t *testing.T) {
+	for _, c := range []struct {
+		a, b    string
+		n, most int
+	}{{"abc", "abc", 0, 0}, {"abc", "abd", 1, 1}, {"abc", "bbf", 2, 3}, {"abc", "ab", 3, 255}} {
+		if n, most := pixDiff(c.a, c.b); n != c.n || most != c.most {
+			t.Errorf("%q %q: %d values, at most %d", c.a, c.b, n, most)
 		}
 	}
 }
