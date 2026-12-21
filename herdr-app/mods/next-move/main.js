@@ -325,7 +325,7 @@ async function readJson(path) {
 // the needs-you colour comes on with no panel open. The compact panel shows while the panel column holds
 // Waits (run B26, step 6).
 function waitsReads(kind, panel, view) {
-  if (kind === "panel") return String(panel || "") === "waits";
+  if (kind === "panel") return String(panel || "waits") === "waits"; // none chosen yet: Waits shows, as the rail says
   // The full view is the centre child "waits" (run B27): it reads only while it shows.
   if (kind === "waits") return String(view || "") === "waits";
   return true;
@@ -827,7 +827,7 @@ export default class NextMove extends View {
       // run costs 0.5 to 0.9 CPU s, and under load it outlasts the 3 s tick).
       if (!force && slot.r && Date.now() - slot.endMs < this.rules.waits_min_interval_ms) return slot.r;
       // A pending run: this copy takes the last finished result, so it still updates (F4).
-      if (!force && !slot.r && nowMs - slot.startMs < WAITS_PENDING_MS) return slot.last;
+      if (!force && !slot.r && nowMs - slot.startMs < WAITS_PENDING_MS) return slot.last == null ? undefined : slot.last; // Herdr gives an undefined field back as null
     }
     const last = slot ? slot.r || slot.last : undefined;
     setShared(WAITS_SLOT, { startMs: nowMs, last: last });

@@ -36,8 +36,8 @@ Outcomes, controls). New screenshots are not made yet.
 
 ## Install and build
 
-Each tagged release attaches one zip per system that you can start at once, plus the bare `burnmon` and
-`burnmon-cli` files for macOS and Linux (browser mode). Each zip holds a `README-FIRST.txt`.
+Each tagged release attaches one zip per system that you can start at once, a second Windows zip with the Herdr cockpit,
+and the bare `burnmon` and `burnmon-cli` files for macOS and Linux (browser mode). Each zip holds a `README-FIRST.txt`.
 
 - macOS: `burnmon-<tag>-macos-arm64.zip` (Apple silicon) and `burnmon-<tag>-macos-amd64.zip` (Intel) hold
   `BurnMon.app`, `BurnMon Dev.app`, `Control Centre.app`, `burnmon-cli` and `burnmon.example.json`. Unzip, run
@@ -45,6 +45,8 @@ Each tagged release attaches one zip per system that you can start at once, plus
   unsigned in this release; without the `xattr` line macOS blocks them. Signing follows.
 - Windows: `burnmon-<tag>-windows-amd64.zip` holds the four exes and `burnmon.example.json`. Unzip and
   double-click. The exes are unsigned; what Windows shows for them on a fresh download is not tested.
+- Herdr cockpit, Windows: `herdr-cockpit-<tag>-windows-amd64.zip` holds the layout, the panels, `znd.exe` and `install.ps1`.
+  Its `README-FIRST.txt` says how to install it. The Herdr app itself is not in the zip.
 - Linux: no window app; the bare files run in browser mode.
 
 To build it yourself: `.\build.ps1` from `C:\ZND\50_projects\burnmon` builds the four Windows exes and `znd.exe`.
@@ -54,7 +56,7 @@ To build it yourself: `.\build.ps1` from `C:\ZND\50_projects\burnmon` builds the
 ## Herdr cockpit
 
 `herdr-app` holds a layout, mods, skins and world scenes for Herdr, and `znd.exe` is the program they run
-(`cmd\znd\README.md`).
+(`cmd\znd\README.md`). Install it from the Herdr cockpit zip of a release.
 
 - Windows: tested. Mac: built, not tested.
 - Academy: coming (January 2027).

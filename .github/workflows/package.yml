@@ -3,6 +3,7 @@ name: package
 # Startable apps per system (Mac findings lane, T6, E3): one zip for macOS per
 # chip with BurnMon.app, BurnMon Dev.app and Control Centre.app (cgo, native
 # window, unsigned), and one zip for Windows with the four exes of build.ps1.
+# A second Windows zip holds the Herdr cockpit (scripts/package-herdr.ps1); its installer runs on a clean home here.
 # On a pull request the zips stay workflow artifacts and nothing is released;
 # release.yml calls this workflow with the tag and attaches the zips.
 on:
@@ -64,6 +65,41 @@ jobs:
           $missing = 'burnmon.exe','burnmon-dev.exe','controlcentre.exe','burnmon-cli.exe','burnmon.example.json','README-FIRST.txt' | Where-Object { $have -notcontains $_ }
           if ($missing) { Write-Error "missing in the zip: $($missing -join ', ')"; exit 1 }
           $have
+      - name: Zip the Herdr cockpit
+        shell: pwsh
+        run: .\scripts\package-herdr.ps1 -Tag '${{ inputs.tag || format('pr{0}', github.event.pull_request.number) }}'
+      - name: Install the Herdr cockpit from its zip on a clean home
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $t = Join-Path $env:RUNNER_TEMP 'herdr-install'
+          Expand-Archive (Get-Item dist\herdr-cockpit-*.zip).FullName $t
+          $top = (Get-ChildItem -Directory $t).FullName
+          $app = Join-Path $t 'app home'
+          $prog = Join-Path $t 'programs'
+          function Files($d) { @(Get-ChildItem -Recurse -File $d -ErrorAction SilentlyContinue).Count }
+          $all = Files (Join-Path $top 'herdr-app')
+          & "$top\install.ps1" -AppHome $app -ProgramDir $prog -DryRun
+          if ((Test-Path $app) -or (Test-Path $prog)) { throw 'the dry run changed something' }
+          & "$top\install.ps1" -AppHome $app -ProgramDir $prog
+          if ((Files $app) -ne $all) { throw "installed $(Files $app) of $all files" }
+          foreach ($f in 'layouts\groundwork.json','catalog.json','tokens\znd.json','mods\browser\main.js','scenes\index.json','themes\znd-dark.json','skins\orbit\background.png') {
+            if (-not (Test-Path (Join-Path $app $f))) { throw "missing after the install: $f" }
+          }
+          $user = [Environment]::GetEnvironmentVariable('Path', 'User')
+          if (($user -split ';') -notcontains $prog) { throw 'the program folder is not on the PATH of the user' }
+          & "$prog\znd.exe" --version
+          if ($LASTEXITCODE -ne 0) { throw 'znd.exe does not start' }
+          # a second install changes nothing; an edited file is kept in znd-old; an own file stays
+          & "$top\install.ps1" -AppHome $app -ProgramDir $prog
+          if (Test-Path (Join-Path $app 'znd-old')) { throw 'a second install replaced files' }
+          if ([Environment]::GetEnvironmentVariable('Path', 'User') -ne $user) { throw 'a second install changed the PATH' }
+          Set-Content (Join-Path $app 'catalog.json') 'mine'
+          Set-Content (Join-Path $app 'layouts\own.json') 'own'
+          & "$top\install.ps1" -AppHome $app -ProgramDir $prog
+          $kept = @(Get-ChildItem -Recurse -File (Join-Path $app 'znd-old'))
+          if ($kept.Count -ne 1 -or (Get-Content $kept[0].FullName) -ne 'mine') { throw 'the edited file was not kept' }
+          if ((Get-Content (Join-Path $app 'layouts\own.json')) -ne 'own') { throw 'an own layout changed' }
       - uses: actions/upload-artifact@v4
         with:
           name: package-windows-amd64
