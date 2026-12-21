@@ -605,14 +605,17 @@ func TestDescribeNamesProgramProfileAndAddress(t *testing.T) {
 	}
 }
 
-// The question to www.google.com at the start (may this browser use the AI mode of the address bar) is switched off.
-func TestChromeArgsAskNoAIModeQuestion(t *testing.T) {
+// The two calls to www.google.com at the start are off: the question if the address bar may use its AI mode, and the
+// connection to the search engine that Chrome opens before anyone searches.
+func TestChromeArgsLeaveGoogleSearchAlone(t *testing.T) {
 	n := 0
 	for _, a := range ChromeArgs("p") {
 		if v, ok := strings.CutPrefix(a, "--disable-features="); ok {
 			n++
-			if l := "," + v + ","; !strings.Contains(l, ",AimEnabled,") || !strings.Contains(l, ",AimServerRequestOnStartupEnabled,") {
-				t.Errorf("the start request stays on: %s", v)
+			for _, f := range []string{"AimEnabled", "AimServerRequestOnStartupEnabled", "PreconnectToSearch", "PreconnectFromKeyedService"} {
+				if !strings.Contains(","+v+",", ","+f+",") {
+					t.Errorf("%s stays on: %s", f, v)
+				}
 			}
 		}
 	}

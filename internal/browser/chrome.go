@@ -57,10 +57,11 @@ func hostRules() string {
 	return strings.Join(r, ", ")
 }
 
-// Measured on Windows with a blank page for 60 s, with the net log of Chrome: no socket listens beyond loopback, and two
-// requests went out. www.google.com/async/folae asks if the address bar may use its AI mode; the two Aim features switch
-// that off. www.gstatic.com/ohttp_gateway/hpke_public_keys fetches a key for the check of dangerous sites. That one
-// stays: pages need the host too, and the check protects the user. The recipe names it.
+// Measured on Windows with a blank page for 60 s, with the net log of Chrome 159: no socket listens beyond loopback.
+// www.google.com/async/folae asked if the address bar may use its AI mode; the two Aim features switch that off (seen).
+// Then a connection to www.google.com without a request was left: Chrome opens it before anyone searches, and the two
+// Preconnect features switch it off. www.gstatic.com/ohttp_gateway/hpke_public_keys fetches a key for the check of
+// dangerous sites. That one stays: pages need the host too, and the check protects the user. The recipe names it.
 // ChromeArgs is the argument list of the browser: headless, a port Chrome picks on 127.0.0.1, an own profile, and
 // flags for no first run, no sync and no background network.
 func ChromeArgs(profile string) []string {
@@ -84,7 +85,7 @@ func ChromeArgs(profile string) []string {
 		"--disable-search-engine-choice-screen",
 		"--no-service-autorun",
 		"--disable-component-extensions-with-background-pages",
-		"--disable-features=MediaRouter,DialMediaRouteProvider,GlobalMediaControls,OptimizationHints,OptimizationGuideModelDownloading,OptimizationHintsFetching,Translate,AutofillServerCommunication,CertificateTransparencyComponentUpdater,PrivacySandboxSettings4,AimEnabled,AimServerRequestOnStartupEnabled",
+		"--disable-features=MediaRouter,DialMediaRouteProvider,GlobalMediaControls,OptimizationHints,OptimizationGuideModelDownloading,OptimizationHintsFetching,Translate,AutofillServerCommunication,CertificateTransparencyComponentUpdater,PrivacySandboxSettings4,AimEnabled,AimServerRequestOnStartupEnabled,PreconnectToSearch,PreconnectFromKeyedService",
 		"--disable-component-update",
 		"--disable-default-apps",
 		"--password-store=basic",
