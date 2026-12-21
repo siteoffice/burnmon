@@ -5,10 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
+	"time"
 
 	"burnmon/internal/browser"
 	"burnmon/internal/controls"
+	"burnmon/internal/store"
 )
 
 const browserUsage = "usage: znd browser status --json   (read command)\n" +
@@ -32,7 +36,27 @@ type browserSvc interface {
 }
 
 func realBrowser() browserSvc {
-	return browser.Manager{E: browser.RealEnv(browser.DefaultHome(), false)}
+	e := browser.RealEnv(browser.DefaultHome(), false)
+	storePath, _ := store.DefaultPath()
+	e.Audit = supervisorAudit(auditEnv{Path: controls.AuditPath(storePath), Now: time.Now})
+	return browser.Manager{E: e}
+}
+
+// supervisorAudit writes the start line of the supervisor. Every start passes there, also one that a request file
+// asks for without a znd command.
+func supervisorAudit(env auditEnv) func(browser.AuditRecord) error {
+	return func(r browser.AuditRecord) error {
+		if err := os.MkdirAll(filepath.Dir(env.Path), 0o755); err != nil {
+			return err
+		}
+		af, err := controls.OpenAudit(env.Path)
+		if err != nil {
+			return err
+		}
+		defer af.Close()
+		return controls.WriteAudit(af, controls.AuditLine{Time: env.Now().UTC().Format(time.RFC3339), Control: r.Control, Target: r.Target,
+			Command: r.Command, Via: r.Via, Phase: r.Phase})
+	}
 }
 
 // runBrowser is znd browser. The logic lives in internal\browser; this only parses, refuses, audits and prints.

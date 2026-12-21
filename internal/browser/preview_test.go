@@ -271,7 +271,7 @@ func TestPreviewChangedFileBetweenDryRunAndYes(t *testing.T) {
 	writeLaunch(t, folder, `{"configurations":[{"name":"w","runtimeExecutable":"serve","port":4000,"env":{"A":"2"}}]}`)
 	_, err = m.Preview(req, plan.Hash)
 	var ch *ChangedError
-	if !errors.As(err, &ch) || !strings.Contains(err.Error(), "launch.json changed, look again") {
+	if !errors.As(err, &ch) || !strings.Contains(err.Error(), "launch.json") || !strings.Contains(err.Error(), "changed, look again") {
 		t.Fatalf("a changed file must ask again: %v", err)
 	}
 	if len(f.spawned) != 0 || len(pf.servers) != 0 {

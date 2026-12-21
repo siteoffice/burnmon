@@ -35,8 +35,10 @@ type Window struct {
 	Folder string `json:"folder"`
 	URL    string `json:"url"`
 	Title  string `json:"title"`
-	WS     string `json:"ws"`
-	Server Server `json:"server"`
+	// StartedBy says who confirmed the start: a znd command by its process number, or a request file nobody confirmed.
+	StartedBy string `json:"started_by"`
+	WS        string `json:"ws"`
+	Server    Server `json:"server"`
 }
 
 // Server is the dev server of a window.
@@ -45,6 +47,8 @@ type Server struct {
 	Port  int    `json:"port"`
 	State string `json:"state"`
 	Error string `json:"error"`
+	// Warning is set when the server listens beyond 127.0.0.1, so another machine may reach it.
+	Warning string `json:"warning"`
 }
 
 // stateFile is state.json: the status plus the pid of the supervisor that wrote it and its identity (start time
@@ -101,6 +105,13 @@ type Env struct {
 	ServerPort func(port, rootPid int) PortState
 	// PageURL is the address a page shows now. Nil: every page counts as loaded (blind check R1).
 	PageURL func(port int, id string) (string, error)
+	// PageTitle is the title a page shows now, "" when it cannot be read. Nil: no title.
+	PageTitle func(port int, id string) string
+	// Exposed lists the addresses beyond loopback that a process or a child of it listens on. Nil: not checked.
+	Exposed func(pid int) []string
+	// Audit writes one audit line. The supervisor calls it before it starts Chrome or a preview; an error means the
+	// start does not happen. Nil: no audit file here (tests).
+	Audit func(AuditRecord) error
 }
 
 // PortState is the answer of Env.ServerPort.
@@ -381,6 +392,8 @@ type request struct {
 	Config string `json:"config"`
 	URL    string `json:"url"`
 	Hash   string `json:"hash"`
+	Pid    int    `json:"pid,omitempty"`   // the znd command that asks, see confirmer
+	Ident  string `json:"ident,omitempty"` // its identity
 }
 
 // Stop asks the supervisor to end the browser and returns when the supervisor is gone. A refusal is an error. No
@@ -479,6 +492,9 @@ func (m Manager) Serve() error {
 		}
 		m.E.Sleep(500 * time.Millisecond)
 	}
+	if err := m.audit(AuditRecord{Control: "browser.serve", Target: p.Profile(), Command: "znd browser serve"}); err != nil {
+		return fail(err.Error())
+	}
 	proc, err := m.E.StartChrome(append([]string{chrome}, ChromeArgs(p.Profile())...))
 	if err != nil {
 		return fail("Chrome did not start: " + err.Error())
@@ -504,6 +520,11 @@ func (m Manager) Serve() error {
 		go m.EnsureMCP(io.Discard)
 	}
 
+	save := func() {
+		pv.dirty = false
+		set("live", "", port, pv.memoryMB(m, proc.Pid()))
+	}
+	pv.save = save
 	idle := NewIdle(m.E.Now)
 	// shutdown ends Chrome, writes "off", and only then answers the requests that asked for it
 	shutdown := func(reason string, replies []reply) {
@@ -531,8 +552,7 @@ func (m Manager) Serve() error {
 		}
 		pv.advance(m, port)
 		if pv.dirty {
-			pv.dirty = false
-			set("live", "", port, m.E.MemoryMB(proc.Pid()))
+			save()
 		}
 		// a failing Targets counts as nothing attached; the Herdr check runs in any case
 		_, attached, err := m.E.Targets(port)
@@ -544,7 +564,7 @@ func (m Manager) Serve() error {
 			return nil
 		}
 		if tick%10 == 0 {
-			set("live", "", port, m.E.MemoryMB(proc.Pid()))
+			save()
 		}
 	}
 }
@@ -615,6 +635,9 @@ func (m Manager) handleRequests(pv *previews, wsPort int) (bool, []reply) {
 			replies = append(replies, reply{path: rpath, ok: true})
 		case "preview", "preview-stop":
 			rp := pv.handle(m, r, wsPort)
+			if pv.dirty && pv.save != nil {
+				pv.save() // before the answer, so the status that the command prints holds the new page
+			}
 			rp.path = rpath
 			rp.write()
 		default:

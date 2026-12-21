@@ -44,6 +44,9 @@ func TestHelperServerProcess(t *testing.T) {
 		os.WriteFile(os.Getenv("ZND_PORTFILE"), []byte(l.Addr().String()), 0o644)
 		time.Sleep(60 * time.Second)
 		os.Exit(0)
+	case "env":
+		os.WriteFile(os.Getenv("ZND_ENVFILE"), []byte(strings.Join(os.Environ(), "\n")), 0o644)
+		os.Exit(0)
 	case "erroring":
 		os.Stderr.WriteString("warning: slow\nError: config missing\n")
 		os.Exit(2)

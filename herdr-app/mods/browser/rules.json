@@ -47,7 +47,7 @@
   "exit_text": {
     "1": "znd browser could not do that",
     "2": "znd refused the call",
-    "3": "launch.json changed, look again",
+    "3": "launch.json or a package.json script changed, look again",
     "other": "znd stopped with exit {code}"
   },
   "words": {
@@ -96,6 +96,8 @@
     "confirm_cwd": "in {cwd}",
     "confirm_address": "opens {address}",
     "confirm_env": "env names: {names}",
+    "confirm_script": "script: {line}",
+    "confirm_warning": "warning: {text}",
     "confirm_stop_one": "ends the dev server and the page of {name}",
     "confirm_stop_all": "ends the browser, every dev server and every page",
     "count_pages": "{n} pages"

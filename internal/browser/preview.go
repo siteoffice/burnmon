@@ -29,17 +29,20 @@ type PreviewRequest struct {
 // PreviewPlan is the dry run of `znd browser preview` (contract section 5). It holds the names of the env
 // variables and never a value. The values stay in env, which is not printed.
 type PreviewPlan struct {
-	Folder   string   `json:"folder"`
-	Configs  []string `json:"configs"`
-	Config   string   `json:"config"`
-	Argv     []string `json:"argv"`
-	Cwd      string   `json:"cwd"`
-	Address  string   `json:"address"`
-	Port     int      `json:"port"`
-	EnvNames []string `json:"env_names"`
-	Ignored  []string `json:"ignored_fields"`
-	Note     string   `json:"note"`
-	Hash     string   `json:"hash"`
+	Folder    string   `json:"folder"`
+	Configs   []string `json:"configs"`
+	Config    string   `json:"config"`
+	Argv      []string `json:"argv"`
+	Cwd       string   `json:"cwd"`
+	Address   string   `json:"address"`
+	Port      int      `json:"port"`
+	EnvNames  []string `json:"env_names"`
+	Ignored   []string `json:"ignored_fields"`
+	Note      string   `json:"note"`
+	Hash      string   `json:"hash"`
+	Scripts   []string `json:"scripts"`    // the package.json script lines that run, "name: line"
+	Warnings  []string `json:"warnings"`   // what the user must look at before Confirm
+	LastStart string   `json:"last_start"` // who confirmed the preview that runs here now
 
 	env     []string // KEY=VALUE for the server, never printed
 	secrets []string // the env values, to cut them out of a server error line
@@ -50,7 +53,7 @@ type ChangedError struct{ Msg string }
 
 func (e *ChangedError) Error() string { return e.Msg }
 
-const changedMsg = "launch.json changed, look again"
+const changedMsg = "launch.json or a package.json script changed, look again"
 
 type launchConfig struct {
 	Name              string            `json:"name"`
@@ -115,7 +118,7 @@ func readLaunch(folder string) (cfgs []launchConfig, ignored []string, err error
 func checkWebURL(raw string) error {
 	u, err := url.Parse(raw)
 	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
-		return &RefusedError{fmt.Sprintf("not an http or https address: %q", raw)}
+		return &RefusedError{fmt.Sprintf("not an http or https address: %q", hideUser(raw))}
 	}
 	return nil
 }
@@ -244,14 +247,15 @@ func (m Manager) PreviewPlan(req PreviewRequest) (PreviewPlan, error) {
 	if fi, err := os.Stat(folder); err != nil || !fi.IsDir() {
 		return PreviewPlan{}, &RefusedError{"not a folder: " + folder}
 	}
-	plan := PreviewPlan{Folder: folder, Configs: []string{}, Argv: []string{}, EnvNames: []string{}, Ignored: []string{}}
+	plan := PreviewPlan{Folder: folder, Configs: []string{}, Argv: []string{}, EnvNames: []string{}, Ignored: []string{},
+		Scripts: []string{}, Warnings: []string{}, LastStart: m.lastStart(folder)}
 	if req.URL != "" {
 		if err := checkWebURL(req.URL); err != nil {
 			return PreviewPlan{}, err
 		}
 		plan.Address, plan.Cwd = req.URL, folder
 		plan.Note = "opens a page only and starts no server"
-		plan.Hash = hashPlan(plan, 0, false, nil, req.URL)
+		plan.Hash = hashPlan(plan, 0, false, nil, req.URL, "")
 		return plan, nil
 	}
 	cfgs, ignored, err := readLaunch(folder)
@@ -298,6 +302,7 @@ func (m Manager) PreviewPlan(req PreviewRequest) (PreviewPlan, error) {
 		}
 	}
 	var prefix, tail []string
+	var script scriptPlan
 	switch {
 	case cfg.RuntimeExecutable != "":
 		prefix, plan.Note, err = m.resolveProgram(cfg.RuntimeExecutable, plan.Cwd)
@@ -305,9 +310,20 @@ func (m Manager) PreviewPlan(req PreviewRequest) (PreviewPlan, error) {
 			return PreviewPlan{}, err
 		}
 		tail = cfg.RuntimeArgs
+		script = scriptsFor(programBase(cfg.RuntimeExecutable), tail, plan.Cwd)
 	case cfg.Program != "":
 		if m.E.Node == "" {
 			return PreviewPlan{}, &RefusedError{"node not found; a program runs under node"}
+		}
+		if strings.HasPrefix(cfg.Program, "-") {
+			return PreviewPlan{}, &RefusedError{fmt.Sprintf("program %q is a flag for node, not a program", cfg.Program)}
+		}
+		file := cfg.Program
+		if !filepath.IsAbs(file) {
+			file = filepath.Join(plan.Cwd, file)
+		}
+		if !insideFolder(folder, file) {
+			return PreviewPlan{}, &RefusedError{fmt.Sprintf("program %q must stay inside the worktree %s", cfg.Program, folder)}
 		}
 		prefix = []string{m.E.Node, cfg.Program}
 		tail = cfg.Args
@@ -382,7 +398,9 @@ func (m Manager) PreviewPlan(req PreviewRequest) (PreviewPlan, error) {
 			plan.secrets = append(plan.secrets, v)
 		}
 	}
-	plan.Hash = hashPlan(plan, cfg.Port, cfg.AutoPort, envPairs, cfg.URL)
+	plan.Scripts = append(plan.Scripts, script.lines...)
+	plan.Warnings = append(append(plan.Warnings, script.warnings...), envWarnings(cfg.Env)...)
+	plan.Hash = hashPlan(plan, cfg.Port, cfg.AutoPort, envPairs, cfg.URL, script.cover)
 	plan.env = append(envPairs, injected...)
 	for _, p := range plan.env {
 		plan.EnvNames = append(plan.EnvNames, strings.SplitN(p, "=", 2)[0])
@@ -391,15 +409,16 @@ func (m Manager) PreviewPlan(req PreviewRequest) (PreviewPlan, error) {
 	return plan, nil
 }
 
-// hashPlan covers the resolved argv, cwd, the configured port, every env name and value, and the address. A free
+// hashPlan covers the resolved argv, cwd, the configured port, every env name and value, the address and the
+// package.json scripts. A free
 // port picked by autoPort is left out, so the hash of a dry run still fits when another free port is picked later.
-func hashPlan(p PreviewPlan, port int, auto bool, env []string, rawURL string) string {
+func hashPlan(p PreviewPlan, port int, auto bool, env []string, rawURL, scripts string) string {
 	b, _ := json.Marshal(struct {
-		Folder, Config, Cwd, URL string
-		Argv, Env                []string
-		Port                     int
-		Auto                     bool
-	}{p.Folder, p.Config, p.Cwd, rawURL, p.Argv, env, port, auto})
+		Folder, Config, Cwd, URL, Scripts string
+		Argv, Env                         []string
+		Port                              int
+		Auto                              bool
+	}{p.Folder, p.Config, p.Cwd, rawURL, scripts, p.Argv, env, port, auto})
 	h := sha256.Sum256(b)
 	return hex.EncodeToString(h[:])[:32]
 }
@@ -413,7 +432,7 @@ type previewReply struct {
 }
 
 // Preview starts the server of a plan and opens its page. seen is the hash the user was shown: another hash than
-// the one of the file now means launch.json changed, and nothing starts. The supervisor checks it again.
+// the one of the file now means launch.json or a script changed, and nothing starts. The supervisor checks it again.
 func (m Manager) Preview(req PreviewRequest, seen string) (Status, error) {
 	plan, err := m.PreviewPlan(req)
 	if err != nil {
@@ -425,7 +444,8 @@ func (m Manager) Preview(req PreviewRequest, seen string) (Status, error) {
 	if _, err := m.Start(); err != nil {
 		return Status{}, err
 	}
-	body, _ := json.Marshal(map[string]string{"op": "preview", "folder": plan.Folder, "config": req.Config, "url": req.URL, "hash": plan.Hash})
+	pid := m.E.Pid()
+	body, _ := json.Marshal(request{Op: "preview", Folder: plan.Folder, Config: req.Config, URL: req.URL, Hash: plan.Hash, Pid: pid, Ident: m.ident(pid)})
 	if err := m.askSupervisor("preview", body); err != nil {
 		return Status{}, err
 	}
@@ -499,13 +519,17 @@ type window struct {
 	ready             bool      // the page shows an address; only then it has a ws address and a live server
 	wasReady          bool
 	checked           time.Time // when a ready page was looked at last
-	secrets           []string // env values, cut out of the error line
+	secrets           []string  // env values, cut out of the error line
+	startedBy         string    // who confirmed the start
+	title, warning    string
+	exposedAt         time.Time // when the listeners of the server were looked at last
 }
 
 // previews is what the supervisor holds for the preview command. Only the supervisor loop touches it.
 type previews struct {
 	list  []*window
 	dirty bool
+	save  func() // writes the state file; nil in tests that have none
 }
 
 func folderKey(p string) string {
@@ -529,7 +553,8 @@ func (pv *previews) find(folder string) int {
 func (pv *previews) windows(wsPort int) []Window {
 	out := []Window{}
 	for _, w := range pv.list {
-		x := Window{Folder: w.folder, URL: w.url, Server: Server{Name: w.name, Port: w.srvPort, State: w.state, Error: w.err}}
+		x := Window{Folder: w.folder, URL: w.url, Title: w.title, StartedBy: w.startedBy,
+			Server: Server{Name: w.name, Port: w.srvPort, State: w.state, Error: w.err, Warning: w.warning}}
 		if w.pageID != "" && w.ready {
 			x.WS = fmt.Sprintf("ws://127.0.0.1:%d/devtools/page/%s", wsPort, w.pageID)
 		}
@@ -626,7 +651,7 @@ func (w *window) serverEnded(err error) {
 // listener, and only when 127.0.0.1 reaches it (R2, R4). A server that ends later fails the window (R6).
 func (pv *previews) advance(m Manager, wsPort int) {
 	for _, w := range pv.list {
-		before := w.state + w.err + w.pageID
+		before := w.state + w.err + w.pageID + w.title + w.warning
 		if w.srv != nil && w.state != "failed" {
 			select {
 			case err := <-w.srv.Done():
@@ -671,10 +696,16 @@ func (pv *previews) advance(m Manager, wsPort int) {
 		if w.state == "live" && w.ready && w.pageID != "" && m.E.PageURL != nil && m.E.Now().Sub(w.checked) >= pageCheckEvery {
 			w.checked = m.E.Now()
 			if _, err := m.E.PageURL(wsPort, w.pageID); errors.Is(err, ErrNoPage) {
-				w.pageID, w.ready = "", false
+				w.pageID, w.ready, w.title = "", false, ""
+			} else if m.E.PageTitle != nil {
+				w.title = m.E.PageTitle(wsPort, w.pageID)
+				if len(w.title) > 200 {
+					w.title = strings.ToValidUTF8(w.title[:200], "")
+				}
 			}
 		}
-		if before != w.state+w.err+w.pageID || w.ready != w.wasReady {
+		w.checkExposed(m)
+		if before != w.state+w.err+w.pageID+w.title+w.warning || w.ready != w.wasReady {
 			pv.dirty = true
 		}
 		w.wasReady = w.ready
@@ -741,9 +772,14 @@ func (pv *previews) handle(m Manager, r request, wsPort int) reply {
 		if plan.Hash == "" || plan.Hash != r.Hash {
 			return reply{msg: changedMsg, changed: true}
 		}
+		by := m.confirmer(r)
+		if err := m.audit(AuditRecord{Control: "browser.preview", Target: plan.Folder, Command: "znd browser serve", Via: by}); err != nil {
+			return failReply(err)
+		}
 		if err := pv.open(m, plan, wsPort); err != nil {
 			return failReply(err)
 		}
+		pv.list[len(pv.list)-1].startedBy = by
 		return reply{ok: true}
 	case "preview-stop":
 		i := pv.find(r.Folder)
