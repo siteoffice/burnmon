@@ -33,7 +33,7 @@ import (
 )
 
 const (
-	version        = "0.6.0"
+	version        = "0.7.0"
 	minInterval    = 5 * time.Minute
 	minWSLInterval = 15 * time.Minute
 )
