@@ -1,4 +1,4 @@
-// burnmon-cloud 2.1.0: counts the tokens of a Cowork (Cloud) session for
+// burnmon-cloud 2.2.0: counts the tokens of a Cowork (Cloud) session for
 // BurnMon on the linked computer. Plan:
 // 02_roadmap/2026-11-24_cloud_mod_route_plan.md in the burnmon repo.
 //
@@ -14,7 +14,8 @@
 // go out one of two ways:
 // - the person's own Dropbox, when the Dropbox connector is on and the folder
 //   /burnmon/cloud exists there (making that folder is the switch): one new file
-//   per turn with that turn's rows;
+//   per turn with that turn's rows, and in a long turn one every two minutes, so
+//   a running session shows in BurnMon Dev before its turn ends;
 // - else, once the file has settled, the whole file is copied to
 //   ~/.burnmon/cloud on the computer with remote-devices.
 
@@ -28,11 +29,14 @@ const MAX_ROWS = 10000
 // The outputs folder uploads a write after a short delay; a copy 1 s after a
 // write delivered the old content, 8 s after the new (measured 2026-10-12).
 const SETTLE_MS = 10000
+// A long turn sends its rows to Dropbox this often. The first send is never
+// earlier than this after the turn's first request, so a short turn stays one file.
+const MID_TURN_MS = 120000
 // How much of a transcript's end is searched for a request's row.
 const TAIL_BYTES = 1048576
 
 // The session's state; register starts it over on every load.
-const fresh = () => ({ active: undefined, sid: undefined, timer: undefined, rows: [], hasDropboxFolder: true })
+const fresh = () => ({ active: undefined, sid: undefined, timer: undefined, rows: [], hasDropboxFolder: true, sentAt: undefined, saving: undefined })
 let st = fresh()
 
 // The time keeps the key unique when a restarted session counts its turns anew.
@@ -134,12 +138,13 @@ async function dropboxServer($) {
 }
 
 // Saves the rows not saved yet as one new file. True when Dropbox holds them
-// all; false sends this turn through the desktop copy.
-async function saveToDropbox($) {
+// all; false sends this turn through the desktop copy. With onlyWithIds a row
+// whose ids are not known yet waits for the end of the turn.
+async function saveToDropbox($, onlyWithIds) {
   if (!st.hasDropboxFolder) return false
   const server = await dropboxServer($)
   if (!server) return false
-  const todo = st.rows.filter((r) => !r.saved)
+  const todo = st.rows.filter((r) => !r.saved && (!onlyWithIds || r.request_id || r.message_id))
   if (todo.length === 0) return true
   const path = `${DROPBOX_DIR}/mod-${st.sid}-${await $.clock.now()}.jsonl`
   const r = await $.mcp.call(server, 'create_file', { path, content: todo.map(rowLine).join('\n') + '\n' })
@@ -149,6 +154,19 @@ async function saveToDropbox($) {
   }
   for (const row of todo) row.saved = true
   return true
+}
+
+// In a long turn: send what is known so far, once per MID_TURN_MS and never two
+// at once. The turn does not wait for it. A failed send costs nothing, the rows
+// go with the next one.
+function saveMidTurn($, now) {
+  if (st.sentAt === undefined) st.sentAt = now
+  if (st.saving || now - st.sentAt < MID_TURN_MS) return
+  st.sentAt = now
+  st.saving = saveToDropbox($, true)
+    .then((ok) => (ok ? writeRows($) : undefined))
+    .catch(() => { /* fail open */ })
+    .finally(() => { st.saving = undefined })
 }
 
 // After the file settled: late ids first (they mean one more write and one
@@ -201,9 +219,12 @@ async function recordStep($, e, r) {
   })
   await resolveIds($)
   await writeRows($)
+  saveMidTurn($, now)
 }
 
 async function finishTurn($) {
+  if (st.saving) await st.saving
+  st.sentAt = undefined // the next turn counts its own two minutes
   await resolveIds($)
   let isSaved = false
   try { isSaved = await saveToDropbox($) } catch (_) { /* the desktop copy is next */ }

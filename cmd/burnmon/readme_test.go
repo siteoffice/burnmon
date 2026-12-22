@@ -125,7 +125,7 @@ func TestReadmeWhichAppSectionAndCloudWording(t *testing.T) {
 	}
 	// The burnmon-cloud plugin returned as a mod (2026-11-24) that runs only when
 	// published to an organization: the README says so, and not the old 1.x set-up steps.
-	if !strings.Contains(appFlat, "The `burnmon-cloud` plugin returns as a mod, version 2.1.0") ||
+	if !strings.Contains(appFlat, "The `burnmon-cloud` plugin returns as a mod, version 2.2.0") ||
 		!strings.Contains(appFlat, "published to your Claude organization") {
 		t.Error("cmd\\burnmon\\README.md does not say burnmon-cloud returns as a mod that needs the organization")
 	}

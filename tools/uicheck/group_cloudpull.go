@@ -7,7 +7,7 @@ import (
 )
 
 // charts/d50: the cloud pull switch (02_roadmap\2026-11-17_cowork_cloud_pull_step5_spec.md).
-// The gear holds "Read Cowork (Cloud) sessions" with its three lines, and with
+// The gear holds "Read Cowork (Cloud) sessions" with its four lines, and with
 // the pull on and good the Cowork (Cloud) row shows plain numbers: no "not
 // measured", no +, no tooltip. The check reads the page only; it never clicks
 // the switch, which writes the shared burnmon.json.
@@ -61,8 +61,8 @@ func caseD50(hwnd uintptr, args []string) error {
 	if !out.Switch || out.Label != "Read Cowork (Cloud) sessions" {
 		errs = append(errs, fmt.Sprintf("switch %v with label %q", out.Switch, out.Label))
 	}
-	if len(out.Hints) != 3 {
-		errs = append(errs, fmt.Sprintf("%d lines under the switch, want 3", len(out.Hints)))
+	if len(out.Hints) != 4 {
+		errs = append(errs, fmt.Sprintf("%d lines under the switch, want 4", len(out.Hints)))
 	}
 	if strings.Join(out.Cells, "|") != "17.8M|84.0M|800.0M" {
 		errs = append(errs, fmt.Sprintf("Cowork (Cloud) cells %v, want plain 17.8M, 84.0M, 800.0M", out.Cells))
@@ -76,6 +76,6 @@ func caseD50(hwnd uintptr, args []string) error {
 	if len(errs) > 0 {
 		return fmt.Errorf("d50: %s", strings.Join(errs, "; "))
 	}
-	fmt.Println("uicheck: d50 ok: switch with three lines in the gear, Cowork (Cloud) plain numbers with the pull on")
+	fmt.Println("uicheck: d50 ok: switch with four lines in the gear, Cowork (Cloud) plain numbers with the pull on")
 	return nil
 }

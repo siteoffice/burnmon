@@ -286,6 +286,10 @@ func Build(st *store.Store, cfg *pricing.Config, now time.Time) (Payload, error)
 		p.CloudTip = "Cowork (Cloud) partly measured, by the cloud mod. The pull fails: " + reason
 	case pull == CloudPullFailed:
 		p.CloudTip = "Cowork (Cloud) not measured: " + reason
+	case pull == CloudPullOff && modMeasured:
+		p.CloudTip = "counted by the burnmon-cloud plugin, newest request " + p.CloudMeasuredUntil +
+			". Cloud sessions of an account without the plugin are not counted. The switch " + cloudpull.SwitchLabel +
+			" is another way and is off."
 	case pull == CloudPullOff && haveLast:
 		p.CloudTip = "measured until " + p.CloudMeasuredUntil + ", later cloud sessions are not measured. Turn on " +
 			cloudpull.SwitchLabel + " in Settings to read them."

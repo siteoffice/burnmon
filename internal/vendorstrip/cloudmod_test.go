@@ -35,6 +35,22 @@ func TestCloudModNoDeliveryYet(t *testing.T) {
 	}
 }
 
+// With the switch off and the mod delivering, the hover says where the numbers come from and does
+// not tell the reader to turn on the other route.
+func TestCloudModTipWithTheSwitchOff(t *testing.T) {
+	at := time.Date(2026, 11, 24, 9, 30, 0, 0, time.UTC)
+	old := cloudLastMeasured
+	cloudLastMeasured = func() (time.Time, bool) { return at, true }
+	defer func() { cloudLastMeasured = old }()
+	p := cloudModFixture(t, at, true)
+	want := "counted by the burnmon-cloud plugin, newest request " + at.In(time.Local).Format("2006-01-02 15:04") +
+		". Cloud sessions of an account without the plugin are not counted. The switch Read Cowork (Cloud) sessions" +
+		" is another way and is off."
+	if p.CloudTip != want {
+		t.Fatalf("tip = %q\nwant  %q", p.CloudTip, want)
+	}
+}
+
 func TestCloudModNewestDelivery(t *testing.T) {
 	at := time.Date(2026, 11, 24, 9, 30, 0, 0, time.UTC)
 	p := cloudModFixture(t, at, true)
