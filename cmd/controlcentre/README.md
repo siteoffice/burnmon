@@ -40,7 +40,7 @@ Set-Location C:\ZND\50_projects\burnmon
 ```
 
 On macOS it builds with cgo, like `burnmon-dev`, in `.github\workflows\macos.yml` and
-`scripts\maccheck.sh`. The release has one zip per system (macOS arm64, macOS amd64, Windows amd64).
+`scripts\maccheck.sh`. The release has one zip per system (macOS arm64, macOS amd64, Windows amd64). The `v0.7.0` Mac builds are built, not tested.
 The macOS arm64 zip holds three apps, the Control Centre among them, unsigned (see the `xattr` line
 in `README.md`).
 

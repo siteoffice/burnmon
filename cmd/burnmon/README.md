@@ -383,6 +383,9 @@ you point it at. It comes with no warranty (see `LICENSE`).
 - **About tab only describes Claude's seat model**, not the other vendors.
 - **Copilot Business and Enterprise** have no per-seat price wired in, and their pooled billing does not fit the
   single-machine model, so only plan credits for individual plans are shown.
+- **Long OpenAI prompts are counted too low.** OpenAI charges more for a prompt over 272,000 input tokens; BurnMon
+  uses the short rate.
+- **The `v0.7.0` Mac builds are built, not tested.**
 - **No price, no guess.** Hermes, and any model without a book entry, show tokens only.
 - **Both exes share one store.** Running `burnmon.exe` and `burnmon-dev.exe` together makes both ingest the same files.
   Measured safe, but it is double work.
@@ -394,7 +397,8 @@ The full list, with measurements, is in `STATUS.md`.
 
 Priority order lives in `02_roadmap\roadmap.md`; this is the short public version, as of 2026-11-15.
 
-- **Now**: `v0.7.0` is tagged. The Mac check of 2026-11-22 ran on `v0.5.0-beta.2`, its arm64 zip on macOS 27.2.1
+- **Now**: `v0.7.0` is released (2026-12-22), the first release with the Herdr cockpit for Windows (`README.md`,
+  section Herdr cockpit; `CHANGELOG.md`). Its Mac builds are built, not tested. The last Mac check of 2026-11-22 ran on `v0.5.0-beta.2`, its arm64 zip on macOS 27.2.1
   (Apple silicon): the three apps start from the zip and fit the screen. What stays open is in section 6 and in the
   BurnMon Dev and Control Centre READMEs. Cowork (Cloud) is not measured while the teleport fault lasts
   (anthropics/claude-code #111387). The `burnmon-cloud` mod is dormant until Anthropic loads a person's mods in cloud

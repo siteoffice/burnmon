@@ -11,6 +11,12 @@ BurnMon is the successor of [claudecost](https://github.com/siteoffice/claudecos
 from v0.2 onward. Repo: [siteoffice/burnmon](https://github.com/siteoffice/burnmon). Current release:
 `v0.7.0`.
 
+## Goals and benefits
+
+- One place for the tokens and cost of the coding tools you use, read from your own disk.
+- You see which session waits on you.
+- The trade-offs: costs are API list price equivalents, not your bill. The programs are not signed.
+
 ## Which app do I open?
 
 | App | Open it for | Read |
@@ -31,10 +37,12 @@ The Claude desktop app can show your other Claude Code sessions that run in the 
 
 <img src="assets/screenshots/dev-station.png" alt="BurnMon Dev station view with system panels" width="560">
 
-Both screenshots were committed on 2026-10-07 (`git log`), before the B-series changes (sections, Waits on you,
-Outcomes, controls). New screenshots are not made yet.
+Both screenshots were committed on 2026-10-07, so they are older than `v0.7.0` and do not show Waits on you, Outcomes,
+the controls or the Herdr cockpit. New screenshots are not made yet.
 
 ## Install and build
+
+The `v0.7.0` Mac builds are built, not tested.
 
 Each tagged release attaches one zip per system that you can start at once, a second Windows zip with the Herdr cockpit,
 and the bare `burnmon` and `burnmon-cli` files for macOS and Linux (browser mode). Each zip holds a `README-FIRST.txt`.
@@ -55,12 +63,31 @@ To build it yourself: `.\build.ps1` from `C:\ZND\50_projects\burnmon` builds the
 
 ## Herdr cockpit
 
-`herdr-app` holds a layout, mods, skins and world scenes for Herdr, and `znd.exe` is the program they run
-(`cmd\znd\README.md`). Install it from the Herdr cockpit zip of a release.
+New in `v0.7.0`: a layout, 14 mods, eight skins and 22 world scenes for the [Herdr](https://herdr.dev) app, a Browser
+panel that shows the live page of your worktree, and `znd.exe`, the program the mods run (`cmd\znd\README.md`).
+Install it from the Herdr cockpit zip of a release; the zip's `README-FIRST.txt` has the steps.
 
+- You need the Herdr app for Windows (built and used with 0.1.21); it is a program of its own and not in the zip.
+- Several panels need the numbers of BurnMon Dev. The Browser panel needs Google Chrome; previews also need Node.js.
+- The panels Plan, Hub pass and Run read planning files that ZND itself uses. Without them they have nothing to show.
 - Windows: tested. Mac: built, not tested.
 - Academy: coming (January 2027).
 - What is fixed and what is known and not fixed: `CHANGELOG.md`.
+
+## The first ten minutes
+
+1. Download the zip for your system from the [releases page](https://github.com/siteoffice/burnmon/releases) and unzip it.
+2. Start BurnMon. It reads the transcripts already on your disk.
+3. Look at the Now page, then at the cost per day and per project.
+4. Start BurnMon Dev next to an agent session to see when it waits on you.
+
+## Roadmap, known limits
+
+- Next and not planned: `cmd\burnmon\README.md`, section 7. Priorities: `02_roadmap\roadmap.md`.
+- OpenAI charges more for a prompt over 272,000 input tokens. BurnMon uses the short rate, so it counts such a request
+  too low.
+- Linux has browser mode only and is untested on real hardware.
+- The Herdr cockpit and the preview browser have more limits: `CHANGELOG.md`, v0.7.0, Known limits.
 
 ## More
 
