@@ -269,7 +269,7 @@ in `burnmon-dev.exe`. It is off by default, and without it the Cowork (Cloud) ro
 
 ### Cowork in the cloud
 
-The `burnmon-cloud` plugin returns as a mod, version 2.1.0, in `plugins\burnmon-cloud`. It runs when it is published to
+The `burnmon-cloud` plugin returns as a mod, version 2.2.0, in `plugins\burnmon-cloud`. It runs when it is published to
 your Claude organization (measured 2026-12-16). Added as a personal plugin only, it delivers nothing. Until the first file
 lands, the line under the vendor strip says "cloud mod: no delivery yet" while it shows a pull reason. Once a file has
 landed, the line says "cloud mod: newest delivery" with its local date and time.
@@ -281,6 +281,9 @@ landed, the line says "cloud mod: newest delivery" with its local date and time.
 - What it needs: publish it to your Claude organization, and connect the folder `~\.burnmon` to the cloud sessions you want
   counted (in a Cowork Project, add it once to the Project's folders). Create the folder yourself if it is not there.
   The plugin's README describes a second way, through your own Dropbox.
+- When a session shows: at the end of its turn, and through Dropbox also about every two minutes in a longer turn. The
+  numbers count with Read Cowork (Cloud) sessions off: that switch is the other way, through your Claude Code CLI.
+- What it misses: a cloud session under a Claude account whose organization does not have the plugin.
 - Counted once: a request read both from the mod's file and by Read Cowork (Cloud) sessions counts once, because both
   carry the request id of the session's own transcript.
 
@@ -367,7 +370,7 @@ This is v0.7.0, built and used daily by one person. It runs on your own machine 
 you point it at. It comes with no warranty (see `LICENSE`).
 
 - **Cloud Cowork sessions arrive late.** Read Cowork (Cloud) sessions copies on its own timer, and the `burnmon-cloud`
-  mod copies at the end of a turn, once mods run in cloud sessions at all. A long tool run writes no usage until the next
+  mod copies at the end of a turn, or about every two minutes through Dropbox. A long tool run writes no usage until the next
   model request, so a busy cloud session can show as idle. The mod only delivers when `~/.burnmon` is connected.
 - **Prices are API-price equivalents**, not your bill. On a subscription seat you pay the seat.
 - **Linux has no app window, and neither has the bare `burnmon` file on macOS.** The dashboard opens in your browser,
