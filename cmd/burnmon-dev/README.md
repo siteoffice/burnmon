@@ -41,6 +41,8 @@ as you; the switch and what it reads are in `cmd\burnmon\README.md`, section Cow
 
 ## 3. Install
 
+The `v0.7.0` Mac builds are built, not tested; the Mac check named below ran an earlier beta.
+
 On Windows, the release attaches a Windows amd64 zip; its first start is not tested. To build from source:
 
 ```powershell

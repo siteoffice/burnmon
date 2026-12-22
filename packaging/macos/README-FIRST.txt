@@ -9,6 +9,8 @@ This folder holds three apps and one command line program:
   burnmon-cli          scripts, exports and merges (run it in Terminal)
   burnmon.example.json an example of the settings file
 
+The Mac builds of this release are built, not tested.
+
 The apps are not signed in this release. Signing follows in a later release.
 Until then macOS blocks a downloaded app it cannot check.
 
