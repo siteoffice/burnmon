@@ -32,3 +32,48 @@ func TestWriteFileAtomicWaitsOutAReaderHoldingTheFile(t *testing.T) {
 		t.Fatalf("file holds %q, %v; want the second write", got, err)
 	}
 }
+
+// A save whose rename never succeeds must leave .prev as it was: the older copy,
+// or none.
+func TestUpdateFileFailedRenameKeepsPrev(t *testing.T) {
+	for _, older := range []string{`{"older":1}`, ""} {
+		p := filepath.Join(t.TempDir(), "a.json")
+		put(t, p, `{"a":1}`)
+		if older != "" {
+			put(t, p+".prev", older)
+		}
+		held, err := os.Open(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = UpdateFile(p, Options{}, give(`{"a":2}`))
+		held.Close()
+		if err == nil {
+			t.Fatal("want an error while the file is held open")
+		}
+		holds(t, p, `{"a":1}`)
+		if older != "" {
+			holds(t, p+".prev", older)
+		} else {
+			absent(t, p+".prev")
+		}
+		noTemp(t, filepath.Dir(p))
+	}
+}
+
+// A reader that does not let go for the whole save: the save gives up, the file
+// is as it was and no temp file stays.
+func TestUpdateFileGivesUpOnAHeldFile(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "a.json")
+	put(t, p, `{"a":1}`)
+	held, err := os.Open(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Close()
+	if err := UpdateFile(p, Options{}, give(`{"a":2}`)); err == nil {
+		t.Fatal("want an error while the file is held open")
+	}
+	holds(t, p, `{"a":1}`)
+	noTemp(t, filepath.Dir(p))
+}

@@ -2,10 +2,11 @@ package rules
 
 import (
 	"encoding/json"
-	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"burnmon/internal/fsutil"
 )
 
 // DisabledFile is where a switched-off rule keeps the hook entries taken out of the user settings file.
@@ -39,20 +40,19 @@ type DisabledDoc struct {
 	Rules  map[string]DisabledEntry `json:"rules"`
 }
 
-// ReadDisabled reads DisabledFile from the data folder. A file that does not exist is an empty record
-// with no error. A file that cannot be read or parsed is an empty record with the error.
+// ReadDisabled reads DisabledFile from the data folder by the rule of fsutil.ReadSettings, the one its
+// writer follows. A file that does not exist, or stays empty, is an empty record with no error. A file that
+// cannot be read or parsed is an empty record with a *fsutil.SettingsError that names the file.
 func ReadDisabled(dataDir string) (DisabledDoc, error) {
 	doc := DisabledDoc{Schema: DisabledSchema, Rules: map[string]DisabledEntry{}}
-	b, err := os.ReadFile(filepath.Join(dataDir, DisabledFile))
-	if err != nil {
-		if os.IsNotExist(err) {
-			return doc, nil
-		}
+	path := filepath.Join(dataDir, DisabledFile)
+	data, seen, err := fsutil.ReadSettings(path, fsutil.EmptyWait)
+	if err != nil || !seen.Exists {
 		return doc, err
 	}
 	var got DisabledDoc
-	if err := json.Unmarshal(b, &got); err != nil {
-		return doc, err
+	if err := json.Unmarshal(data, &got); err != nil {
+		return doc, &fsutil.SettingsError{Path: path, Reason: "does not hold a record of rules", Err: err}
 	}
 	if got.Rules != nil {
 		doc.Rules = got.Rules

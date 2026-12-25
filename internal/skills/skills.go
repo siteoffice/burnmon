@@ -14,6 +14,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"burnmon/internal/fsutil"
 	"burnmon/internal/rules"
 	"burnmon/internal/settings"
 )
@@ -270,7 +271,7 @@ func skillOverrides(claudeDir string) map[string]string {
 		Overrides map[string]string `json:"skillOverrides"`
 	}
 	b, _ := os.ReadFile(filepath.Join(claudeDir, "settings.json"))
-	json.Unmarshal(b, &us)
+	json.Unmarshal(fsutil.TrimBOM(b), &us)
 	return us.Overrides
 }
 

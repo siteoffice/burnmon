@@ -392,6 +392,8 @@ tr.vexpand b{font-variant-numeric:tabular-nums}
    over 100 percent are allowed only with the scrollbar on, and then the page scrolls.
    Nothing the person switched on is hidden. Everything a switch turns off gets .sec-off. */
 .sec-off{display:none !important}
+/* one line per settings file with a mistake (secDrawNotes) */
+#cfgNotes{flex:0 0 auto; margin:4px 4px 0; padding:6px 8px; border:1px solid var(--bd); border-left:3px solid var(--amber); background:var(--panel2); color:var(--txt); font-size:12px; overflow-wrap:anywhere}
 #pageScroll{flex:1 1 auto; min-height:0; display:flex; flex-direction:column; overflow:hidden}
 body.scroll-on #pageScroll{overflow-y:auto; scrollbar-width:thin; scrollbar-color:var(--sb) transparent}
 #legacy{flex:1 1 auto; min-height:0; display:flex; flex-direction:column}
@@ -674,6 +676,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     <div class="hstat" id="exportStatus"></div>
   </div>
 </header>
+<div id="cfgNotes" role="alert" hidden></div>
 <div id="pageScroll">
 <div class="sechost" id="secHost">
   <div id="secNotice"></div>
@@ -4738,16 +4741,29 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     document.body.classList.toggle('scroll-on', !!secState.scrollbar);
     document.body.classList.toggle('plain', plain);
     // The charts were drawn at a size they no longer have; the resize handler redraws them.
-    var sig = [plain, secState.scrollbar, showBurn, showSys, Object.keys(secState.parts).filter(secPartOn).join('|')].join();
+    var sig = [plain, secState.scrollbar, secState.notes, showBurn, showSys, Object.keys(secState.parts).filter(secPartOn).join('|')].join();
     if(sig !== secLastSig){ secLastSig = sig; window.dispatchEvent(new Event('resize')); }
   }
   // secRender draws first, then asks for one fit pass.
   function secFit(){ applyPanelFit(); }
 
+  function secDrawNotes(notes){
+    var box = document.getElementById('cfgNotes');
+    box.textContent = '';
+    notes.forEach(function(n){
+      var line = document.createElement('div');
+      line.textContent = n;
+      box.appendChild(line);
+    });
+    box.hidden = notes.length === 0;
+  }
   function secApplyPayload(p){
+    // Drawn before secRender, so the fit pass measures the room that is left.
+    var notes = p.config_notes || [];
+    secDrawNotes(notes);
     secState = { plain:!!p.plain_mode, scrollbar:p.overall_scrollbar !== false, parts:p.parts || {}, standard:p.parts_standard || {},
       plainSet:p.parts_plain || {}, groups:p.groups || [], stationTheme:p.station_theme === 'site' ? 'site' : 'space',
-      toast:p.toast_enabled !== false, cloudPull:!!p.cloud_pull, lamp:p.lamp || { enabled:false, position:'top-center', language:'en', lines:true, foreman_items:true, ticker_rows:1, size:150, monitor:'' }, sectionsPct:p.sections_pct || pctDefaults(PCT_DEFAULT_SECTIONS), panesPct:p.panes_pct || pctDefaults(PCT_DEFAULT_PANES), defaults:p.defaults || null };
+      toast:p.toast_enabled !== false, cloudPull:!!p.cloud_pull, lamp:p.lamp || { enabled:false, position:'top-center', language:'en', lines:true, foreman_items:true, ticker_rows:1, size:150, monitor:'' }, sectionsPct:p.sections_pct || pctDefaults(PCT_DEFAULT_SECTIONS), panesPct:p.panes_pct || pctDefaults(PCT_DEFAULT_PANES), defaults:p.defaults || null, notes:notes.length };
     if(p.panes && p.panes.length) PCT_PANES = p.panes;
     secReading = p.reading || { status:'missing', age_seconds:0 };
     secLine = p.snapshot_line || null;

@@ -125,7 +125,7 @@ func TestPageNoHorizontalScroll(t *testing.T) {
 }
 
 func TestPageVerticalScrollOnlyTwoPlaces(t *testing.T) {
-	allowed := map[string]bool{".fileview": true, ".boardframe": true}
+	allowed := map[string]bool{".fileview": true, ".boardframe": true, ".setbody": true}
 	found := map[string]bool{}
 	for _, r := range cssRules(t) {
 		if !overflowY.MatchString(r.Body) {

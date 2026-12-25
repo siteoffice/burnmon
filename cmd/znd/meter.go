@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"burnmon/internal/controls"
+	"burnmon/internal/fsutil"
 	"burnmon/internal/meter"
 	"burnmon/internal/settings"
 )
@@ -132,65 +133,73 @@ func runMeterWrite(stdout io.Writer, env meterEnv, d deps) int {
 	return exitOK
 }
 
-// meterChain is the key meter_chain of znd.json, or "". The key is read raw,
-// outside the settings table: the Herdr settings page offers no way to edit a
-// free command line, so install and uninstall are the only writers (chosen by
-// lane A, for the gate). A file that cannot be read gives no chain.
-func meterChain(env meterEnv) string {
-	file, exists, _ := settings.Locate(env.ExeDir, env.DataDir)
-	if !exists {
-		return ""
+// zndJSON is one read of znd.json: what is shown and what is written come from
+// the same bytes.
+type zndJSON struct {
+	path string
+	seen fsutil.Seen
+	obj  map[string]json.RawMessage // never nil
+}
+
+// readZndJSON reads znd.json by the rule of fsutil.ReadSettings.
+func readZndJSON(env meterEnv, emptyWait time.Duration) (zndJSON, error) {
+	file, _, _ := settings.Locate(env.ExeDir, env.DataDir)
+	z := zndJSON{path: file, obj: map[string]json.RawMessage{}}
+	data, seen, err := fsutil.ReadSettings(file, emptyWait)
+	if err != nil {
+		return z, err
 	}
-	obj, _, err := settings.ReadObject(file)
+	z.seen = seen
+	if seen.Exists {
+		err = json.Unmarshal(data, &z.obj)
+	}
+	return z, err
+}
+
+// chain is the key meter_chain, or "". The key is read raw, outside the settings
+// table: the Herdr settings page offers no way to edit a free command line, so
+// install and uninstall are the only writers (chosen by lane A, for the gate).
+func (z zndJSON) chain() string {
+	var s string
+	_ = json.Unmarshal(z.obj[meter.ChainKey], &s)
+	return strings.TrimSpace(s)
+}
+
+// meterChain is the chain for meter write, which shows its own line when znd.json
+// cannot be read. It does not wait for an empty file: a status line is on a clock.
+func meterChain(env meterEnv) string {
+	z, err := readZndJSON(env, 0)
 	if err != nil {
 		return ""
 	}
-	var s string
-	_ = json.Unmarshal(obj[meter.ChainKey], &s)
-	return strings.TrimSpace(s)
+	return z.chain()
 }
 
 // fileChange is one planned write.
 type fileChange struct {
-	path    string
-	old     []byte
-	next    []byte
-	existed bool
-}
-
-func readFileIf(path string) ([]byte, bool) {
-	b, err := os.ReadFile(path)
-	return b, err == nil
+	path string
+	seen fsutil.Seen
+	next []byte
 }
 
 // zndJSONChange plans the znd.json edit: set the chain, or remove the key when
-// chain is "". It returns nil when nothing changes. An error means the file is
-// not a JSON object, and nothing is written.
-func zndJSONChange(env meterEnv, chain string) (*fileChange, error) {
-	file, exists, _ := settings.Locate(env.ExeDir, env.DataDir)
-	obj := map[string]json.RawMessage{}
-	var old []byte
-	if exists {
-		var err error
-		if obj, old, err = settings.ReadObject(file); err != nil {
-			return nil, err
-		}
-	}
-	_, had := obj[meter.ChainKey]
+// chain is "". It returns nil when nothing changes.
+func zndJSONChange(z zndJSON, chain string) (*fileChange, error) {
+	_, had := z.obj[meter.ChainKey]
 	if chain == "" {
 		if !had {
 			return nil, nil
 		}
-		delete(obj, meter.ChainKey)
+		delete(z.obj, meter.ChainKey)
 	} else {
 		raw, _ := json.Marshal(chain)
-		obj[meter.ChainKey] = raw
+		z.obj[meter.ChainKey] = raw
 	}
-	next, err := json.MarshalIndent(obj, "", "  ")
+	next, err := json.MarshalIndent(z.obj, "", "  ")
 	if err != nil {
 		return nil, err
 	}
-	return &fileChange{path: file, old: old, next: append(next, '\n'), existed: exists}, nil
+	return &fileChange{path: z.path, seen: z.seen, next: append(next, '\n')}, nil
 }
 
 // runMeterInstall plans the change, prints it, and with --yes writes it after
@@ -223,7 +232,11 @@ func runMeterInstall(install bool, args []string, stdout, stderr io.Writer, env 
 		fmt.Fprintln(stderr, "refused: no Claude Code settings file is known here")
 		return exitRefused
 	}
-	oldClaude, claudeExists := readFileIf(claudeFile)
+	oldClaude, seenClaude, err := fsutil.ReadSettings(claudeFile, fsutil.EmptyWait)
+	if err != nil {
+		fmt.Fprintln(stderr, "refused: "+err.Error()+": fix it by hand, nothing is written")
+		return exitRefused
+	}
 	var changes []fileChange
 	var note string
 	if install {
@@ -237,7 +250,13 @@ func runMeterInstall(install bool, args []string, stdout, stderr io.Writer, env 
 			return exitOK
 		}
 		if chain != "" {
-			zc, err := zndJSONChange(env, chain)
+			z, err := readZndJSON(env, fsutil.EmptyWait)
+			if err != nil {
+				fmt.Fprintln(stderr, "refused: "+err.Error()+": fix it by hand, nothing is written")
+				return exitRefused
+			}
+			old := z.chain() // before the edit, which changes z
+			zc, err := zndJSONChange(z, chain)
 			if err != nil {
 				fmt.Fprintln(stderr, "refused: "+err.Error()+": fix it by hand, nothing is written")
 				return exitRefused
@@ -246,13 +265,20 @@ func runMeterInstall(install bool, args []string, stdout, stderr io.Writer, env 
 				changes = append(changes, *zc) // the chain is kept first: a failed second write leaves it harmless
 			}
 			note = fmt.Sprintf("# change: your status line command moves to %s in %s: %s", meter.ChainKey, zndFilePath(env), chain)
-			if old := meterChain(env); old != "" && old != chain {
+			if old != "" && old != chain {
 				note += fmt.Sprintf("\n# warning: %s holds the command of another install and is replaced, znd keeps one: %s", meter.ChainKey, old)
 			}
 		}
-		changes = append(changes, fileChange{path: claudeFile, old: oldClaude, next: next, existed: claudeExists})
+		changes = append(changes, fileChange{path: claudeFile, seen: seenClaude, next: next})
 	} else {
-		chain := meterChain(env)
+		// A chain that cannot be read is not "no chain": the status line would be
+		// removed and the user's command with it.
+		z, err := readZndJSON(env, fsutil.EmptyWait)
+		if err != nil {
+			fmt.Fprintln(stderr, "refused: "+err.Error()+": fix it by hand, nothing is written")
+			return exitRefused
+		}
+		chain := z.chain()
 		next, changed, err := meter.Uninstall(oldClaude, chain)
 		if err != nil {
 			fmt.Fprintln(stderr, "refused: "+err.Error())
@@ -262,8 +288,8 @@ func runMeterInstall(install bool, args []string, stdout, stderr io.Writer, env 
 			fmt.Fprintln(stdout, "the meter is not installed in "+claudeFile+"; nothing written")
 			return exitOK
 		}
-		changes = append(changes, fileChange{path: claudeFile, old: oldClaude, next: next, existed: claudeExists})
-		if zc, err := zndJSONChange(env, ""); err != nil {
+		changes = append(changes, fileChange{path: claudeFile, seen: seenClaude, next: next})
+		if zc, err := zndJSONChange(z, ""); err != nil {
 			fmt.Fprintln(stderr, "refused: "+err.Error()+": fix it by hand, nothing is written")
 			return exitRefused
 		} else if zc != nil {
@@ -300,7 +326,7 @@ func runMeterInstall(install bool, args []string, stdout, stderr io.Writer, env 
 	result := controls.AuditLine{Time: start.Time, Control: control, Target: claudeFile, Command: command}
 	code := exitOK
 	for _, c := range changes {
-		if err := writeSettings(c.path, c.old, c.next, c.existed); err != nil {
+		if err := writeSettings(c.path, c.seen, c.next); err != nil {
 			result.ExitCode, result.Refused = exitRefused, err.Error()
 			fmt.Fprintln(stderr, "refused: "+err.Error())
 			code = exitRefused

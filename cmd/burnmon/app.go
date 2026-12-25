@@ -339,12 +339,13 @@ type settingsPayload struct {
 	OutputCostFactor          float64 `json:"outputCostFactor"`
 	CalibratedOn              string  `json:"calibratedOn"`
 	Window                    string  `json:"window"`
-	CloudPull                 bool    `json:"cloudPull"`
+	// CloudPull is nil when the person did not touch the switch in this form.
+	CloudPull *bool `json:"cloudPull"`
 }
 
-// applySettings writes p to burnmon.json (preserving any other keys
-// already in that file, such as an unusual Prices override or the wsl_scan
-// / extra_sources fields), then updates the running config and seat in
+// applySettings writes p to burnmon.json in one save (preserving any other
+// keys already in that file, such as an unusual Prices override or the
+// wsl_scan / extra_sources fields), then updates the running config and seat in
 // memory. Cost is computed fresh from the config at Collect time, so
 // nothing needs invalidating here; the caller triggers the actual rebuild
 // afterward.
@@ -367,15 +368,18 @@ func (a *app) applySettings(p settingsPayload) error {
 		Window:                    p.Window,
 		YourSeat:                  p.YourSeat,
 	}
-	if err := pricing.WriteConfigKey(a.cfgPath, "subscription", sub); err != nil {
-		return err
+	// cloud_pull is written only for a switch the person changed: the other app
+	// writes the same key, and this form may show an older value.
+	values := map[string]any{"subscription": sub}
+	if p.CloudPull != nil {
+		values["cloud_pull"] = *p.CloudPull
 	}
-	if err := pricing.WriteConfigKey(a.cfgPath, "cloud_pull", p.CloudPull); err != nil {
+	if err := pricing.WriteConfigKeys(a.cfgPath, values); err != nil {
 		return err
 	}
 
 	a.cfg.Subscription = sub
-	a.cfg.CloudPull = p.CloudPull
+	a.cfg.CloudPull = pricing.ReadCloudPull(a.cfgPath)
 	if p.YourSeat == "Standard" || p.YourSeat == "Premium" {
 		a.seat = p.YourSeat
 	}
@@ -702,6 +706,7 @@ func (a *app) settingsModalHTML() string {
   if(saveBtn) saveBtn.onclick = function(){
     var num = function(id){ var v = parseFloat(document.getElementById(id).value); return isNaN(v) ? 0 : v; };
     var int = function(id){ var v = parseInt(document.getElementById(id).value, 10); return isNaN(v) ? 0 : v; };
+    var cloudBox = document.getElementById('cc_s_cloudPull');
     var payload = {
       yourSeat: document.getElementById('cc_s_yourSeat').value,
       monthlySubscriptionEUR: num('cc_s_subEUR'),
@@ -718,12 +723,14 @@ func (a *app) settingsModalHTML() string {
       outputCostFactor: num('cc_s_factor'),
       calibratedOn: document.getElementById('cc_s_calibratedOn').value,
       window: document.getElementById('cc_s_window').value,
-      cloudPull: document.getElementById('cc_s_cloudPull').checked
+      cloudPull: cloudBox.checked !== cloudBox.defaultChecked ? cloudBox.checked : null
     };
     saveBtn.disabled = true;
     saveBtn.textContent = 'Saving…';
     if(errEl) errEl.style.display = 'none';
     window.ccSaveSettings(payload).then(function(){
+      // The page stays when the rebuild fails: the saved value is the new default.
+      cloudBox.defaultChecked = cloudBox.checked;
       saveBtn.textContent = 'Rebuilding…';
       document.body.style.opacity = '.6';
     }).catch(function(err){

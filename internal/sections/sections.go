@@ -9,8 +9,7 @@ package sections
 
 import (
 	"encoding/json"
-	"os"
-	"path/filepath"
+	"fmt"
 
 	"burnmon/internal/fsutil"
 )
@@ -267,14 +266,38 @@ func migrateR8(plain bool, standard, plainSet map[string]bool) State {
 		SectionsPct: defaultPct(DefaultSectionsPct), PanesPct: defaultPct(DefaultPanesPct)}
 }
 
-// Load reads the state from the view file at path. A missing or unparsable
-// file gives Default. New keys win over R8 keys; an R8 list is migrated. A file
-// from the first R8 cut keeps its mode and takes the defaults for both lists,
-// since its single list belonged to no mode.
+// Load reads the state from the view file at path. A file that is missing or
+// cannot be read or parsed gives Default. New keys win over R8 keys; an R8 list
+// is migrated. A file from the first R8 cut keeps its mode and takes the
+// defaults for both lists, since its single list belonged to no mode.
 func Load(path string) State {
-	b, err := fsutil.ReadFileRetry(path)
+	st, _ := LoadErr(path)
+	return st
+}
+
+// LoadErr is Load with the reason a file gave Default: it cannot be read or
+// parsed. A missing file is no error.
+func LoadErr(path string) (State, error) {
+	b, seen, err := fsutil.ReadSettings(path, 0)
+	if err != nil || !seen.Exists {
+		return Default(), err
+	}
+	st, err := parse(b)
 	if err != nil {
-		return Default()
+		return st, fmt.Errorf("%s: %w", path, err)
+	}
+	return st, nil
+}
+
+// parse reads the content of a view file, one JSON object. An object with no
+// keys holds no choice and gives Default.
+func parse(b []byte) (State, error) {
+	var keys map[string]json.RawMessage
+	if err := json.Unmarshal(b, &keys); err != nil {
+		return Default(), err
+	}
+	if len(keys) == 0 {
+		return Default(), nil
 	}
 	var f struct {
 		Plain       bool                      `json:"plain_mode"`
@@ -287,8 +310,8 @@ func Load(path string) State {
 		SectionsPct map[string]map[string]int `json:"sections_pct"`
 		PanesPct    map[string]map[string]int `json:"panes_pct"`
 	}
-	if json.Unmarshal(b, &f) != nil {
-		return Default()
+	if err := json.Unmarshal(b, &f); err != nil {
+		return Default(), err
 	}
 	st := migrateR8(f.Plain, r8Fill(f.R8Std, false), r8Fill(f.R8Plain, true))
 	if f.Standard != nil {
@@ -309,7 +332,7 @@ func Load(path string) State {
 	if f.PanesPct != nil {
 		st.PanesPct = dropOldPanePct(f.PanesPct)
 	}
-	return st.Normalize()
+	return st.Normalize(), nil
 }
 
 // oldSessionsTick carries the tick of the old Sessions part over to the
@@ -360,49 +383,50 @@ func dropOldPanePct(m map[string]map[string]int) map[string]map[string]int {
 
 // Save writes the state into the view file at path and keeps every other key
 // in it (the theme). The R8 keys ("sections", "sections_standard",
-// "sections_plain") are removed. A file that cannot be parsed is replaced.
+// "sections_plain") are removed. A file that cannot be read or parsed is
+// refused, not replaced.
 func Save(path string, s State) error {
-	s = s.Normalize()
-	rest := map[string]json.RawMessage{}
-	if b, err := os.ReadFile(path); err == nil {
-		if json.Unmarshal(b, &rest) != nil || rest == nil {
-			rest = map[string]json.RawMessage{}
-		}
-	}
-	delete(rest, "sections")
-	delete(rest, "sections_standard")
-	delete(rest, "sections_plain")
-	// The saved drag heights of B7.1 are gone; an old file loses them here.
-	delete(rest, "heights_standard")
-	delete(rest, "heights_plain")
-	delete(rest, "heights")
-	var err error
-	if rest["plain_mode"], err = json.Marshal(s.Plain); err != nil {
-		return err
-	}
-	if rest["overall_scrollbar"], err = json.Marshal(s.Scrollbar); err != nil {
-		return err
-	}
-	if rest["parts_standard"], err = json.Marshal(s.Standard); err != nil {
-		return err
-	}
-	if rest["parts_plain"], err = json.Marshal(s.PlainSet); err != nil {
-		return err
-	}
-	if rest["controls"], err = json.Marshal(s.Controls); err != nil {
-		return err
-	}
-	for key, h := range map[string]map[string]map[string]int{"sections_pct": s.SectionsPct, "panes_pct": s.PanesPct} {
-		if rest[key], err = json.Marshal(h); err != nil {
+	return Update(path, func(State) (State, error) { return s, nil })
+}
+
+// Update loads the state from the view file, hands it to change and saves the
+// result as Save does, all under the lock of the file, so two programs that
+// switch different things both keep theirs. An error from change, or a file
+// with a value of the wrong type, writes nothing.
+func Update(path string, change func(State) (State, error)) error {
+	return fsutil.UpdateJSON(path, fsutil.Options{}, func(m map[string]json.RawMessage, _ bool) error {
+		b, err := json.Marshal(m)
+		if err != nil {
 			return err
 		}
-	}
-	b, err := json.MarshalIndent(rest, "", "  ")
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	return fsutil.WriteFileAtomic(path, b, 0o644)
+		cur, err := parse(b)
+		if err != nil {
+			return err
+		}
+		s, err := change(cur)
+		if err != nil {
+			return err
+		}
+		s = s.Normalize()
+		// The R8 keys and the saved drag heights of B7.1 are gone; an old file
+		// loses them here.
+		for _, key := range []string{"sections", "sections_standard", "sections_plain",
+			"heights_standard", "heights_plain", "heights"} {
+			delete(m, key)
+		}
+		for key, v := range map[string]any{
+			"plain_mode":        s.Plain,
+			"overall_scrollbar": s.Scrollbar,
+			"parts_standard":    s.Standard,
+			"parts_plain":       s.PlainSet,
+			"controls":          s.Controls,
+			"sections_pct":      s.SectionsPct,
+			"panes_pct":         s.PanesPct,
+		} {
+			if m[key], err = json.Marshal(v); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }

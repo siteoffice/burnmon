@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 
 	"burnmon/internal/controls"
+	"burnmon/internal/fsutil"
 	"burnmon/internal/pricing"
 	"burnmon/internal/sections"
 	"burnmon/internal/settings"
@@ -74,7 +75,7 @@ func LoadZndConfig(exeDir, dataDir string) (ZndConfig, error) {
 			return z, fmt.Errorf("%s: %w", p, err)
 		}
 		var raw ZndConfig
-		if err := json.Unmarshal(b, &raw); err != nil {
+		if err := json.Unmarshal(fsutil.TrimBOM(b), &raw); err != nil {
 			return z, fmt.Errorf("%s: %w", p, err)
 		}
 		// internal\settings holds the one table of allowed values.

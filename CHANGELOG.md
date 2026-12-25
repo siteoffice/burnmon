@@ -2,6 +2,17 @@
 
 Releases up to `v0.6.0` are described on the GitHub releases page.
 
+## Next version, not released
+
+- A mistake in a settings file no longer costs you the rest of that file. BurnMon, BurnMon Dev, the Control Centre and
+  `znd` refuse to save, leave the file as it is, and name the file and the place of the mistake.
+- BurnMon shows a window when it cannot read `burnmon.json`. Before, it stopped without a word. BurnMon Dev runs on with
+  the defaults and says so at the top of the page. The Settings page of the Control Centre says it too.
+- Two programs that save the same file at the same moment both keep their change.
+- Saving a seat price in BurnMon no longer turns off a cloud switch that you turned on in BurnMon Dev.
+- Each save keeps the version before it, next to the file, with `.prev` at the end of the name.
+- A settings file that starts with a byte order mark, as some Windows editors write it, is read everywhere.
+
 ## v0.7.0, 2026-12-22: the Herdr cockpit, Windows
 
 The first release with the Herdr cockpit: a layout, 14 mods, eight skins, 22 world scenes, `znd.exe`

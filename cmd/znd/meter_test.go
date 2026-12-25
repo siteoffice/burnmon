@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"burnmon/internal/controls"
+	"burnmon/internal/fsutil/settingstest"
+	"burnmon/internal/meter"
 )
 
 const meterMock = `{"session_id":"sess-1","cwd":"C:\\ZND\\p","workspace":{"project_dir":"C:\\ZND\\p"},"model":{"id":"m"},` +
@@ -356,4 +358,66 @@ func TestLiveReadsMeterFolder(t *testing.T) {
 	if !strings.Contains(out.String(), `"context_pct": 55`) || !strings.Contains(out.String(), `"project": "p"`) {
 		t.Fatalf("live document has no meter session:\n%s", out.String())
 	}
+}
+
+func TestMeterRefusesBadFiles(t *testing.T) {
+	installed := `{"statusLine":{"type":"command","command":"` + meter.Command + `"}}`
+	cases := []struct{ name, verb, file, claude, znd string }{
+		{"install, settings.json", "install", "claude", oldClaude, ""},
+		{"install, znd.json", "install", "znd", oldClaude, `{"a":"b"}`},
+		{"uninstall, settings.json", "uninstall", "claude", installed, ""},
+		{"uninstall, znd.json", "uninstall", "znd", installed, `{"meter_chain":"some chain"}`},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			r := newMeterRig(t)
+			path, valid := r.claude, c.claude
+			if c.file == "znd" {
+				path, valid = filepath.Join(r.data, "znd.json"), c.znd
+			}
+			settingstest.RefusesBadFiles(t, path, valid, func() error {
+				if c.file == "znd" {
+					r.write(r.claude, c.claude) // uninstall writes this one first
+				}
+				code, _, errs := r.run("meter", c.verb, "--yes")
+				return commandErr(t, code, errs)
+			})
+		})
+	}
+}
+
+// A byte order mark in znd.json must not lose the chain: uninstall would then
+// remove the status line and the only copy of the user's command.
+func TestMeterReadsAZndJSONWithAByteOrderMark(t *testing.T) {
+	const bom = "\xef\xbb\xbf"
+	installed := `{"statusLine":{"type":"command","command":"` + meter.Command + `"}}`
+	t.Run("uninstall gives the command back", func(t *testing.T) {
+		r := newMeterRig(t)
+		r.write(r.claude, installed)
+		r.write(filepath.Join(r.data, "znd.json"), bom+`{"meter_chain":"my own bar"}`)
+		if code, _, errs := r.run("meter", "uninstall", "--yes"); code != exitOK {
+			t.Fatalf("exit %d, stderr %q", code, errs)
+		}
+		if got := slurp(t, r.claude); !strings.Contains(got, "my own bar") {
+			t.Errorf("the command is lost:\n%s", got)
+		}
+	})
+	t.Run("install warns about the command it replaces", func(t *testing.T) {
+		r := newMeterRig(t)
+		r.write(r.claude, oldClaude)
+		r.write(filepath.Join(r.data, "znd.json"), bom+`{"meter_chain":"another install"}`)
+		code, out, errs := r.run("meter", "install", "--dry-run")
+		if code != exitOK || !strings.Contains(out, "# warning") || !strings.Contains(out, "another install") {
+			t.Errorf("exit %d, stderr %q, out:\n%s", code, errs, out)
+		}
+	})
+	t.Run("write runs the chain", func(t *testing.T) {
+		r := newMeterRig(t)
+		r.write(filepath.Join(r.data, "znd.json"), bom+`{"meter_chain":"some chain"}`)
+		r.stdin = meterMock
+		r.chain = func(chainCall) ([]byte, error) { return []byte("my own bar\n"), nil }
+		if code, out, _ := r.run("meter", "write"); code != exitOK || out != "my own bar\n" {
+			t.Errorf("code %d, out %q", code, out)
+		}
+	})
 }

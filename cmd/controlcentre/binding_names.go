@@ -10,6 +10,7 @@ var ccBindingNames = []string{
 	"ccBoard",
 	"ccSettingsGet",
 	"ccSettingsSet",
+	"ccSettingsNotes",
 	"ccSkin",
 	"ccSkinFollowSet",
 	"ccGitRead",

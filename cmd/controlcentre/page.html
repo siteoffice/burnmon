@@ -180,6 +180,8 @@ path.edge.rel{stroke:var(--accent);stroke-width:2;opacity:1}
 .plan .day .more{flex:none;font-family:var(--mono);font-size:10px;color:var(--muted);white-space:nowrap;cursor:default}
 
 /* settings */
+/* the rows of the Settings page scroll in their own box, below the Save bar and the warnings */
+.setbody{flex:1 1 auto;min-height:0;overflow-x:hidden;overflow-y:auto;display:flex;flex-direction:column}
 .setrow{display:flex;flex:none;align-items:center;justify-content:space-between;gap:16px;min-height:52px;border-bottom:1px solid var(--line-soft)}
 .setrow .lb{display:flex;flex-direction:column;min-width:0;font-weight:600}
 .setrow .hp{color:var(--muted);font-size:12px;font-weight:400}
@@ -316,6 +318,7 @@ var api = {
   board: function(p){ return ccBoard(p) },
   settingsGet: function(){ return ccSettingsGet() },
   settingsSet: function(s){ return ccSettingsSet(s) },
+  settingsNotes: function(){ return ccSettingsNotes() },
   comment: function(r){ return ccComment(r) },
   preview: function(r){ return ccPreview(r) },
   run: function(t){ return ccRun(t) },
@@ -1829,7 +1832,7 @@ var api = {
     }));
     a.appendChild(btn('', 'Keep editing', function() { box.remove(); }));
     box.appendChild(a);
-    pane.insertBefore(box, pane.children[1] || null);
+    pane.insertBefore(box, pane.querySelector('.setbody'));
   }
 
   // settingsBar: the one Save and one Discard of the page with the state line beside them. It comes first in the
@@ -1847,11 +1850,30 @@ var api = {
     return bar;
   }
 
+  // settingsNoteRows: one warning line per settings file with a mistake, at the top of the Settings page.
+  function settingsNoteRows() {
+    var seq = drawSeq;
+    Promise.resolve(api.settingsNotes()).then(function(notes) {
+      if (seq !== drawSeq) return;
+      var top = pane.firstChild;
+      (notes || []).forEach(function(n) {
+        var line = h('p', 'rootline warn', n);
+        line.setAttribute('role', 'alert');
+        pane.insertBefore(line, top);
+      });
+    }, function(e) { fail('Could not check the settings files', e); });
+  }
+
+  var setBody = null; // the scrolling box of the setting rows, made by pageSettings
+
   function pageSettings() {
     heldInit();
     lead.textContent = state.root === '' ? 'Settings. No folder is chosen yet.' :
       'Settings. Every setting of the app lives on this page.';
     pane.appendChild(settingsBar());
+    settingsNoteRows();
+    setBody = h('div', 'setbody');
+    pane.appendChild(setBody);
     function row(key, label, help, opts) {
       var r = h('div', 'setrow'), lb = h('span', 'lb', label);
       lb.appendChild(h('span', 'hp', help));
@@ -1866,7 +1888,7 @@ var api = {
       });
       heldSegs.push([key, group]);
       r.appendChild(s);
-      pane.appendChild(r);
+      setBody.appendChild(r);
     }
     row('width', 'Screen use', 'How much of the screen width the app takes.', [[60, '60%'], [80, '80%'], [100, '100%']]);
     row('menu', 'Menu', 'Icons with text, or icons only.', [['text', 'Icons and text'], ['icons', 'Icons only']]);
@@ -1875,13 +1897,13 @@ var api = {
     weeksLine.id = 'planweeksline';
     weeksLine.hidden = planWeeksSt.note === '';
     weeksLine.title = planWeeksSt.note;
-    pane.appendChild(weeksLine);
+    setBody.appendChild(weeksLine);
     row('theme', 'Theme', 'Also at the top right of every page.', [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']]);
     row('skin_follow', 'ZND skin', 'Takes the colours of the current skin from Herdr, or keeps this app\'s own look.',
       [[true, 'Follow'], [false, 'Opt out']]);
     var skinLine = h('p', 'rootline', skinSt.line);
     skinLine.id = 'skinline';
-    pane.appendChild(skinLine);
+    setBody.appendChild(skinLine);
     row('git_read', 'Git reading', 'Off reads no repo. Local runs git. GitHub also runs gh (needs network). The same setting as in Herdr.',
       [['off', 'Off'], ['local', 'Local git only'], ['github', 'Git and GitHub']]);
     row('panel', 'Right panel width', 'Or drag the panel edge; a double-click on the edge goes back to this width.',
@@ -1906,8 +1928,8 @@ var api = {
     r.appendChild(lb);
     var box = h('div', 'ctlsw'), line = h('div', 'rootline');
     r.appendChild(box);
-    pane.appendChild(r);
-    pane.appendChild(line);
+    setBody.appendChild(r);
+    setBody.appendChild(line);
     function draw(v) {
       if (seq !== drawSeq) return;
       box.textContent = '';
@@ -1955,9 +1977,9 @@ var api = {
     f.appendChild(inp);
     f.appendChild(browse);
     r.appendChild(f);
-    pane.appendChild(r);
+    setBody.appendChild(r);
     var line = h('p', 'rootline', 'Reading the root.');
-    pane.appendChild(line);
+    setBody.appendChild(line);
     function say(text, warn) {
       line.textContent = text;
       line.className = 'rootline' + (warn ? ' warn' : '');

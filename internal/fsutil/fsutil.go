@@ -36,6 +36,12 @@ func ReadFileRetry(path string) ([]byte, error) {
 // the indexer can hold the file for a few hundred milliseconds. The temp file
 // is removed on any failure.
 func WriteFileAtomic(path string, data []byte, perm os.FileMode) error {
+	return writeFileAtomic(path, data, perm, nil)
+}
+
+// writeFileAtomic is WriteFileAtomic with a check: before, when set, runs in
+// front of every rename try, and an error from it ends the write.
+func writeFileAtomic(path string, data []byte, perm os.FileMode, before func() error) error {
 	tmp, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+"-*.tmp")
 	if err != nil {
 		return err
@@ -56,6 +62,12 @@ func WriteFileAtomic(path string, data []byte, perm os.FileMode) error {
 	}
 	var rerr error
 	for i := 0; i < 20; i++ {
+		if before != nil {
+			if err := before(); err != nil {
+				os.Remove(tmpName)
+				return err
+			}
+		}
 		if rerr = os.Rename(tmpName, path); rerr == nil {
 			return nil
 		}
