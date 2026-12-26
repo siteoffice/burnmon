@@ -12,6 +12,8 @@ Releases up to `v0.6.0` are described on the GitHub releases page.
 - Saving a seat price in BurnMon no longer turns off a cloud switch that you turned on in BurnMon Dev.
 - Each save keeps the version before it, next to the file, with `.prev` at the end of the name.
 - A settings file that starts with a byte order mark, as some Windows editors write it, is read everywhere.
+- BurnMon Dev started from a Windows Terminal can use its controls. Before, they stayed off with "ancestor chain
+  unverified", because Windows does not let a normal user open the system processes above the terminal.
 
 ## v0.7.0, 2026-12-22: the Herdr cockpit, Windows
 

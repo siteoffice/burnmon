@@ -120,10 +120,13 @@ func resolveReal(p string) (string, bool) {
 	return r, true
 }
 
+// creationTime reads the start time of a process. A normal user cannot open
+// the system processes above a Windows Terminal (svchost.exe, services.exe),
+// so when the open fails the time comes from the system process table.
 func creationTime(pid uint32) (time.Time, bool) {
 	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
 	if err != nil {
-		return time.Time{}, false
+		return tableCreationTime(pid)
 	}
 	defer windows.CloseHandle(h)
 	var c, e, k, u windows.Filetime
@@ -131,6 +134,41 @@ func creationTime(pid uint32) (time.Time, bool) {
 		return time.Time{}, false
 	}
 	return time.Unix(0, c.Nanoseconds()), true
+}
+
+// tableCreationTime reads the start time from the system process table, which
+// needs no handle to the process. It is the same clock value GetProcessTimes
+// returns. Any failure, or a pid that is not in the table, returns false.
+func tableCreationTime(pid uint32) (time.Time, bool) {
+	size := uint32(1 << 20)
+	// The table can grow between two calls, so a few tries with extra room.
+	for try := 0; try < 5; try++ {
+		buf := make([]byte, size)
+		var need uint32
+		err := windows.NtQuerySystemInformation(windows.SystemProcessInformation, unsafe.Pointer(&buf[0]), size, &need)
+		if errors.Is(err, windows.STATUS_INFO_LENGTH_MISMATCH) {
+			size = max(need, size) + 1<<18
+			continue
+		}
+		if err != nil {
+			return time.Time{}, false
+		}
+		for off := uint32(0); ; {
+			p := (*windows.SYSTEM_PROCESS_INFORMATION)(unsafe.Pointer(&buf[off]))
+			if uint32(p.UniqueProcessID) == pid {
+				if p.CreateTime <= 0 {
+					return time.Time{}, false
+				}
+				ft := windows.Filetime{LowDateTime: uint32(p.CreateTime), HighDateTime: uint32(p.CreateTime >> 32)}
+				return time.Unix(0, ft.Nanoseconds()), true
+			}
+			if p.NextEntryOffset == 0 {
+				return time.Time{}, false
+			}
+			off += p.NextEntryOffset
+		}
+	}
+	return time.Time{}, false
 }
 
 // procInfo is one row of the toolhelp process table.
