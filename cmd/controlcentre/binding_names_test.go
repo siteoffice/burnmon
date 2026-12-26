@@ -16,8 +16,8 @@ func TestCCBindingNamesMatchPage(t *testing.T) {
 	// 21 since SK.3 (2026-12-06): ccSkin and ccSkinFollowSet, the ZND skin.
 	// 23 since B26.4 (2026-12-09): ccGitRead and ccGitReadSet, the Git reading row.
 	// 25 since B23.2 (2026-12-11): ccPlanWeeks and ccPlanWeeksSet, the Planning horizon row.
-	if len(ccBindingNames) != 25 {
-		t.Fatalf("ccBindingNames has %d names, want 25", len(ccBindingNames))
+	if len(ccBindingNames) != 26 {
+		t.Fatalf("ccBindingNames has %d names, want 26", len(ccBindingNames))
 	}
 	seen := map[string]bool{}
 	for _, n := range ccBindingNames {

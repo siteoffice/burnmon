@@ -8,6 +8,7 @@ package settings
 import (
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"burnmon/internal/controls"
+	"burnmon/internal/fsutil"
 )
 
 // FileName is the settings file, next to the znd exe or in the BurnMon data folder.
@@ -193,20 +195,22 @@ func LocateFile(name, exeDir, dataDir string) (file string, exists bool, second 
 	return found[0], true, found[1]
 }
 
-// ReadObject reads a settings file as a JSON object. An error names the file.
+// ReadObject reads a settings file as a JSON object, by the rule of
+// fsutil.ReadSettings; it also returns the bytes of the file as they are. An
+// error names the file and wraps fs.ErrNotExist when there is none.
 func ReadObject(path string) (map[string]json.RawMessage, []byte, error) {
-	b, err := os.ReadFile(path)
+	data, seen, err := fsutil.ReadSettings(path, 0)
 	if err != nil {
-		return nil, nil, fmt.Errorf("%s: %w", path, err)
+		return nil, seen.Raw, err
+	}
+	if !seen.Exists {
+		return nil, nil, fmt.Errorf("%s: %w", path, fs.ErrNotExist)
 	}
 	var obj map[string]json.RawMessage
-	if err := json.Unmarshal(b, &obj); err != nil || obj == nil {
-		if err == nil {
-			err = fmt.Errorf("not a JSON object")
-		}
-		return nil, b, fmt.Errorf("%s: %w", path, err)
+	if err := json.Unmarshal(data, &obj); err != nil {
+		return nil, seen.Raw, fmt.Errorf("%s: %w", path, err)
 	}
-	return obj, b, nil
+	return obj, seen.Raw, nil
 }
 
 // Show reads the settings for znd settings show. catalogPath is the Herdr app

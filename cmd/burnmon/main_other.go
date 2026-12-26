@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"burnmon/internal/adapter/codex"
+	"burnmon/internal/fatalbox"
 	"burnmon/internal/pricing"
 	"burnmon/internal/scan"
 	"burnmon/internal/store"
@@ -60,6 +61,7 @@ func main() {
 	cfg, err := pricing.Load(cfgFile)
 	if err != nil {
 		log.Println("config error:", err)
+		fatalbox.Show("BurnMon", fatalbox.ConfigMessage("BurnMon", err))
 		return
 	}
 	if cfgFile != "" {

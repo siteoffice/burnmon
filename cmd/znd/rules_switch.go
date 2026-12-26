@@ -10,10 +10,12 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
 	"burnmon/internal/controls"
+	"burnmon/internal/fsutil"
 	"burnmon/internal/rules"
 )
 
@@ -81,7 +83,7 @@ func runRulesSwitch(verb string, args []string, stdout, stderr io.Writer, d deps
 	}
 	rec, err := rules.ReadDisabled(env.DataDir)
 	if err != nil {
-		fmt.Fprintf(stderr, "refused: %s cannot be read as JSON: fix it by hand, nothing is written\n", recFile)
+		fmt.Fprintf(stderr, "refused: %v: nothing is written\n", err)
 		return exitRefused
 	}
 	entry, isOff := rec.Rules[id]
@@ -95,12 +97,16 @@ func runRulesSwitch(verb string, args []string, stdout, stderr io.Writer, d deps
 	}
 
 	file := filepath.Join(env.ClaudeDir, "settings.json")
-	old, existed := readFileIf(file)
+	old, seen, err := fsutil.ReadSettings(file, fsutil.EmptyWait)
+	if err != nil {
+		fmt.Fprintln(stderr, "refused: "+err.Error()+": fix it by hand, nothing is written")
+		return exitRefused
+	}
 	top := map[string]json.RawMessage{}
-	if existed && strings.TrimSpace(string(old)) != "" {
+	if seen.Exists {
 		if err := json.Unmarshal(old, &top); err != nil {
-			fmt.Fprintf(stderr, "refused: %s is not valid JSON: fix it by hand, nothing is written\n", file)
-			return exitRefused
+			fmt.Fprintln(stderr, err)
+			return exitFailed
 		}
 	}
 	hooks, events, ok := readHooks(top)
@@ -140,7 +146,7 @@ func runRulesSwitch(verb string, args []string, stdout, stderr io.Writer, d deps
 			fmt.Fprintln(stderr, err)
 			return exitFailed
 		}
-		if existed && sumHex(old) == entry.AfterSHA256 {
+		if seen.Exists && sumHex(old) == entry.AfterSHA256 {
 			note = "the settings file is as Disable left it: the hook entries go back at their place and the layout of the file may differ"
 		} else {
 			note = "the settings file changed since Disable: the hook entries go back at their place and the layout of the file may differ"
@@ -178,7 +184,7 @@ func runRulesSwitch(verb string, args []string, stdout, stderr io.Writer, d deps
 	}
 	result := controls.AuditLine{Time: start.Time, Control: control, Target: file, Command: command}
 	code := exitOK
-	if err := applyRuleSwitch(verb, id, rec, entry, recFile, file, old, next, existed); err != nil {
+	if err := applyRuleSwitch(verb, id, entry, recFile, file, seen, next); err != nil {
 		result.ExitCode, result.Refused = exitRefused, err.Error()
 		fmt.Fprintln(stderr, "refused: "+err.Error())
 		code = exitRefused
@@ -196,47 +202,99 @@ func runRulesSwitch(verb string, args []string, stdout, stderr io.Writer, d deps
 // applyRuleSwitch writes the two files. Disable writes the record first, so a hook taken out of the
 // settings file is never without a record; a settings write that fails takes the record entry out again.
 // Enable writes the settings first and takes the entry out of the record after.
-func applyRuleSwitch(verb, id string, rec rules.DisabledDoc, entry rules.DisabledEntry, recFile, file string, old, next []byte, existed bool) error {
-	if rec.Rules == nil {
-		rec.Rules = map[string]rules.DisabledEntry{}
-	}
+func applyRuleSwitch(verb, id string, entry rules.DisabledEntry, recFile, file string, seen fsutil.Seen, next []byte) error {
 	if verb == "disable" {
-		rec.Rules[id] = entry
-		if err := writeRuleRecord(recFile, rec); err != nil {
+		if err := setRuleRecord(recFile, id, entry); err != nil {
 			return err
 		}
-		if err := writeSettings(file, old, next, existed); err != nil {
-			delete(rec.Rules, id)
-			writeRuleRecord(recFile, rec)
+		if err := writeSettings(file, seen, next); err != nil {
+			// Best effort: the error of the settings file is the one to report.
+			_ = dropRuleRecord(recFile, id)
 			return err
 		}
 		return nil
 	}
-	if err := writeSettings(file, old, next, existed); err != nil {
+	if err := writeSettings(file, seen, next); err != nil {
 		return err
 	}
-	delete(rec.Rules, id)
-	if err := writeRuleRecord(recFile, rec); err != nil {
+	if err := dropRuleRecord(recFile, id); err != nil {
 		return fmt.Errorf("the hook is back in %s, but %s could not be updated (%v): take the entry for %s out by hand", file, recFile, err, id)
 	}
 	return nil
 }
 
-func writeRuleRecord(path string, rec rules.DisabledDoc) error {
-	rec.Schema = rules.DisabledSchema
-	b, err := json.MarshalIndent(rec, "", "  ")
-	if err != nil {
-		return err
+// setRuleRecord adds the entry of one rule to the record. It refuses when the rule
+// has one already: that one holds the hooks another run took out.
+func setRuleRecord(path, id string, entry rules.DisabledEntry) error {
+	return changeRuleRecord(path, func(all map[string]json.RawMessage) error {
+		if _, there := all[id]; there {
+			return fmt.Errorf("rule %s is already off", id)
+		}
+		raw, err := json.Marshal(entry)
+		if err != nil {
+			return err
+		}
+		all[id] = raw
+		return nil
+	})
+}
+
+// dropRuleRecord takes the entry of one rule out of the record.
+func dropRuleRecord(path, id string) error {
+	return changeRuleRecord(path, func(all map[string]json.RawMessage) error {
+		delete(all, id)
+		return nil
+	})
+}
+
+// changeRuleRecord changes the entries of the record under its lock. The entries
+// stay raw, so an entry nobody touched keeps what it holds, except a "before"
+// field: an old record kept a copy of the settings file there, secrets included.
+// The save that strips it keeps no .prev, which would hold that copy still.
+func changeRuleRecord(path string, change func(all map[string]json.RawMessage) error) error {
+	stripped := false
+	err := fsutil.UpdateJSON(path, fsutil.Options{}, func(doc map[string]json.RawMessage, _ bool) error {
+		all := map[string]json.RawMessage{}
+		if raw, has := doc["rules"]; has {
+			if err := json.Unmarshal(raw, &all); err != nil {
+				return err
+			}
+			if all == nil {
+				all = map[string]json.RawMessage{}
+			}
+		}
+		if err := change(all); err != nil {
+			return err
+		}
+		for id, raw := range all {
+			var fields map[string]json.RawMessage
+			if json.Unmarshal(raw, &fields) != nil {
+				continue
+			}
+			if _, has := fields["before"]; !has {
+				continue
+			}
+			delete(fields, "before")
+			stripped = true
+			b, err := json.Marshal(fields)
+			if err != nil {
+				return err
+			}
+			all[id] = b
+		}
+		rawRules, err := json.Marshal(all)
+		if err != nil {
+			return err
+		}
+		doc["rules"] = rawRules
+		doc["schema"] = json.RawMessage(strconv.Itoa(rules.DisabledSchema))
+		return nil
+	})
+	if err == nil && stripped {
+		// Best effort: the record is saved, so an error here must not undo the switch.
+		_ = os.Remove(path + ".prev")
 	}
-	b = append(b, '\n')
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	return err
 }
 
 // byHandText is the refusal for a rule that Herdr does not switch. It always says "switch by hand" and

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"burnmon/internal/fsutil/settingstest"
 	"burnmon/internal/skills"
 )
 
@@ -160,5 +161,32 @@ func TestSkillsSwitchUnknownSkillAndBrokenFileChangeNothing(t *testing.T) {
 	}
 	if bad.settingsText(t) != `{not json` {
 		t.Error("a broken file was rewritten")
+	}
+}
+
+func TestSkillsSwitchRefusesBadFiles(t *testing.T) {
+	r := newSwitchRig(t, switchSettings)
+	settingstest.RefusesBadFiles(t, filepath.Join(r.claude, "settings.json"), switchSettings, func() error {
+		code, _, errs := runSkillsCmd(r.d, "disable", "graphify", "--yes")
+		return commandErr(t, code, errs)
+	})
+}
+
+func TestUnreadableClaudeSettingsIsNotMissing(t *testing.T) {
+	r := newSwitchRig(t, switchSettings)
+	p := filepath.Join(r.claude, "settings.json")
+	restore := settingstest.MakeUnreadable(t, p)
+	code, _, errs := runSkillsCmd(r.d, "disable", "graphify", "--yes")
+	restore()
+	if code != exitRefused || !strings.Contains(errs, "cannot be read") {
+		t.Errorf("exit %d, stderr %q", code, errs)
+	}
+	if r.settingsText(t) != switchSettings {
+		t.Error("the file changed")
+	}
+	for _, f := range []string{r.audit, p + ".prev"} {
+		if _, err := os.Stat(f); err == nil {
+			t.Errorf("%s was written", f)
+		}
 	}
 }

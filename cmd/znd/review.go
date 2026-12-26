@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"burnmon/internal/centre"
+	"burnmon/internal/fsutil"
 )
 
 const reviewUsage = "usage: znd review show --json --cwd <repo> --pr <n|current>\n" +
@@ -470,7 +471,7 @@ func readReportDirs(dir string) []string {
 	var z struct {
 		Dirs []string `json:"review_report_dirs"`
 	}
-	if json.Unmarshal(b, &z) != nil {
+	if json.Unmarshal(fsutil.TrimBOM(b), &z) != nil {
 		return nil
 	}
 	return z.Dirs

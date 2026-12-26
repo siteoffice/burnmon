@@ -3,7 +3,11 @@
 // file it reads is the snapshot.
 package lamp
 
-import "encoding/json"
+import (
+	"encoding/json"
+
+	"burnmon/internal/fsutil"
+)
 
 // Settings are the twelve lamp keys of burnmon-dev.json.
 type Settings struct {
@@ -63,7 +67,7 @@ func DefaultSettings() Settings {
 func ParseSettings(b []byte) Settings {
 	s := DefaultSettings()
 	var raw map[string]json.RawMessage
-	if json.Unmarshal(b, &raw) != nil {
+	if json.Unmarshal(fsutil.TrimBOM(b), &raw) != nil {
 		return s
 	}
 	for k, v := range raw {

@@ -2,37 +2,35 @@ package pricing
 
 import (
 	"encoding/json"
+	"maps"
 	"os"
-	"path/filepath"
+
+	"burnmon/internal/fsutil"
 )
 
 // WriteConfigKey merges value into the named key of the JSON file at path,
-// leaving every other key exactly as it was. A missing or unreadable file is
-// treated as empty: very likely the first save from a window. Written via a
-// .tmp file plus rename, so a crash mid-write never corrupts the real file.
-// Both apps use it, so a setting saved in one is the same bytes as in the other.
+// leaving every other key exactly as it was. Both apps use it, so a setting
+// saved in one is the same bytes as in the other.
 func WriteConfigKey(path, key string, value interface{}) error {
-	raw := map[string]json.RawMessage{}
-	if b, err := os.ReadFile(path); err == nil {
-		_ = json.Unmarshal(b, &raw)
+	return WriteConfigKeys(path, map[string]any{key: value})
+}
+
+// WriteConfigKeys is WriteConfigKey for several keys, in one save. A missing
+// file is made; a file that cannot be read or parsed is refused and left as it
+// is (fsutil.UpdateJSON).
+func WriteConfigKeys(path string, values map[string]any) error {
+	raw := make(map[string]json.RawMessage, len(values))
+	for key, value := range values {
+		b, err := json.Marshal(value)
+		if err != nil {
+			return err
+		}
+		raw[key] = b
 	}
-	valBytes, err := json.MarshalIndent(value, "", "  ")
-	if err != nil {
-		return err
-	}
-	raw[key] = valBytes
-	out, err := json.MarshalIndent(raw, "", "  ")
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, out, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	return fsutil.UpdateJSON(path, fsutil.Options{}, func(m map[string]json.RawMessage, _ bool) error {
+		maps.Copy(m, raw)
+		return nil
+	})
 }
 
 // ReadCloudPull reads only the cloud_pull switch from the file at path, so an
@@ -46,7 +44,7 @@ func ReadCloudPull(path string) bool {
 	var v struct {
 		CloudPull bool `json:"cloud_pull"`
 	}
-	if json.Unmarshal(b, &v) != nil {
+	if json.Unmarshal(fsutil.TrimBOM(b), &v) != nil {
 		return false
 	}
 	return v.CloudPull

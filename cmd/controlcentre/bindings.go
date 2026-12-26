@@ -5,12 +5,14 @@ package main
 import (
 	"crypto/rand"
 	"errors"
+	"io/fs"
 	"log"
 	"sync"
 	"time"
 
 	"burnmon/internal/centre"
 	"burnmon/internal/controls"
+	"burnmon/internal/pricing"
 	"burnmon/internal/uistyle"
 	"burnmon/internal/winbind"
 )
@@ -91,6 +93,10 @@ func bindAll(e bindEnv) {
 	bind("ccSettingsSet", func(s centre.Settings) (centre.Settings, error) {
 		return settingsSet(e, s)
 	})
+	// ccSettingsNotes: the settings files with a mistake, for the Settings page.
+	bind("ccSettingsNotes", func() []string {
+		return settingsNotes(e)
+	})
 	// ccSkin: the ZND skin state the page applies (CSS, light or dark, the settings line), read at
 	// start and every 5 s. ccSkinFollowSet: the Settings page's opt out, written to znd.json (skin.go).
 	bind("ccSkin", func() uistyle.SkinState {
@@ -163,19 +169,35 @@ func bindAll(e bindEnv) {
 }
 
 // settingsSet is the ccSettingsSet handler: it keeps the current Root,
-// normalizes, saves to e.settingsPath and returns the saved value.
+// normalizes, writes what differs from the box to e.settingsPath and returns
+// the settings the file holds then.
 func settingsSet(e bindEnv, s centre.Settings) (centre.Settings, error) {
 	cur := e.settings.get()
 	s.Root = cur.Root
 	// The horizon lives in znd.json now (ccPlanWeeksSet). The old weeks stays as it was, so the
 	// migration read still finds it while znd.json has no plan_weeks.
 	s.Weeks = cur.Weeks
-	s = s.Normalized()
-	if err := centre.SaveSettings(e.settingsPath, s); err != nil {
+	saved, err := centre.SaveSettingsChange(e.settingsPath, cur, s.Normalized())
+	if err != nil {
 		return e.settings.get(), err
 	}
-	e.settings.set(s)
-	return s, nil
+	e.settings.set(saved)
+	return saved, nil
+}
+
+// settingsNotes is one line per settings file that does not load, empty (never
+// nil) when both do: controlcentre.json, and the burnmon.json the controls read.
+func settingsNotes(e bindEnv) []string {
+	notes := []string{}
+	if err := centre.SettingsProblem(e.settingsPath); err != nil {
+		notes = append(notes, err.Error()+". Save is refused until the file is right")
+	}
+	path := pricing.FindConfig(e.exeDir, e.dataDir)
+	if _, err := pricing.Load(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		notes = append(notes, err.Error()+". The Control Centre starts with the defaults while the file is wrong: "+
+			"correct it, then start the Control Centre again")
+	}
+	return notes
 }
 
 // runBinding is the ccRun handler. A refusal comes back as a view with a nil

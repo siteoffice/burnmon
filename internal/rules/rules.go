@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"burnmon/internal/fsutil"
 	"burnmon/internal/settings"
 )
 
@@ -278,7 +279,7 @@ func readUser(path string) ([]ruleFile, error) {
 	var doc struct {
 		Rules []ruleFile `json:"rules"`
 	}
-	if err := json.Unmarshal(b, &doc); err != nil {
+	if err := json.Unmarshal(fsutil.TrimBOM(b), &doc); err != nil {
 		return nil, err
 	}
 	return doc.Rules, nil
@@ -302,6 +303,7 @@ func (c *cache) read(path string) []byte {
 		return b
 	}
 	b, _ := os.ReadFile(path)
+	b = fsutil.TrimBOM(b)
 	c.files[path] = b
 	return b
 }

@@ -41,6 +41,8 @@ type sectionsPayload struct {
 	// CloudPull is the saved cloud_pull for the gear's "Read Cowork (Cloud)
 	// sessions" switch, read from burnmon.json by the bdevSections binding.
 	CloudPull bool `json:"cloud_pull"`
+	// ConfigNotes is one line per settings file with a mistake, never null.
+	ConfigNotes []string `json:"config_notes"`
 	// Lamp is the saved lamp keys for the gear's Lamp group, filled by the
 	// bdevSections binding.
 	Lamp lampGearPayload `json:"lamp"`
@@ -142,6 +144,7 @@ func sectionsPayloadWith(dataDir, snapPath string, now time.Time, avail func() c
 	dc := loadDevConfig(dataDir)
 	p := sectionsPayload{
 		State:        st,
+		ConfigNotes:  []string{},
 		Mode:         st.Mode(),
 		Parts:        st.Current(),
 		Groups:       sections.Groups,
@@ -192,46 +195,52 @@ func snapshotStamp(path string) string {
 // applySectionsChange validates a change from the page and saves it. A change
 // it does not understand is refused and the file is left as it was.
 func applySectionsChange(dataDir string, c sectionsChange) error {
-	cur := loadSections(dataDir)
+	return sections.Update(viewStatePath(dataDir), func(cur sections.State) (sections.State, error) {
+		return changedSections(cur, c)
+	})
+}
+
+// changedSections is cur with the change applied.
+func changedSections(cur sections.State, c sectionsChange) (sections.State, error) {
 	hasPart := c.Mode != "" || c.Section != "" || c.On != nil || c.Control != "" || c.Pct != nil || c.Layout != nil
 	switch {
 	case c.Layout != nil:
 		if c.Plain != nil || c.Scrollbar != nil || c.Mode != "" || c.Section != "" || c.On != nil || c.Control != "" || c.Pct != nil {
-			return fmt.Errorf("layout is a change of its own")
+			return cur, fmt.Errorf("layout is a change of its own")
 		}
 		next, err := cur.WithLayout(*c.Layout)
 		if err != nil {
-			return err
+			return cur, err
 		}
-		return saveSections(dataDir, next)
+		return next, nil
 	case c.Plain != nil && c.Scrollbar == nil && !hasPart:
-		return saveSections(dataDir, cur.WithPlain(*c.Plain))
+		return cur.WithPlain(*c.Plain), nil
 	case c.Scrollbar != nil && c.Plain == nil && !hasPart:
-		return saveSections(dataDir, cur.WithScrollbar(*c.Scrollbar))
+		return cur.WithScrollbar(*c.Scrollbar), nil
 	case c.Plain == nil && c.Scrollbar == nil && c.Control == "" && c.Pct == nil && c.Mode != "" && c.Section != "" && c.On != nil:
 		if c.Mode != sections.ModeStandard && c.Mode != sections.ModePlain {
-			return fmt.Errorf("mode %q is not standard or plain", c.Mode)
+			return cur, fmt.Errorf("mode %q is not standard or plain", c.Mode)
 		}
 		for _, id := range sections.IDs {
 			if id == c.Section {
-				return saveSections(dataDir, cur.With(c.Mode, id, *c.On))
+				return cur.With(c.Mode, id, *c.On), nil
 			}
 		}
-		return fmt.Errorf("part %q is not known", c.Section)
+		return cur, fmt.Errorf("part %q is not known", c.Section)
 	case c.Plain == nil && c.Scrollbar == nil && c.Mode == "" && c.Section == "" && c.Pct == nil && c.Control != "" && c.On != nil:
 		for _, id := range sections.ControlIDs {
 			if id == c.Control {
-				return saveSections(dataDir, cur.WithControl(id, *c.On))
+				return cur.WithControl(id, *c.On), nil
 			}
 		}
-		return fmt.Errorf("control %q is not known", c.Control)
+		return cur, fmt.Errorf("control %q is not known", c.Control)
 	case c.Pct != nil && c.Plain == nil && c.Scrollbar == nil && c.Mode == "" && c.Section == "" && c.On == nil && c.Control == "":
 		if len(c.Pct) == 0 {
-			return fmt.Errorf("pct names no mode")
+			return cur, fmt.Errorf("pct names no mode")
 		}
 		for mode := range c.Pct {
 			if mode != sections.ModeStandard && mode != sections.ModePlain {
-				return fmt.Errorf("mode %q is not standard or plain", mode)
+				return cur, fmt.Errorf("mode %q is not standard or plain", mode)
 			}
 		}
 		next := cur
@@ -241,11 +250,11 @@ func applySectionsChange(dataDir string, c sectionsChange) error {
 				continue
 			}
 			if err := cur.CheckPct(mode, m.Sections, m.Panes); err != nil {
-				return fmt.Errorf("%s: %w", mode, err)
+				return cur, fmt.Errorf("%s: %w", mode, err)
 			}
 			next = next.WithPct(mode, m.Sections, m.Panes)
 		}
-		return saveSections(dataDir, next)
+		return next, nil
 	}
-	return fmt.Errorf("sections change needs plain, scrollbar, control with on, mode with section and on, pct or layout")
+	return cur, fmt.Errorf("sections change needs plain, scrollbar, control with on, mode with section and on, pct or layout")
 }
