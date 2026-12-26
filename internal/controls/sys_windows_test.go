@@ -105,6 +105,48 @@ func TestCurrentSelfOwnPid(t *testing.T) {
 	}
 }
 
+// Windows Terminal is started by svchost.exe, whose parent is services.exe. A
+// normal user cannot open either one, but their start times must still be read.
+func TestCreationTimeOfProcessThatCannotBeOpened(t *testing.T) {
+	procs, err := parentMap()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tested := false
+	for pid, info := range procs {
+		if !strings.EqualFold(info.Exe, "services.exe") {
+			continue
+		}
+		h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
+		if err == nil {
+			_ = windows.CloseHandle(h)
+			continue
+		}
+		tested = true
+		own, _ := creationTime(uint32(os.Getpid()))
+		got, ok := creationTime(pid)
+		if !ok || got.Year() < 2000 || !got.Before(own) {
+			t.Errorf("services.exe pid %d: %v %v, own start %v", pid, got, ok, own)
+		}
+	}
+	if !tested {
+		t.Skip("services.exe can be opened here")
+	}
+}
+
+func TestCreationTimeSourcesAgree(t *testing.T) {
+	pid := uint32(os.Getpid())
+	handle, ok := creationTime(pid)
+	table, ok2 := tableCreationTime(pid)
+	if !ok || !ok2 || !handle.Equal(table) {
+		t.Fatalf("handle %v %v, table %v %v", handle, ok, table, ok2)
+	}
+	// Pids are multiples of 4, so this one never exists.
+	if got, ok := creationTime(0xFFFFFFFD); ok {
+		t.Fatalf("missing process has start time %v", got)
+	}
+}
+
 func processGone(pid int) bool {
 	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(pid))
 	if err != nil {
