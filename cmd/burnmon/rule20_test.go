@@ -110,3 +110,23 @@ func TestStartupFailureDefaultAndStaleDashboard(t *testing.T) {
 		t.Errorf("script %q does not carry the escaped text to ccRefreshFailed", js)
 	}
 }
+
+// A config file that does not load reaches the person in a window before the
+// app stops, not only the log.
+func TestRule20ConfigErrorShowsAWindow(t *testing.T) {
+	for file, name := range map[string]string{"main.go": "windowTitle", "main_other.go": `"BurnMon"`} {
+		b, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, branch, ok := strings.Cut(string(b), `log.Println("config error:", err)`)
+		if !ok {
+			t.Fatalf("%s has no config error branch", file)
+		}
+		branch, _, ok = strings.Cut(branch, "return")
+		want := "fatalbox.Show(" + name + ", fatalbox.ConfigMessage(" + name + ", err))"
+		if !ok || !strings.Contains(branch, want) {
+			t.Errorf("%s: the config error branch lacks %s", file, want)
+		}
+	}
+}

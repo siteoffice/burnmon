@@ -176,7 +176,7 @@ func TestTwoFiles(t *testing.T) {
 
 // A file that is not a JSON object is an error that names the file.
 func TestBrokenJSON(t *testing.T) {
-	for _, text := range []string{`{"a": `, `[1]`, ``} {
+	for _, text := range []string{`{"a": `, `[1]`} {
 		dir := t.TempDir()
 		p := write(t, dir, "znd.json", text)
 		_, err := Show("", dir, "")

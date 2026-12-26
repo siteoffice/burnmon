@@ -6,11 +6,10 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"os"
-	"path/filepath"
 	"time"
 
 	"burnmon/internal/controls"
+	"burnmon/internal/fsutil"
 	"burnmon/internal/settings"
 )
 
@@ -103,7 +102,12 @@ func runSettingsSet(args []string, stdout, stderr io.Writer, env settingsEnv, d 
 		fmt.Fprintf(stderr, "%q is not allowed for %s: use %s\n", value, key, s.AllowedList())
 		return exitVerdict
 	}
-	file, exists, _ := settings.Locate(env.ExeDir, env.DataDir)
+	file, _, _ := settings.Locate(env.ExeDir, env.DataDir)
+	read, seen, err := fsutil.ReadSettings(file, fsutil.EmptyWait)
+	if err != nil {
+		fmt.Fprintln(stderr, "refused: "+err.Error()+": fix it by hand, nothing is written")
+		return exitRefused
+	}
 	rep, err := settings.Show(env.ExeDir, env.DataDir, "")
 	if err != nil {
 		fmt.Fprintln(stderr, "refused: "+err.Error()+": fix it by hand, nothing is written")
@@ -117,24 +121,28 @@ func runSettingsSet(args []string, stdout, stderr io.Writer, env settingsEnv, d 
 	if dry {
 		return exitOK
 	}
-	var oldBytes, next []byte
-	if exists {
-		oldBytes, err = os.ReadFile(file)
+	// The change is made again on the bytes under the lock, so what another program
+	// saved in between stays.
+	change := func(old []byte, there bool) ([]byte, error) {
+		if !there {
+			return []byte(fmt.Sprintf("{\n  %q: %q\n}\n", key, value)), nil
+		}
+		next, err := settings.SetRaw(old, key, value)
 		if err != nil {
-			fmt.Fprintln(stderr, "refused: "+err.Error())
-			return exitRefused
+			return nil, fmt.Errorf("%w: fix it by hand", err)
 		}
-		// Check the bytes just read, not the earlier Show: a hand edit in between is kept.
-		if next, err = settings.SetRaw(oldBytes, key, value); err != nil {
-			fmt.Fprintln(stderr, "refused: "+file+": "+err.Error()+": fix it by hand, nothing is written")
-			return exitRefused
-		}
-	} else {
-		next = []byte(fmt.Sprintf("{\n  %q: %q\n}\n", key, value))
+		return next, nil
 	}
-	if string(next) == string(oldBytes) && exists {
-		fmt.Fprintln(stdout, key+" is already "+value+"; nothing written")
-		return exitOK
+	if seen.Exists {
+		next, err := change(read, true)
+		if err != nil {
+			fmt.Fprintln(stderr, "refused: "+file+": "+err.Error()+", nothing is written")
+			return exitRefused
+		}
+		if string(next) == string(read) {
+			fmt.Fprintln(stdout, key+" is already "+value+"; nothing written")
+			return exitOK
+		}
 	}
 
 	a := d.audit()
@@ -153,7 +161,7 @@ func runSettingsSet(args []string, stdout, stderr io.Writer, env settingsEnv, d 
 	}
 	result := controls.AuditLine{Time: start.Time, Control: "settings_set", Target: target, Command: command}
 	code := exitOK
-	if err := writeSettings(file, oldBytes, next, exists); err != nil {
+	if err := fsutil.UpdateFile(file, fsutil.Options{}, change); err != nil {
 		result.ExitCode = exitRefused
 		result.Refused = err.Error()
 		fmt.Fprintln(stderr, "refused: "+err.Error())
@@ -169,20 +177,10 @@ func runSettingsSet(args []string, stdout, stderr io.Writer, env settingsEnv, d 
 	return code
 }
 
-// writeSettings writes next through a temp file in the same folder and a rename,
-// and keeps the old bytes as znd.json.prev. It deletes nothing.
-func writeSettings(file string, old, next []byte, existed bool) error {
-	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
-		return err
-	}
-	tmp := file + ".tmp"
-	if err := os.WriteFile(tmp, next, 0o644); err != nil {
-		return err
-	}
-	if existed {
-		if err := os.WriteFile(file+".prev", old, 0o644); err != nil {
-			return err
-		}
-	}
-	return os.Rename(tmp, file)
+// writeSettings replaces the file that a plan was made from with next, and
+// refuses when the file is no longer as seen.
+func writeSettings(file string, seen fsutil.Seen, next []byte) error {
+	return fsutil.UpdateFile(file, fsutil.Options{Expect: &seen}, func([]byte, bool) ([]byte, error) {
+		return next, nil
+	})
 }

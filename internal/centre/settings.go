@@ -3,11 +3,13 @@ package centre
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 
+	"burnmon/internal/fsutil"
 	"burnmon/internal/store"
 )
 
@@ -85,32 +87,105 @@ func LoadSettings(exeDir, dataDir string) (Settings, string) {
 		return DefaultSettings(), p
 	}
 	s := DefaultSettings()
-	if err := json.Unmarshal(bytes.TrimPrefix(data, []byte("\xef\xbb\xbf")), &s); err != nil {
+	if err := json.Unmarshal(fsutil.TrimBOM(data), &s); err != nil {
 		return DefaultSettings(), p
 	}
 	return s.Normalized(), p
 }
 
-// SaveSettings writes s, normalized, to path through a temp file and a
-// rename, making the folder when needed.
+// SaveSettings writes every key of s, normalized, to path. Keys the file holds
+// and Settings does not know stay.
 func SaveSettings(path string, s Settings) error {
-	body, err := json.MarshalIndent(s.Normalized(), "", "  ")
+	keys, err := settingsKeys(s)
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	_, err = updateSettings(path, keys, func(string, bool) bool { return true })
+	return err
+}
+
+// SaveSettingsChange writes the keys that differ between before and after, or
+// every key when the file does not exist, and returns the settings the file
+// holds now. A value the person did not change is left as the file has it, so a
+// copy held in memory cannot overwrite a file that was repaired by hand.
+func SaveSettingsChange(path string, before, after Settings) (Settings, error) {
+	was, err := settingsKeys(before)
+	if err != nil {
+		return Settings{}, err
+	}
+	now, err := settingsKeys(after)
+	if err != nil {
+		return Settings{}, err
+	}
+	return updateSettings(path, now, func(key string, exists bool) bool {
+		return !exists || !bytes.Equal(was[key], now[key])
+	})
+}
+
+// SettingsProblem is why LoadSettings gives the defaults for the file at path,
+// nil when it does not: a missing or empty file is no problem.
+func SettingsProblem(path string) error {
+	data, _, err := fsutil.ReadSettings(path, 0)
+	if err != nil || data == nil {
 		return err
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, append(body, '\n'), 0o644); err != nil {
-		_ = os.Remove(tmp)
-		return err
-	}
-	if err := os.Rename(tmp, path); err != nil {
-		_ = os.Remove(tmp)
-		return err
+	if _, err := decodeSettings(data); err != nil {
+		return &fsutil.SettingsError{Path: path, Reason: "has a value of the wrong type", Err: err}
 	}
 	return nil
+}
+
+// decodeSettings is data over the defaults, normalized.
+func decodeSettings(data []byte) (Settings, error) {
+	s := DefaultSettings()
+	if err := json.Unmarshal(data, &s); err != nil {
+		return DefaultSettings(), err
+	}
+	return s.Normalized(), nil
+}
+
+// settingsKeys is s, normalized, as the keys of the file.
+func settingsKeys(s Settings) (map[string]json.RawMessage, error) {
+	body, err := json.Marshal(s.Normalized())
+	if err != nil {
+		return nil, err
+	}
+	var keys map[string]json.RawMessage
+	err = json.Unmarshal(body, &keys)
+	return keys, err
+}
+
+// updateSettings sets in the file the keys write picks. A file that holds a
+// value of the wrong type is refused: LoadSettings gave the defaults for it.
+func updateSettings(path string, keys map[string]json.RawMessage, write func(key string, exists bool) bool) (Settings, error) {
+	// Refused here first, so a save says the same words as SettingsProblem.
+	if err := SettingsProblem(path); err != nil {
+		return Settings{}, fmt.Errorf("%w: nothing was changed", err)
+	}
+	var held Settings
+	err := fsutil.UpdateJSON(path, fsutil.Options{}, func(m map[string]json.RawMessage, exists bool) error {
+		decode := func() error {
+			body, err := json.Marshal(m)
+			if err != nil {
+				return err
+			}
+			held, err = decodeSettings(body)
+			return err
+		}
+		if err := decode(); err != nil {
+			return err
+		}
+		for key, value := range keys {
+			if write(key, exists) {
+				m[key] = value
+			}
+		}
+		return decode()
+	})
+	if err != nil {
+		return Settings{}, err
+	}
+	return held, nil
 }
 
 func isFile(p string) bool {

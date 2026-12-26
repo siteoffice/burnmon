@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"burnmon/internal/controls"
+	"burnmon/internal/fsutil"
 	"burnmon/internal/skills"
 )
 
@@ -59,42 +60,23 @@ func runSkillsSwitch(verb string, args []string, stdout, stderr io.Writer, d dep
 		return exitFailed
 	}
 	file := filepath.Join(env.ClaudeDir, "settings.json")
-	old, existed := readFileIf(file)
-	top := map[string]json.RawMessage{}
-	if existed && strings.TrimSpace(string(old)) != "" {
-		if err := json.Unmarshal(old, &top); err != nil {
-			fmt.Fprintf(stderr, "refused: %s is not valid JSON: fix it by hand, nothing is written\n", file)
-			return exitRefused
-		}
+	old, _, err := fsutil.ReadSettings(file, fsutil.EmptyWait)
+	if err != nil {
+		fmt.Fprintln(stderr, "refused: "+err.Error()+": fix it by hand, nothing is written")
+		return exitRefused
 	}
 	section, key, value := "skillOverrides", name, any("off")
 	if target.plugin != "" {
 		section, key, value = "enabledPlugins", target.plugin, verb == "enable"
 	}
-	obj := map[string]json.RawMessage{}
-	if raw, has := top[section]; has {
-		if err := json.Unmarshal(raw, &obj); err != nil {
-			fmt.Fprintf(stderr, "refused: %s has no JSON object under %s: fix it by hand, nothing is written\n", file, section)
-			return exitRefused
-		}
+	remove := target.plugin == "" && verb == "enable"
+	// Planned here to refuse before the audit line, and made again under the lock,
+	// so what another program saved in between stays.
+	change := func(old []byte, _ bool) ([]byte, error) { return skillsNext(old, section, key, value, remove) }
+	if _, err := change(old, true); err != nil {
+		fmt.Fprintf(stderr, "refused: %s %v: fix it by hand, nothing is written\n", file, err)
+		return exitRefused
 	}
-	if target.plugin == "" && verb == "enable" {
-		delete(obj, key)
-	} else {
-		b, _ := json.Marshal(value)
-		obj[key] = b
-	}
-	if len(obj) == 0 {
-		delete(top, section)
-	} else {
-		top[section], _ = json.Marshal(obj)
-	}
-	next, err := json.MarshalIndent(top, "", "  ")
-	if err != nil {
-		fmt.Fprintln(stderr, err)
-		return exitFailed
-	}
-	next = append(next, '\n')
 
 	fmt.Fprintf(stdout, "# runs in: znd\n# file: %s\n", file)
 	if target.plugin == "" && verb == "enable" {
@@ -127,7 +109,7 @@ func runSkillsSwitch(verb string, args []string, stdout, stderr io.Writer, d dep
 	}
 	result := controls.AuditLine{Time: start.Time, Control: control, Target: file, Command: command}
 	code := exitOK
-	if err := writeSettings(file, old, next, existed); err != nil {
+	if err := fsutil.UpdateFile(file, fsutil.Options{}, change); err != nil {
 		result.ExitCode, result.Refused = exitRefused, err.Error()
 		fmt.Fprintln(stderr, "refused: "+err.Error())
 		code = exitRefused
@@ -140,6 +122,46 @@ func runSkillsSwitch(verb string, args []string, stdout, stderr io.Writer, d dep
 		return exitFailed
 	}
 	return code
+}
+
+// skillsNext is the settings file old with key of section set to value, or
+// removed. A section left with no key is dropped. old is empty for no file.
+func skillsNext(old []byte, section, key string, value any, remove bool) ([]byte, error) {
+	top := map[string]json.RawMessage{}
+	if len(old) > 0 {
+		if err := json.Unmarshal(old, &top); err != nil {
+			return nil, err
+		}
+	}
+	obj := map[string]json.RawMessage{}
+	if raw, has := top[section]; has {
+		if err := json.Unmarshal(raw, &obj); err != nil {
+			return nil, fmt.Errorf("has no JSON object under %s", section)
+		}
+	}
+	if remove {
+		delete(obj, key)
+	} else {
+		b, err := json.Marshal(value)
+		if err != nil {
+			return nil, err
+		}
+		obj[key] = b
+	}
+	if len(obj) == 0 {
+		delete(top, section)
+	} else {
+		raw, err := json.Marshal(obj)
+		if err != nil {
+			return nil, err
+		}
+		top[section] = raw
+	}
+	next, err := json.MarshalIndent(top, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	return append(next, '\n'), nil
 }
 
 // findSkillTarget finds the skill in the report, then in the plugin cache (a plugin that settings.json

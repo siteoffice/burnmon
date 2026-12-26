@@ -3,8 +3,8 @@ package settings
 import (
 	"encoding/json"
 	"fmt"
-	"os"
-	"path/filepath"
+
+	"burnmon/internal/fsutil"
 )
 
 const idGitRead = "git_read"
@@ -50,27 +50,14 @@ func SetGitRead(exeDir, dataDir, value string) error {
 }
 
 // setKey writes one string key to znd.json (beside the exe first, else in dataDir) through SetRaw, so
-// every other key and its bytes stay. The value must be checked by the caller.
+// every other key and its bytes stay. A file that cannot be read or is not a JSON object is refused.
+// The value must be checked by the caller.
 func setKey(exeDir, dataDir, key, value string) error {
-	file, exists, _ := Locate(exeDir, dataDir)
-	data := []byte("{}\n")
-	if exists {
-		b, err := os.ReadFile(file)
-		if err != nil {
-			return err
+	file, _, _ := Locate(exeDir, dataDir)
+	return fsutil.UpdateFile(file, fsutil.Options{}, func(old []byte, exists bool) ([]byte, error) {
+		if !exists {
+			old = []byte("{}\n")
 		}
-		data = b
-	}
-	out, err := SetRaw(data, key, value)
-	if err != nil {
-		return fmt.Errorf("%s: %w", file, err)
-	}
-	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
-		return err
-	}
-	tmp := file + ".tmp"
-	if err := os.WriteFile(tmp, out, 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, file)
+		return SetRaw(old, key, value)
+	})
 }

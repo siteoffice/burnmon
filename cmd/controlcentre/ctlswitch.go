@@ -67,7 +67,8 @@ func controlSet(e bindEnv, c ControlSwitch) (ControlsView, error) {
 		return controlsView(e), errors.New("the Control Centre switches attach, approve, send back and close sprint; Stop is switched in BurnMon Dev")
 	}
 	p := viewStatePath(e)
-	if err := sections.Save(p, sections.Load(p).WithControl(c.ID, c.On)); err != nil {
+	set := func(s sections.State) (sections.State, error) { return s.WithControl(c.ID, c.On), nil }
+	if err := sections.Update(p, set); err != nil {
 		return controlsView(e), err
 	}
 	return controlsView(e), nil

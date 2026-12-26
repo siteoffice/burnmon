@@ -4,7 +4,6 @@ package main
 
 import (
 	"encoding/json"
-	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -101,19 +100,19 @@ func noTempLeft(t *testing.T, dir string) {
 	}
 }
 
-// TestSaveStationThemeFailedRenameKeepsOriginal: when the final rename fails
-// the user's file is byte for byte as it was and no temp file stays.
+// TestSaveStationThemeFailedRenameKeepsOriginal: when the save fails before the
+// new file is in place, the user's file is byte for byte as it was and no temp
+// file stays. A folder where the previous version goes makes it fail.
 func TestSaveStationThemeFailedRenameKeepsOriginal(t *testing.T) {
 	const body = `{
   "retention_days": 3
 }`
 	dir := writeDevJSON(t, body)
-	boom := errors.New("rename refused")
-	old := renameFile
-	renameFile = func(string, string) error { return boom }
-	defer func() { renameFile = old }()
-	if err := saveStationTheme(dir, "site"); !errors.Is(err, boom) {
-		t.Fatalf("err = %v, want the rename error", err)
+	if err := os.Mkdir(devJSONPath(dir)+".prev", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := saveStationTheme(dir, "site"); err == nil {
+		t.Fatal("want an error")
 	}
 	b, _ := os.ReadFile(devJSONPath(dir))
 	if string(b) != body {

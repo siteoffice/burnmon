@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"burnmon/internal/fsutil"
 )
 
 const hubUsage = "usage: znd hub show --json --root <folder> [--root <folder> ...]   (read command, at most 12 roots)\n       znd hub deadlines --json --root <folder>   (read command, one root)"
@@ -514,7 +516,7 @@ func readWallTerms(dir string) []string {
 	var z struct {
 		Terms []string `json:"wall_terms"`
 	}
-	if json.Unmarshal(b, &z) != nil {
+	if json.Unmarshal(fsutil.TrimBOM(b), &z) != nil {
 		return nil
 	}
 	var out []string

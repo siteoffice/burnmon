@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"burnmon/internal/fsutil/settingstest"
 	"burnmon/internal/rules"
 )
 
@@ -459,9 +460,7 @@ func TestRulesDisableRollsTheRecordBackWhenTheSettingsWriteFails(t *testing.T) {
 // Finding 8: Disable whose record write fails writes nothing to the settings file.
 func TestRulesDisableWritesNoSettingsWhenTheRecordWriteFails(t *testing.T) {
 	r := newRuleRig(t, ruleSwitchSettings)
-	if err := os.Mkdir(filepath.Join(r.data, rules.DisabledFile+".tmp"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	settingstest.HoldLock(t, filepath.Join(r.data, rules.DisabledFile))
 	code, _, errs := callRulesSwitch(r.d, "disable", "land", "--yes")
 	if code != exitRefused || !strings.Contains(errs, "refused") {
 		t.Errorf("exit %d, stderr %q: want exit 5", code, errs)
@@ -478,7 +477,7 @@ func TestRulesEnableSaysWhatToDoWhenTheRecordWriteFails(t *testing.T) {
 	if code, _, errs := callRulesSwitch(r.d, "disable", "land", "--yes"); code != exitOK {
 		t.Fatalf("disable: exit %d, %q", code, errs)
 	}
-	if err := os.Mkdir(filepath.Join(r.data, rules.DisabledFile+".tmp"), 0o755); err != nil {
+	if err := os.Mkdir(filepath.Join(r.data, rules.DisabledFile+".prev"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	code, _, errs := callRulesSwitch(r.d, "enable", "land", "--yes")
@@ -570,6 +569,17 @@ func TestRulesOldRecordWithABeforeFieldIsReadAndDropsItOnTheNextWrite(t *testing
 	if strings.Contains(string(b), "before") || strings.Contains(string(b), "c2VjcmV0") {
 		t.Errorf("the next write must drop the old before field:\n%s", b)
 	}
+	// The previous version of the record holds that field too, so it must not stay.
+	if prev := slurp(t, recFile+".prev"); strings.Contains(prev, "c2VjcmV0") {
+		t.Errorf("the old before field is left in the .prev file:\n%s", prev)
+	}
+	// A save that strips nothing keeps the previous version again.
+	if code, _, errs := callRulesSwitch(r.d, "enable", "emdash", "--yes"); code != exitOK {
+		t.Fatalf("enable emdash: exit %d, %q", code, errs)
+	}
+	if !r.exists(recFile + ".prev") {
+		t.Error("an ordinary save kept no .prev of the record")
+	}
 }
 
 // Enable refuses, with words, when a group with the rule's match text already sits in the settings file.
@@ -607,5 +617,189 @@ func TestRulesEnableRefusalNamesTheRecordFileAndTheRuleToTakeOut(t *testing.T) {
 	code, _, errs := callRulesSwitch(r.d, "enable", "land", "--dry-run")
 	if code != exitUsage || !strings.Contains(errs, rules.DisabledFile) || !strings.Contains(errs, "the entry for land") {
 		t.Errorf("exit %d, stderr %q: want the record file name %s and the rule id land", code, errs, rules.DisabledFile)
+	}
+}
+
+func TestRulesSwitchRefusesBadFiles(t *testing.T) {
+	t.Run("disable, settings.json", func(t *testing.T) {
+		r := newRuleRig(t, ruleSwitchSettings)
+		settingstest.RefusesBadFiles(t, filepath.Join(r.claude, "settings.json"), ruleSwitchSettings, func() error {
+			code, _, errs := callRulesSwitch(r.d, "disable", "land", "--yes")
+			return commandErr(t, code, errs)
+		})
+	})
+	t.Run("disable, record", func(t *testing.T) {
+		r := newRuleRig(t, ruleSwitchSettings)
+		settingstest.RefusesBadFiles(t, filepath.Join(r.data, rules.DisabledFile), `{"schema":1,"rules":{}}`, func() error {
+			code, _, errs := callRulesSwitch(r.d, "disable", "land", "--yes")
+			if got := r.settings(t); got != ruleSwitchSettings {
+				t.Errorf("the settings file changed:\n%s", got)
+			}
+			return commandErr(t, code, errs)
+		})
+	})
+	t.Run("enable, record", func(t *testing.T) {
+		r := newRuleRig(t, ruleSwitchSettings)
+		if code, _, errs := callRulesSwitch(r.d, "disable", "land", "--yes"); code != exitOK {
+			t.Fatalf("disable: exit %d, %q", code, errs)
+		}
+		off := r.settings(t)
+		recFile := filepath.Join(r.data, rules.DisabledFile)
+		settingstest.RefusesBadFiles(t, recFile, slurp(t, recFile), func() error {
+			r.set(t, off)
+			code, _, errs := callRulesSwitch(r.d, "enable", "land", "--yes")
+			// A locked record is found after the hook is back; the other cases are found before.
+			if got := r.settings(t); got != off {
+				if !sameDoc(t, got, ruleSwitchSettings) || !strings.Contains(errs, "take the entry for land out by hand") {
+					t.Errorf("stderr %q, settings file:\n%s", errs, got)
+				}
+			}
+			return commandErr(t, code, errs)
+		})
+	})
+}
+
+func TestMeterAndRulesRefuseAChangedFile(t *testing.T) {
+	const stranger = `{"stranger":1}`
+	check := func(t *testing.T, path string, code int, errs string) {
+		t.Helper()
+		if code != exitRefused || !strings.Contains(errs, "the file changed since you looked") {
+			t.Errorf("exit %d, stderr %q", code, errs)
+		}
+		if got := slurp(t, path); got != stranger {
+			t.Errorf("the stranger's file changed: %s", got)
+		}
+	}
+	t.Run("meter install", func(t *testing.T) {
+		r := newMeterRig(t)
+		r.write(r.claude, oldClaude)
+		r.d = beforeWrite(r.d, func() { r.write(r.claude, stranger) })
+		code, _, errs := r.run("meter", "install", "--yes")
+		check(t, r.claude, code, errs)
+	})
+	t.Run("rules disable", func(t *testing.T) {
+		r := newRuleRig(t, ruleSwitchSettings)
+		code, _, errs := callRulesSwitch(beforeWrite(r.d, func() { r.set(t, stranger) }), "disable", "land", "--yes")
+		check(t, filepath.Join(r.claude, "settings.json"), code, errs)
+		rec, err := rules.ReadDisabled(r.data)
+		if _, has := rec.Rules["land"]; err != nil || has {
+			t.Errorf("the record holds land: %v %+v", err, rec)
+		}
+	})
+}
+
+func TestRulesDisableTwiceAtOnceKeepsTheRecord(t *testing.T) {
+	r := newRuleRig(t, ruleSwitchSettings)
+	recFile := filepath.Join(r.data, rules.DisabledFile)
+	const other = `{"schema":1,"rules":{"land":{"groups":[],"after_sha256":"from-the-other-run"}}}`
+	d := beforeWrite(r.d, func() {
+		if err := os.WriteFile(recFile, []byte(other), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	})
+	code, _, errs := callRulesSwitch(d, "disable", "land", "--yes")
+	if code != exitRefused || !strings.Contains(errs, "already off") {
+		t.Errorf("exit %d, stderr %q", code, errs)
+	}
+	if got := slurp(t, recFile); got != other {
+		t.Errorf("the record changed: %s", got)
+	}
+	if got := r.settings(t); got != ruleSwitchSettings {
+		t.Errorf("the settings file changed:\n%s", got)
+	}
+}
+
+func TestRuleRecordKeepsOtherEntries(t *testing.T) {
+	r := newRuleRig(t, ruleSwitchSettings)
+	recFile := filepath.Join(r.data, rules.DisabledFile)
+	const before = `{"schema":1,"extra":{"a":[1,2]},"rules":{"other":{"groups":[],"after_sha256":"x","mine":true}}}`
+	if err := os.WriteFile(recFile, []byte(before), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, verb := range []string{"disable", "enable"} {
+		if code, _, errs := callRulesSwitch(r.d, verb, "land", "--yes"); code != exitOK {
+			t.Fatalf("%s: exit %d, %q", verb, code, errs)
+		}
+		got := slurp(t, recFile)
+		var doc struct {
+			Extra json.RawMessage
+			Rules map[string]json.RawMessage
+		}
+		if err := json.Unmarshal([]byte(got), &doc); err != nil {
+			t.Fatal(err)
+		}
+		if !sameJSON(doc.Extra, json.RawMessage(`{"a":[1,2]}`)) || !sameJSON(doc.Rules["other"], json.RawMessage(`{"groups":[],"after_sha256":"x","mine":true}`)) {
+			t.Errorf("%s changed what was not its own:\n%s", verb, got)
+		}
+	}
+}
+
+// The rule record is read by the shared read rule of the settings files: an empty file is an empty record.
+func TestRulesDisableTakesAnEmptyRecord(t *testing.T) {
+	r := newRuleRig(t, ruleSwitchSettings)
+	recFile := filepath.Join(r.data, rules.DisabledFile)
+	if err := os.WriteFile(recFile, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, errs := callRulesSwitch(r.d, "disable", "land", "--yes"); code != exitOK {
+		t.Fatalf("exit %d, %q", code, errs)
+	}
+	if rec, err := rules.ReadDisabled(r.data); err != nil || len(rec.Rules["land"].Groups) != 1 {
+		t.Errorf("the record must hold the moved group: %v %+v", err, rec)
+	}
+}
+
+// A broken record is refused with its path and the place of the mistake, and nothing is written.
+func TestRulesDisableNamesThePlaceOfAMistakeInTheRecord(t *testing.T) {
+	r := newRuleRig(t, ruleSwitchSettings)
+	recFile := filepath.Join(r.data, rules.DisabledFile)
+	const broken = "{\"schema\":1,\n\"rules\": x}"
+	if err := os.WriteFile(recFile, []byte(broken), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, _, errs := callRulesSwitch(r.d, "disable", "land", "--yes")
+	if code != exitRefused {
+		t.Errorf("exit %d, want 5: %q", code, errs)
+	}
+	for _, want := range []string{recFile, "line 2, column 10", "nothing is written"} {
+		if !strings.Contains(errs, want) {
+			t.Errorf("the refusal lacks %q: %q", want, errs)
+		}
+	}
+	if got := slurp(t, recFile); got != broken {
+		t.Errorf("the record changed: %q", got)
+	}
+	if got := r.settings(t); got != ruleSwitchSettings {
+		t.Errorf("the settings file changed:\n%s", got)
+	}
+}
+
+// A record that another program holds is refused with the reason of the read, not as a file to repair.
+func TestRulesDisableSaysWhyAHeldRecordIsRefused(t *testing.T) {
+	r := newRuleRig(t, ruleSwitchSettings)
+	recFile := filepath.Join(r.data, rules.DisabledFile)
+	const body = `{"schema":1,"rules":{}}`
+	if err := os.WriteFile(recFile, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	restore := settingstest.MakeUnreadable(t, recFile)
+	code, _, errs := callRulesSwitch(r.d, "disable", "land", "--yes")
+	restore()
+	if code != exitRefused {
+		t.Errorf("exit %d, want 5: %q", code, errs)
+	}
+	for _, want := range []string{recFile, "cannot be read", "nothing is written"} {
+		if !strings.Contains(errs, want) {
+			t.Errorf("the refusal lacks %q: %q", want, errs)
+		}
+	}
+	if strings.Contains(errs, "by hand") || strings.Contains(errs, "as JSON") {
+		t.Errorf("a held file is not one to repair: %q", errs)
+	}
+	if got := slurp(t, recFile); got != body {
+		t.Errorf("the record changed: %q", got)
+	}
+	if got := r.settings(t); got != ruleSwitchSettings {
+		t.Errorf("the settings file changed:\n%s", got)
 	}
 }

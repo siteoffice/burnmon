@@ -1,11 +1,15 @@
 package centre
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
+
+	"burnmon/internal/fsutil/settingstest"
 )
 
 func TestDefaultSettings(t *testing.T) {
@@ -116,8 +120,12 @@ func TestSaveSettingsRoundTrip(t *testing.T) {
 		t.Errorf("bad values saved: %+v", got)
 	}
 	entries, _ := os.ReadDir(dir)
-	if len(entries) != 1 {
-		t.Errorf("folder holds %d entries, want only %s", len(entries), SettingsFile)
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	if want := SettingsFile + " " + SettingsFile + ".prev"; strings.Join(names, " ") != want {
+		t.Errorf("folder holds %v, want %s", names, want)
 	}
 }
 
@@ -171,5 +179,126 @@ func TestBuildEmptyRootScansNothing(t *testing.T) {
 	st := Build("", Options{Now: time.Date(2026, 11, 22, 9, 0, 0, 0, time.UTC)})
 	if st.Root != "" || len(st.Units) != 0 || len(st.Problems) != 0 || st.Counts.Units != 0 {
 		t.Errorf("empty root scanned: root %q, %d units, %d problems", st.Root, len(st.Units), len(st.Problems))
+	}
+}
+
+func TestSettingsWritersRefuseBadFiles(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		save func(path string) error
+	}{
+		{"SaveSettings", func(p string) error { return SaveSettings(p, DefaultSettings()) }},
+		{"SaveSettingsChange", func(p string) error {
+			after := DefaultSettings()
+			after.Theme = "light"
+			_, err := SaveSettingsChange(p, DefaultSettings(), after)
+			return err
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			const valid = `{"width": 60}`
+			dir := t.TempDir()
+			writeFile(t, dir, SettingsFile, valid)
+			if err := c.save(filepath.Join(dir, SettingsFile)); err != nil {
+				t.Fatalf("save on a good file: %v", err)
+			}
+			p := filepath.Join(t.TempDir(), SettingsFile)
+			settingstest.RefusesBadFiles(t, p, valid, func() error { return c.save(p) })
+		})
+	}
+}
+
+func readKeys(t *testing.T, path string) map[string]any {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := map[string]any{}
+	if err := json.Unmarshal(b, &m); err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+func TestSaveSettingsKeepsUnknownKeys(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, SettingsFile)
+	writeFile(t, dir, SettingsFile, `{"future":1,"width":60}`)
+	if err := SaveSettings(p, DefaultSettings()); err != nil {
+		t.Fatal(err)
+	}
+	if m := readKeys(t, p); m["future"] != 1.0 || m["width"] != 80.0 {
+		t.Errorf("file holds %v", m)
+	}
+}
+
+func TestSaveSettingsChangeWritesOnlyTheChange(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, SettingsFile)
+	writeFile(t, dir, SettingsFile, `{"root":"R","width":100,"theme":"dark"}`)
+	after := DefaultSettings()
+	after.Theme = "light"
+	got, err := SaveSettingsChange(p, DefaultSettings(), after)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m := readKeys(t, p); len(m) != 3 || m["root"] != "R" || m["width"] != 100.0 || m["theme"] != "light" {
+		t.Errorf("file holds %v", m)
+	}
+	want := DefaultSettings()
+	want.Root, want.Width, want.Theme = "R", 100, "light"
+	if got != want {
+		t.Errorf("returned %+v, want %+v", got, want)
+	}
+}
+
+func TestSaveSettingsChangeMakesAWholeFile(t *testing.T) {
+	p := filepath.Join(t.TempDir(), SettingsFile)
+	after := DefaultSettings()
+	after.Theme = "light"
+	got, err := SaveSettingsChange(p, DefaultSettings(), after)
+	if err != nil || got != after {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+	if m := readKeys(t, p); len(m) != 8 {
+		t.Errorf("new file holds %v, want every key", m)
+	}
+}
+
+func TestSaveSettingsRefusesAWrongType(t *testing.T) {
+	const body = `{"width":"wide"}`
+	dir := t.TempDir()
+	p := filepath.Join(dir, SettingsFile)
+	writeFile(t, dir, SettingsFile, body)
+	if err := SaveSettings(p, DefaultSettings()); err == nil {
+		t.Error("SaveSettings gave no error")
+	}
+	after := DefaultSettings()
+	after.Theme = "light"
+	if _, err := SaveSettingsChange(p, DefaultSettings(), after); err == nil {
+		t.Error("SaveSettingsChange gave no error")
+	}
+	if b, _ := os.ReadFile(p); string(b) != body {
+		t.Errorf("file holds %s", b)
+	}
+}
+
+func TestSettingsProblem(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, SettingsFile)
+	if err := SettingsProblem(p); err != nil {
+		t.Errorf("missing file: %v", err)
+	}
+	for body, has := range map[string]string{
+		`{"width":60}`:     "",
+		`{"width":`:        "is not valid JSON",
+		`{"width":"wide"}`: "wrong type",
+	} {
+		writeFile(t, dir, SettingsFile, body)
+		err := SettingsProblem(p)
+		if has == "" && err != nil || has != "" && (err == nil || !strings.Contains(err.Error(), has) || !strings.Contains(err.Error(), p)) {
+			t.Errorf("%s: err = %v, want %q", body, err, has)
+		}
 	}
 }

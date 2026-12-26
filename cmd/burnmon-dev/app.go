@@ -8,6 +8,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"log"
 	"os"
 	"path/filepath"
@@ -17,6 +18,7 @@ import (
 
 	"burnmon/internal/adapter/codex"
 	"burnmon/internal/dataset"
+	"burnmon/internal/fsutil"
 	"burnmon/internal/history"
 	"burnmon/internal/ingest"
 	"burnmon/internal/pricing"
@@ -109,6 +111,12 @@ type app struct {
 	// cloudCfgPath is the burnmon.json the cloud_pull switch is saved to and
 	// read from: loadedCfg, else burnmon.json in the data folder.
 	cloudCfgPath string
+	// cfgBad is true while cfg holds the defaults because burnmon.json did not
+	// load at the start; cfgSeen holds the stamp of each settings file that
+	// last loaded without a mistake. Both are used by configNotes, on the
+	// window thread only.
+	cfgBad  bool
+	cfgSeen map[string]fileStamp
 
 	sys         *sysmon.Store
 	sampler     *sysmon.Sampler
@@ -149,6 +157,9 @@ type app struct {
 	heatmapMu     sync.Mutex
 	heatmapClosed []history.Row
 	heatmapAsOf   string // "YYYY-MM-DD" UTC: the day heatmapClosed was computed for
+	// heatmapPrices names the price map heatmapClosed was computed with, so
+	// days priced with a config that was replaced are built again.
+	heatmapPrices string
 
 	// initialCollectDone is closed by startInitialCollect once its one-time
 	// backfill (dataset.Cache.Collect) returns. closedDayRows must not cache
@@ -248,8 +259,9 @@ func (a *app) closedDayRows(st *store.Store, cfg *pricing.Config) (closed []hist
 	dayStart = time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.Local)
 	today = dayStart.Format("2006-01-02")
 
+	prices := fmt.Sprintf("%p", cfg.Prices)
 	a.heatmapMu.Lock()
-	if a.heatmapAsOf == today {
+	if a.heatmapAsOf == today && a.heatmapPrices == prices {
 		closed = a.heatmapClosed
 		a.heatmapMu.Unlock()
 		return closed, today, dayStart, true, nil
@@ -279,6 +291,7 @@ func (a *app) closedDayRows(st *store.Store, cfg *pricing.Config) (closed []hist
 		a.heatmapMu.Lock()
 		a.heatmapClosed = payload.Rows
 		a.heatmapAsOf = today
+		a.heatmapPrices = prices
 		a.heatmapMu.Unlock()
 	}
 	return payload.Rows, today, dayStart, false, nil
@@ -396,15 +409,25 @@ func devConfigReadPath(dir string) string {
 }
 
 func loadDevConfig(dataDir string) devConfig {
-	cfg := devConfig{RetentionDays: 7, RefreshMs: 1000, StationTheme: "space", ToastEnabled: true}
-	b, err := os.ReadFile(devConfigReadPath(dataDir))
+	cfg, err := readDevConfig(dataDir)
 	if err != nil {
-		return cfg
+		log.Println("burnmon-dev.json: using defaults:", err)
+	}
+	return cfg
+}
+
+// readDevConfig is loadDevConfig with the reason it gave the defaults: nil for
+// a file that loads and for a missing one.
+func readDevConfig(dataDir string) (devConfig, error) {
+	cfg := devConfig{RetentionDays: 7, RefreshMs: 1000, StationTheme: "space", ToastEnabled: true}
+	path := devConfigReadPath(dataDir)
+	b, seen, err := fsutil.ReadSettings(path, 0)
+	if err != nil || !seen.Exists {
+		return cfg, err
 	}
 	loaded := devConfig{ToastEnabled: true} // an absent key keeps toasts on
 	if err := json.Unmarshal(b, &loaded); err != nil {
-		log.Println("burnmon-dev.json: parse error, using defaults:", err)
-		return cfg
+		return cfg, &fsutil.SettingsError{Path: path, Reason: "has a value of the wrong type", Err: err}
 	}
 	if loaded.RetentionDays > 0 {
 		cfg.RetentionDays = loaded.RetentionDays
@@ -424,7 +447,7 @@ func loadDevConfig(dataDir string) devConfig {
 	default:
 		log.Printf("burnmon-dev.json: unknown station_theme %q, using space", loaded.StationTheme)
 	}
-	return cfg
+	return cfg, nil
 }
 
 // systemSampleInterval and persistInterval are WS2 alpha.3 item 3's own

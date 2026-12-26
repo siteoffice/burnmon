@@ -13,6 +13,7 @@ import (
 
 	"burnmon/internal/controls"
 	"burnmon/internal/controlsenv"
+	"burnmon/internal/fsutil/settingstest"
 	"burnmon/internal/settings"
 )
 
@@ -302,7 +303,7 @@ func TestSettingsSetTwoFiles(t *testing.T) {
 func TestSettingsSetWriteFailure(t *testing.T) {
 	r := newSettingsRig(t)
 	p := r.put(r.data, `{"gate_without_snapshot": "refuse"}`)
-	if err := os.Mkdir(p+".tmp", 0o755); err != nil { // the temp name is taken by a folder
+	if err := os.Mkdir(p+".prev", 0o755); err != nil { // a folder where .prev goes fails the save
 		t.Fatal(err)
 	}
 	code, _, errs := r.run("settings", "set", gateName, "foreman_read", "--yes")
@@ -517,4 +518,60 @@ func TestSettingsShowHoldsThePlanWeeksRow(t *testing.T) {
 		e.Values[0].Value != "2" || e.Values[1].Value != "4" {
 		t.Errorf("plan_weeks row = %+v", e)
 	}
+}
+
+// commandErr turns one acting call into the error a bad file must give: exit 5.
+func commandErr(t *testing.T, code int, errs string) error {
+	t.Helper()
+	if code == exitOK {
+		return nil
+	}
+	if code != exitRefused {
+		t.Errorf("exit %d, want 5: %s", code, errs)
+	}
+	return errors.New(errs)
+}
+
+// beforeWrite runs do when the command asks for the audit file: after the plan, before the write.
+func beforeWrite(d deps, do func()) deps {
+	audit := d.audit
+	d.audit = func() auditEnv { do(); return audit() }
+	return d
+}
+
+func TestSettingsSetRefusesBadFiles(t *testing.T) {
+	r := newSettingsRig(t)
+	settingstest.RefusesBadFiles(t, filepath.Join(r.data, "znd.json"), `{"gate_without_snapshot": "refuse"}`, func() error {
+		code, _, errs := r.run("settings", "set", gateName, "foreman_read", "--yes")
+		return commandErr(t, code, errs)
+	})
+}
+
+func TestSettingsSetAndSkillsKeepAStrangersKey(t *testing.T) {
+	t.Run("settings set", func(t *testing.T) {
+		r := newSettingsRig(t)
+		p := r.put(r.data, `{"gate_without_snapshot": "refuse"}`)
+		r.d = beforeWrite(r.d, func() { r.put(r.data, `{"gate_without_snapshot": "refuse", "stranger": 1}`) })
+		if code, _, errs := r.run("settings", "set", gateName, "foreman_read", "--yes"); code != exitOK {
+			t.Fatalf("exit %d, stderr %q", code, errs)
+		}
+		if got := slurp(t, p); !strings.Contains(got, `"stranger": 1`) || !strings.Contains(got, "foreman_read") {
+			t.Errorf("a key is lost:\n%s", got)
+		}
+	})
+	t.Run("skills disable", func(t *testing.T) {
+		r := newSwitchRig(t, switchSettings)
+		p := filepath.Join(r.claude, "settings.json")
+		d := beforeWrite(r.d, func() {
+			if err := os.WriteFile(p, []byte(`{"model":"opus","stranger":1}`), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		})
+		if code, _, errs := runSkillsCmd(d, "disable", "graphify", "--yes"); code != exitOK {
+			t.Fatalf("exit %d, stderr %q", code, errs)
+		}
+		if got := r.settingsText(t); !strings.Contains(got, `"stranger": 1`) || !strings.Contains(got, `"graphify": "off"`) {
+			t.Errorf("a key is lost:\n%s", got)
+		}
+	})
 }

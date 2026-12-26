@@ -7,10 +7,12 @@ package pricing
 import (
 	"encoding/json"
 	"fmt"
-	"os"
+	"io/fs"
 	"sort"
 	"strings"
 	"time"
+
+	"burnmon/internal/fsutil"
 )
 
 // ModelPrice is USD per million tokens at published API list rates.
@@ -517,21 +519,27 @@ func validWSLScan(v string) bool {
 }
 
 // Load returns the defaults with any fields present in the JSON file at path
-// merged over them. An empty path returns plain defaults.
+// merged over them. An empty path returns plain defaults. Every error comes with
+// plain defaults, so a refused file never gives half of its values; for a file
+// that cannot be read or parsed it is a *fsutil.SettingsError.
 func Load(path string) (Config, error) {
 	cfg := Defaults()
 	if path == "" {
 		return cfg, nil
 	}
-	b, err := os.ReadFile(path)
+	b, seen, err := fsutil.ReadSettings(path, fsutil.EmptyWait)
 	if err != nil {
 		return cfg, err
 	}
+	if !seen.Exists {
+		return cfg, &fs.PathError{Op: "open", Path: path, Err: fs.ErrNotExist}
+	}
 	if err := json.Unmarshal(b, &cfg); err != nil {
-		return cfg, fmt.Errorf("%s: %w", path, err)
+		return Defaults(), &fsutil.SettingsError{Path: path, Reason: "has a value that cannot be used", Err: err}
 	}
 	if !validWSLScan(cfg.WSLScan) {
-		return cfg, fmt.Errorf("%s: wsl_scan %q is not valid, use \"auto\" or \"off\"", path, cfg.WSLScan)
+		reason := fmt.Sprintf("has wsl_scan %q, which is not valid, use \"auto\" or \"off\"", cfg.WSLScan)
+		return Defaults(), &fsutil.SettingsError{Path: path, Reason: reason}
 	}
 	return cfg, nil
 }

@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"burnmon/internal/fsutil"
 	"burnmon/internal/settings"
 	"burnmon/internal/skin"
 )
@@ -79,27 +80,18 @@ func (m AppMap) Real(exeDir, dataDir, appHome string) SkinState {
 // words, when znd.json does not exist: the file is made by znd settings set, not by an app.
 func (m AppMap) SetFollow(exeDir, dataDir string, follow bool) error {
 	file, exists, _ := settings.Locate(exeDir, dataDir)
+	missing := fmt.Errorf("there is no znd.json at %s, so the setting cannot be saved. Run: znd settings set skin znd-dark --yes", file)
 	if !exists {
-		return fmt.Errorf("there is no znd.json at %s, so the setting cannot be saved. Run: znd settings set skin znd-dark --yes", file)
-	}
-	b, err := os.ReadFile(file)
-	if err != nil {
-		return fmt.Errorf("znd.json cannot be read: %w", err)
+		return missing
 	}
 	val := "follow"
 	if !follow {
 		val = "opt_out"
 	}
-	next, err := settings.SetRaw(b, m.FollowSetting, val)
-	if err != nil {
-		return fmt.Errorf("%s cannot be changed: %w", file, err)
-	}
-	tmp := file + ".tmp"
-	if err := os.WriteFile(tmp, next, 0o644); err != nil {
-		return fmt.Errorf("znd.json cannot be written: %w", err)
-	}
-	if err := os.Rename(tmp, file); err != nil {
-		return fmt.Errorf("znd.json cannot be replaced: %w", err)
-	}
-	return nil
+	return fsutil.UpdateFile(file, fsutil.Options{}, func(old []byte, exists bool) ([]byte, error) {
+		if !exists {
+			return nil, missing
+		}
+		return settings.SetRaw(old, m.FollowSetting, val)
+	})
 }

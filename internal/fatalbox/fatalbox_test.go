@@ -31,3 +31,15 @@ func TestStorePathMessageNamesCauseAndAction(t *testing.T) {
 		}
 	}
 }
+
+// TestConfigMessage: a settings file that cannot be read reaches the person with
+// the file, the place of the mistake, what happened and what to do.
+func TestConfigMessage(t *testing.T) {
+	err := errors.New(`C:\x\burnmon.json is not valid JSON (line 3, column 3): bad`)
+	msg := ConfigMessage("BurnMon", err)
+	for _, want := range []string{err.Error(), "Nothing was changed", "then start BurnMon again"} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("message lacks %q:\n%s", want, msg)
+		}
+	}
+}

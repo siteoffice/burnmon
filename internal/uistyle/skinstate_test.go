@@ -1,6 +1,7 @@
 package uistyle
 
 import (
+	"burnmon/internal/fsutil/settingstest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -138,5 +139,28 @@ func TestDirsHonoursTheScratchOverride(t *testing.T) {
 	t.Setenv("BURNMON_SKIN_SETTINGS_DIR", "scratch")
 	if e, d := Dirs("exe", "data"); e != "" || d != "scratch" {
 		t.Errorf("override must read only the scratch folder, got %q %q", e, d)
+	}
+}
+
+func TestSetFollowRefusesBadFiles(t *testing.T) {
+	const valid = `{"skin": "znd-dark"}`
+	data, _ := skinHome(t, valid, true)
+	if err := Dev.SetFollow("", data, false); err != nil {
+		t.Fatalf("save on a good file: %v", err)
+	}
+	data, _ = skinHome(t, "", true)
+	settingstest.RefusesBadFiles(t, filepath.Join(data, "znd.json"), valid, func() error {
+		return Dev.SetFollow("", data, false)
+	})
+}
+
+func TestSetFollowStillRefusesAMissingFile(t *testing.T) {
+	data := filepath.Join(t.TempDir(), "data")
+	err := Dev.SetFollow("", data, false)
+	if err == nil || !strings.Contains(err.Error(), "there is no znd.json") {
+		t.Fatalf("err = %v", err)
+	}
+	if _, serr := os.Stat(data); serr == nil {
+		t.Error("SetFollow made the file or its folder")
 	}
 }

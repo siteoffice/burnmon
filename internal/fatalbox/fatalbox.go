@@ -20,3 +20,10 @@ func StorePathMessage(app string, err error) string {
 		"The store is the database file that holds your history. Sign in to a normal Windows or macOS user account "+
 		"that has a user folder, then start %s again. Nothing was changed.", app, err, app)
 }
+
+// ConfigMessage is the text for a settings file that cannot be read: err names
+// the file and the mistake.
+func ConfigMessage(app string, err error) string {
+	return fmt.Sprintf("%s could not read its settings: %v.\n\n"+
+		"Nothing was changed. Correct the file, then start %s again.", app, err, app)
+}

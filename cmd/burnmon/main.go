@@ -112,6 +112,7 @@ func main() {
 	cfg, err := pricing.Load(cfgFile)
 	if err != nil {
 		log.Println("config error:", err)
+		fatalbox.Show(windowTitle, fatalbox.ConfigMessage(windowTitle, err))
 		return
 	}
 	if cfgFile != "" {

@@ -261,7 +261,7 @@ func lampSettingsBytes(setDir string) ([]byte, error) {
 	}
 	base := map[string]json.RawMessage{}
 	if err == nil {
-		_ = json.Unmarshal(b, &base)
+		_ = json.Unmarshal(fsutil.TrimBOM(b), &base)
 	}
 	for k, v := range over {
 		base[k] = v

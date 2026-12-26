@@ -82,12 +82,14 @@ func rootSet(e bindEnv, p string) (RootView, error) {
 	if !c.OK {
 		return rootView(e), errors.New(c.Line)
 	}
-	s := e.settings.get()
+	cur := e.settings.get()
+	s := cur
 	s.Root = c.Path
-	if err := centre.SaveSettings(e.settingsPath, s); err != nil {
+	saved, err := centre.SaveSettingsChange(e.settingsPath, cur, s)
+	if err != nil {
 		return rootView(e), err
 	}
-	e.settings.set(s.Normalized())
+	e.settings.set(saved)
 	if e.roots != nil {
 		e.roots.set(c.Path)
 	}

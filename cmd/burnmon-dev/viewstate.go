@@ -3,8 +3,8 @@
 // viewstate.go remembers the one view preference the page has: light or dark
 // (the L key); sections_view.go keeps the section switches in the same file. It lives in burnmon-dev-view.json next to burnmon-dev.db and
 // is written by the app, never by hand and never into burnmon-dev.json, which
-// is the user's own config. That file is written only for station_theme, by
-// station_theme.go, key by key. The page is loaded with
+// is the user's own config. That file is written one key at a time, by
+// saveDevConfigKey (station_theme.go). The page is loaded with
 // NavigateToString, whose origin is opaque, so localStorage cannot hold it.
 package main
 
@@ -33,7 +33,7 @@ func loadUITheme(dataDir string) string {
 		return "dark"
 	}
 	var st viewState
-	if json.Unmarshal(b, &st) != nil || st.UITheme != "light" {
+	if json.Unmarshal(fsutil.TrimBOM(b), &st) != nil || st.UITheme != "light" {
 		return "dark"
 	}
 	return "light"
@@ -44,17 +44,9 @@ func saveUITheme(dataDir, theme string) error {
 	if theme != "light" && theme != "dark" {
 		return fmt.Errorf("ui theme %q is not light or dark", theme)
 	}
-	// The file also holds the sections choice (sections_view.go); keep it.
-	rest := map[string]json.RawMessage{}
-	if b, err := fsutil.ReadFileRetry(viewStatePath(dataDir)); err == nil {
-		if json.Unmarshal(b, &rest) != nil || rest == nil {
-			rest = map[string]json.RawMessage{}
-		}
-	}
-	rest["ui_theme"] = json.RawMessage(strconv.Quote(theme))
-	b, err := json.MarshalIndent(rest, "", "  ")
-	if err != nil {
-		return err
-	}
-	return fsutil.WriteFileAtomic(viewStatePath(dataDir), b, 0o644)
+	// The file also holds the sections choice (sections_view.go); it stays.
+	return fsutil.UpdateJSON(viewStatePath(dataDir), fsutil.Options{}, func(m map[string]json.RawMessage, _ bool) error {
+		m["ui_theme"] = json.RawMessage(strconv.Quote(theme))
+		return nil
+	})
 }

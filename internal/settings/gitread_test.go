@@ -1,7 +1,11 @@
 package settings
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
+
+	"burnmon/internal/fsutil/settingstest"
 )
 
 func TestGitReadKey(t *testing.T) {
@@ -62,5 +66,41 @@ func TestSetGitReadWritesZndJSON(t *testing.T) {
 	}
 	if err := SetGitRead("", dir, "maybe"); err == nil {
 		t.Error("a value outside the list was accepted")
+	}
+}
+
+func TestZndJSONWritersRefuseBadFiles(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		save func(dir string) error
+	}{
+		{"git_read", func(dir string) error { return SetGitRead("", dir, "github") }},
+		{"plan_weeks", func(dir string) error { return SetPlanWeeks("", dir, 4) }},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			const valid = `{"scene": "night"}`
+			dir := t.TempDir()
+			write(t, dir, FileName, valid)
+			if err := c.save(dir); err != nil {
+				t.Fatalf("save on a good file: %v", err)
+			}
+			dir = t.TempDir()
+			settingstest.RefusesBadFiles(t, filepath.Join(dir, FileName), valid, func() error { return c.save(dir) })
+		})
+	}
+}
+
+func TestSetGitReadKeepsOrderAndComments(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, FileName, `{"z":1,"_comment":"x","git_read":"off","a":2}`)
+	if err := SetGitRead("", dir, "local"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(filepath.Join(dir, FileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `{"z":1,"_comment":"x","git_read":"local","a":2}`; string(got) != want {
+		t.Errorf("file holds %s, want %s", got, want)
 	}
 }
