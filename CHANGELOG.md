@@ -4,6 +4,9 @@ Releases up to `v0.6.0` are described on the GitHub releases page.
 
 ## Next version, not released
 
+- BurnMon Dev shows at least one row in every pane that has data, the Total row in the vendor strip included, and
+  counts every hidden row in "+N more". In a narrow window (under 1600 px wide) that is too low for all panes, the
+  page now scrolls instead of cutting the rows away. This happens at the default window size too.
 - Copilot CLI shows every call of a session, not only one. The old rows are removed once and read again, so they are
   missing until BurnMon or BurnMon Dev has started. Close both apps before you update. A session that Copilot itself
   removed does not come back.

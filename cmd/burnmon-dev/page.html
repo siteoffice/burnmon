@@ -292,6 +292,8 @@ tr.vexpand b{font-variant-numeric:tabular-nums}
 
 /* system panel, section 6: perfadvisor layout, smoother and a little smaller */
 .cpubox{padding:8px 10px; flex:0 0 auto}
+/* A shorter box loses core rows, never its title or total bar. */
+.cpubox > h4, .cpubox > .cpubar, .cpubox > .cpumeta{flex-shrink:0}
 .cpubox h4{margin:0 0 6px; font:11px/1 var(--mono); color:var(--dim); letter-spacing:.05em; text-transform:uppercase; font-weight:400}
 .cpubar{position:relative; height:16px; background:var(--panel2); border:1px solid var(--bd); margin-bottom:2px; overflow:hidden}
 .cpubar i{display:block; height:100%; background:var(--grn)}
@@ -426,7 +428,8 @@ body.plain .secpanel .secbody{font-size:13.5px}
 /* Rule 7: a data row is 28 px high, the reference row of the Control Centre. */
 .seclist-tbl td, .seclist-tbl th, #vendorStripPanel td, #vendorStripPanel th, #processesHost td, #processesHost th{height:28px; box-sizing:border-box; padding-top:0; padding-bottom:0}
 .seclist-tbl td, .seclist-tbl th{white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
-#sessionsList{flex:0 0 auto}
+/* A column that clips, so its list shrinks to the pane and scrolls instead of drawing over the next one. */
+#sessionsList{flex:0 0 auto; display:flex; flex-direction:column; overflow:hidden}
 .sesl table{table-layout:fixed}
 .sesl td, .sesl th{overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
 .sectier{flex:0 0 auto; font:700 10px/1.4 var(--mono); letter-spacing:.06em; text-transform:uppercase; color:var(--dim)}
@@ -598,7 +601,7 @@ body.plain #mapOverlay{font-size:13.5px}
 #todoPanel{overflow:hidden}
 .pct-cut{display:none !important}
 .pct-more{color:var(--dim); font-size:11px; white-space:nowrap}
-tr.pct-more td{padding-top:1px; padding-bottom:1px}
+tr.pct-more td{padding-top:1px; padding-bottom:1px; height:auto !important}
 #secSizes .setsave{display:flex; gap:10px; align-items:center; margin-top:4px}
 /* Every gear button sits at the right end of its row, its hint text at the left (second look 2026-11-15). */
 #secSizes .setsave .setbtn, #histAdmin .histrow .histbtn{order:2; margin-left:auto; flex:none}
@@ -2870,44 +2873,6 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
       processGroupRowEls[h].tr.remove();
       delete processGroupRowEls[h];
     });
-
-    // Crop to whatever whole-row count wrap's own budget fits, same effect
-    // cropTableRows had, from one real row's own rendered height instead of
-    // a rebuild-and-measure loop: every row is the same height (no
-    // per-harness variation in this table), so the first row already
-    // measured is representative of all of them.
-    var firstRow = tbody.firstChild;
-    if(firstRow && firstRow.offsetHeight > 0){
-      // Measured against the real thead height (found by review,
-      // 2026-09-26: a flat "-1 row" guess for the thead's own headroom
-      // hid one row that actually fit whenever the real thead was
-      // shorter than one data row, which it usually is - "CPU %MACH"
-      // only wraps to two lines at a handful of specific widths).
-      var theadEl = tbody.previousElementSibling;
-      var theadHeight = theadEl ? theadEl.offsetHeight : firstRow.offsetHeight;
-      var availableForRows = wrap.clientHeight - theadHeight;
-      var maxRows = Math.max(1, Math.floor(availableForRows / firstRow.offsetHeight));
-      var i = 0;
-      var node = tbody.firstChild;
-      while(node){
-        node.style.display = i < maxRows ? '' : 'none';
-        node = node.nextSibling;
-        i++;
-      }
-      // A crop that still overflows (the -1 headroom above proved too
-      // little, e.g. a taller thead this estimate did not fully account
-      // for) tightens by one row at a time, the same tail cropTableRows'
-      // own while-loop had, just against already-built rows instead of
-      // rebuilding HTML for each attempt.
-      while(maxRows > 1 && wrap.scrollHeight > wrap.clientHeight + 1){
-        maxRows--;
-        var j = 0; node = tbody.firstChild;
-        while(node){
-          if(j >= maxRows) node.style.display = 'none';
-          node = node.nextSibling; j++;
-        }
-      }
-    }
   }
 
   // lastProcessGroupsHistory: the shared snapshot's own process_groups_history
@@ -3732,22 +3697,68 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     groups.forEach(function(g){ mins[g.id] = pctPaneMin(g); });
     var pxs = pctClampMin(ids, pctPixels(ids, pct, room), mins);
     groups.forEach(function(g){
-      var px = pxs[g.id], extra = pctSpan(g.els) - g.grow.getBoundingClientRect().height;
-      pctHeight(g.grow, px - extra);
+      var px = pxs[g.id];
+      pctPaneHeight(g, px);
       rec[g.id] = { pct: pct[g.id], px: px, min: mins[g.id], room: Math.round(room) };
     });
   }
-  // A pane's minimum height: its fixed parts (legend, cards, CPU box) plus
-  // the box's padding, its header and one full row (a chart counts 40 px).
+  // The least one element of a pane needs: everything down to its first full row
+  // (title, table head and notes included) and the "+N more" line when it has
+  // more rows. Without rows: its title, table head and fixed parts, and a chart
+  // counts 40 px.
+  var PCT_MORE_PX = 18;
+  function pctBoxH(el){
+    if(!el || !fitShown(el)) return 0;
+    var c = getComputedStyle(el);
+    return el.getBoundingClientRect().height + fitPx(c.marginTop) + fitPx(c.marginBottom);
+  }
+  function pctLeanOne(el){
+    var c = getComputedStyle(el);
+    var foot = fitPx(c.paddingBottom) + fitPx(c.borderBottomWidth);
+    var rows = el.querySelectorAll('tbody tr, .secitem, .todorow, li, .line, .ticker > *, .coreitem, .legenditem, .heatrow');
+    var first = rows.length ? rows[0].getBoundingClientRect() : null;
+    if(first && first.height) return Math.ceil(first.bottom - el.getBoundingClientRect().top + foot + (rows.length > 1 ? PCT_MORE_PX : 0));
+    var need = foot + fitPx(c.paddingTop) + fitPx(c.borderTopWidth);
+    need += pctBoxH(el.querySelector('.panelhead, .zonelabel, h4')) + pctBoxH(el.querySelector('thead'));
+    Array.prototype.forEach.call(el.querySelectorAll('.cpubar, .cpumeta, .histlegend, .histaxis, .burnaxis'), function(x){ need += pctBoxH(x); });
+    return Math.ceil(need + (el.querySelector('canvas, svg, .bars') ? 40 : 20));
+  }
+  // A box of several panes side by side (status row, activity row, the three
+  // boxes under the process groups) needs what its neediest child needs.
+  var PCT_ROW_BOXES = '#secRow1, #activityHeatmapRow, .sysbottom';
+  function pctNeed(el){
+    if(el.matches(PCT_ROW_BOXES)) return pctKids(el).reduce(function(m, k){ return Math.max(m, pctLeanOne(k)); }, 0);
+    return pctLeanOne(el);
+  }
+  // What an element that keeps its own height may shrink to: never more than it takes now.
+  function pctLean(el){
+    var h = el.getBoundingClientRect().height, need = pctNeed(el);
+    return h > 0 ? Math.min(need, Math.ceil(h)) : need;
+  }
+  // A pane's minimum height: the least of each of its elements plus the gaps between them.
   function pctPaneMin(g){
-    var gr = g.grow, c = getComputedStyle(gr);
-    var fixed = pctSpan(g.els) - gr.getBoundingClientRect().height;
-    var pad = fitPx(c.paddingTop) + fitPx(c.paddingBottom) + fitPx(c.borderTopWidth) + fitPx(c.borderBottomWidth);
-    var head = gr.querySelector('.panelhead, .zonelabel, h4, thead');
-    var row = gr.querySelector('tbody tr, .secitem, .todorow, li, .line, .tkrow');
-    var rowH = row ? row.getBoundingClientRect().height : 0;
-    if(!rowH) rowH = gr.querySelector('canvas, svg, .bars') ? 40 : 20;
-    return Math.ceil(Math.max(0, fixed) + pad + (head ? head.getBoundingClientRect().height : 0) + rowH);
+    var gap = pctSpan(g.els), need = 0;
+    g.els.forEach(function(el){ gap -= el.getBoundingClientRect().height; need += el === g.grow ? pctNeed(el) : pctLean(el); });
+    return Math.ceil(need + Math.max(0, gap));
+  }
+  // Gives the pane px: the grow element takes what the others leave; when that
+  // is under its minimum, the others give up height down to theirs.
+  function pctPaneHeight(g, px){
+    var gap = pctSpan(g.els), others = g.els.filter(function(el){ return el !== g.grow; });
+    g.els.forEach(function(el){ gap -= el.getBoundingClientRect().height; });
+    var hs = others.map(function(el){ return el.getBoundingClientRect().height; });
+    var taken = hs.reduce(function(a, b){ return a + b; }, 0);
+    var short = pctNeed(g.grow) - (px - gap - taken);
+    if(short > 0 && others.length){
+      var spare = others.map(function(el, i){ return Math.max(0, hs[i] - pctLean(el)); });
+      var all = spare.reduce(function(a, b){ return a + b; }, 0);
+      if(all > 0){
+        var take = Math.min(short, all);
+        others.forEach(function(el, i){ pctHeight(el, hs[i] - take * spare[i] / all); });
+        taken -= take;
+      }
+    }
+    pctHeight(g.grow, px - gap - taken);
   }
 
   // ---- Whole rows (second look 2026-11-15) ---------------------------------
@@ -3784,7 +3795,8 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
         if(ab < edge){ edge = ab; clip = a; }
       }
       var r = el.getBoundingClientRect();
-      if(r.height >= 1 && r.top < edge - 1 && r.bottom > edge + 1) return { el: el, clip: clip, top: r.top, edge: edge };
+      // Also a row that starts on or under the edge: it is hidden and must be counted.
+      if(r.height >= 1 && r.bottom > edge + 1) return { el: el, clip: clip, top: r.top, edge: edge };
     }
     return null;
   }
@@ -3795,13 +3807,15 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     while(row.parentElement && row.parentElement !== cut.clip && row.parentElement.getBoundingClientRect().top >= cut.top - 1) row = row.parentElement;
     return row;
   }
+  // A bar between two lines is hidden with them but is not a row to count.
+  function pctIsRow(el){ return (el.textContent || '').trim() !== ''; }
   // Hides row and every row after it in its parent; a list (two rows or more
   // of the same kind) gets one "+N more" line where they were.
   function pctCutFrom(row, edge){
     var p = row.parentElement, hide = [], n = row;
     for(; n; n = n.nextElementSibling) if(!n.classList.contains('pct-more') && pctVisible(n)) hide.push(n);
     hide.forEach(function(x){ x.classList.add('pct-cut'); });
-    var old = p.querySelector(':scope > .pct-more'), count = (old ? +old.getAttribute('data-n') : 0) + hide.length;
+    var old = p.querySelector(':scope > .pct-more'), count = (old ? +old.getAttribute('data-n') : 0) + hide.filter(pctIsRow).length;
     if(old) old.remove();
     var kids = Array.prototype.filter.call(p.children, function(x){ return x.tagName === row.tagName && !x.classList.contains('pct-more'); });
     if(kids.length < 2 || row.tagName === 'TBODY') return;
@@ -3824,7 +3838,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
       for(n = more.previousElementSibling; n; n = n.previousElementSibling) if(pctVisible(n) && !n.classList.contains('pct-more')){ last = n; break; }
       if(!last){ more.remove(); return; }
       last.classList.add('pct-cut');
-      count++;
+      if(pctIsRow(last)) count++;
     }
   }
   var pctWholeObs = null, pctWholeQueued = false;
@@ -3886,7 +3900,8 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
       var bb = box.getBoundingClientRect(), boxBottom = bb.top + box.clientTop + box.clientHeight;
       for(var round = 0; round < 6; round++){
         var cr = c.getBoundingClientRect(), bottom = Math.min(cr.top + c.clientTop + c.clientHeight, boxBottom), over = 0;
-        var rows = Array.prototype.filter.call(c.children, pctVisible);
+        // A table list counts by its table rows, not as the one block it is.
+        var rows = Array.prototype.filter.call(c.querySelectorAll(':scope > :not(table), :scope > table tr'), pctVisible);
         for(var i = 0; i < rows.length; i++){
           var r = rows[i].getBoundingClientRect();
           if(r.top < bottom - 1 && r.bottom > bottom + 1){ over = bottom - r.top; break; }
@@ -3956,16 +3971,45 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
       // Side by side the row counts once: Processes takes the px Sessions gets.
       var order = secs.filter(function(s){ return !(row && s === 'processes_30min'); });
       var pxs = pctPixels(order, draw, room);
-      if(row) pxs.processes_30min = pxs.sessions_30min;
-      secs.forEach(function(s){
-        if(!el[s] || !fitShown(el[s])) return;
-        pctHeight(el[s], pxs[s]);
-        fit.sections[s] = { pct: pct[s], px: pxs[s] };
+      var place = function(){
+        if(row) pxs.processes_30min = pxs.sessions_30min;
+        secs.forEach(function(s){
+          if(!el[s] || !fitShown(el[s])) return;
+          pctHeight(el[s], pxs[s]);
+          fit.sections[s] = { pct: pct[s], px: pxs[s] };
+        });
+        pctPanes(mode, 'status', host, fit.panes);
+        pctPanes(mode, 'sessions_30min', zb && zb.querySelector('.zonebody'), fit.panes);
+        pctPanes(mode, 'processes_30min', zs && zs.querySelector('.zonebody'), fit.panes);
+        pctPanes(mode, 'todo', td, fit.panes);
+      };
+      place();
+      // A section under what its panes need takes px from one that has them to
+      // spare. When the window is too low for all of them, each gets what it
+      // needs and the page scrolls (rows stay reachable; chosen over cutting them).
+      var need = {}, total = 0, short = false;
+      order.forEach(function(s){
+        var both = row && s === 'sessions_30min' ? [s, 'processes_30min'] : [s];
+        need[s] = 0;
+        both.forEach(function(x){
+          var sum = 0, paneRoom = 0;
+          Object.keys(fit.panes).forEach(function(id){
+            var p = fit.panes[id];
+            if(p.min != null && pctPaneEls(id) && PCT_PANES.some(function(q){ return q.id === id && q.section === x; })){ sum += p.min; paneRoom = p.room; }
+          });
+          if(sum) need[s] = Math.max(need[s], Math.ceil(pxs[s] - paneRoom + sum));
+        });
+        total += need[s];
+        if(pxs[s] < need[s]) short = true;
       });
-      pctPanes(mode, 'status', host, fit.panes);
-      pctPanes(mode, 'sessions_30min', zb && zb.querySelector('.zonebody'), fit.panes);
-      pctPanes(mode, 'processes_30min', zs && zs.querySelector('.zonebody'), fit.panes);
-      pctPanes(mode, 'todo', td, fit.panes);
+      if(short){
+        var next = pctClampMin(order, pxs, need);
+        pctUndo();
+        [host, lg, mainEl, td, secPanels, zb, zs].forEach(function(x){ if(x && fitShown(x)) pctFix(x); });
+        pxs = next;
+        if(total > room) pctSet(ps, 'overflowY', 'auto');
+        place();
+      }
       fit.fitScroll = pctUsed(ps) > ps.clientHeight + 1;
     }
     secListRestore(tops);
