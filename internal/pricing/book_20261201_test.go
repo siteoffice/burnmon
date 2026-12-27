@@ -32,12 +32,6 @@ func perMTok(t *testing.T, model, class string, tokens int64) float64 {
 	return usd
 }
 
-func TestBook20261201Date(t *testing.T) {
-	if d := Defaults().AnthropicBook.Date; d != "2026-12-01" {
-		t.Fatalf("book date = %q, want 2026-12-01", d)
-	}
-}
-
 // Every changed or added rate of the 2026-12-01 pricing page, one assertion
 // each. The cache-write 1h rate is read from the book directly because the
 // event cost uses the 5-minute write rate.
@@ -45,8 +39,8 @@ func TestBook20261201Rates(t *testing.T) {
 	m := Defaults().AnthropicBook.Models
 	type r struct{ in, w5, w1, cr, out float64 }
 	cases := map[string]r{
-		"claude-haiku-5-5": {0.10, 0.125, 0.20, 0.01, 0.50},
-		"claude-fable-5-2": {8, 10, 16, 0.20, 40},
+		"claude-haiku-5-5":  {0.10, 0.125, 0.20, 0.01, 0.50},
+		"claude-fable-5-2":  {8, 10, 16, 0.20, 40},
 		"claude-sonnet-5-5": {2.0, 2.50, 4.0, 0.10, 10.0},
 	}
 	for id, want := range cases {

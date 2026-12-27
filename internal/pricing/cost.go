@@ -277,10 +277,14 @@ func (c *Config) copilotEventCostUSD(e schema.Event) (usd float64, label string,
 		return 0, e.Model, false
 	}
 	cw, cr := cacheTokens(e.CacheWrite, e.CacheRead)
-	usd = (float64(e.Input)*rate.In +
-		float64(cw)*rate.CacheWrite +
-		float64(cr)*rate.CachedIn +
-		float64(e.Output)*rate.Out) / 1e6
+	tier := CreditTierRate{In: rate.In, CachedIn: rate.CachedIn, CacheWrite: rate.CacheWrite, Out: rate.Out}
+	if rate.Over != nil && isLongPrompt(e, cw, cr) {
+		tier = *rate.Over
+	}
+	usd = (float64(e.Input)*tier.In +
+		float64(cw)*tier.CacheWrite +
+		float64(cr)*tier.CachedIn +
+		float64(e.Output)*tier.Out) / 1e6
 	return usd, rate.Label, true
 }
 
