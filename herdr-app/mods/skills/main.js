@@ -89,7 +89,7 @@ function rowKey(skill, index) {
 
 // displayName: the name of a skill, or "private skill" for a wall skill.
 function displayName(rules, skill) {
-  return skill.private ? rules.words.private : skill.id;
+  return skill.private ? (skill.hidden ? rules.words.name_hidden : rules.words.private) : skill.id;
 }
 
 // countLine: "50 skills, about 2400 tokens per session, 10 in use, 5 idle, 34 unused", and the no data count
@@ -233,6 +233,8 @@ function parseReport(rules, text) {
     return { doc: null, err: rules.words.bad_output };
   }
   if (!doc || !Array.isArray(doc.skills) || !doc.by_verdict) return { doc: null, err: rules.words.bad_output };
+  // znd could not read the rules: every skill is private and reads "name hidden".
+  if (doc.walls_error) doc.skills.forEach((s) => { s.hidden = true; });
   return { doc: doc, err: "" };
 }
 
@@ -852,6 +854,7 @@ export default class Skills extends View {
       });
     }
     return v_flex().id("skills-panel").size_full().on_scroll_wheel(zoomWheelHandler(settings, this.base.zoom, run)).p(12).gap(r.grid.gap).overflow_y_scrollbar().child(head).child(card)
+      .when(!!st.doc && !!st.doc.walls_error, (el) => el.child(this.ui(div().tooltip(st.doc.walls_error), 11, "warn").child(fill(w.names_hidden, { why: st.doc.walls_error }))))
       .child(fitRow(plan[2].height, this.ui(div().flex_1().min_w(0).truncate().tooltip(w.foot_compact), 11, "text_muted").child(w.foot_compact)));
   }
 
@@ -884,6 +887,9 @@ export default class Skills extends View {
         this.ui(div().px(10).tooltip(note.tail), 12, "text_muted").child(note.tail)];
     } else {
       rows = [this.renderColumns()].concat(list.map((skill, i) => this.renderRow(skill, i, selIndex)));
+    }
+    if (st.doc && st.doc.walls_error) {
+      rows = [this.ui(div().p(10).tooltip(st.doc.walls_error), 12, "warn").child(fill(r.words.names_hidden, { why: st.doc.walls_error }))].concat(rows);
     }
     return fullLayout(ui, r.grid, {
       id: "skills", head: head, list: rows, detail: this.renderDetail(sel), foot: this.renderFoot(sel, cx), footRows: r.foot_rows,

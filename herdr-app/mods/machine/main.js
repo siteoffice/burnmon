@@ -216,7 +216,7 @@ function headline(rules, checks, wv) {
 
 // laneName: the label of a lane, "private lane" for a wall lane, else its kind (a test run has no label).
 function laneName(rules, lane) {
-  if (lane.private) return rules.words.private;
+  if (lane.private) return lane.hidden ? rules.words.name_hidden : rules.words.private;
   return lane.label || lane.kind;
 }
 
@@ -285,6 +285,8 @@ function parseReport(rules, text) {
     return { doc: null, err: rules.words.bad_output };
   }
   if (!doc || !Array.isArray(doc.checks) || !Array.isArray(doc.lanes)) return { doc: null, err: rules.words.bad_output };
+  // znd could not read the rules: a private lane reads "name hidden".
+  if (doc.walls_error) doc.lanes.forEach((l) => { l.hidden = true; });
   return { doc: doc, err: "" };
 }
 
@@ -916,6 +918,7 @@ export default class Machine extends View {
       });
     }
     return v_flex().id("machine-panel").size_full().on_scroll_wheel(zoomWheelHandler(settings, this.base.zoom, run)).p(12).gap(r.grid.gap).overflow_y_scrollbar().child(head).child(card)
+      .when(!!m.laneDoc && !!m.laneDoc.walls_error, (el) => el.child(this.ui(div().tooltip(m.laneDoc.walls_error), 11, "warn").child(fill(w.names_hidden, { why: m.laneDoc.walls_error }))))
       .child(fitRow(plan[2].height, this.ui(div().flex_1().min_w(0).truncate().tooltip(w.foot_compact), 11, "text_muted").child(w.foot_compact)));
   }
 
@@ -954,6 +957,9 @@ export default class Machine extends View {
         .child(this.mono(div().flex_none(), 12, verdictToken(r, m.wv.verdict)).child(verdictMark(r, m.wv.verdict) + " " + verdictWord(r, m.wv.verdict)))
         .child(this.ui(div().flex_1().min_w(0).truncate().tooltip(line), 12, "text").child(line))]
         .concat(this.renderChecks(m.checks, check), this.renderLanes(m, lane));
+    }
+    if (m.laneDoc.walls_error) {
+      list = [this.ui(div().p(10).tooltip(m.laneDoc.walls_error), 12, "warn").child(fill(w.names_hidden, { why: m.laneDoc.walls_error }))].concat(list);
     }
     return fullLayout(ui, r.grid, {
       id: "machine", head: head, list: list, detail: this.renderDetail(check, lane, m),

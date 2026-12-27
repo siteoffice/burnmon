@@ -92,7 +92,9 @@ type Report struct {
 	ByVerdict   map[string]int `json:"by_verdict"`
 	Store       string         `json:"store"`
 	Skills      []Skill        `json:"skills"`
-	Notes       []string       `json:"notes"`
+	// WallsError is set when the walls could not be read: every skill is then private.
+	WallsError string   `json:"walls_error,omitempty"`
+	Notes      []string `json:"notes"`
 }
 
 // found is a skill before the walls are applied.
@@ -118,7 +120,10 @@ func Evaluate(env Env) Report {
 		Skills:    []Skill{}, Notes: []string{}}
 
 	list := discover(env.ClaudeDir)
-	walls := rules.WallTerms(rules.Env{ExeDir: env.ExeDir, DataDir: env.DataDir})
+	walls, err := rules.WallTerms(rules.Env{ExeDir: env.ExeDir, DataDir: env.DataDir})
+	if err != nil {
+		r.WallsError = err.Error()
+	}
 
 	windowCalls, totalCalls, storeOK := map[string]CallTotal{}, map[string]CallTotal{}, false
 	switch {
@@ -190,7 +195,7 @@ func Evaluate(env Env) Report {
 		}
 		s.SharedName = nameRows[f.name] > 1
 		s.CountsHere = s.CountsHere && s.SharedName
-		if w := wallOf(walls, f, s.Desc); w != "" {
+		if w := wallOf(walls, f, s.Desc); w != "" || r.WallsError != "" {
 			s.Private, s.Wall = true, w
 			s.ID, s.Path, s.Desc = "", "", ""
 			s.Source = f.kind

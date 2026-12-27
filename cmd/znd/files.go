@@ -130,7 +130,11 @@ func runFiles(args []string, stdout, stderr io.Writer, d deps) int {
 // opened the way znd skills opens it and only read. A store that does not exist is not created: the report
 // says so in the words of the panel.
 func realFilesEnv(exeDir, dataDir string) files.Env {
-	e := files.Env{Walls: rules.WallTerms(rules.Env{ExeDir: exeDir, DataDir: dataDir}), Now: time.Now}
+	walls, err := rules.WallTerms(rules.Env{ExeDir: exeDir, DataDir: dataDir})
+	e := files.Env{Walls: walls, Now: time.Now}
+	if err != nil {
+		e.WallsError = err.Error()
+	}
 	path, err := store.DefaultPath()
 	if err != nil {
 		e.StoreReason = "no outputs list: BurnMon's store folder is not known"

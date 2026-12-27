@@ -64,7 +64,9 @@ type Env struct {
 	StoreReason string
 	Close       func()
 	Walls       []rules.Wall
-	Now         func() time.Time
+	// WallsError is set when the walls could not be read: every name is then hidden.
+	WallsError string
+	Now        func() time.Time
 }
 
 func (e Env) now() time.Time {
@@ -72,6 +74,11 @@ func (e Env) now() time.Time {
 		return e.Now()
 	}
 	return time.Now()
+}
+
+// private reports whether a path's name must stay out of a report.
+func (e Env) private(path string) bool {
+	return e.WallsError != "" || wallOf(e.Walls, path)
 }
 
 // wallOf reports whether a path holds a term of a wall, case-insensitively. No term is ever returned.
@@ -112,6 +119,7 @@ type OutputsReport struct {
 	Total      int      `json:"total"`
 	Truncated  bool     `json:"truncated"`
 	Store      string   `json:"store"`
+	WallsError string   `json:"walls_error,omitempty"`
 	Outputs    []Output `json:"outputs"`
 }
 
@@ -125,7 +133,7 @@ func Outputs(env Env, sinceHours, limit int) OutputsReport {
 	if limit < 1 {
 		limit = DefaultOutputs
 	}
-	r := OutputsReport{Schema: 1, SinceHours: sinceHours, Limit: limit, Outputs: []Output{}}
+	r := OutputsReport{Schema: 1, SinceHours: sinceHours, Limit: limit, Outputs: []Output{}, WallsError: env.WallsError}
 	if env.Calls == nil {
 		r.Store = env.StoreReason
 		if r.Store == "" {
@@ -151,7 +159,7 @@ func Outputs(env Env, sinceHours, limit int) OutputsReport {
 		}
 		info, statErr := os.Stat(c.Path)
 		o.Exists = statErr == nil
-		if wallOf(env.Walls, c.Path) {
+		if env.private(c.Path) {
 			o.Private = true
 			r.Outputs = append(r.Outputs, o)
 			continue
@@ -224,10 +232,11 @@ type Entry struct {
 
 // ListReport is the document of znd files list --json.
 type ListReport struct {
-	Schema    int     `json:"schema"`
-	Total     int     `json:"total"`
-	Truncated bool    `json:"truncated"`
-	Entries   []Entry `json:"entries"`
+	Schema     int     `json:"schema"`
+	Total      int     `json:"total"`
+	Truncated  bool    `json:"truncated"`
+	WallsError string  `json:"walls_error,omitempty"`
+	Entries    []Entry `json:"entries"`
 }
 
 // List lists one folder of a project: folders first, then files, by name (case-insensitive), at most 500
@@ -267,7 +276,7 @@ func List(env Env, root, dir string) (ListReport, error) {
 			e.Size = fi.Size()
 		}
 		e.Secret = IsSecretName(e.Name)
-		if wallOf(env.Walls, full) {
+		if env.private(full) {
 			e = Entry{Type: e.Type, MTime: e.MTime, Private: true}
 		}
 		rows = append(rows, e)
@@ -278,7 +287,7 @@ func List(env Env, root, dir string) (ListReport, error) {
 		}
 		return strings.ToLower(rows[i].Name) < strings.ToLower(rows[j].Name)
 	})
-	r := ListReport{Schema: 1, Total: len(rows), Entries: rows}
+	r := ListReport{Schema: 1, Total: len(rows), Entries: rows, WallsError: env.WallsError}
 	if len(rows) > MaxListRows {
 		r.Entries, r.Truncated = rows[:MaxListRows], true
 	}
@@ -298,6 +307,7 @@ type PeekReport struct {
 	Reason     string   `json:"reason,omitempty"`
 	Secret     bool     `json:"secret"`
 	Private    bool     `json:"private"`
+	WallsError string   `json:"walls_error,omitempty"`
 }
 
 // Peek returns the first lines (0 means 12, at most 40) of a text file inside root. It reads at most the
@@ -316,8 +326,8 @@ func Peek(env Env, root, path string, lines int) (PeekReport, error) {
 	if lines > MaxPeekLines {
 		lines = MaxPeekLines
 	}
-	r := PeekReport{Schema: 1, Lines: []string{}}
-	if wallOf(env.Walls, full) {
+	r := PeekReport{Schema: 1, Lines: []string{}, WallsError: env.WallsError}
+	if env.private(full) {
 		r.Private, r.Reason = true, "private file"
 		return r, nil
 	}

@@ -90,6 +90,8 @@
     "no_file": "no file for this skill",
     "no_skill": "Pick a skill",
     "private": "private skill",
+    "name_hidden": "name hidden",
+    "names_hidden": "names hidden: {why}",
     "wall": "Wall: {wall}, name and path never shown",
     "cost_short": "about {n} tokens",
     "cost_long": "about {n} tokens ({bytes} bytes, estimate: bytes divided by 4, not checked against a tokenizer)",

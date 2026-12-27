@@ -51,14 +51,14 @@ func TestWallTermsReadsWallRulesOnly(t *testing.T) {
 {"id":"w1","sentence":"A wall.","kind":"wall","wall":"one","terms":["Zebracorp","Yak"]},
 {"id":"plain","sentence":"No wall."},
 {"id":"w2","sentence":"Empty wall.","kind":"wall","wall":"two"}]}`), 0o644)
-	walls := WallTerms(Env{DataDir: data})
-	if len(walls) != 1 || walls[0].Name != "one" || len(walls[0].Terms) != 2 {
+	walls, err := WallTerms(Env{DataDir: data})
+	if err != nil || len(walls) != 1 || walls[0].Name != "one" || len(walls[0].Terms) != 2 {
 		t.Fatalf("walls %+v", walls)
 	}
 }
 
 func TestWallTermsWithoutFileIsEmpty(t *testing.T) {
-	if walls := WallTerms(Env{DataDir: t.TempDir()}); len(walls) != 0 {
+	if walls, err := WallTerms(Env{DataDir: t.TempDir()}); err != nil || len(walls) != 0 {
 		t.Errorf("walls %+v", walls)
 	}
 }

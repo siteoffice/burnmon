@@ -20,7 +20,9 @@ type machineEnv struct {
 	Limits   map[string]settings.MachineLimit
 	Scanners []string
 	Walls    []rules.Wall
-	Now      func() time.Time
+	// WallsError is set when the walls could not be read.
+	WallsError string
+	Now        func() time.Time
 }
 
 // machineDoc is the document of znd machine --json: the report, and the text of every fix snippet a check
@@ -53,7 +55,7 @@ func runMachine(args []string, stdout, stderr io.Writer, d deps) int {
 		return exitFailed
 	}
 	env := d.machine()
-	rep := machine.Evaluate(env.Collect(full), machine.Config{Limits: env.Limits, Scanners: env.Scanners, Walls: env.Walls, Now: env.Now()})
+	rep := machine.Evaluate(env.Collect(full), machine.Config{Limits: env.Limits, Scanners: env.Scanners, Walls: env.Walls, WallsError: env.WallsError, Now: env.Now()})
 	doc := machineDoc{Report: rep, Snippets: map[string]string{}}
 	for _, c := range rep.Checks {
 		if c.FixSnippetID != "" {
@@ -75,11 +77,16 @@ func runMachine(args []string, stdout, stderr io.Writer, d deps) int {
 // realMachineEnv is the environment of the real laptop: the sources of internal\machine, and the lines,
 // scanner names and walls from znd.json and the rule files.
 func realMachineEnv(exeDir, dataDir string) machineEnv {
-	return machineEnv{
+	walls, err := rules.WallTerms(rules.Env{ExeDir: exeDir, DataDir: dataDir})
+	env := machineEnv{
 		Collect:  machine.Collect,
 		Limits:   settings.MachineThresholds(exeDir, dataDir),
 		Scanners: settings.MachineScanners(exeDir, dataDir),
-		Walls:    rules.WallTerms(rules.Env{ExeDir: exeDir, DataDir: dataDir}),
+		Walls:    walls,
 		Now:      time.Now,
 	}
+	if err != nil {
+		env.WallsError = err.Error()
+	}
+	return env
 }
