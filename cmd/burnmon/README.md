@@ -305,7 +305,9 @@ one moved via a `CLAUDE_CONFIG_DIR` set in a shell startup file.
 - Set `"wsl_scan": "off"` in `burnmon.json` to turn WSL scanning off entirely; it is the first thing to try if a scan
   seems slow and you want to rule WSL out.
 - If detection misses a distro, add the folder directly with `"extra_sources": ["..."]` in `burnmon.json`, or with a
-  repeatable `-source` flag.
+  repeatable `-source` flag. In a folder of `extra_sources`, a file named `rollout-*.jsonl` is read as Codex and every other
+  `.jsonl` as Claude. A folder that does not exist is named once in the log. New lines there show at the next full
+  refresh, not live.
 
 ## 5. Settings
 

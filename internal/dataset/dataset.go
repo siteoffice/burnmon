@@ -7,9 +7,11 @@ package dataset
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"log"
 	"math"
 	"os"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -226,6 +228,9 @@ type Cache struct {
 	// onAdvance, set through SetOnAdvance, is called with every file whose
 	// cursor an ingest pass moved forward.
 	onAdvance atomic.Pointer[func(path string)]
+
+	// missingNamed holds the extra_sources folders already logged as missing.
+	missingNamed sync.Map
 }
 
 // SetOnAdvance registers fn to be called with every file whose cursor an
@@ -333,7 +338,7 @@ type CollectOpts struct {
 // distro, so it resolves native sources only and leaves the slow tier to
 // whatever Cache.SlowFiles already holds from the last full pass.
 // cfg.ExtraSources is appended to the fast tier in every case, then the
-// caller dedupes.
+// caller dedupes; in roots they are listed as "extra" (see adapterForPath).
 // roots is, per adapter name, every root folder resolved this pass (native
 // plus WSL when scanned); ingest uses it to classify which adapter parses a
 // given file. It is nil on the explicit -source path, which has only ever
@@ -359,11 +364,23 @@ func resolveSources(cfg *pricing.Config, opts CollectOpts) (fast, slow []string,
 		fast = append(scan.DefaultSourcesWithOptions(false), codex.NativeSources()...)
 	}
 	fast = append(fast, cfg.ExtraSources...)
+	if roots != nil {
+		roots["extra"] = cfg.ExtraSources
+	}
 	return fast, slow, roots
 }
 
+// underRoot reports whether path is root or a file below it, ignoring case.
+func underRoot(path, root string) bool {
+	lp := strings.ToLower(filepath.Clean(path))
+	lr := strings.ToLower(filepath.Clean(root))
+	return lp == lr || strings.HasPrefix(lp, strings.TrimRight(lr, `\/`)+string(os.PathSeparator))
+}
+
 // adapterForPath classifies which adapter owns path by matching it against
-// each registered adapter's resolved roots. Falls back to the claude
+// each registered adapter's resolved roots. A folder of extra_sources ("extra",
+// matched after those) holds either kind: a rollout-*.jsonl is Codex, every
+// other .jsonl is Claude. Falls back to the claude
 // adapter when roots is empty (no full pass has run yet on this Cache),
 // matching v0.1 Step 1 behaviour exactly, since Claude was the only adapter
 // before this step.
@@ -376,6 +393,19 @@ func adapterForPath(path string, roots map[string][]string) adapter.Adapter {
 				return a
 			}
 		}
+	}
+	for _, r := range roots["extra"] {
+		if !underRoot(path, r) {
+			continue
+		}
+		name := strings.ToLower(filepath.Base(path))
+		switch {
+		case !strings.HasSuffix(name, ".jsonl"):
+			return nil
+		case strings.HasPrefix(name, "rollout-"):
+			return adapterFor("codex")
+		}
+		return adapterFor("claude")
 	}
 	if len(roots) == 0 {
 		return adapterFor("claude")
@@ -684,10 +714,20 @@ func (c *Cache) Collect(cfg *pricing.Config, opts CollectOpts, progress func(don
 	if len(all) == 0 {
 		return Payload{}, ErrNoSources
 	}
+	c.rootsMu.Lock()
 	if roots != nil {
-		c.rootsMu.Lock()
 		c.RootsByAdapter = roots
-		c.rootsMu.Unlock()
+	} else if c.RootsByAdapter != nil {
+		// A fast-tier pass keeps the roots; a folder added since then counts.
+		c.RootsByAdapter["extra"] = cfg.ExtraSources
+	}
+	c.rootsMu.Unlock()
+	for _, dir := range cfg.ExtraSources {
+		if _, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
+			if _, named := c.missingNamed.LoadOrStore(dir, true); !named {
+				log.Println("extra_sources folder does not exist:", dir)
+			}
+		}
 	}
 	log.Printf("stage source listing: %v, %d source(s)", time.Since(sourceListStart), len(all))
 
