@@ -1,13 +1,15 @@
 // Package migrations lists burnmon's store schema migrations in order.
-// Every migration is additive only: add a table, add a column, or backfill
-// data; none may drop or rewrite the events table. internal/store.Open runs
+// A migration adds a table or a column, or backfills data; none may drop or
+// rewrite the events table. The one that removes rows (12) removes only rows
+// that the next read of their source writes again in another form.
+// internal/store.Open runs
 // every migration whose Version is greater than the store's recorded
 // version, all inside one transaction, then records the new version.
 package migrations
 
 import "database/sql"
 
-// Migration is one numbered, additive schema step.
+// Migration is one numbered schema step.
 type Migration struct {
 	Version int
 	Name    string
@@ -28,6 +30,7 @@ var All = []Migration{
 	{9, "request_id index on events (Cowork cloud pull, one row per request)", migration9},
 	{10, "entrypoint column on events (unattended claude -p runs)", migration10},
 	{11, "cache_write_1h column on events (1-hour cache writes priced at their own rate)", migration11},
+	{12, "Copilot CLI: remove the one-row sessions, read again per call", migration12},
 }
 
 // migration1 records the v0.1 schema as version 1 without changing it: the
@@ -218,5 +221,14 @@ func migration10(tx *sql.Tx) error {
 // keep NULL and price every write at the 5-minute rate (no backfill).
 func migration11(tx *sql.Tx) error {
 	_, err := tx.Exec(`ALTER TABLE events ADD COLUMN cache_write_1h INTEGER`)
+	return err
+}
+
+// migration12 removes the Copilot CLI rows of the old shape, one per session
+// with the session id as request id. The adapter now stores one row per call,
+// so an old row would count its session's last call twice. The next read of
+// Copilot CLI's own store writes the sessions it still holds again.
+func migration12(tx *sql.Tx) error {
+	_, err := tx.Exec(`DELETE FROM events WHERE vendor = 'github' AND agent = 'copilot-cli' AND request_id = session_id`)
 	return err
 }

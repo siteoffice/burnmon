@@ -75,8 +75,8 @@ func StartHermesPoll(st *store.Store, cfgFn func() pricing.Config) {
 // Copilot CLI install is found (DefaultDBPath returns ""). Same shape as
 // StartHermesPoll for the same reason: session-store.db is a SQLite WAL file,
 // not a .jsonl trail; PollOnce needs no cursor, since it always returns every
-// session's current latest-row totals and the store's own upsert skips a
-// no-op write when a session has not grown.
+// usage row, one per call, and the store's own upsert skips a row it already
+// holds. It stamps the client, so a session read again keeps its client.
 func StartCopilotCLIPoll(st *store.Store, cfgFn func() pricing.Config) {
 	dbPath := copilotcli.DefaultDBPath()
 	if dbPath == "" {
@@ -87,7 +87,7 @@ func StartCopilotCLIPoll(st *store.Store, cfgFn func() pricing.Config) {
 		defer ticker.Stop()
 		for range ticker.C {
 			events, err := copilotcli.PollOnce(dbPath)
-			applyPolled("copilot cli poll", events, err, st, cfgFn, false)
+			applyPolled("copilot cli poll", events, err, st, cfgFn, true)
 		}
 	}()
 }

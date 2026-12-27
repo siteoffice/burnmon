@@ -3,7 +3,10 @@ package copilotcli
 import (
 	"database/sql"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"burnmon/internal/schema"
 )
 
 // TestPollOnceFixture is A2's spec'd test: the fixture at testdata\copilot\
@@ -17,16 +20,23 @@ func TestPollOnceFixture(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(events) != 3 {
-		t.Fatalf("events = %d, want 3 (all three fixture sessions have usage events)", len(events))
+	// One event per usage row, keyed by session id and row id.
+	var e schema.Event
+	sessions, keys := map[string]bool{}, map[string]bool{}
+	for _, ev := range events {
+		sessions[ev.SessionID] = true
+		keys[ev.RequestID] = true
+		if !strings.HasPrefix(ev.RequestID, ev.SessionID+":") {
+			t.Fatalf("request id = %q, want %q plus the row id", ev.RequestID, ev.SessionID+":")
+		}
+		if ev.SessionID == "0502950e-e136-4bb9-b700-18498b0e58e4" && ev.At.After(e.At) {
+			e = ev
+		}
+	}
+	if len(sessions) != 3 || len(keys) != len(events) || len(events) <= 3 {
+		t.Fatalf("events = %d, keys = %d, sessions = %d, want one key per call in 3 sessions", len(events), len(keys), len(sessions))
 	}
 
-	byID := map[string]int{}
-	for i, e := range events {
-		byID[e.SessionID] = i
-	}
-
-	e := events[byID["0502950e-e136-4bb9-b700-18498b0e58e4"]]
 	if e.Vendor != "github" || e.Agent != "copilot-cli" {
 		t.Errorf("vendor/agent = %q/%q, want github/copilot-cli", e.Vendor, e.Agent)
 	}
@@ -39,8 +49,9 @@ func TestPollOnceFixture(t *testing.T) {
 	if e.Project != `C:\ZND\projects\burnmon\testdata\copilot` {
 		t.Errorf("project = %q, want C:\\ZND\\projects\\burnmon\\testdata\\copilot", e.Project)
 	}
-	if e.Input != 128807 || e.Output != 732 {
-		t.Errorf("input/output = %d/%d, want 128807/732", e.Input, e.Output)
+	// The row holds 128807 input, of which 128479 read and 326 written.
+	if e.Input != 2 || e.Output != 732 {
+		t.Errorf("input/output = %d/%d, want 2/732", e.Input, e.Output)
 	}
 	if e.CacheRead == nil || *e.CacheRead != 128479 {
 		t.Errorf("cache_read = %v, want 128479", e.CacheRead)
@@ -53,15 +64,7 @@ func TestPollOnceFixture(t *testing.T) {
 	}
 	wantAt := "2026-09-22T21:12:00.975Z"
 	if e.At.Format("2006-01-02T15:04:05.000Z") != wantAt {
-		t.Errorf("at = %v, want %s (the latest usage row's own created_at)", e.At, wantAt)
-	}
-
-	// RequestID is fixed to the session id, same trick as Hermes: a later
-	// poll's later "latest row" event for the same session upserts over
-	// this one via the store's "largest output wins" rule instead of
-	// piling up a new row per poll.
-	if e.RequestID != e.SessionID {
-		t.Errorf("request id = %q, want it to equal session id %q", e.RequestID, e.SessionID)
+		t.Errorf("at = %v, want %s (the usage row's own created_at)", e.At, wantAt)
 	}
 }
 

@@ -291,8 +291,8 @@ func TestFreshStoreAtHeadVersion(t *testing.T) {
 	if err := st.db.QueryRow(`SELECT version FROM schema_version LIMIT 1`).Scan(&version); err != nil {
 		t.Fatalf("read schema_version: %v", err)
 	}
-	if version != 11 {
-		t.Fatalf("schema_version = %d, want 11", version)
+	if version != 12 {
+		t.Fatalf("schema_version = %d, want 12", version)
 	}
 }
 
@@ -655,8 +655,8 @@ func checkV01Migration(t *testing.T, src string, mustRun bool) {
 	if err := st.db.QueryRow(`SELECT version FROM schema_version LIMIT 1`).Scan(&version); err != nil {
 		t.Fatalf("read schema_version after migrate: %v", err)
 	}
-	if version != 11 {
-		t.Fatalf("schema_version after migrate = %d, want 11", version)
+	if version != 12 {
+		t.Fatalf("schema_version after migrate = %d, want 12", version)
 	}
 
 	got, err := st.AllEvents()
