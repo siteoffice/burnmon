@@ -37,7 +37,7 @@ type ListRow struct {
 	Turns     int     `json:"turns"`
 	Tokens    int64   `json:"tokens"`
 	CostUSD   float64 `json:"cost_usd"` // the figure the run row of BurnMon shows
-	NoPrice   bool    `json:"no_price"` // a model of the session has no rate
+	NoPrice   bool    `json:"no_price"` // a model of the session has no rate; CostUSD leaves its calls out
 	Subagents int     `json:"subagents"`
 	// CloudAge is OF28's age label of a Cowork (Cloud) session's data, empty for every other agent.
 	CloudAge string `json:"cloud_age,omitempty"`
@@ -203,9 +203,6 @@ func BuildSessionsList(events []schema.Event, snap Snapshot, st *store.Store, cf
 				row.CostUSD += usd
 				row.NoPrice = row.NoPrice || unpriced
 			}
-		}
-		if row.NoPrice {
-			row.CostUSD = 0
 		}
 		if l.Agent == coworkCloudAgent {
 			row.CloudAge = CloudAgeLabel(now.Sub(l.At))

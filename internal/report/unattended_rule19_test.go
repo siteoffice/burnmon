@@ -31,10 +31,14 @@ func TestReportUnattendedRuns(t *testing.T) {
 	}
 	fn := tpl[strings.Index(tpl, "function renderHistUnattended("):]
 	fn = fn[:strings.Index(fn, "\n}\n")]
-	for _, want := range []string{"payload.unattended_runs", "no_price", "no price", "title="} {
+	for _, want := range []string{"payload.unattended_runs", "priceText(r.cost_usd, r.no_price)", "title="} {
 		if !strings.Contains(fn, want) {
 			t.Errorf("renderHistUnattended does not use %q", want)
 		}
+	}
+	price := tpl[strings.Index(tpl, "function priceText("):]
+	if price = price[:strings.Index(price, "\n}\n")]; !strings.Contains(price, ">no price<") {
+		t.Errorf("priceText does not say no price: %s", price)
 	}
 	if !strings.Contains(tpl, "renderHistUnattended(payload)") {
 		t.Error("renderHistory does not call renderHistUnattended")

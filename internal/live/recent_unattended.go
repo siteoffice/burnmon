@@ -26,7 +26,8 @@ type RecentUnattended struct {
 	Tokens    int64   `json:"tokens"`
 	CostUSD   float64 `json:"cost_usd"` // the API list price, as the Sessions list shows it
 	// NoPrice is true when a model of the run has no rate in the price book (or
-	// the vendor has no book). The page then shows "no price", never 0.00.
+	// the vendor has no book). CostUSD leaves those calls out, and the page says
+	// "no price" next to it, or alone when nothing is priced, never 0.00.
 	NoPrice bool `json:"no_price"`
 }
 
@@ -83,11 +84,7 @@ func UnattendedRuns(st *store.Store, cfg *pricing.Config, from, to time.Time) ([
 	}
 	out := make([]RecentUnattended, 0, len(order))
 	for _, k := range order {
-		u := byID[k]
-		if u.NoPrice {
-			u.CostUSD = 0
-		}
-		out = append(out, *u)
+		out = append(out, *byID[k])
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Ended > out[j].Ended })
 	return out, nil

@@ -7,12 +7,15 @@ Releases up to `v0.6.0` are described on the GitHub releases page.
 - Copilot CLI shows every call of a session, not only one. The old rows are removed once and read again, so they are
   missing until BurnMon or BurnMon Dev has started. Close both apps before you update. A session that Copilot itself
   removed does not come back.
-- The live cost is the API list price with cache included, so it is higher than before. This holds for the live view,
-  `znd live`, the Herdr Burn pane, the agent map, BurnMon Dev and Glim.
+- The live cost is the API list price with cache included. It is higher than before for a session with much cache, and
+  lower for one with little. This holds for the live view, `znd live`, the Herdr Burn pane, the agent map, BurnMon Dev
+  and Glim.
+- History shows the API list price too, also with a subscription in `burnmon.json`, so one session reads the same in the
+  live view, the session list and History.
 - Without a subscription in `burnmon.json` the Overview opens on the API list price and shows no subscription share.
   The command line summary does the same.
 - Tokens of a model without a price are named next to the money, as "N tokens without a price". Before, they showed
-  as 0.00.
+  as 0.00. A session with priced and unpriced calls shows the money of the priced calls and says that some have no price.
 - The `burnmon-cloud` plugin 2.3.0 sends the one hour part of a cache write, which costs more than the five minute
   part. Rows from an older plugin keep their price.
 - The Claude price list has the older Claude models. The Copilot credit list has the models of its page of

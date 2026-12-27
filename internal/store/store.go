@@ -198,6 +198,7 @@ ON CONFLICT (vendor, session_id, request_id) DO UPDATE SET
 	entrypoint = excluded.entrypoint,
 	cache_write_1h = excluded.cache_write_1h
 WHERE excluded.output > events.output
+	OR (excluded.output = events.output AND events.cache_write_1h IS NULL AND excluded.cache_write_1h > 0)
 `)
 	if err != nil {
 		return err

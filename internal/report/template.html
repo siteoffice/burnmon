@@ -722,6 +722,13 @@ function amount(usd, unpriced, tokens, dp){
   var note = tok(unpriced) + ' tokens without a price';
   return unpriced >= (tokens||0) ? note : money(usd, dp) + ' <span class="small">' + note + '</span>';
 }
+// priceText is the money of a row that only knows that part of it, or all of
+// it, has no price.
+function priceText(usd, noPrice){
+  if(!noPrice) return money(usd||0);
+  var tip = ' title="This model has no rate in the price book"';
+  return usd ? money(usd) + ' <span class="small"'+tip+'>+ no price</span>' : '<span class="small"'+tip+'>no price</span>';
+}
 function nothingPriced(o){ return !!o.unpriced_tokens && o.unpriced_tokens >= (o.tokens||0); }
 function shown(o){ return amount(pick(o), o.unpriced_tokens, o.tokens); }
 function tok(v){
@@ -1090,9 +1097,9 @@ function renderSessions(){
 
   var tb = document.querySelector('#t_sessions tbody');
   tb.innerHTML = '';
-  var tc = 0, tt = 0, tcalls = 0;
+  var tc = 0, tt = 0, tcalls = 0, tu = 0;
   ss.forEach(function(s){
-    tc += pick(s); tt += s.tokens; tcalls += s.calls;
+    tc += pick(s); tt += s.tokens; tcalls += s.calls; tu += s.unpriced_tokens||0;
     var mkeys = Object.keys(s.models||{});
     var models = mkeys.slice(0,1).map(function(m){
       return '<span class="pill'+(m.indexOf('Fable')!==-1?' sun':(m.indexOf('Opus')!==-1?' lav':''))+'">'+esc(m)+'</span>'; }).join('');
@@ -1107,7 +1114,7 @@ function renderSessions(){
       + '<td title="'+n(s.calls)+'">'+n(s.calls)+(s.long?' <span class="pill sun">'+t('long_pill')+'</span>':'')+'</td>'
       + '<td title="'+n(s.tokens)+' tokens">'+tok(s.tokens)+'</td>'
       + '<td'+(noPrice ? '' : ' title="'+money(pickCall(s),6)+'"')+'>'+(noPrice ? '<span class="small">no price</span>' : money(pickCall(s),3))+'</td>'
-      + '<td'+(noPrice ? '' : ' title="'+money(pick(s),4)+'"')+'>'+(noPrice ? '<span class="small">no price</span>' : '<b>'+money(pick(s),2)+'</b>')+'</td>'
+      + '<td'+(noPrice ? '' : ' title="'+money(pick(s),4)+'"')+'>'+(noPrice ? '<span class="small">no price</span>' : '<b>'+money(pick(s),2)+'</b>'+(s.unpriced_tokens ? ' <span class="small">'+tok(s.unpriced_tokens)+' tokens without a price</span>' : ''))+'</td>'
       + '<td class="col-owner hidden" title="'+esc(s.owner||'')+'">'+esc(s.owner||'')+'</td>'
       + '<td class="col-client hidden" title="'+esc(s.client||'')+'">'+esc(s.client||'')+'</td>'
       + '<td class="col-findings" data-session="'+esc(s.session_id)+'"><span class="small">&hellip;</span></td>';
@@ -1121,7 +1128,7 @@ function renderSessions(){
   });
   if(!ss.length) tb.innerHTML = '<tr><td colspan="11" class="small">'+((D.sessions||[]).length ? t('no_sessions_match') : t('no_sessions_at_all'))+'</td></tr>';
   document.querySelector('#t_sessions tfoot').innerHTML = ss.length
-    ? '<tr><td>'+t('sessions_count',{n:ss.length})+'</td><td></td><td></td><td></td><td>'+n(tcalls)+'</td><td>'+tok(tt)+'</td><td>'+(tcalls?money(tc/tcalls,3):'n/a')+'</td><td>'+money(tc)+'</td><td class="col-owner hidden"></td><td class="col-client hidden"></td><td></td></tr>' : '';
+    ? '<tr><td>'+t('sessions_count',{n:ss.length})+'</td><td></td><td></td><td></td><td>'+n(tcalls)+'</td><td>'+tok(tt)+'</td><td>'+(tcalls && !(tu && tu>=tt)?money(tc/tcalls,3):'n/a')+'</td><td>'+amount(tc, tu, tt)+'</td><td class="col-owner hidden"></td><td class="col-client hidden"></td><td></td></tr>' : '';
   document.getElementById('s_count').textContent = t('sessions_shown', {shown: ss.length, total: (D.sessions||[]).length});
   applyOwnerColumnVisibility();
   // A page load (every Refresh, tick or Settings save reloads the page)
@@ -1471,7 +1478,7 @@ function sessionCardDevBody(s){
       + '<div class="small">'+tok(s.context)+' / '+tok(s.context_window)+' tokens ('+pct.toFixed(0)+'%)</div>';
   }
   return gaugeHtml
-    + '<div class="small">'+tok(s.tokens)+' tokens this session &middot; '+money(s.cost||0)+' &middot; cache hit '+Math.round((s.cache_hit_ratio||0)*100)+'%</div>'
+    + '<div class="small">'+tok(s.tokens)+' tokens this session &middot; '+priceText(s.cost, s.no_price)+' &middot; cache hit '+Math.round((s.cache_hit_ratio||0)*100)+'%</div>'
     + '<div class="small">turn '+n(s.turn_count||0)+' &middot; last turn '+relTimeFrom(s.last_turn)+'</div>'
     + '<div class="small">'+esc(s.runway||'runway unknown')+'</div>';
 }
@@ -2466,7 +2473,7 @@ function renderHistUnattended(payload){
   }
   tb.innerHTML = rows.map(function(r){
     var exact = new Date(r.ended).toLocaleString('en-GB');
-    var price = r.no_price ? '<span class="small" title="This model has no rate in the price book">no price</span>' : money(r.cost_usd||0);
+    var price = priceText(r.cost_usd, r.no_price);
     return '<tr><td title="'+esc(exact)+'">'+histAge(r.ended)+'</td>'
       + '<td class="cut" title="'+esc(r.project)+'">'+esc(r.project)+'</td>'
       + '<td class="cut" title="'+esc(r.model)+'">'+esc(r.model)+'</td>'

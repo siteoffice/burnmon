@@ -529,6 +529,8 @@ type TurnDetail struct {
 	// cost alongside the token split, which burnmon.exe's own drawer,
 	// ported from here, does not surface).
 	Cost float64 `json:"cost"`
+	// NoPrice is true when the turn's model has no rate in the price book.
+	NoPrice bool `json:"no_price,omitempty"`
 	// HasGap is false for a session's own first turn: there is no previous
 	// turn to measure a gap against.
 	HasGap     bool               `json:"has_gap"`
@@ -574,6 +576,7 @@ func BuildTurnDetail(st *store.Store, cfg *pricing.Config, sessionID string, tur
 		Turn: turn, At: e.At.UTC().Format(time.RFC3339),
 		Fresh: e.Input, Output: e.Output, Cost: turnCost(e, cfg),
 	}
+	_, _, _, d.NoPrice = cfg.EventCost(e)
 	if e.CacheWrite != nil {
 		d.CacheWrite = *e.CacheWrite
 	}

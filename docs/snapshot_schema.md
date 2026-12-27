@@ -130,7 +130,8 @@ Added, still version 1: `open_count`, `ended_count`, `subagent_count` and `estim
 open counts of all units add up to `agent_counts.open`.
 
 `burn_units[]` may carry `no_price` (bool, omitted when false). It is true when a session of the
-unit has a model with no rate in the price book. A reader must not show such a cost as 0.00.
+unit has a model with no rate in the price book. The cost of such a unit, session or run leaves those calls
+out. A reader shows the money with the note that part has no price, or the note alone, and never 0.00.
 
 `burn_units[].sessions[]` (added in run B29, still version 1) is the list behind the row, built in the
 same pass, never null. One item per session: every live session of the unit (a subagent is its own item),

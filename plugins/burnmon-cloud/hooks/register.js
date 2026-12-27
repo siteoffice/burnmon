@@ -98,12 +98,13 @@ async function isActive($) {
   return st.active
 }
 
-// Looks up the ids of every row that has none yet; true when any was found.
+// Looks up the ids of every row that has none yet; true when any was found. A
+// row already saved under its step key keeps that key: only a one hour part
+// found late is added, and the row is sent again.
 async function resolveIds($) {
   const byFile = new Map()
   for (const r of st.rows) {
-    // A saved row keeps the key it was saved under, or it would count twice.
-    if (r.saved || r.request_id || r.message_id || !r.uuid || !r.file) continue
+    if (r.request_id || r.message_id || !r.uuid || !r.file) continue
     if (!byFile.has(r.file)) byFile.set(r.file, [])
     byFile.get(r.file).push(r)
   }
@@ -114,12 +115,18 @@ async function resolveIds($) {
     const tail = await $.fs.read(file, { offset, length: size - offset })
     for (const r of todo) {
       const ids = findIds(tail, r.uuid)
-      if (ids) {
+      if (!ids) continue
+      if (r.byKey) {
+        // Saved under its step key: another key would count it twice.
+        r.uuid = undefined
+        if (!ids.write1h) continue
+        r.saved = false
+      } else {
         r.request_id = ids.requestId
         r.message_id = ids.messageId
-        if (ids.write1h) r.cache_creation_1h_input_tokens = ids.write1h
-        changed = true
       }
+      if (ids.write1h) r.cache_creation_1h_input_tokens = ids.write1h
+      changed = true
     }
   }
   return changed
@@ -158,7 +165,10 @@ async function saveToDropbox($, onlyWithIds) {
     if (r.content.some((b) => /PARENT_NOT_FOUND/.test(b.text || ''))) st.hasDropboxFolder = false
     return false
   }
-  for (const row of todo) row.saved = true
+  for (const row of todo) {
+    row.saved = true
+    if (!row.request_id && !row.message_id) row.byKey = true
+  }
   return true
 }
 
@@ -236,6 +246,19 @@ async function finishTurn($) {
   try { isSaved = await saveToDropbox($) } catch (_) { /* the desktop copy is next */ }
   await writeRows($)
   if (!isSaved) settleLater($)
+  // A row saved before the transcript held it gets one more look.
+  else if (st.rows.some((r) => r.byKey && r.uuid && r.file)) lookLater($)
+}
+
+function lookLater($) {
+  if (st.timer) st.timer.cancel()
+  st.timer = $.clock.after(SETTLE_MS, async () => {
+    try {
+      if (!(await resolveIds($))) return
+      if (!(await saveToDropbox($))) settleLater($)
+      await writeRows($)
+    } catch (_) { /* fail open: the next turn looks again */ }
+  })
 }
 
 export const register = (on) => {

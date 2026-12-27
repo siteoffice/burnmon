@@ -133,21 +133,29 @@ func bucketKey(period string, d time.Time) string {
 	}
 }
 
-// headlineCostUSD sums cfg.CostForEvents' Headline basis across every vendor
-// present in events (C2's one cost function, the same one Now, Sessions and
-// export use): covered is false only when not one event's vendor has any
+// listCostUSD sums the API list price of cfg.CostForEvents across every vendor
+// present in events, the basis the live view and the session list show, also
+// with a subscription. A vendor without a list price (GitHub Copilot) counts
+// its headline basis, credits. covered is false only when not one event's vendor has any
 // price book at all ("tokens only"), replacing v0.2's "tokens only until
 // v0.3" placeholder (v0.3 shipped that cost function, so the note is stale)
 // and its single-vendor-only gate (a mixed anthropic+openai "All" selection
-// now sums both vendors' headline figures, rather than showing nothing).
+// now sums both vendors' figures, rather than showing nothing).
 // unpriced counts the tokens usd leaves out.
-func headlineCostUSD(events []schema.Event, cfg *pricing.Config) (usd float64, unpriced int64, covered bool) {
+func listCostUSD(events []schema.Event, cfg *pricing.Config) (usd float64, unpriced int64, covered bool) {
 	for _, vc := range cfg.CostForEvents(events) {
 		unpriced += vc.UnpricedTokens
-		if vc.Headline != nil {
-			usd += vc.Headline.USD
-			covered = true
+		if vc.Headline == nil {
+			continue
 		}
+		cost := vc.Headline.USD
+		for _, b := range vc.Bases {
+			if b.Basis == pricing.BasisAPIList {
+				cost = b.USD
+			}
+		}
+		usd += cost
+		covered = true
 	}
 	return usd, unpriced, covered
 }
@@ -274,7 +282,7 @@ func Build(events []schema.Event, cfg *pricing.Config, f Filter) Payload {
 	for key, b := range buckets {
 		b.Tokens = b.Fresh + b.CacheW + b.CacheR + b.Out
 		b.Sessions = int64(len(bucketSessions[key]))
-		usd, unpriced, covered := headlineCostUSD(bucketTurnEvents[key], cfg)
+		usd, unpriced, covered := listCostUSD(bucketTurnEvents[key], cfg)
 		b.UnpricedTokens = unpriced
 		if covered {
 			c := usd
@@ -286,7 +294,7 @@ func Build(events []schema.Event, cfg *pricing.Config, f Filter) Payload {
 			b.ByVendor = make(map[string]*VendorAgg, len(agentTokens))
 			for agent, tokens := range agentTokens {
 				va := &VendorAgg{Tokens: tokens}
-				usd, unpriced, covered := headlineCostUSD(bucketVendorTurnEvents[key][agent], cfg)
+				usd, unpriced, covered := listCostUSD(bucketVendorTurnEvents[key][agent], cfg)
 				va.UnpricedTokens = unpriced
 				if covered {
 					c := usd
@@ -298,7 +306,7 @@ func Build(events []schema.Event, cfg *pricing.Config, f Filter) Payload {
 	}
 	overall.Tokens = overall.Fresh + overall.CacheW + overall.CacheR + overall.Out
 	overall.Sessions = int64(len(overallSessions))
-	usd, unpriced, covered := headlineCostUSD(overallTurnEvents, cfg)
+	usd, unpriced, covered := listCostUSD(overallTurnEvents, cfg)
 	overall.UnpricedTokens = unpriced
 	if covered {
 		c := usd
@@ -349,7 +357,7 @@ func Build(events []schema.Event, cfg *pricing.Config, f Filter) Payload {
 	}
 }
 
-// buildClientRow is K3's per-client table row: tokens and headline cost from
+// buildClientRow is K3's per-client table row: tokens and list price from
 // client's own turn events (C2's cost function), sessions and active time
 // via dataset.SessionsFromEvents/ActiveMinutesByClient (K2), the same
 // grouping the Sessions tab and export will use.
@@ -370,7 +378,7 @@ func buildClientRow(client string, events []schema.Event, cfg *pricing.Config) C
 		row.Tokens += e.Input + cw + cr + e.Output
 		turnEvents = append(turnEvents, e)
 	}
-	usd, unpriced, covered := headlineCostUSD(turnEvents, cfg)
+	usd, unpriced, covered := listCostUSD(turnEvents, cfg)
 	row.UnpricedTokens = unpriced
 	if covered {
 		c := usd

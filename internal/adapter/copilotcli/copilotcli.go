@@ -94,6 +94,10 @@ ORDER BY e.id`)
 
 		at, err := time.Parse(time.RFC3339Nano, createdAt)
 		if err != nil {
+			// The column's default, datetime('now'), is UTC without a zone.
+			at, err = time.Parse(time.DateTime, createdAt)
+		}
+		if err != nil {
 			at = time.Now().UTC()
 		}
 
