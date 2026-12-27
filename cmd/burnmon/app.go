@@ -564,22 +564,50 @@ const appChromeScript = `
     }
   };
 
-  // ccReload: reload the page for a fresh snapshot, landing back on the
-  // tab the user was on. Tab state is in-memory only (see template.html's
-  // tab navigation notes), so it is stashed in localStorage across the
-  // reload. Used by both interval tickers, Refresh now, and Settings save.
+  // ccReload: reload the page for a fresh snapshot, landing back on the tab
+  // and the session filter the user had. Both are in memory only (see
+  // template.html's tab navigation notes), so ccStash keeps them in
+  // localStorage across the reload. Refresh now and Settings save call
+  // ccReload at once.
+  window.ccStash = function(){
+    try{
+      localStorage.setItem('cc_tab', window.currentTab ? currentTab() : 'now');
+      localStorage.setItem('cc_filter', JSON.stringify(window.sessionFilter ? sessionFilter() : {}));
+    }catch(e){}
+  };
   window.ccReload = function(){
-    try{ localStorage.setItem('cc_tab', (typeof currentTab === 'function') ? currentTab() : 'overview'); }catch(e){}
+    window.ccStash();
     location.reload();
   };
 
-  // Restore the stashed tab after a ccReload-driven reload.
+  // ccReloadTimed is the reload nobody asked for. It waits while the settings
+  // dialog or the turn drawer is open: a reload would drop what was typed.
+  // Cancel discards what was typed, so a closed dialog holds nothing back.
+  var waiting = null;
+  function somethingOpen(){
+    var dialog = document.getElementById('cc_settings_overlay');
+    var drawer = document.getElementById('turn_drawer_overlay');
+    return (dialog && dialog.style.display !== 'none') || (drawer && !drawer.classList.contains('hidden'));
+  }
+  window.ccReloadTimed = function(){
+    if(!somethingOpen()){ window.ccReload(); return; }
+    if(waiting) return;
+    waiting = setInterval(function(){
+      if(somethingOpen()) return;
+      clearInterval(waiting);
+      waiting = null;
+      window.ccReload();
+    }, 1000);
+  };
+
+  // Restore the stashed filter and tab after a ccReload-driven reload.
   try{
     var savedTab = localStorage.getItem('cc_tab');
-    if(savedTab){
-      localStorage.removeItem('cc_tab');
-      if(savedTab !== 'overview' && typeof showTab === 'function') showTab(savedTab);
-    }
+    var savedFilter = localStorage.getItem('cc_filter');
+    localStorage.removeItem('cc_tab');
+    localStorage.removeItem('cc_filter');
+    if(savedFilter && window.sessionFilter) sessionFilter(JSON.parse(savedFilter));
+    if(savedTab && window.showTab) showTab(savedTab);
   }catch(e){}
 
   window.ccRefreshFailed = function(why){

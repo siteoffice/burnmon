@@ -257,7 +257,7 @@ func main() {
 		// them to the watcher already running on native roots.
 		a.extendLiveWatchWSL(nativeClaudeRoots, nativeCodexRoots)
 		if hadDashboard {
-			w.Dispatch(func() { w.Eval("window.ccReload ? ccReload() : location.reload()") })
+			w.Dispatch(func() { w.Eval("window.ccReloadTimed ? ccReloadTimed() : location.reload()") })
 			return
 		}
 		fileURL := toFileURL(a.htmlPath)
@@ -301,7 +301,7 @@ func main() {
 			// Reload the page so the new snapshot shows without a click.
 			// ccReload (app chrome) stashes the active tab first so the
 			// reload lands back on the same tab, not on Overview.
-			w.Dispatch(func() { w.Eval("window.ccReload ? ccReload() : location.reload()") })
+			w.Dispatch(func() { w.Eval("window.ccReloadTimed ? ccReloadTimed() : location.reload()") })
 		}
 	}()
 
@@ -313,7 +313,7 @@ func main() {
 					log.Println("scheduled WSL collection failed:", err)
 					continue
 				}
-				w.Dispatch(func() { w.Eval("window.ccReload ? ccReload() : location.reload()") })
+				w.Dispatch(func() { w.Eval("window.ccReloadTimed ? ccReloadTimed() : location.reload()") })
 			}
 		}()
 	}
@@ -421,10 +421,7 @@ func bindApp(w winbind.Window, a *app, st *store.Store, resetWSLTicker func()) {
 	if err := w.Bind("bmHistory", func(reqID string, f history.Filter) {
 		go func() {
 			payload, err := a.historyPayload(st, f)
-			if err != nil {
-				return
-			}
-			js, err := asyncResolveJS("__bmHistoryResolve", reqID, payload)
+			js, err := historyReplyJS(reqID, payload, err)
 			if err != nil {
 				log.Println("bmHistory: encode result:", err)
 				return

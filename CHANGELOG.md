@@ -7,6 +7,11 @@ Releases up to `v0.6.0` are described on the GitHub releases page.
 - BurnMon Dev shows at least one row in every pane that has data, the Total row in the vendor strip included, and
   counts every hidden row in "+N more". In a narrow window (under 1600 px wide) that is too low for all panes, the
   page now scrolls instead of cutting the rows away. This happens at the default window size too.
+- In BurnMon a click on a number in the vendor strip opens History with that vendor and period.
+- History in BurnMon says when it cannot read the store, and shows no old numbers under the new filter. The next
+  change of a filter tries again.
+- The timed reload of BurnMon waits while the settings dialog or a turn drawer is open, so what you type stays. The
+  open tab and the session filter are the same after a reload.
 - Copilot CLI shows every call of a session, not only one. The old rows are removed once and read again, so they are
   missing until BurnMon or BurnMon Dev has started. Close both apps before you update. A session that Copilot itself
   removed does not come back.

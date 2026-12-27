@@ -344,7 +344,7 @@ func writeJSON(w http.ResponseWriter, v any) {
 // go-webview2's own bindings do; bmTurn, bmSessionInsight and bmHistory
 // deliver through the page's __bm*Resolve callbacks, matching main.go's
 // asyncResolveJS. It also polls /api/built and reloads (keeping the tab,
-// via ccReload) whenever a scheduled rebuild rewrites dashboard.html, which
+// via ccReloadTimed) whenever a scheduled rebuild rewrites dashboard.html, which
 // the app window does through w.Eval.
 const bridgeScript = `<script>
 (function(){
@@ -359,6 +359,7 @@ const bridgeScript = `<script>
       }); });
   }
   function reload(){ window.ccReload ? window.ccReload() : location.reload(); }
+  function reloadTimed(){ window.ccReloadTimed ? window.ccReloadTimed() : location.reload(); }
   function logErr(name){ return function(e){ console.error(name, e); }; }
 
   window.bmLive = function(){ return call('bmLive', Array.prototype.slice.call(arguments)); };
@@ -377,7 +378,9 @@ const bridgeScript = `<script>
   window.bmHistory = function(reqID, filter){
     call('bmHistory', [reqID, filter]).then(function(d){
       window.__bmHistoryResolve && window.__bmHistoryResolve(reqID, d);
-    }).catch(logErr('bmHistory'));
+    }).catch(function(e){
+      window.__bmHistoryResolve && window.__bmHistoryResolve(reqID, {error: String(e.message || e)});
+    });
   };
   window.bmDeleteHistory = function(req){ return call('bmDeleteHistory', [req]); };
   window.bmExportHistory = function(req){
@@ -402,7 +405,7 @@ const bridgeScript = `<script>
 
   setInterval(function(){
     fetch('/api/built', {headers: hdr}).then(function(r){ return r.json(); }).then(function(b){
-      if(b.built && b.built !== built){ built = b.built; reload(); }
+      if(b.built && b.built !== built){ built = b.built; reloadTimed(); }
     }).catch(function(){});
   }, 10000);
 })();

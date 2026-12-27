@@ -281,6 +281,8 @@ code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px
   </div>
 
   <div id="h_empty" class="note hidden"></div>
+  <!-- Everything a failed read hides: no old number stays under a new filter. -->
+  <div id="h_body">
   <div class="grid g4" id="h_totals"></div>
 
   <h2>Burn per period</h2>
@@ -305,6 +307,7 @@ code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px
     <div class="scroll"><table id="t_history_clients"><thead><tr>
       <th class="nosort">Client</th><th>Tokens</th><th>Headline cost</th><th>Active time</th><th>Sessions</th>
     </tr></thead><tbody></tbody></table></div>
+  </div>
   </div>
 </section>
 
@@ -2142,11 +2145,14 @@ function openVendorStripCell(agent, period){
   UI_HIST.period = period;
   UI_HIST.range = period === 'day' ? '7' : (period === 'week' ? '30' : '90');
   UI_HIST.vendor = agent || '';
+  // The controls follow, or the next filter change reads their old values back.
+  applyHistControlsFromState();
+  document.getElementById('h_vendor').value = UI_HIST.vendor;
   goToTab('history');
 }
 
-// N4 (v0.2.2, SESSION_LOG.md): the link keeps working (href plus its own
-// click handler, unchanged) but no longer looks like one; #t_vendorstrip
+// N4 (v0.2.2, SESSION_LOG.md): the link keeps working (href plus the table's
+// click listener) but no longer looks like one; #t_vendorstrip
 // td a's own CSS rule strips the colour/underline, title carries the
 // "Open in History" hover tooltip natively rather than a custom widget.
 function vsCell(tok_, agent, period, note, cloudTip){
@@ -2155,9 +2161,18 @@ function vsCell(tok_, agent, period, note, cloudTip){
   // keeps the number and adds a +; both say how far the data goes.
   var text = note === 'not_measured' ? 'not measured' : tok(tok_) + (note === 'partial' ? '+' : '');
   var tip = note ? cloudTip : 'Open in History';
-  return '<td><a href="'+vsHistoryHash(agent, period)+'" title="'+esc(tip)+'" onclick="openVendorStripCell(\''
-    +String(agent).replace(/'/g,"\\'")+'\',\''+period+'\');return false;">'+text+'</a></td>';
+  return '<td><a href="'+vsHistoryHash(agent, period)+'" title="'+esc(tip)+'" data-agent="'+esc(agent)
+    +'" data-period="'+period+'">'+text+'</a></td>';
 }
+
+// One listener on the table: the rows are drawn again every minute, and an
+// onclick attribute cannot reach a function inside this script's closure.
+document.getElementById('t_vendorstrip').addEventListener('click', function(e){
+  var a = e.target.closest('a[data-period]');
+  if(!a) return;
+  e.preventDefault();
+  openVendorStripCell(a.getAttribute('data-agent'), a.getAttribute('data-period'));
+});
 
 function renderVendorStrip(payload){
   var empty = document.getElementById('vs_empty');
@@ -2548,6 +2563,9 @@ function renderHistory(){
     HIST_PENDING[reqID] = {resolve: resolve};
     window.bmHistory(reqID, filter);
   }).then(function(payload){
+    if(payload.error) throw new Error(payload.error);
+    // Before the chart is drawn: a canvas in a hidden block sizes to zero.
+    document.getElementById('h_body').classList.remove('hidden');
     buildHistFilterOptions(payload);
     var showCost = payload.totals.cost_usd != null;
     renderHistTotals(payload.totals);
@@ -2558,7 +2576,8 @@ function renderHistory(){
     writeHistHash();
   }).catch(function(e){
     empty.classList.remove('hidden');
-    empty.textContent = 'Could not read history: ' + (e && e.message ? e.message : String(e));
+    empty.textContent = 'Could not read history (' + (e && e.message ? e.message : String(e)) + '), change a filter to try again.';
+    document.getElementById('h_body').classList.add('hidden');
   });
 }
 
@@ -2585,6 +2604,21 @@ function renderHistory(){
   });
 });
 parseHistHash();
+
+// The app chrome reloads the page and keeps the tab and the session filter
+// through these; everything else in this script is inside its closure.
+window.currentTab = currentTab;
+window.showTab = showTab;
+window.sessionFilter = function(saved){
+  if(saved){
+    Object.keys(UI.f).forEach(function(k){
+      var el = document.getElementById('f_'+k);
+      if(el && saved[k]){ el.value = saved[k]; UI.f[k] = el.value; }
+    });
+    renderSessions();
+  }
+  return UI.f;
+};
 
 // ---------- wiring ----------
 function renderAll(){

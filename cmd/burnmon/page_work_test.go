@@ -1,0 +1,241 @@
+// page_work_test.go loads the app's real page in headless Chrome with made-up
+// answers for its bindings: the vendor strip click, a History read that fails,
+// and the timed reload. Every file and profile it touches is in a temp folder.
+
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"html"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+
+	"burnmon/internal/history"
+	"burnmon/internal/report"
+	"burnmon/internal/testexec"
+)
+
+// pageStubs answers the page's bindings before its own scripts run. bmHistory
+// answers with window.__histAnswer and keeps every filter it was asked for.
+const pageStubs = `<script>
+window.__filters = [];
+window.__histAnswer = {totals:{}, rows:[], vendors:['codex'], unattended_runs:[]};
+window.bmVendorStrip = function(){ return Promise.resolve({rows:[{agent:'codex', agent_label:'Codex', today:5, week:6, month:7}], total:{agent_label:'Total', today:5, week:6, month:7}}); };
+window.bmHistory = function(reqID, filter){ window.__filters.push(filter); window.__bmHistoryResolve(reqID, window.__histAnswer); };
+window.bmLive = window.bmForecast = function(){ return new Promise(function(){}); };
+window.bmTurn = window.bmSessionInsight = function(){};
+function put(v){ document.body.setAttribute('data-result', JSON.stringify(v)); }
+function byId(id){ return document.getElementById(id); }
+</script>`
+
+// runAppPage builds the app's page, runs script at the end of it in headless
+// Chrome and decodes what the script handed to put into out.
+func runAppPage(t *testing.T, script string, out any) {
+	t.Helper()
+	if runtime.GOOS != "windows" {
+		t.Skip("the Chrome page test runs on Windows")
+	}
+	chrome := ""
+	for _, env := range []string{"ProgramFiles", "ProgramFiles(x86)"} {
+		p := filepath.Join(os.Getenv(env), "Google", "Chrome", "Application", "chrome.exe")
+		if _, err := os.Stat(p); err == nil {
+			chrome = p
+			break
+		}
+	}
+	if chrome == "" {
+		t.Skip("Chrome is not installed")
+	}
+	// Not t.TempDir: Chrome may hold a profile file for a moment after it exits.
+	dir, err := os.MkdirTemp("", "burnmon-chrome-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+
+	page, err := report.Render([]byte(`{}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &app{cfgPath: filepath.Join(dir, "burnmon.json"), interval: 15 * time.Minute, wslInterval: 4 * time.Hour}
+	page = strings.Replace(a.applyAppChrome(page), "<head>", "<head>"+pageStubs, 1)
+	at := strings.LastIndex(page, "</body>")
+	page = page[:at] + "<script>" + script + "</script>" + page[at:]
+
+	f := filepath.Join(dir, "page.html")
+	if err := os.WriteFile(f, []byte(page), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	u := url.URL{Scheme: "file", Path: "/" + filepath.ToSlash(f)}
+	dom, err := testexec.CommandContext(ctx, chrome, "--headless=new", "--disable-gpu", "--no-first-run",
+		"--disable-background-networking", "--user-data-dir="+filepath.Join(dir, "profile"),
+		"--virtual-time-budget=20000", "--dump-dom", u.String()).Output()
+	if err != nil {
+		t.Fatalf("chrome: %v", err)
+	}
+	m := regexp.MustCompile(`<body[^>]* data-result="([^"]*)"`).FindSubmatch(dom)
+	if m == nil {
+		t.Fatal("the page script did not finish")
+	}
+	if err := json.Unmarshal([]byte(html.UnescapeString(string(m[1]))), out); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// browserSource is browser.go as text: the file is not built on Windows.
+func browserSource(t *testing.T) string {
+	t.Helper()
+	b, err := os.ReadFile("browser.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// A click on a number of the vendor strip opens History with that filter.
+func TestVendorStripClickOpensHistory(t *testing.T) {
+	var got struct {
+		Shown          bool
+		Period, Vendor string
+		Asked          history.Filter
+	}
+	runAppPage(t, `setTimeout(function(){
+  document.querySelector('#t_vendorstrip tbody tr td a').click();
+  setTimeout(function(){
+    put({shown: !byId('history').classList.contains('hidden'), period: byId('h_period').value,
+      vendor: byId('h_vendor').value, asked: window.__filters[window.__filters.length-1] || {}});
+  }, 500);
+}, 500);`, &got)
+	if !got.Shown || got.Period != "day" || got.Vendor != "codex" || got.Asked.Period != "day" || got.Asked.Vendor != "codex" {
+		t.Errorf("after the click: %+v, want History by day for codex", got)
+	}
+}
+
+// A store error reaches the page: one sentence, no totals, chart or table, and
+// the next change of a filter tries again.
+func TestHistoryErrorReachesThePage(t *testing.T) {
+	js, err := historyReplyJS("h7", historyResult{}, errors.New("database is locked"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(js, `__bmHistoryResolve("h7", {"error":"database is locked"})`) {
+		t.Errorf("reply for a store error: %s", js)
+	}
+	if !strings.Contains(browserSource(t), `__bmHistoryResolve(reqID, {error:`) {
+		t.Error("the browser bridge does not send a History error to the page")
+	}
+
+	var got struct {
+		Sentence              string
+		ErrorTables, OkTables int
+		ErrorTotals           bool
+		SentenceAfter         bool
+	}
+	runAppPage(t, `function tables(){ return Array.prototype.filter.call(document.querySelectorAll('#history table, #history canvas, #h_totals'), function(e){ return e.offsetParent !== null; }).length; }
+setTimeout(function(){
+  var ok = window.__histAnswer;
+  window.__histAnswer = {error:'database is locked'};
+  document.querySelector('.tab[data-t="history"]').click();
+  setTimeout(function(){
+    var r = {sentence: byId('h_empty').classList.contains('hidden') ? '' : byId('h_empty').textContent, errortables: tables()};
+    window.__histAnswer = ok;
+    byId('h_period').dispatchEvent(new Event('change'));
+    setTimeout(function(){
+      r.oktables = tables();
+      r.sentenceafter = !byId('h_empty').classList.contains('hidden');
+      put(r);
+    }, 500);
+  }, 500);
+}, 500);`, &got)
+	if !strings.Contains(got.Sentence, "Could not read history") || got.ErrorTables != 0 {
+		t.Errorf("on error: sentence %q, %d tables or charts shown", got.Sentence, got.ErrorTables)
+	}
+	if got.OkTables == 0 || got.SentenceAfter {
+		t.Errorf("after the next filter change: %d shown, sentence still there %v", got.OkTables, got.SentenceAfter)
+	}
+}
+
+// The timed reload waits while the settings dialog or the turn drawer is open, so
+// a typed price is still there after the reload time.
+func TestTimedReloadWaitsForTheDialog(t *testing.T) {
+	var got struct {
+		Typed                             string
+		Open, AfterCancel, Drawer, Closed int
+	}
+	runAppPage(t, `var reloads = 0;
+window.ccReload = function(){ reloads++; };
+var r = {};
+setTimeout(function(){
+  byId('cc_settings_btn').click();
+  byId('cc_s_priceStd').value = '31.5';
+  byId('cc_s_priceStd').dispatchEvent(new Event('input', {bubbles:true}));
+  window.ccReloadTimed();
+  setTimeout(function(){
+    r.typed = byId('cc_s_priceStd').value; r.open = reloads;
+    byId('cc_s_cancel').click();
+    setTimeout(function(){
+      r.aftercancel = reloads;
+      byId('turn_drawer_overlay').classList.remove('hidden');
+      window.ccReloadTimed();
+      setTimeout(function(){
+        r.drawer = reloads - r.aftercancel;
+        byId('turn_drawer_close').click();
+        setTimeout(function(){ r.closed = reloads - r.aftercancel; put(r); }, 3000);
+      }, 3000);
+    }, 3000);
+  }, 3000);
+}, 500);`, &got)
+	if got.Typed != "31.5" || got.Open != 0 || got.AfterCancel != 1 || got.Drawer != 0 || got.Closed != 1 {
+		t.Errorf("%+v, want typed 31.5, no reload while open, one after each close", got)
+	}
+}
+
+// The tab and the session filter are the same after a reload.
+func TestReloadKeepsTabAndSessionFilter(t *testing.T) {
+	var got struct {
+		Restored, Stashed, Tab string
+	}
+	runAppPage(t, `setTimeout(function(){
+  if(!sessionStorage.getItem('second')){
+    sessionStorage.setItem('second', '1');
+    document.querySelector('.tab[data-t="sessions"]').click();
+    byId('f_q').value = 'invoice';
+    byId('f_q').dispatchEvent(new Event('input'));
+    window.ccStash();
+    var stashed = localStorage.getItem('cc_filter') || '';
+    location.reload();
+    return;
+  }
+  put({restored: byId('f_q').value, tab: byId('sessions').classList.contains('hidden') ? '' : 'sessions', stashed: localStorage.getItem('cc_filter') || ''});
+}, 500);`, &got)
+	if got.Restored != "invoice" || got.Tab != "sessions" || got.Stashed != "" {
+		t.Errorf("after the reload: %+v, want the Sessions tab with the search invoice", got)
+	}
+}
+
+// Only the reloads that a timer starts wait; Refresh now and Save reload at once.
+func TestTimedReloadCallers(t *testing.T) {
+	src, err := os.ReadFile("main.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	timed := strings.Count(string(src), "window.ccReloadTimed ? ccReloadTimed()")
+	now := strings.Count(string(src), "window.ccReload ? ccReload()")
+	if timed != 3 || now != 2 {
+		t.Errorf("main.go has %d timed and %d direct reloads, want 3 and 2", timed, now)
+	}
+	if !strings.Contains(browserSource(t), "ccReloadTimed") {
+		t.Error("the browser bridge does not wait for a rebuild it did not start")
+	}
+}
