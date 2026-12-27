@@ -40,8 +40,7 @@ func TestReleaseCallsPackage(t *testing.T) {
 	for _, want := range []string{
 		"uses: ./.github/workflows/package.yml",
 		"tag: ${{ github.ref_name }}",
-		"needs: [build, package]",
-		"if: ${{ !cancelled() && needs.build.result == 'success' }}",
+		"needs: [build, package, windows, macos]",
 		"contents: write",
 		`- "v*"`,
 		"merge-multiple: true",

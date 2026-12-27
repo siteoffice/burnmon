@@ -1,0 +1,50 @@
+name: windows
+
+# The Windows tests. They run on every pull request and on main, and release.yml calls them before it makes a
+# release. BURNMON_NO_BROWSER makes the tests that start a real browser skip: they need a desktop computer.
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      BURNMON_NO_BROWSER: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Vet
+        run: go vet ./...
+      - name: Test, and count the skipped tests
+        shell: pwsh
+        run: |
+          go test ./... -count=1 -p 4 -v | Tee-Object -FilePath test.log
+          $code = $LASTEXITCODE
+          $skipped = @(Select-String -Path test.log -Pattern '^\s*--- SKIP:').Count
+          "Skipped tests: $skipped"
+          exit $code
+
+  # The tests of the cloud plugin. `claude plugin test` needs no session, sign-in or network.
+  cloud-plugin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Claude Code
+        run: npm install -g @anthropic-ai/claude-code
+      - name: Test the plugin
+        working-directory: plugins/burnmon-cloud
+        run: claude plugin test .

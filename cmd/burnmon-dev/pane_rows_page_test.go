@@ -143,6 +143,9 @@ func headlessChrome(t *testing.T, page string, extra ...string) []byte {
 	if runtime.GOOS != "windows" {
 		t.Skip("the Chrome page test runs on Windows")
 	}
+	if os.Getenv("BURNMON_NO_BROWSER") != "" {
+		t.Skip("BURNMON_NO_BROWSER is set: a test with a real browser needs a desktop computer")
+	}
 	chrome := ""
 	for _, env := range []string{"ProgramFiles", "ProgramFiles(x86)"} {
 		p := filepath.Join(os.Getenv(env), "Google", "Chrome", "Application", "chrome.exe")

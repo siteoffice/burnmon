@@ -4,6 +4,11 @@ Releases up to `v0.6.0` are described on the GitHub releases page.
 
 ## Next version, not released
 
+- A release is made only after the Windows and macOS tests passed and all four zips are there. Before, a release page
+  could appear without the Windows zip.
+- `znd --version` prints the version of the release, for example `v1.2.3`, instead of always `0.1.0`. A build without
+  a tag says `dev` and the commit.
+- The tests also run on Windows for every pull request and on `main`. The page tests of BurnMon Dev run on a Mac too.
 - BurnMon Dev shows at least one row in every pane that has data, the Total row in the vendor strip included, and
   counts every hidden row in "+N more". In a narrow window (under 1600 px wide) that is too low for all panes, the
   page now scrolls instead of cutting the rows away. This happens at the default window size too.

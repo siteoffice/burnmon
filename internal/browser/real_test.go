@@ -53,6 +53,9 @@ func lateTempDir(t *testing.T) string {
 
 func realMgr(t *testing.T, chrome **watchProc) *Manager {
 	t.Helper()
+	if os.Getenv("BURNMON_NO_BROWSER") != "" {
+		t.Skip("BURNMON_NO_BROWSER is set: a test with a real browser needs a desktop computer")
+	}
 	env := RealEnv(lateTempDir(t), true)
 	if FindChrome(env.ChromeCandidates, env.Exists) == "" {
 		t.Skip("Chrome not found")
@@ -241,6 +244,9 @@ loop:
 // a socket that listens on more than loopback (blind check R6).
 func chromeNetwork(t *testing.T, args func(profile string) []string, wait time.Duration) []string {
 	t.Helper()
+	if os.Getenv("BURNMON_NO_BROWSER") != "" {
+		t.Skip("BURNMON_NO_BROWSER is set: a test with a real browser needs a desktop computer")
+	}
 	env := RealEnv(lateTempDir(t), true)
 	chrome := FindChrome(env.ChromeCandidates, env.Exists)
 	if chrome == "" {

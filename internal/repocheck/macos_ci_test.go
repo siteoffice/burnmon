@@ -45,10 +45,10 @@ func TestMacOSWorkflow(t *testing.T) {
 }
 
 func TestReleaseWorkflowUnchanged(t *testing.T) {
-	// The pin moved once, on purpose: release.yml calls package.yml for the
-	// startable zips and releases the bare files when packaging fails
-	// (TestReleaseCallsPackage reads what changed).
-	const want = "c98813e7ab61a676b5d753e2c3ddbb537d1a459bfe1dcd0b960ef6ed492341e8"
+	// The pin moves only on purpose. release.yml calls package.yml for the
+	// startable zips, and it releases only after the Windows and macOS tests
+	// passed and all four zips are there (TestWorkflowsGateTheRelease).
+	const want = "586aa7ee50ef9bd89277abbbed4086280fbb38fb5e38094da6fe7ea74feb6bb2"
 	sum := sha256.Sum256([]byte(readLF(t, "../../.github/workflows/release.yml")))
 	if got := hex.EncodeToString(sum[:]); got != want {
 		t.Errorf("release.yml sha256 = %s, want %s", got, want)

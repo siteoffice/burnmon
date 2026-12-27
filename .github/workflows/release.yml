@@ -46,17 +46,31 @@ jobs:
     with:
       tag: ${{ github.ref_name }}
 
+  windows:
+    uses: ./.github/workflows/windows.yml
+
+  macos:
+    uses: ./.github/workflows/macos.yml
+
   release:
-    needs: [build, package]
-    # A failed packaging job leaves its run red but does not hold back the
-    # eight bare files, which released on their own before the zips existed.
-    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    needs: [build, package, windows, macos]
+    # Every job above must end with success. A failed, cancelled or skipped
+    # one stops the whole release, the eight bare files included.
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.package.result == 'success' && needs.windows.result == 'success' && needs.macos.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
           path: dist
           merge-multiple: true
+      - name: Check that the four zips are there
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          for f in "burnmon-$TAG-windows-amd64.zip" "herdr-cockpit-$TAG-windows-amd64.zip" \
+                   "burnmon-$TAG-macos-arm64.zip" "burnmon-$TAG-macos-amd64.zip"; do
+            test -f "dist/$f" || { echo "missing: $f"; exit 1; }
+          done
       - name: Attach artefacts to the tag's release
         uses: softprops/action-gh-release@v2
         with:
