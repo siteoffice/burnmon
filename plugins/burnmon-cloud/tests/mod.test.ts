@@ -81,6 +81,13 @@ test('in a cloud session each request becomes one row with ids from the transcri
   expect(rows[1].request_id).toBe('req_2')
 })
 
+test('a row carries the one hour part of its cache write', async ($, on) => {
+  const row = JSON.stringify({ type: 'assistant', uuid: 'u-main', requestId: 'req_1', message: { id: 'msg_1', usage: { cache_creation: { ephemeral_1h_input_tokens: 7 } } } })
+  const w = world(on, { entry: 'remote_cowork', files: { [MAIN]: row + '\n' } })
+  await step($, { turnId: 't1', index: 0, model: 'claude-opus-5-5', messageCount: 3 })
+  expect(rowsOf(w.writes.at(-1)!.text)[0].cache_creation_1h_input_tokens).toBe(7)
+})
+
 test('a row the transcript does not hold yet carries a step key, and gets its ids on a later read', async ($, on) => {
   const w = world(on, { entry: 'remote_cowork', files: { [MAIN]: '' } })
   await step($, { turnId: 't9', index: 3, model: 'claude-opus-5-5', messageCount: 3 })

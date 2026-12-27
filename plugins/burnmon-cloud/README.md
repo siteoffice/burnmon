@@ -3,7 +3,7 @@
 Counts the tokens of Cowork sessions that run in Anthropic's cloud, for
 [BurnMon](https://github.com/siteoffice/burnmon), the local token and cost monitor.
 
-Version 2.2.0 is a mod. It runs in Cowork (Cloud) when the plugin is published to your Claude organization (measured
+Version 2.3.0 is a mod. It runs in Cowork (Cloud) when the plugin is published to your Claude organization (measured
 2026-12-16). Added as a personal plugin only, its hooks do not run there, so it does nothing yet on Pro and Max.
 
 ## What it does
@@ -11,7 +11,7 @@ Version 2.2.0 is a mod. It runs in Cowork (Cloud) when the plugin is published t
 - Only inside a Cowork (Cloud) session (`CLAUDE_CODE_ENTRYPOINT` is `remote_cowork`). Anywhere
   else, for example in Claude Code on your laptop, every hook only passes the event on.
 - Per model request, main or subagent, it keeps one row: time, session id, request and message
-  ids, model, input, output, cache write and cache read tokens. No prompts, no answers, no tool
+  ids, model, input, output, cache write (with its one hour part) and cache read tokens. No prompts, no answers, no tool
   input, no paths. The ids are read from the session's own transcript so BurnMon counts a request
   once, also when it reads the same session another way.
 - It keeps the rows in `/mnt/user-data/outputs/burnmon-cloud-<session>.jsonl` and sends them out at the end of each turn,

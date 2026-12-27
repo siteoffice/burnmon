@@ -1,4 +1,4 @@
-// burnmon-cloud 2.2.0: counts the tokens of a Cowork (Cloud) session for
+// burnmon-cloud 2.3.0: counts the tokens of a Cowork (Cloud) session for
 // BurnMon on the linked computer. Plan:
 // 02_roadmap/2026-11-24_cloud_mod_route_plan.md in the burnmon repo.
 //
@@ -55,8 +55,9 @@ export function newestAssistantUuid(rows) {
 export const subagentTranscript = (main, agentId) =>
   main.replace(/\.jsonl$/, '') + '/subagents/agent-' + agentId + '.jsonl'
 
-// The request and message ids of the transcript row with this uuid, or
-// undefined. Only the ids leave this function.
+// The request and message ids of the transcript row with this uuid, and the one
+// hour part of its cache write when it has one, or undefined. Only these leave
+// this function.
 export function findIds(text, uuid) {
   let found
   for (const line of text.split('\n')) {
@@ -65,6 +66,9 @@ export function findIds(text, uuid) {
       const o = JSON.parse(line)
       if (o.uuid === uuid && (o.requestId || (o.message && o.message.id))) {
         found = { requestId: o.requestId || '', messageId: (o.message && o.message.id) || '' }
+        const usage = o.message && o.message.usage
+        const write1h = usage && usage.cache_creation && usage.cache_creation.ephemeral_1h_input_tokens
+        if (write1h > 0) found.write1h = write1h
       }
     } catch (_) { /* a cut line at the window's edge */ }
   }
@@ -81,6 +85,7 @@ export function rowLine(row) {
     input_tokens: row.input_tokens, output_tokens: row.output_tokens,
     cache_creation_input_tokens: row.cache_creation_input_tokens, cache_read_input_tokens: row.cache_read_input_tokens,
   }
+  if (row.cache_creation_1h_input_tokens > 0) out.cache_creation_1h_input_tokens = row.cache_creation_1h_input_tokens
   if (!row.request_id && !row.message_id) out.step_key = row.step_key
   if (row.saved) out.saved = true
   return JSON.stringify(out)
@@ -112,6 +117,7 @@ async function resolveIds($) {
       if (ids) {
         r.request_id = ids.requestId
         r.message_id = ids.messageId
+        if (ids.write1h) r.cache_creation_1h_input_tokens = ids.write1h
         changed = true
       }
     }

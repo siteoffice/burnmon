@@ -269,7 +269,7 @@ in `burnmon-dev.exe`. It is off by default, and without it the Cowork (Cloud) ro
 
 ### Cowork in the cloud
 
-The `burnmon-cloud` plugin returns as a mod, version 2.2.0, in `plugins\burnmon-cloud`. It runs when it is published to
+The `burnmon-cloud` plugin returns as a mod, version 2.3.0, in `plugins\burnmon-cloud`. It runs when it is published to
 your Claude organization (measured 2026-12-16). Added as a personal plugin only, it delivers nothing. Until the first file
 lands, the line under the vendor strip says "cloud mod: no delivery yet" while it shows a pull reason. Once a file has
 landed, the line says "cloud mod: newest delivery" with its local date and time.
