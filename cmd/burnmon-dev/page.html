@@ -1844,7 +1844,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
         var tokens = row ? row.tokens : 0;
         var cost = row && row.cost_usd != null ? row.cost_usd : null;
         if(tokens > 0) activeDays++;
-        col.push({ date: key, tokens: tokens, cost: cost });
+        col.push({ date: key, tokens: tokens, cost: cost, unpriced: row ? row.unpriced_tokens || 0 : 0 });
       }
       cols.push(col);
     }
@@ -1873,7 +1873,8 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
         if(!c){ html += '<i class="heatcell empty"></i>'; return; }
         var active = c.tokens > 0;
         var op = active ? (0.15 + 0.85 * Math.min(1, c.tokens / max)) : 0;
-        var title = c.date + ': ' + fmtTokens(c.tokens) + ' tok' + (c.cost != null ? ', ' + fmtCost(c.cost) : '');
+        var title = c.date + ': ' + fmtTokens(c.tokens) + ' tok' + (c.cost != null ? ', ' + fmtCost(c.cost) : '')
+          + (c.unpriced ? ', ' + fmtTokens(c.unpriced) + ' tokens without a price' : '');
         html += '<i class="heatcell' + (active ? ' active' : '') + '" style="opacity:' + op.toFixed(2) + '" title="' + title + '"></i>';
       });
       html += '</div>';

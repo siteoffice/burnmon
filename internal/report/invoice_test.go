@@ -17,8 +17,12 @@ import (
 // subscription share of 1 USD.
 func overviewPage(t *testing.T, cfg *pricing.Config) string {
 	t.Helper()
+	return renderOverview(t, cfg, map[string]*agg.Bucket{"2026-12": {Calls: 2, Tokens: 1000, Cost: 10, CostSub: 1, Sessions: 1}})
+}
+
+func renderOverview(t *testing.T, cfg *pricing.Config, months map[string]*agg.Bucket) string {
+	t.Helper()
 	day := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
-	months := map[string]*agg.Bucket{"2026-12": {Calls: 2, Tokens: 1000, Cost: 10, CostSub: 1, Sessions: 1}}
 	p := dataset.BuildPayload(cfg, "Standard", day, day, months, nil, map[string]*agg.Bucket{}, []*scan.Session{})
 	blob, err := json.Marshal(p)
 	if err != nil {
@@ -57,5 +61,28 @@ func TestOverviewWithSubscriptionIsAsBefore(t *testing.T) {
 		if !strings.Contains(page, want) {
 			t.Errorf("the page lacks %s", want)
 		}
+	}
+}
+
+// Tokens of a model without a price are named next to the money, and a period
+// with nothing priced shows no amount.
+func TestOverviewShowsUnpricedTokens(t *testing.T) {
+	d := pricing.Defaults()
+	months := map[string]*agg.Bucket{
+		"2026-11": {Calls: 1, Tokens: 5000, Unpriced: 5000, Sessions: 1},
+		"2026-12": {Calls: 2, Tokens: 9000, Cost: 10, Unpriced: 7000, Sessions: 1},
+	}
+	for _, b := range months {
+		b.BySurface = map[string]*agg.SurfaceAgg{"cli": {Calls: b.Calls, Tokens: b.Tokens, Cost: b.Cost, Unpriced: b.Unpriced, Sessions: 1}}
+		b.ByModel = map[string]*agg.ModelAgg{"a model": {Calls: b.Calls, Tokens: b.Tokens, Cost: b.Cost, Unpriced: b.Unpriced}}
+	}
+	page := renderOverview(t, &d, months)
+	for _, want := range []string{"€9.20", "7K tokens without a price", "5K tokens without a price"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the page lacks %q", want)
+		}
+	}
+	if strings.Contains(page, "€0.00") {
+		t.Error("the page shows €0.00")
 	}
 }

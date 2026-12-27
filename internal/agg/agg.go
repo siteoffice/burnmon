@@ -12,6 +12,7 @@ import (
 )
 
 type SurfaceAgg struct {
+	Unpriced int64   `json:"unpriced_tokens,omitempty"`
 	Calls    int64   `json:"calls"`
 	Tokens   int64   `json:"tokens"`
 	Cost     float64 `json:"cost"`
@@ -20,10 +21,11 @@ type SurfaceAgg struct {
 }
 
 type ModelAgg struct {
-	Calls   int64   `json:"calls"`
-	Tokens  int64   `json:"tokens"`
-	Cost    float64 `json:"cost"`
-	CostSub float64 `json:"cost_sub"`
+	Unpriced int64   `json:"unpriced_tokens,omitempty"`
+	Calls    int64   `json:"calls"`
+	Tokens   int64   `json:"tokens"`
+	Cost     float64 `json:"cost"`
+	CostSub  float64 `json:"cost_sub"`
 }
 
 // ToolAgg is one connector or plugin group's tool-call footprint inside a
@@ -35,6 +37,7 @@ type ToolAgg struct {
 }
 
 type Bucket struct {
+	Unpriced  int64                  `json:"unpriced_tokens,omitempty"`
 	Calls     int64                  `json:"calls"`
 	Tokens    int64                  `json:"tokens"`
 	Cost      float64                `json:"cost"`
@@ -189,7 +192,9 @@ func Build(sessions []*scan.Session, cutoff time.Time) (months, weeks, days map[
 				b.Tokens += dv.Tokens
 				b.Cost += dv.Cost
 				b.CostSub += dv.CostSub
+				b.Unpriced += dv.Unpriced
 				bs := b.surf(s.Surface)
+				bs.Unpriced += dv.Unpriced
 				bs.Calls += dv.Calls
 				bs.Tokens += dv.Tokens
 				bs.Cost += dv.Cost
@@ -238,6 +243,7 @@ func Build(sessions []*scan.Session, cutoff time.Time) (months, weeks, days map[
 				bm.Tokens += mv.Tokens
 				bm.Cost += mv.Cost
 				bm.CostSub += mv.CostSub
+				bm.Unpriced += mv.Unpriced
 			}
 		}
 

@@ -59,6 +59,9 @@ type Totals struct {
 	// that case, for the page to show in place of a cost figure.
 	CostUSD  *float64 `json:"cost_usd,omitempty"`
 	CostNote string   `json:"cost_note,omitempty"`
+	// UnpricedTokens counts the tokens CostUSD leaves out: their model has no
+	// rate in a price book.
+	UnpricedTokens int64 `json:"unpriced_tokens,omitempty"`
 
 	// ByVendor is Task 2's per-vendor split of this bucket's own Tokens/
 	// CostUSD, keyed by agent (the same keys AgentLabel and Vendors use), so
@@ -71,8 +74,9 @@ type Totals struct {
 // VendorAgg is one agent's share of a bucket's tokens and headline cost, the
 // History chart's stacked-bar segment.
 type VendorAgg struct {
-	Tokens  int64    `json:"tokens"`
-	CostUSD *float64 `json:"cost_usd,omitempty"`
+	Tokens         int64    `json:"tokens"`
+	CostUSD        *float64 `json:"cost_usd,omitempty"`
+	UnpricedTokens int64    `json:"unpriced_tokens,omitempty"`
 }
 
 // Row is one period bucket's Totals, keyed the same way agg.Bucket's maps
@@ -89,12 +93,13 @@ type Row struct {
 // count, the same "what did this client cost" answer C2's cost function
 // gives everywhere else.
 type ClientRow struct {
-	Client        string   `json:"client"`
-	Tokens        int64    `json:"tokens"`
-	CostUSD       *float64 `json:"cost_usd,omitempty"`
-	CostNote      string   `json:"cost_note,omitempty"`
-	ActiveMinutes float64  `json:"active_minutes"`
-	Sessions      int64    `json:"sessions"`
+	Client         string   `json:"client"`
+	Tokens         int64    `json:"tokens"`
+	CostUSD        *float64 `json:"cost_usd,omitempty"`
+	CostNote       string   `json:"cost_note,omitempty"`
+	UnpricedTokens int64    `json:"unpriced_tokens,omitempty"`
+	ActiveMinutes  float64  `json:"active_minutes"`
+	Sessions       int64    `json:"sessions"`
 }
 
 // Payload is bmHistory's full return value.
@@ -135,14 +140,16 @@ func bucketKey(period string, d time.Time) string {
 // v0.3" placeholder (v0.3 shipped that cost function, so the note is stale)
 // and its single-vendor-only gate (a mixed anthropic+openai "All" selection
 // now sums both vendors' headline figures, rather than showing nothing).
-func headlineCostUSD(events []schema.Event, cfg *pricing.Config) (usd float64, covered bool) {
+// unpriced counts the tokens usd leaves out.
+func headlineCostUSD(events []schema.Event, cfg *pricing.Config) (usd float64, unpriced int64, covered bool) {
 	for _, vc := range cfg.CostForEvents(events) {
+		unpriced += vc.UnpricedTokens
 		if vc.Headline != nil {
 			usd += vc.Headline.USD
 			covered = true
 		}
 	}
-	return usd, covered
+	return usd, unpriced, covered
 }
 
 // isTurn reports whether e is a real call rather than the claude adapter's
@@ -267,7 +274,9 @@ func Build(events []schema.Event, cfg *pricing.Config, f Filter) Payload {
 	for key, b := range buckets {
 		b.Tokens = b.Fresh + b.CacheW + b.CacheR + b.Out
 		b.Sessions = int64(len(bucketSessions[key]))
-		if usd, covered := headlineCostUSD(bucketTurnEvents[key], cfg); covered {
+		usd, unpriced, covered := headlineCostUSD(bucketTurnEvents[key], cfg)
+		b.UnpricedTokens = unpriced
+		if covered {
 			c := usd
 			b.CostUSD = &c
 		} else {
@@ -277,7 +286,9 @@ func Build(events []schema.Event, cfg *pricing.Config, f Filter) Payload {
 			b.ByVendor = make(map[string]*VendorAgg, len(agentTokens))
 			for agent, tokens := range agentTokens {
 				va := &VendorAgg{Tokens: tokens}
-				if usd, covered := headlineCostUSD(bucketVendorTurnEvents[key][agent], cfg); covered {
+				usd, unpriced, covered := headlineCostUSD(bucketVendorTurnEvents[key][agent], cfg)
+				va.UnpricedTokens = unpriced
+				if covered {
 					c := usd
 					va.CostUSD = &c
 				}
@@ -287,7 +298,9 @@ func Build(events []schema.Event, cfg *pricing.Config, f Filter) Payload {
 	}
 	overall.Tokens = overall.Fresh + overall.CacheW + overall.CacheR + overall.Out
 	overall.Sessions = int64(len(overallSessions))
-	if usd, covered := headlineCostUSD(overallTurnEvents, cfg); covered {
+	usd, unpriced, covered := headlineCostUSD(overallTurnEvents, cfg)
+	overall.UnpricedTokens = unpriced
+	if covered {
 		c := usd
 		overall.CostUSD = &c
 	} else {
@@ -357,7 +370,9 @@ func buildClientRow(client string, events []schema.Event, cfg *pricing.Config) C
 		row.Tokens += e.Input + cw + cr + e.Output
 		turnEvents = append(turnEvents, e)
 	}
-	if usd, covered := headlineCostUSD(turnEvents, cfg); covered {
+	usd, unpriced, covered := headlineCostUSD(turnEvents, cfg)
+	row.UnpricedTokens = unpriced
+	if covered {
 		c := usd
 		row.CostUSD = &c
 	} else {

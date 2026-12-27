@@ -41,6 +41,9 @@ type VendorCost struct {
 	Vendor   string      `json:"vendor"`
 	Bases    []BasisCost `json:"bases"`
 	Headline *BasisCost  `json:"headline,omitempty"`
+	// UnpricedTokens counts the tokens of calls whose model has no rate in
+	// this vendor's book. Headline is nil when nothing at all is priced.
+	UnpricedTokens int64 `json:"unpriced_tokens,omitempty"`
 }
 
 // SubscriptionConfigured reports whether Subscription carries a real
@@ -99,7 +102,18 @@ func (c *Config) vendorCost(vendor string, events []schema.Event) VendorCost {
 	// Any other vendor (e.g. "nous"/Hermes): no case matches, Bases stays
 	// nil, Headline resolves to nil below. "Tokens only."
 
-	vc.Headline = headlineBasis(vendor, vc.Bases)
+	priced := false
+	for _, e := range events {
+		if _, _, _, unpriced := c.EventCost(e); unpriced {
+			cw, cr := cacheTokens(e.CacheWrite, e.CacheRead)
+			vc.UnpricedTokens += e.Input + cw + cr + e.Output
+		} else {
+			priced = true
+		}
+	}
+	if priced || vc.UnpricedTokens == 0 {
+		vc.Headline = headlineBasis(vendor, vc.Bases)
+	}
 	return vc
 }
 
