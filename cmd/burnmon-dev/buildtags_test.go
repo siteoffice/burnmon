@@ -81,6 +81,22 @@ func TestNoCgoDarwinMessage(t *testing.T) {
 	}
 }
 
+// The page tests that need no Windows call also run on a Mac, so the macOS workflow covers them.
+func TestPageTestsRunOnBothSystems(t *testing.T) {
+	for _, name := range []string{
+		"activity_months_page", "agentcount_page", "b71_page", "b73_page", "b8_page", "cloudpull_page",
+		"contrast", "fit_page", "gear_table_page", "lamp_gear_page", "lamp_page", "layout_page", "map_idle_page",
+		"no_not_running", "of15_page", "of28_cloud_age_page", "one_list_page", "pct_page",
+		"recent_unattended_page", "rp3_close", "rp3_open", "rule20_page", "secondlook_page", "station_embed",
+		"turnpopup_columns", "vendorstrip_notmeasured_page",
+	} {
+		f := name + "_test.go"
+		if got := firstLine(t, f); got != "//go:build windows || darwin" && got != "//go:build windows || (darwin && cgo)" {
+			t.Errorf("%s: first line %q, want a tag that builds on Windows and on a Mac", f, got)
+		}
+	}
+}
+
 // lamp_unsupported.go carries no build tag, so the sentence and the exit code
 // of the non-Windows lamp are tested on Windows too.
 func TestLampUnsupportedHasNoBuildTag(t *testing.T) {
