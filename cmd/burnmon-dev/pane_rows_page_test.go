@@ -278,6 +278,60 @@ function next(){
 next();
 `
 
+// A page scrolled down stays there while the ticks paint it again: the layout
+// pass measures the same room whether the page is scrolled or not.
+func TestPageKeepsItsScrollAcrossTicks(t *testing.T) {
+	const probe = `<script>
+setTimeout(function(){ window.__bdevEnterFakeMode(); window.__bdevPaintFake(window.__fixtureSnap); }, 1500);
+setTimeout(function(){
+  var ps = document.getElementById('pageScroll'), max = ps.scrollHeight - ps.clientHeight, seen = [], n = 0;
+  var want = Math.round(max * FRAC);
+  ps.scrollTop = want;
+  function tick(){
+    window.__bdevPaintFake(window.__fixtureSnap);
+    setTimeout(function(){
+      seen.push({top: Math.round(ps.scrollTop), scrolls: getComputedStyle(ps).overflowY === 'auto'});
+      if(++n < 5){ tick(); return; }
+      var pre = document.createElement('pre'); pre.id = 'out';
+      pre.textContent = JSON.stringify({max: max, want: want, seen: seen}); document.body.appendChild(pre);
+    }, 1200);
+  }
+  tick();
+}, 4000);
+</script></body>`
+	for _, size := range [][2]int{{1290, 960}, {1500, 800}} {
+		for _, frac := range []string{"0.75", "1"} {
+			page := paneRowsPage(t)
+			at := strings.LastIndex(page, "</body>")
+			page = page[:at] + strings.Replace(probe, "FRAC", frac, 1) + page[at+len("</body>"):]
+			dom := headlessChrome(t, page, fmt.Sprintf("--window-size=%d,%d", size[0], size[1]), "--virtual-time-budget=60000", "--dump-dom")
+			m := regexp.MustCompile(`(?s)<pre id="out">(.*?)</pre>`).FindSubmatch(dom)
+			if m == nil {
+				t.Fatal("the page gave no result")
+			}
+			var got struct {
+				Max, Want int
+				Seen      []struct {
+					Top     int
+					Scrolls bool
+				}
+			}
+			if err := json.Unmarshal([]byte(html.UnescapeString(string(m[1]))), &got); err != nil {
+				t.Fatal(err)
+			}
+			if got.Max <= 0 {
+				t.Fatalf("%dx%d does not scroll, so the case tests nothing", size[0], size[1])
+			}
+			for i, s := range got.Seen {
+				if s.Top != got.Want || !s.Scrolls {
+					t.Errorf("%dx%d at %d of %d: after tick %d at %d, scrolling %v", size[0], size[1], got.Want, got.Max, i+1, s.Top, s.Scrolls)
+					break
+				}
+			}
+		}
+	}
+}
+
 // Run 4, scope 1: every pane with data shows at least one row, the vendor strip
 // its Total row, and every hidden row is counted in "+N more". 50 window sizes.
 func TestPaneRowsAtFiftySizes(t *testing.T) {

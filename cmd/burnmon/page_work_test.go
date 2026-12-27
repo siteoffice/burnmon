@@ -201,6 +201,85 @@ setTimeout(function(){
 	}
 }
 
+// A number of the vendor strip counts every owner and client, so the click on it
+// clears an owner or client filter that History still had.
+func TestVendorStripClickClearsOwnerAndClient(t *testing.T) {
+	var got struct {
+		Asked         history.Filter
+		Owner, Client string
+	}
+	runAppPage(t, `window.__histAnswer.owners = ['Alpha']; window.__histAnswer.clients = ['C1'];
+function pick(id, v){ byId(id).value = v; byId(id).dispatchEvent(new Event('change')); }
+setTimeout(function(){
+  document.querySelector('.tab[data-t="history"]').click();
+  setTimeout(function(){
+    pick('h_owner', 'Alpha'); pick('h_client', 'C1');
+    setTimeout(function(){
+      document.querySelector('.tab[data-t="now"]').click();
+      document.querySelector('#t_vendorstrip tbody tr td a').click();
+      setTimeout(function(){
+        put({asked: window.__filters[window.__filters.length-1], owner: byId('h_owner').value, client: byId('h_client').value});
+      }, 500);
+    }, 500);
+  }, 500);
+}, 500);`, &got)
+	if got.Asked.Vendor != "codex" || got.Asked.Owner != "" || got.Asked.Client != "" || got.Owner != "" || got.Client != "" {
+		t.Errorf("after the click: %+v, want codex with every owner and client", got)
+	}
+}
+
+// The vendor list is filled by the first good read. A filter change after a
+// failed first read still asks for the vendor that was clicked.
+func TestHistoryRetryKeepsTheVendor(t *testing.T) {
+	var got struct {
+		Asked history.Filter
+		Shown string
+	}
+	runAppPage(t, `setTimeout(function(){
+  var ok = window.__histAnswer;
+  window.__histAnswer = {error:'database is locked'};
+  document.querySelector('#t_vendorstrip tbody tr td a').click();
+  setTimeout(function(){
+    window.__histAnswer = ok;
+    byId('h_range').value = '90';
+    byId('h_range').dispatchEvent(new Event('change'));
+    setTimeout(function(){ put({asked: window.__filters[window.__filters.length-1], shown: byId('h_vendor').value}); }, 500);
+  }, 500);
+}, 500);`, &got)
+	if got.Asked.Vendor != "codex" || got.Shown != "codex" {
+		t.Errorf("on the second try: %+v, want codex asked and shown", got)
+	}
+}
+
+// Cancel puts the old values back, so a cancelled price is not shown again and
+// does not go along with the next Save. A saved value is the new old value.
+func TestCancelPutsSettingsBack(t *testing.T) {
+	var got struct {
+		Before, After, Saved []string
+	}
+	runAppPage(t, `window.ccSaveSettings = function(){ return Promise.resolve(); };
+function values(){ return [byId('cc_s_priceStd').value, byId('cc_s_yourSeat').value, String(byId('cc_s_cloudPull').checked)]; }
+function type(){ byId('cc_s_priceStd').value = '31.5'; byId('cc_s_yourSeat').value = 'Premium'; byId('cc_s_cloudPull').checked = true; }
+setTimeout(function(){
+  var r = {};
+  byId('cc_settings_btn').click();
+  r.before = values(); type();
+  byId('cc_s_cancel').click(); byId('cc_settings_btn').click();
+  r.after = values(); type();
+  byId('cc_s_save').click();
+  setTimeout(function(){
+    byId('cc_s_cancel').click(); byId('cc_settings_btn').click();
+    r.saved = values(); put(r);
+  }, 500);
+}, 500);`, &got)
+	if strings.Join(got.After, " ") != strings.Join(got.Before, " ") {
+		t.Errorf("after Cancel %v, want %v", got.After, got.Before)
+	}
+	if strings.Join(got.Saved, " ") != "31.5 Premium true" {
+		t.Errorf("after Save and Cancel %v, want the saved values", got.Saved)
+	}
+}
+
 // The tab and the session filter are the same after a reload.
 func TestReloadKeepsTabAndSessionFilter(t *testing.T) {
 	var got struct {

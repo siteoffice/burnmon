@@ -449,6 +449,10 @@ func installF11Hotkey(hwnd uintptr, fs *fullscreenState) {
 			return ret != 0
 		},
 		unregister: func() { procUnregisterHotKey.Call(hwnd, uintptr(f11HotkeyID)) },
+		front: func() bool {
+			fg, _, _ := procGetForegroundWindow.Call()
+			return fg == hwnd
+		},
 	}
 	threadID, _, _ := procGetCurrentThreadID.Call()
 

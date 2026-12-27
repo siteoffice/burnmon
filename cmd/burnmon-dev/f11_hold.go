@@ -17,6 +17,7 @@ const (
 type f11Key struct {
 	register     func() bool
 	unregister   func()
+	front        func() bool // the window is the one in front of every program
 	active, held bool
 }
 
@@ -40,9 +41,12 @@ func (k *f11Key) message(message uint32, wParam uintptr) {
 	}
 }
 
+// hold takes or gives back the key. A window can be told it is active while it
+// opened behind another program, so the key is only taken when front agrees.
 func (k *f11Key) hold(on bool) {
 	switch {
 	case on == k.held:
+	case on && !k.front():
 	case on:
 		k.held = k.register()
 	default:

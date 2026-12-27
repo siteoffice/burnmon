@@ -3666,13 +3666,13 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
   }
   function pctKids(el){ return Array.prototype.filter.call(el.children, fitShown); }
   // The height the visible children of a column take, from its content top to
-  // the last child's bottom margin.
+  // the last child's bottom margin, the same whether the box is scrolled or not.
   function pctUsed(box){
     var kids = pctKids(box);
     if(!kids.length) return 0;
     var c = getComputedStyle(box), r = box.getBoundingClientRect(), last = kids[kids.length - 1];
     var top = r.top + fitPx(c.borderTopWidth) + fitPx(c.paddingTop);
-    return last.getBoundingClientRect().bottom + fitPx(getComputedStyle(last).marginBottom) - top;
+    return last.getBoundingClientRect().bottom + fitPx(getComputedStyle(last).marginBottom) - top + box.scrollTop;
   }
   function pctContentH(box){
     var c = getComputedStyle(box);
@@ -3930,8 +3930,9 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
   var PCT_WHOLE_MS = 1000;
   function applyPanelFit(){
     var sp = stationPanel; if(sp) stationPeek(true);
-    // A pass changes list heights; each list goes back where the user scrolled it.
+    // A pass changes list and page heights; each goes back where the user scrolled it.
     var tops = secListTops();
+    var page = document.getElementById('pageScroll'), pageTop = page ? page.scrollTop : 0;
     var hist = document.querySelector('.histwrap'), histBefore = hist ? hist.getBoundingClientRect().height : 0;
     // Hidden rows count again while the minimums are measured; pctWhole at the end hides what is cut.
     if(pctWholeObs) pctWholeObs.disconnect();
@@ -4020,6 +4021,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     // The chart canvas was drawn at the height it had before this pass.
     if(hist && Math.abs(hist.getBoundingClientRect().height - histBefore) > 0.5) renderHistoryChart(lastSysmonHistory, lastHistWindowStart);
     pctWhole();
+    if(page && pageTop) page.scrollTop = pageTop;
     pctMinTips();
     if(sp) stationPeek(false);
   }

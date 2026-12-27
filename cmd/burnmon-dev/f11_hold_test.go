@@ -9,7 +9,9 @@ import (
 // activate and gives it back on deactivate, minimise and close.
 func TestF11HeldOnlyWhileActive(t *testing.T) {
 	var calls []string
+	front := func() bool { return true }
 	k := &f11Key{
+		front:      front,
 		register:   func() bool { calls = append(calls, "take"); return true },
 		unregister: func() { calls = append(calls, "give") },
 	}
@@ -44,10 +46,35 @@ func TestF11HeldOnlyWhileActive(t *testing.T) {
 
 	// Another program may own the key: it is not held, and not given back.
 	calls = nil
-	k = &f11Key{register: func() bool { return false }, unregister: func() { calls = append(calls, "give") }}
+	k = &f11Key{front: front, register: func() bool { return false }, unregister: func() { calls = append(calls, "give") }}
 	k.message(wmActivate, 1)
 	k.message(wmActivate, 0)
 	if k.held || len(calls) != 0 {
 		t.Errorf("failed register: held %v, calls %v", k.held, calls)
+	}
+}
+
+// Windows also sends "activate" to a window that opens behind another program:
+// that window does not take F11 until it is the one in front.
+func TestF11NotTakenBehindAnotherProgram(t *testing.T) {
+	inFront := false
+	k := &f11Key{
+		front:      func() bool { return inFront },
+		register:   func() bool { return true },
+		unregister: func() {},
+	}
+	for _, m := range []struct {
+		message uint32
+		wParam  uintptr
+	}{{wmActivate, 1}, {wmSize, sizeRestored}, {wmSize, sizeMaximized}} {
+		k.message(m.message, m.wParam)
+		if k.held {
+			t.Fatalf("behind another program, message %#x: F11 taken", m.message)
+		}
+	}
+	inFront = true
+	k.message(wmActivate, 1)
+	if !k.held {
+		t.Fatal("in front: F11 not taken")
 	}
 }

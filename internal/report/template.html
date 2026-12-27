@@ -2145,9 +2145,11 @@ function openVendorStripCell(agent, period){
   UI_HIST.period = period;
   UI_HIST.range = period === 'day' ? '7' : (period === 'week' ? '30' : '90');
   UI_HIST.vendor = agent || '';
-  // The controls follow, or the next filter change reads their old values back.
+  // The number counts every owner and client, so History does too.
+  UI_HIST.owner = UI_HIST.client = '';
+  // The controls follow, so they show what History asks for.
   applyHistControlsFromState();
-  document.getElementById('h_vendor').value = UI_HIST.vendor;
+  ['vendor','owner','client'].forEach(function(k){ document.getElementById('h_'+k).value = UI_HIST[k]; });
   goToTab('history');
 }
 
@@ -2585,11 +2587,9 @@ function renderHistory(){
   var el = document.getElementById(id);
   if(!el) return;
   el.addEventListener('change', function(){
-    UI_HIST.period = document.getElementById('h_period').value;
-    UI_HIST.range = document.getElementById('h_range').value;
-    UI_HIST.vendor = document.getElementById('h_vendor').value;
-    UI_HIST.owner = document.getElementById('h_owner').value;
-    UI_HIST.client = document.getElementById('h_client').value;
+    // Only the box that changed is read: before the first good read the vendor,
+    // owner and client lists are still empty and would drop the filter.
+    UI_HIST[id.slice(2)] = el.value;
     document.getElementById('h_custom_wrap').classList.toggle('hidden', UI_HIST.range !== 'custom');
     renderHistory();
   });

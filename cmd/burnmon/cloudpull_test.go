@@ -22,7 +22,7 @@ func TestSettingsCloudPullSwitch(t *testing.T) {
 		`id="cc_s_cloudPull" type="checkbox">`,
 		cloudpull.SwitchLabel,
 		"cloudPull: cloudBox.checked !== cloudBox.defaultChecked ? cloudBox.checked : null",
-		"cloudBox.defaultChecked = cloudBox.checked",
+		"else if(f.type === 'checkbox') f.defaultChecked = f.checked;",
 	}, cloudpull.SwitchLines...) {
 		if !strings.Contains(html, want) {
 			t.Errorf("settings overlay lacks %q", want)

@@ -582,7 +582,7 @@ const appChromeScript = `
 
   // ccReloadTimed is the reload nobody asked for. It waits while the settings
   // dialog or the turn drawer is open: a reload would drop what was typed.
-  // Cancel discards what was typed, so a closed dialog holds nothing back.
+  // Cancel puts the old values back, so a closed dialog holds nothing back.
   var waiting = null;
   function somethingOpen(){
     var dialog = document.getElementById('cc_settings_overlay');
@@ -723,7 +723,17 @@ func (a *app) settingsModalHTML() string {
 
   btn.onclick = function(){ if(errEl) errEl.style.display='none'; overlay.style.display='flex'; };
   var cancelBtn = document.getElementById('cc_s_cancel');
-  if(cancelBtn) cancelBtn.onclick = function(){ overlay.style.display='none'; };
+  // Cancel puts every field back, or a cancelled value would still be shown and
+  // go along with the next Save.
+  var fields = function(){ return Array.prototype.slice.call(overlay.querySelectorAll('input, select option')); };
+  if(cancelBtn) cancelBtn.onclick = function(){
+    fields().forEach(function(f){
+      if(f.tagName === 'OPTION') f.selected = f.defaultSelected;
+      else if(f.type === 'checkbox') f.checked = f.defaultChecked;
+      else f.value = f.defaultValue;
+    });
+    overlay.style.display='none';
+  };
 
   window.ccSettingsRebuildFailed = function(msg){
     document.body.style.opacity = '';
@@ -757,8 +767,12 @@ func (a *app) settingsModalHTML() string {
     saveBtn.textContent = 'Saving…';
     if(errEl) errEl.style.display = 'none';
     window.ccSaveSettings(payload).then(function(){
-      // The page stays when the rebuild fails: the saved value is the new default.
-      cloudBox.defaultChecked = cloudBox.checked;
+      // The page stays when the rebuild fails: the saved values are the new defaults.
+      fields().forEach(function(f){
+        if(f.tagName === 'OPTION') f.defaultSelected = f.selected;
+        else if(f.type === 'checkbox') f.defaultChecked = f.checked;
+        else f.defaultValue = f.value;
+      });
       saveBtn.textContent = 'Rebuilding…';
       document.body.style.opacity = '.6';
     }).catch(function(err){
