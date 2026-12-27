@@ -49,7 +49,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          .\build.ps1
+          .\build.ps1 -Version '${{ inputs.tag }}'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $tag = '${{ inputs.tag || format('pr{0}', github.event.pull_request.number) }}'
           $name = "burnmon-$tag-windows-amd64"

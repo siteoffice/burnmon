@@ -12,7 +12,7 @@ func TestBuildScriptBuildsZnd(t *testing.T) {
 	text := readLF(t, "../../build.ps1")
 	for _, want := range []string{
 		// Run B26: the flags of the CLI plus the commit and the date that znd --version prints.
-		`go build -trimpath -ldflags "-s -w -X main.commit=$stampCommit -X main.buildDate=$stampDate" -o znd.exe .\cmd\znd`,
+		`go build -trimpath -ldflags "-s -w -X main.version=$Version -X main.commit=$stampCommit -X main.buildDate=$stampDate" -o znd.exe .\cmd\znd`,
 		"znd.exe",
 	} {
 		if !strings.Contains(text, want) {

@@ -16,23 +16,25 @@ import (
 	"burnmon/internal/controls"
 )
 
-// version is the program version, printed by --version. The update route
-// itself belongs to the update grill, not to this program.
-const version = "0.1.0"
-
-// commit and buildDate are set by build.ps1 through -ldflags "-X main.commit=... -X main.buildDate=...".
-// They stay empty in a plain go build.
+// version, commit and buildDate are set by build.ps1 through -ldflags "-X main.version=..." and the like.
+// version is the release tag and stays empty in a build without a tag. All stay empty in a plain go build.
+// The update route itself belongs to the update grill, not to this program.
 var (
+	version   string
 	commit    string
 	buildDate string
 )
 
-// versionLine is what --version prints: the version with the commit and the date of the build.
+// versionLine is what --version prints: the release, or dev, with the commit and the date of the build.
 func versionLine() string {
-	if commit == "" {
-		return "znd " + version + " (no stamp)"
+	v := version
+	if v == "" {
+		v = "dev"
 	}
-	return "znd " + version + " (" + commit + ", " + buildDate + ")"
+	if commit == "" {
+		return "znd " + v + " (no stamp)"
+	}
+	return "znd " + v + " (" + commit + ", " + buildDate + ")"
 }
 
 // auditEnv is what the audit-writing commands need from the machine.
