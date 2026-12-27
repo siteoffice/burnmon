@@ -86,12 +86,17 @@ func TestWorkflowsGateTheRelease(t *testing.T) {
 			t.Errorf("windows.yml lacks %q", want)
 		}
 	}
-	if macos := readLF(t, "../../.github/workflows/macos.yml"); !strings.Contains(macos, "workflow_call:") {
+	macos := readLF(t, "../../.github/workflows/macos.yml")
+	if !strings.Contains(macos, "workflow_call:") {
 		t.Error("macos.yml lacks workflow_call:, so release.yml cannot call it")
+	}
+	// Set on the job, so that go test and maccheck.sh, which runs the tests again, both see it.
+	if !strings.Contains(macos, "\n    env:\n      CGO_ENABLED: \"1\"\n      BURNMON_NO_BROWSER: \"1\"\n") {
+		t.Error("macos.yml does not set BURNMON_NO_BROWSER on the job, so a real browser test can stop a release")
 	}
 }
 
-// Each test that starts a real browser skips when BURNMON_NO_BROWSER is set, as on the Windows runner.
+// Each test that starts a real browser skips when BURNMON_NO_BROWSER is set, as on the Windows and macOS runners.
 func TestRealBrowserTestsCanBeSkipped(t *testing.T) {
 	for file, want := range map[string]int{
 		"../browser/real_test.go":                      2,
