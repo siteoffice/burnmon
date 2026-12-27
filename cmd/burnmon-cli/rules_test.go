@@ -7,6 +7,10 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
+
+	"burnmon/internal/schema"
+	"burnmon/internal/store"
 )
 
 const testRules = `{"owners":[{"match":"C:\\proj\\demo*","owner":"acme","client":"widgets"}]}`
@@ -90,5 +94,126 @@ func TestRunWaitsFindsConfigInCurrentFolder(t *testing.T) {
 	defer func() { waitsStderr = old }()
 	if code := runWaitsTo(&out, nil); code != 0 || !strings.Contains(out.String(), "open gates: 1") {
 		t.Fatalf("exit %d, output %s, stderr %s", code, out.String(), errb.String())
+	}
+}
+
+// storeWithOwner puts one row with owner "acme" in the store under the data
+// folder of LOCALAPPDATA, and returns the store's path.
+func storeWithOwner(t *testing.T) string {
+	t.Helper()
+	path, err := store.DefaultPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := store.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	err = st.UpsertEvents([]schema.Event{{Vendor: "anthropic", SessionID: "s", RequestID: "r",
+		At: time.Now(), Model: "claude-x", Project: `C:\proj\demo`, Input: 1, Output: 1,
+		Owner: "acme", Client: "widgets"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func storedOwners(t *testing.T, path string) []string {
+	t.Helper()
+	st, err := store.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	events, err := st.AllEvents()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, e := range events {
+		out = append(out, e.Owner+"/"+e.Client)
+	}
+	return out
+}
+
+// Without one owner rule "reown" exits 1, changes nothing and says where it
+// looked.
+func TestReownRefusesWithoutRules(t *testing.T) {
+	lad := t.TempDir()
+	t.Setenv("LOCALAPPDATA", lad)
+	t.Chdir(t.TempDir())
+	path := storeWithOwner(t)
+	var code int
+	errText := capture(t, &os.Stderr, func() { code = runReown(nil) })
+	if code != 1 {
+		t.Errorf("exit %d, want 1", code)
+	}
+	if !strings.Contains(errText, filepath.Join(lad, "burnmon")) || !strings.Contains(errText, "current folder") {
+		t.Errorf("message does not name the places: %q", errText)
+	}
+	if got := storedOwners(t, path); len(got) != 1 || got[0] != "acme/widgets" {
+		t.Errorf("owners = %v, want unchanged", got)
+	}
+}
+
+// sandboxTrails points every place a collect pass reads at temp folders, with
+// one Claude transcript in them, so a test never reads this laptop's own.
+func sandboxTrails(t *testing.T) {
+	t.Helper()
+	home := t.TempDir()
+	for _, k := range []string{"HOME", "USERPROFILE", "APPDATA", "XDG_CONFIG_HOME", "CODEX_HOME", "CLAUDE_CONFIG_DIR"} {
+		t.Setenv(k, home)
+	}
+	dir := filepath.Join(home, ".claude", "projects", "demo")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(filepath.Join("..", "..", "internal", "adapter", "claude", "testdata", "basic.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "sess-a.jsonl"), b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// With the rules only in the data folder "export" asks for --owner and writes
+// nothing, and "reown" keeps every owner.
+func TestExportRulesInDataFolderNeedsOwner(t *testing.T) {
+	dataFolderConfig(t, testRules)
+	t.Chdir(t.TempDir())
+	path := storeWithOwner(t)
+	out := filepath.Join(t.TempDir(), "export.json")
+	var code int
+	errText := capture(t, &os.Stderr, func() { code = runExport([]string{"--out", out}) })
+	if code != 1 || !strings.Contains(errText, "--owner is required") {
+		t.Errorf("exit %d, message %q", code, errText)
+	}
+	if _, err := os.Stat(out); !os.IsNotExist(err) {
+		t.Errorf("export wrote a file: %v", err)
+	}
+	captureStdout(t, func() { code = runReown(nil) })
+	if got := storedOwners(t, path); code != 0 || len(got) != 1 || got[0] != "acme/widgets" {
+		t.Errorf("reown exit %d, owners = %v", code, got)
+	}
+}
+
+// Rows with an owner do not leave without rules, also not with --owner.
+func TestExportOwnerRowsWithoutRulesRefused(t *testing.T) {
+	dataFolderConfig(t, `{"wsl_scan":"off"}`)
+	sandboxTrails(t)
+	t.Chdir(t.TempDir())
+	storeWithOwner(t)
+	for _, extra := range [][]string{nil, {"--owner", "acme"}} {
+		out := filepath.Join(t.TempDir(), "export.json")
+		var code int
+		errText := capture(t, &os.Stderr, func() { code = runExport(append([]string{"--out", out}, extra...)) })
+		if code != 1 || !strings.Contains(errText, "no owner rule") || !strings.Contains(errText, "current folder") {
+			t.Errorf("%v: exit %d, message %q", extra, code, errText)
+		}
+		if _, err := os.Stat(out); !os.IsNotExist(err) {
+			t.Errorf("%v: export wrote a file: %v", extra, err)
+		}
 	}
 }

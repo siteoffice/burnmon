@@ -95,7 +95,11 @@ func Export(st *store.Store, cfg *pricing.Config, req ExportRequest, now time.Ti
 	if err != nil {
 		return ExportResult{}, err
 	}
-	doc := export.Build(export.Select(events, f), cfg, req.Label, now)
+	selected := export.Select(events, f)
+	if err := export.ValidateRows(cfg, selected); err != nil {
+		return ExportResult{}, err
+	}
+	doc := export.Build(selected, cfg, req.Label, now)
 	path, err := export.WriteToDir(req.Dir, doc, now)
 	if err != nil {
 		return ExportResult{}, err

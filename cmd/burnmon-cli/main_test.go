@@ -145,6 +145,7 @@ func TestLiveQueryPathStaysBoundedOnLargeStore(t *testing.T) {
 func TestWriteExportMatchesGolden(t *testing.T) {
 	st := exporttest.Store(t)
 	cfg := pricing.Defaults()
+	cfg.Owners = exporttest.Rules
 	f := export.Filter{Owners: []string{"wilco"}}
 	out := filepath.Join(t.TempDir(), "export.json")
 	if _, err := writeExport(st, &cfg, f, "dev-1", out, exporttest.FixedNow); err != nil {

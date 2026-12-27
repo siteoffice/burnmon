@@ -141,6 +141,11 @@ func runReown(args []string) int {
 		fmt.Fprintln(os.Stderr, "config error:", err)
 		return 1
 	}
+	// Without rules every owner would become empty.
+	if len(cfg.Owners) == 0 {
+		fmt.Fprintln(os.Stderr, "reown: no owner rule found, nothing changed. Looked in:", configPlaces(*cfgPath))
+		return 1
+	}
 
 	storePath, err := store.DefaultPath()
 	if err != nil {
@@ -523,6 +528,10 @@ func runExport(args []string) int {
 
 	doc, err := writeExport(st, &cfg, f, *label, *out, time.Now())
 	if err != nil {
+		if errors.Is(err, export.ErrRulesMissing) {
+			fmt.Fprintln(os.Stderr, "export:", err.Error()+". Looked in:", configPlaces(*cfgPath))
+			return 1
+		}
 		fmt.Fprintln(os.Stderr, exportFailureText(err, *out))
 		return 1
 	}
@@ -537,7 +546,11 @@ func writeExport(st *store.Store, cfg *pricing.Config, f export.Filter, label, o
 	if err != nil {
 		return export.Doc{}, err
 	}
-	doc := export.Build(export.Select(events, f), cfg, label, now)
+	selected := export.Select(events, f)
+	if err := export.ValidateRows(cfg, selected); err != nil {
+		return export.Doc{}, err
+	}
+	doc := export.Build(selected, cfg, label, now)
 	b, err := export.Encode(doc)
 	if err != nil {
 		return export.Doc{}, err

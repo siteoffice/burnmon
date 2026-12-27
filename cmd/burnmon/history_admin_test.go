@@ -28,6 +28,7 @@ func noRebuildAfterDelete(t *testing.T) *atomic.Int32 {
 func TestAppExportEqualsCLIExport(t *testing.T) {
 	st := exporttest.Store(t)
 	a := &app{cfg: pricing.Defaults()}
+	a.cfg.Owners = exporttest.Rules
 	dir := t.TempDir()
 	res, err := a.exportHistory(st, historyadmin.ExportRequest{Dir: dir, Owners: []string{"wilco"}}, exporttest.FixedNow)
 	if err != nil {

@@ -209,6 +209,23 @@ func Validate(cfg *pricing.Config, f Filter) error {
 	return nil
 }
 
+// ErrRulesMissing refuses rows that carry an owner when no owner rule is
+// configured: the wall rule cannot ask which owner may leave.
+var ErrRulesMissing = errors.New("no owner rule found, but the rows carry an owner; nothing written")
+
+// ValidateRows checks the selected rows before they are built into a file.
+func ValidateRows(cfg *pricing.Config, selected []schema.Event) error {
+	if len(cfg.Owners) > 0 {
+		return nil
+	}
+	for _, e := range selected {
+		if e.Owner != "" {
+			return ErrRulesMissing
+		}
+	}
+	return nil
+}
+
 // Encode renders doc as the export file's bytes: indented by one space, no
 // trailing newline, exactly what `burnmon-cli export` writes.
 func Encode(doc Doc) ([]byte, error) {

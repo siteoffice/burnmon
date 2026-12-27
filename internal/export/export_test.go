@@ -242,3 +242,19 @@ func TestSelectUntilDayBoundary(t *testing.T) {
 		t.Fatalf("until 19th kept %+v, want only the 23:30 event", got)
 	}
 }
+
+// Stored owners without rules never leave; rows without an owner do.
+func TestValidateRowsNeedsRulesForOwners(t *testing.T) {
+	cfg := pricing.Defaults()
+	owned := []schema.Event{{}, {Owner: "acme"}}
+	if err := ValidateRows(&cfg, owned); !errors.Is(err, ErrRulesMissing) {
+		t.Errorf("owned rows without rules: %v", err)
+	}
+	if err := ValidateRows(&cfg, owned[:1]); err != nil {
+		t.Errorf("rows without an owner: %v", err)
+	}
+	cfg.Owners = []pricing.OwnerRule{{Match: "x", Owner: "acme"}}
+	if err := ValidateRows(&cfg, owned); err != nil {
+		t.Errorf("owned rows with rules: %v", err)
+	}
+}

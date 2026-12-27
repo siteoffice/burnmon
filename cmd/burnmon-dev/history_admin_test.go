@@ -18,6 +18,7 @@ import (
 func TestDevExportEqualsCLIExport(t *testing.T) {
 	st := exporttest.Store(t)
 	a := &app{cfg: pricing.Defaults()}
+	a.cfg.Owners = exporttest.Rules
 	res, err := a.exportHistory(st, historyadmin.ExportRequest{Dir: t.TempDir(), Owners: []string{"wilco"}}, exporttest.FixedNow)
 	if err != nil {
 		t.Fatal(err)

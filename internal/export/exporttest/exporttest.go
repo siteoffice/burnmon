@@ -14,6 +14,10 @@ import (
 	"burnmon/internal/store"
 )
 
+// Rules is one owner rule, for a config that exports the store's owned rows:
+// without a rule an export of them is refused.
+var Rules = []pricing.OwnerRule{{Match: `C:\example\*`, Owner: "wilco"}}
+
 // FixedNow is the exported_at every golden uses, so the bytes are stable.
 var FixedNow = time.Date(2026, 10, 20, 12, 0, 0, 0, time.UTC)
 
