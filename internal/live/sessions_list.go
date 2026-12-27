@@ -192,7 +192,6 @@ func BuildSessionsList(events []schema.Event, snap Snapshot, st *store.Store, cf
 		if l.Entrypoint == "sdk-cli" && l.Agent != coworkCloudAgent {
 			row.Kind = KindUnattended
 		}
-		var synth []schema.Event
 		for _, m := range members[k] {
 			for _, r := range byKey[m] {
 				row.Turns += int(r.Count)
@@ -200,16 +199,10 @@ func BuildSessionsList(events []schema.Event, snap Snapshot, st *store.Store, cf
 				cw, cw1, cr, long := r.CacheWrite, r.CacheWrite1h, r.CacheRead, r.LongPrompt
 				ev := schema.Event{Vendor: r.Vendor, Model: r.Model,
 					Input: r.Input, CacheWrite: &cw, CacheWrite1h: &cw1, CacheRead: &cr, Output: r.Output, LongPrompt: &long}
-				if _, _, _, unpriced := cfg.EventCost(ev); unpriced {
-					row.NoPrice = true
-				}
-				synth = append(synth, ev)
+				usd, _, _, unpriced := cfg.EventCost(ev)
+				row.CostUSD += usd
+				row.NoPrice = row.NoPrice || unpriced
 			}
-		}
-		if h := headlineForEvents(synth, cfg); h != nil {
-			row.CostUSD = h.USD
-		} else {
-			row.NoPrice = true
 		}
 		if row.NoPrice {
 			row.CostUSD = 0

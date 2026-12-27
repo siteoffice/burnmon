@@ -141,20 +141,15 @@ func isTurn(e schema.Event) bool {
 	return !(e.Model == "" && e.Input == 0 && e.Output == 0)
 }
 
-// turnCostUSD gives one turn's cost: an openai turn at the OpenAI price
-// book's list rate through pricing.Config.EventCost (the book History,
-// Sessions and live read, so a Codex turn has one price everywhere),
-// everything else at the subscription-share cost for its model family.
+// turnCostUSD gives one turn's API list price, cache included, through
+// pricing.Config.EventCost, the books History, Sessions and live read. A turn
+// with no price costs 0.
 func turnCostUSD(e schema.Event, cfg *pricing.Config) float64 {
 	if cfg == nil {
 		return 0
 	}
-	if e.Vendor == "openai" {
-		_, sub, _, _ := cfg.EventCost(e)
-		return sub
-	}
-	fam := cfg.ModelFamily(e.Model)
-	return cfg.CallCostSubUSD(fam, e.Input, e.Output)
+	usd, _, _, _ := cfg.EventCost(e)
+	return usd
 }
 
 // Assemble builds one Bundle from already-fetched inputs: events (any
@@ -415,7 +410,7 @@ func Redact(b Bundle, salt string) Bundle {
 // ---------------------------------------------------------------------------
 
 var knownLimits = []string{
-	"Token and cost figures use BurnMon's own cost model (subscription-share or list-price, depending on vendor); they are an allocated estimate, not an invoice.",
+	"Token and cost figures use BurnMon's own cost model (API list price, cache included; Copilot credits in dollars); they are an allocated estimate, not an invoice.",
 	"System samples are 10-second snapshots, not a continuous trace; a spike shorter than 10 seconds can be missed entirely.",
 	"Process-to-harness classification is best-effort (command line, then process name, then parent chain); an unusual launch wrapper can misclassify a process.",
 	"Advisor findings are fixed-threshold rules calibrated on one laptop's own usage; treat them as a first pass, not a certified diagnosis.",

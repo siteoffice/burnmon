@@ -18,7 +18,7 @@
    "context": 500,
    "context_window": 1000000,
    "tokens": 550,
-   "cost": 0.0054255,
+   "cost": 0.003,
    "business_cost": {
     "basis": "api_list",
     "label": "API list (upper bound)",
@@ -44,7 +44,7 @@
    "context": 300,
    "context_window": 1000000,
    "tokens": 330,
-   "cost": 0.0032553,
+   "cost": 0.0018,
    "business_cost": {
     "basis": "api_list",
     "label": "API list (upper bound)",
@@ -225,10 +225,10 @@
      "output": 80
     }
    },
-   "cost": 0.011240799999999999,
+   "cost": 0.00736,
    "cost_by_session": {
-    "s1": 0.0054255,
-    "s2": 0.0032553,
+    "s1": 0.003,
+    "s2": 0.0018,
     "s3": 0.00256
    }
   }
@@ -350,8 +350,8 @@
   "tokens_last_5min": 1760,
   "tokens_per_minute": 352,
   "cost": {
-   "usd": 0.011240799999999999,
-   "eur": 0.010341535999999998,
+   "usd": 0.00736,
+   "eur": 0.006771200000000001,
    "label": "API price equivalent"
   },
   "source": "store",
@@ -360,8 +360,8 @@
   "tokens_last_30min": 1760,
   "tokens_per_minute_30min": 58.666666666666664,
   "cost_30min": {
-   "usd": 0.011240799999999999,
-   "eur": 0.010341535999999998,
+   "usd": 0.00736,
+   "eur": 0.006771200000000001,
    "label": "API price equivalent"
   }
  },
@@ -371,8 +371,8 @@
    "session_count": 2,
    "tokens": 880,
    "cost": {
-    "usd": 0.008680799999999999,
-    "eur": 0.007986336,
+    "usd": 0.0048000000000000004,
+    "eur": 0.004416000000000001,
     "label": "API price equivalent"
    },
    "last_activity": "2026-12-01T09:59:40Z",
@@ -392,14 +392,14 @@
      "state": "waiting",
      "tokens": 550,
      "cost": {
-      "usd": 0.0054255,
-      "eur": 0.00499146,
+      "usd": 0.003,
+      "eur": 0.0027600000000000003,
       "label": "API price equivalent"
      },
      "tokens_since_start": 550,
      "cost_since_start": {
-      "usd": 0.0054255,
-      "eur": 0.00499146,
+      "usd": 0.003,
+      "eur": 0.0027600000000000003,
       "label": "API price equivalent"
      },
      "live": true,
@@ -414,14 +414,14 @@
      "state": "waiting",
      "tokens": 330,
      "cost": {
-      "usd": 0.0032553,
-      "eur": 0.002994876,
+      "usd": 0.0018,
+      "eur": 0.001656,
       "label": "API price equivalent"
      },
      "tokens_since_start": 330,
      "cost_since_start": {
-      "usd": 0.0032553,
-      "eur": 0.002994876,
+      "usd": 0.0018,
+      "eur": 0.001656,
       "label": "API price equivalent"
      },
      "live": true,
@@ -476,8 +476,8 @@
  "burn_units_total": {
   "tokens": 1760,
   "cost": {
-   "usd": 0.011240799999999999,
-   "eur": 0.010341536,
+   "usd": 0.00736,
+   "eur": 0.0067712000000000015,
    "label": "API price equivalent"
   }
  },

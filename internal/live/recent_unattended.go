@@ -24,7 +24,7 @@ type RecentUnattended struct {
 	Model     string  `json:"model"`   // model of the last turn
 	Turns     int     `json:"turns"`
 	Tokens    int64   `json:"tokens"`
-	CostUSD   float64 `json:"cost_usd"` // the figure the Sessions list shows: Session.BusinessCost
+	CostUSD   float64 `json:"cost_usd"` // the API list price, as the Sessions list shows it
 	// NoPrice is true when a model of the run has no rate in the price book (or
 	// the vendor has no book). The page then shows "no price", never 0.00.
 	NoPrice bool `json:"no_price"`
@@ -57,7 +57,6 @@ func UnattendedRuns(st *store.Store, cfg *pricing.Config, from, to time.Time) ([
 	}
 	byID := map[string]*RecentUnattended{}
 	last := map[string]time.Time{}
-	synth := map[string][]schema.Event{}
 	var order []string
 	for _, r := range rows {
 		k := r.Vendor + "|" + r.SessionID
@@ -72,10 +71,9 @@ func UnattendedRuns(st *store.Store, cfg *pricing.Config, from, to time.Time) ([
 		cw, cw1, cr, long := r.CacheWrite, r.CacheWrite1h, r.CacheRead, r.LongPrompt
 		ev := schema.Event{Vendor: r.Vendor, Model: r.Model,
 			Input: r.Input, CacheWrite: &cw, CacheWrite1h: &cw1, CacheRead: &cr, Output: r.Output, LongPrompt: &long}
-		if _, _, _, unpriced := cfg.EventCost(ev); unpriced {
-			u.NoPrice = true
-		}
-		synth[k] = append(synth[k], ev)
+		usd, _, _, unpriced := cfg.EventCost(ev)
+		u.CostUSD += usd
+		u.NoPrice = u.NoPrice || unpriced
 		if r.MaxAt.After(last[k]) {
 			last[k] = r.MaxAt
 			u.Model = r.Model
@@ -86,13 +84,6 @@ func UnattendedRuns(st *store.Store, cfg *pricing.Config, from, to time.Time) ([
 	out := make([]RecentUnattended, 0, len(order))
 	for _, k := range order {
 		u := byID[k]
-		// The headline basis of the run's events, the same call
-		// ApplySessionTotals makes for the Sessions list, so both agree.
-		if h := headlineForEvents(synth[k], cfg); h != nil {
-			u.CostUSD = h.USD
-		} else {
-			u.NoPrice = true
-		}
 		if u.NoPrice {
 			u.CostUSD = 0
 		}
