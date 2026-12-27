@@ -3125,7 +3125,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     if(!status || !status.enabled){
       panel.style.display = 'flex';
       var offBody = document.getElementById('todoBody');
-      if(offBody) offBody.innerHTML = '<div class="placeholder" style="padding:10px">Microsoft To Do is off. Turn it on with microsoft_todo_enabled in burnmon.json.</div>';
+      if(offBody) offBody.innerHTML = '<div class="placeholder" style="padding:10px">Microsoft To Do is off. Turn it on with microsoft_todo_enabled in burnmon-dev.json.</div>';
       todoState = 'unknown';
       return;
     }
@@ -4921,7 +4921,8 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     if(gearFail[tab]){ text = 'Not saved: ' + gearFail[tab]; cls = 'bad'; }
     else if(why){ text = why; cls = 'bad'; }
     else if(n){ text = n + (n === 1 ? ' change' : ' changes') + ' not saved' + (tab === 'lamp' ? ' (preview on the lamp)' : ''); cls = 'warn'; }
-    else if(gearFlash[tab]){ text = 'Saved'; cls = 'ok'; }
+    // The History fields are not stored (localStorage fails in this page), so that tab claims nothing.
+    else if(gearFlash[tab] && tab !== 'history'){ text = 'Saved'; cls = 'ok'; }
     var st = document.querySelector('[data-gear-state="' + tab + '"]');
     if(st){ st.textContent = text; st.title = text; st.className = 'gstate sechint' + (cls ? ' ' + cls : ''); }
     var sv = document.querySelector('[data-gear-save="' + tab + '"]'), dc = document.querySelector('[data-gear-discard="' + tab + '"]');

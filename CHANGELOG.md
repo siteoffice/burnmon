@@ -12,6 +12,10 @@ Releases up to `v0.6.0` are described on the GitHub releases page.
   change of a filter tries again.
 - The timed reload of BurnMon waits while the settings dialog or a turn drawer is open, so what you type stays. The
   open tab and the session filter are the same after a reload.
+- BurnMon Dev holds F11 only while its window is in front. Other programs get the key again when it loses the focus,
+  is minimised or closes.
+- A second start of BurnMon or BurnMon Dev brings the window back, also when it was minimised.
+- The To Do panel of BurnMon Dev names `burnmon-dev.json`, and the History tab of the gear no longer says "Saved".
 - Copilot CLI shows every call of a session, not only one. The old rows are removed once and read again, so they are
   missing until BurnMon or BurnMon Dev has started. Close both apps before you update. A session that Copilot itself
   removed does not come back.
