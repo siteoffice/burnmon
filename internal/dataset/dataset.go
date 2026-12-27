@@ -97,20 +97,23 @@ type totalsOut struct {
 
 // Payload is the full dataset injected into the dashboard template.
 type Payload struct {
-	Schema           int                    `json:"schema"`
-	GeneratedAt      string                 `json:"generated_at"`
-	WindowFrom       string                 `json:"window_from"`
-	WindowTo         string                 `json:"window_to"`
-	Prices           map[string]priceOut    `json:"prices_usd_per_mtok"`
-	RefreshTaskID    string                 `json:"refresh_task_id"`
-	Subscription     subOut                 `json:"subscription"`
-	SurfaceLabels    map[string]string      `json:"surface_labels"`
-	AgentLabels      map[string]string      `json:"agent_labels"`
-	LongSessionCalls int                    `json:"long_session_calls"`
-	Totals           totalsOut              `json:"totals"`
-	Months           map[string]*agg.Bucket `json:"months"`
-	Days             map[string]*agg.Bucket `json:"days"`
-	Sessions         []*scan.Session        `json:"sessions"`
+	Schema        int                 `json:"schema"`
+	GeneratedAt   string              `json:"generated_at"`
+	WindowFrom    string              `json:"window_from"`
+	WindowTo      string              `json:"window_to"`
+	Prices        map[string]priceOut `json:"prices_usd_per_mtok"`
+	RefreshTaskID string              `json:"refresh_task_id"`
+	Subscription  subOut              `json:"subscription"`
+	// SubscriptionConfigured is false while Subscription is the built-in
+	// example: the page and the CLI then show the list price only.
+	SubscriptionConfigured bool                   `json:"subscription_configured"`
+	SurfaceLabels          map[string]string      `json:"surface_labels"`
+	AgentLabels            map[string]string      `json:"agent_labels"`
+	LongSessionCalls       int                    `json:"long_session_calls"`
+	Totals                 totalsOut              `json:"totals"`
+	Months                 map[string]*agg.Bucket `json:"months"`
+	Days                   map[string]*agg.Bucket `json:"days"`
+	Sessions               []*scan.Session        `json:"sessions"`
 }
 
 func round4(x float64) float64 { return math.Round(x*1e4) / 1e4 }
@@ -184,6 +187,8 @@ func BuildPayload(cfg *pricing.Config, seat string, cutoff, today time.Time,
 			YourSeat:               seat,
 			YourSeatPriceUSD:       sub.SeatPriceUSD[seat],
 		},
+		SubscriptionConfigured: cfg.SubscriptionConfigured(),
+
 		SurfaceLabels:    scan.SurfaceLabel,
 		AgentLabels:      scan.AgentLabel,
 		LongSessionCalls: scan.LongSessionCalls,
@@ -476,7 +481,6 @@ func filesUnderAny(files, roots []string) []string {
 // first time it runs against a store built before S2's tool_calls table
 // existed. See Collect's own comment.
 const toolCallsBackfillMetaKey = "tool_calls_backfilled_v1"
-
 
 // Registered adapters. v0.1 Step 1 wired only Claude; Step 2 adds Codex
 // alongside it without touching this loop's shape.

@@ -314,7 +314,7 @@ code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px
      did: see SESSION_LOG.md. -->
 <section id="overview" class="hidden">
   <div class="controls">
-    <div><label>Cost basis</label>
+    <div class="sub-only"><label>Cost basis</label>
       <select id="basis">
         <option value="sub">Subscription, what we pay</option>
         <option value="list">API list price</option>
@@ -333,7 +333,7 @@ code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px
     <div class="card tipped" id="card_last"><div class="k">Last month</div><div class="v" id="o_last">—</div>
       <div class="sub" id="o_last_sub"></div></div>
     <div class="card sun"><div class="k" id="k_top">Busiest session this month</div><div class="v" id="o_top">—</div><div class="sub" id="o_top_sub"></div></div>
-    <div class="card lav"><div class="k" id="k_seat">This month vs your licence</div><div class="v" id="o_seat">—</div><div class="sub" id="o_seat_sub"></div></div>
+    <div class="card lav sub-only" id="card_seat"><div class="k" id="k_seat">This month vs your licence</div><div class="v" id="o_seat">—</div><div class="sub" id="o_seat_sub"></div></div>
   </div>
   <div class="note" id="basis_note"></div>
   <div class="note" id="verdict"></div>
@@ -393,6 +393,7 @@ code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px
        intro paragraph above the chart. -->
   <p class="lede">Running Claude Code, Cowork and Codex sessions, live. Polls every 2 seconds while this window is open; a saved report has nothing to poll.</p>
 
+  <div class="sub-only">
   <h2>How Claude is paid for, in plain words</h2>
   <p class="lede">Anthropic explains this in about six different places and never all at once. Here it is in one go. Nothing below is specific to you, so it is safe to share.</p>
 
@@ -471,15 +472,18 @@ code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px
     </ul>
   </div>
 
+  </div>
+
   <h2>What this shows, and what it cannot</h2>
   <div class="card plain">
     <p style="margin-top:0"><b>Where the numbers come from.</b> Claude Cowork and Claude Code write a transcript of every session onto your own machine, and each assistant reply carries the exact token counts Anthropic returned. This page reads those transcripts, throws away the duplicate entries that streaming produces, and prices what is left. The token counts are exact, not estimated. BurnMon also reads Codex, Copilot CLI, Copilot in VS Code and Hermes sessions on this computer when they exist.</p>
     <p><b>What is missing.</b> claude.ai in the browser and on mobile keeps no local transcript, so none of that usage appears here. There is deliberately no way to pull it in: doing so would mean handing round an organisation-wide export of everyone's activity, and this dashboard is meant to stay yours. If you work mostly in the browser, this page will show less than your real usage, and that is the trade.</p>
-    <p style="margin-bottom:0"><b>Nothing here is money you owe.</b> Your seat is a flat fee. These figures show what your work costs the organisation, and what it would cost if it were metered. Both are for deciding things, not for settling up.</p>
+    <p class="sub-only" style="margin-bottom:0"><b>Nothing here is money you owe.</b> Your seat is a flat fee. These figures show what your work costs the organisation, and what it would cost if it were metered. Both are for deciding things, not for settling up.</p>
   </div>
 
   <div class="note" style="margin-top:16px"><b>macOS and Linux builds are untested.</b> Both platforms build and run in browser mode (no app window, since WebView2 is Windows-only), but neither has been run on real hardware. Report anything odd.</div>
 
+  <div class="sub-only">
   <h2>The two cost bases</h2>
   <div class="card plain">
     <p style="margin-top:0"><b>Subscription, what we pay.</b> The default. Your usage as a share of what the organisation actually pays Anthropic each month. Every euro of the invoice is allocated by consumption, so all the personal dashboards together add up to the real invoice and nothing more.</p>
@@ -495,6 +499,8 @@ code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px
     <p style="margin-bottom:0"><b>Honest limits.</b> The factor is fitted, not published. It was calibrated against one person's usage mix over 30 days, so someone with a very different mix (mostly browser chat, or mostly Haiku) will be somewhat off. It also allocates the cost of idle seats onto the people who do use Claude, which is deliberate: that cost is real and has to land somewhere. Treat these figures as accurate to within a fifth or so, not to the cent.</p>
   </div>
 
+  </div>
+
   <h2>Reading a marathon session</h2>
   <div class="card plain">
     <p style="margin-top:0">An agent session re-sends its entire context on every turn. Across a large measured sample, median cost per call rose from about $0.057 in the first 25 calls to $0.269 by call 300, because median context grew from 98K to 490K tokens. Nothing went wrong; the session simply got heavy.</p>
@@ -505,6 +511,7 @@ code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px
   <div id="t_prices"></div>
   <div class="small" style="margin-top:8px">USD per million tokens. Cache write is 1.25× input, cache read is 0.1× input. The rates come from BurnMon's built-in price book.</div>
 
+  <div class="sub-only">
   <h2>How accurate is this?</h2>
   <div class="card plain">
     <p style="margin-top:0"><b>Close enough to act on, not exact.</b> This dashboard was built
@@ -520,6 +527,8 @@ code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px
     <p style="margin-bottom:0">Two token counts here <i>are</i> exact, for what it is worth:
     the number of API calls and the number of tokens. Anthropic returns both on every reply.
     It is only the conversion into euros that is estimated.</p>
+  </div>
+
   </div>
 
   <h2>Refreshing</h2>
@@ -543,11 +552,21 @@ catch(e){ document.querySelector('.wrap').innerHTML =
 var LS = 'claude-cost-user-v1';
 var UI = {cur:'eur', fx:0.92, basis:'sub', sort:'start', dir:-1, theme:'dark',
   f:{harness:'',surface:'',month:'',q:'',long:'',owner:'',client:''}};
+var savedBasis;
 try { var st = JSON.parse(localStorage.getItem(LS)||'null');
   if(st){ UI.cur = st.cur||UI.cur; UI.fx = st.fx>0?st.fx:UI.fx; UI.basis = st.basis||UI.basis;
-    UI.theme = st.theme||UI.theme; } } catch(e){}
+    savedBasis = st.basis; UI.theme = st.theme||UI.theme; } } catch(e){}
+// Without a configured subscription there is no share to show: the page opens
+// on the list price and drops every block about the share. A saved choice is
+// kept for the day a subscription is configured.
+var HAS_SUB = D.subscription_configured === true;
+if(!HAS_SUB){
+  UI.basis = 'list';
+  document.querySelectorAll('.sub-only').forEach(function(el){ el.remove(); });
+  document.getElementById('f_q').placeholder = 'e.g. hub, sprint, release';
+}
 function persist(){ try{ localStorage.setItem(LS, JSON.stringify(
-  {cur:UI.cur, fx:UI.fx, basis:UI.basis, theme:UI.theme})); }catch(e){} }
+  {cur:UI.cur, fx:UI.fx, basis:HAS_SUB ? UI.basis : savedBasis, theme:UI.theme})); }catch(e){} }
 var SUB = D.subscription || {};
 
 var SL = D.surface_labels || {};
@@ -624,6 +643,8 @@ en:{
   verdict_high:function(v){ return '<b>Session length is your main cost driver.</b> '+v.pct+'% of your '+v.basisWord+' sits in the '+v.ln+' session'+(v.ln===1?'':'s')+' that ran past '+v.longCalls+' calls. Splitting those into shorter, single-topic sessions is the one change that would move this number the most.'; },
   verdict_mid:function(v){ return '<b>A handful of long sessions carry a noticeable share.</b> '+v.pct+'% of your '+v.basisWord+' is in '+v.ln+' marathon session'+(v.ln===1?'':'s')+' this month. Worth watching, not yet worth restructuring how you work.'; },
   verdict_low:function(v){ return '<b>Your sessions are staying lean.</b> Only '+v.pct+'% of your '+v.basisWord+' comes from sessions past '+v.longCalls+' calls, and the average session costs '+v.avg+'. This is the cheap end of the distribution.'; },
+  list_only_note:'What your tokens cost at the published API list prices, cache traffic included. '
+    + 'It is not a bill.',
   basis_word_sub:'subscription cost', basis_word_list:'token value',
   th_share:'Share', th_total:'Total',
   th_sessions:'Sessions', th_calls:'Calls', th_tokens:'Tokens', th_cost:'Cost', th_surface:'Surface', th_model:'Model',
@@ -759,7 +780,7 @@ function renderOverview(){
   document.getElementById('o_last').textContent = p ? money(pick(p)) : t('no_data');
   document.getElementById('o_last_sub').textContent = p
     ? monthLabel(prev)+' · '+n(p.sessions)+' '+t('sessions_word')+' · '+tok(p.tokens)+' '+t('tokens_word') : t('no_prev_month');
-  var cardNote = UI.basis === 'sub' ? t('card_note_sub') : t('card_note_list');
+  var cardNote = !HAS_SUB ? t('list_only_note') : UI.basis === 'sub' ? t('card_note_sub') : t('card_note_list');
   document.getElementById('card_this').setAttribute('data-tip', cardNote);
   document.getElementById('card_last').setAttribute('data-tip', cardNote);
 
@@ -784,6 +805,7 @@ function renderOverview(){
 
   // Current month against the seat price. The month is still running, so this
   // climbs through the month; the sub-line says how far in we are.
+  if(HAS_SUB){
   var seatPrice = SUB.your_seat_price_usd || 0;
   var curCost = m ? pick(m) : 0;
   document.getElementById('k_seat').textContent = cur
@@ -801,6 +823,7 @@ function renderOverview(){
     document.getElementById('o_seat_sub').textContent = seatPrice > 0
       ? t('not_enough_data') : t('seat_not_configured');
   }
+  }
 
   // basis explainer
   var bn = document.getElementById('basis_note');
@@ -809,7 +832,7 @@ function renderOverview(){
     bn.innerHTML = t('basis_note_sub_html');
   } else {
     bn.classList.add('warn');
-    bn.innerHTML = t('basis_note_list_html');
+    bn.innerHTML = HAS_SUB ? t('basis_note_list_html') : t('list_only_note');
   }
 
   // verdict
@@ -2548,7 +2571,7 @@ function renderAll(){
     try { fn(); } catch(e){ console.error('claude-cost-user render stage failed:', fn.name, e); }
   });
 }
-document.getElementById('basis').addEventListener('change', function(){
+if(HAS_SUB) document.getElementById('basis').addEventListener('change', function(){
   UI.basis = this.value; persist(); renderAll(); });
 document.getElementById('cur').addEventListener('change', function(){
   UI.cur = this.value; persist(); renderAll(); });
@@ -2645,7 +2668,7 @@ updateTabBackBtn();
 })();
 
 document.getElementById('cur').value = UI.cur;
-document.getElementById('basis').value = UI.basis;
+if(HAS_SUB) document.getElementById('basis').value = UI.basis;
 document.getElementById('fx').value = UI.fx;
 applyTheme();
 document.getElementById('btn_theme').addEventListener('click', function(){

@@ -1038,10 +1038,18 @@ func printSummary(cfg *pricing.Config, p dataset.Payload, htmlPath string, quiet
 	fmt.Println()
 	fmt.Printf("  window    %s to %s\n", p.WindowFrom, p.WindowTo)
 	fmt.Printf("  sessions  %d, API calls %d, tokens %.2fB\n", t.Sessions, t.Calls, float64(t.Tokens)/1e9)
-	fmt.Printf("  subscription cost EUR %.2f (USD %.2f)   API list equivalent USD %.2f\n",
-		t.CostSub*eurPerUSD, t.CostSub, t.Cost)
-	fmt.Println()
-	fmt.Println("  month      sub EUR    sub USD    list USD    calls   tokens  sessions")
+	// Without a configured subscription there is no share: list price only.
+	hasSub := cfg.SubscriptionConfigured()
+	if hasSub {
+		fmt.Printf("  subscription cost EUR %.2f (USD %.2f)   API list equivalent USD %.2f\n",
+			t.CostSub*eurPerUSD, t.CostSub, t.Cost)
+		fmt.Println()
+		fmt.Println("  month      sub EUR    sub USD    list USD    calls   tokens  sessions")
+	} else {
+		fmt.Printf("  API list price USD %.2f\n", t.Cost)
+		fmt.Println()
+		fmt.Println("  month        list USD    calls   tokens  sessions")
+	}
 	keys := make([]string, 0, len(p.Months))
 	for k := range p.Months {
 		keys = append(keys, k)
@@ -1049,6 +1057,11 @@ func printSummary(cfg *pricing.Config, p dataset.Payload, htmlPath string, quiet
 	sort.Strings(keys)
 	for _, k := range keys {
 		m := p.Months[k]
+		if !hasSub {
+			fmt.Printf("  %s  %10.2f  %7d  %6.2fB  %8d\n",
+				k, m.Cost, m.Calls, float64(m.Tokens)/1e9, m.Sessions)
+			continue
+		}
 		fmt.Printf("  %s  %9.2f  %9.2f  %10.2f  %7d  %6.2fB  %8d\n",
 			k, m.CostSub*eurPerUSD, m.CostSub, m.Cost, m.Calls, float64(m.Tokens)/1e9, m.Sessions)
 	}
@@ -1057,11 +1070,19 @@ func printSummary(cfg *pricing.Config, p dataset.Payload, htmlPath string, quiet
 	var marathon float64
 	for _, s := range p.Sessions {
 		if s.Long {
-			marathon += s.CostSub
+			if hasSub {
+				marathon += s.CostSub
+			} else {
+				marathon += s.Cost
+			}
 		}
 	}
-	if t.CostSub > 0 {
-		share := marathon / t.CostSub
+	total := t.Cost
+	if hasSub {
+		total = t.CostSub
+	}
+	if total > 0 {
+		share := marathon / total
 		if share > 0.45 {
 			fmt.Println()
 			fmt.Printf("  Note: %.0f%% of your cost sits in sessions past %d calls. An agent session\n",
@@ -1074,5 +1095,9 @@ func printSummary(cfg *pricing.Config, p dataset.Payload, htmlPath string, quiet
 
 	fmt.Println()
 	fmt.Println("  Report:", htmlPath)
-	fmt.Println("  These are allocated shares of a flat monthly invoice, not money owed.")
+	if hasSub {
+		fmt.Println("  These are allocated shares of a flat monthly invoice, not money owed.")
+	} else {
+		fmt.Println("  These are API list prices, not money owed.")
+	}
 }
