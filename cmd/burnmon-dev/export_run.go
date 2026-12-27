@@ -22,8 +22,10 @@ import (
 	"burnmon/internal/advisor"
 	"burnmon/internal/dataset"
 	"burnmon/internal/devexport"
+	"burnmon/internal/export"
 	"burnmon/internal/live"
 	"burnmon/internal/pricing"
+	"burnmon/internal/schema"
 	"burnmon/internal/store"
 	"burnmon/internal/sysmon"
 )
@@ -144,6 +146,16 @@ func buildExportBundle(st *store.Store, sys *sysmon.Store, cfg *pricing.Config, 
 	return b, nil
 }
 
+// bundleRules applies the wall rule of "burnmon-cli export" to the turns of a
+// bundle: without owner rules no owner or client name leaves.
+func bundleRules(cfg *pricing.Config, b devexport.Bundle) error {
+	rows := make([]schema.Event, 0, len(b.Turns))
+	for _, t := range b.Turns {
+		rows = append(rows, schema.Event{Owner: t.Owner, Client: t.Client})
+	}
+	return export.ValidateRows(cfg, rows)
+}
+
 // runExport is `burnmon-dev.exe export --since --until --out DIR [--redact]`
 // (design doc "Export (AI-ready bundle)"). Runs one full Collect pass first,
 // the same recipe burnmon-cli's own export command uses, so the store is as
@@ -241,6 +253,11 @@ func runExport(args []string) int {
 	b, err := buildExportBundle(st, sys, &cfg, since, until)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "could not build the export:", err)
+		return 1
+	}
+	// Also with --redact: the row itself leaves.
+	if err := bundleRules(&cfg, b); err != nil {
+		fmt.Fprintln(os.Stderr, "export:", err)
 		return 1
 	}
 	if *redact {

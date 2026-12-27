@@ -258,3 +258,14 @@ func TestValidateRowsNeedsRulesForOwners(t *testing.T) {
 		t.Errorf("owned rows with rules: %v", err)
 	}
 }
+
+// A rule may set a client and no owner: such a row never leaves without rules.
+func TestValidateRowsNeedsRulesForClients(t *testing.T) {
+	cfg := pricing.Defaults()
+	if err := ValidateRows(&cfg, []schema.Event{{Client: "widgets"}}); !errors.Is(err, ErrRulesMissing) {
+		t.Errorf("client rows without rules: %v", err)
+	}
+	if err := ValidateRows(&cfg, []schema.Event{{Client: "unassigned"}}); err != nil {
+		t.Errorf("rows without a client: %v", err)
+	}
+}

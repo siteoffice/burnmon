@@ -34,6 +34,7 @@ import (
 	"burnmon/internal/mergereport"
 	"burnmon/internal/pricing"
 	"burnmon/internal/report"
+	"burnmon/internal/schema"
 	"burnmon/internal/store"
 	"burnmon/internal/waits"
 	"burnmon/internal/waitscmd"
@@ -145,6 +146,15 @@ func runReown(args []string) int {
 	if len(cfg.Owners) == 0 {
 		fmt.Fprintln(os.Stderr, "reown: no owner rule found, nothing changed. Looked in:", configPlaces(*cfgPath))
 		return 1
+	}
+	// A rule that can never match, such as one with a typing error in "match",
+	// would give the rows it was written for another owner.
+	for i, r := range cfg.Owners {
+		if r.Match == "" && r.Remote == "" {
+			fmt.Fprintf(os.Stderr, "reown: owner rule %d has no \"match\" and no \"remote\", nothing changed. Looked in: %s\n",
+				i+1, configPlaces(*cfgPath))
+			return 1
+		}
 	}
 
 	storePath, err := store.DefaultPath()
@@ -893,6 +903,16 @@ func run() int {
 	}
 
 	if *jsonOut != "" {
+		// The file holds each session's owner and client, so the wall rule of
+		// "export" applies.
+		rows := make([]schema.Event, 0, len(payload.Sessions))
+		for _, s := range payload.Sessions {
+			rows = append(rows, schema.Event{Owner: s.Owner, Client: s.Client})
+		}
+		if err := export.ValidateRows(&cfg, rows); err != nil {
+			fmt.Fprintln(os.Stderr, "-json:", err.Error()+". Looked in:", configPlaces(*cfgPath))
+			return 1
+		}
 		b, err := json.MarshalIndent(payload, "", " ")
 		if err == nil {
 			err = os.WriteFile(*jsonOut, b, 0o644)

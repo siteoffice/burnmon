@@ -3,6 +3,7 @@ package rules
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -60,5 +61,21 @@ func TestWallTermsReadsWallRulesOnly(t *testing.T) {
 func TestWallTermsWithoutFileIsEmpty(t *testing.T) {
 	if walls, err := WallTerms(Env{DataDir: t.TempDir()}); err != nil || len(walls) != 0 {
 		t.Errorf("walls %+v", walls)
+	}
+}
+
+// A value of the wrong kind names the line and the column, and never the value.
+func TestWallTermsWrongValueNamesThePlace(t *testing.T) {
+	data := t.TempDir()
+	body := "{\"rules\":[\n{\"wall\":\"client\",\"terms\":\"fixtureterm\"}\n]}"
+	if err := os.WriteFile(filepath.Join(data, "rules.json"), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, err := WallTerms(Env{DataDir: data})
+	if err == nil || !strings.Contains(err.Error(), "(line 2, column ") {
+		t.Fatalf("error does not name the place: %v", err)
+	}
+	if strings.Contains(err.Error(), "fixtureterm") {
+		t.Errorf("error shows the value: %v", err)
 	}
 }

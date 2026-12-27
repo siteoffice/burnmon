@@ -45,6 +45,8 @@ func writeBurnReport(st *store.Store, sys *sysmon.Store, cfg *pricing.Config, re
 	}
 	if !req.ShowNames {
 		b = devexport.Redact(b, salt)
+	} else if err := bundleRules(cfg, b); err != nil {
+		return burnReportOutcome{Error: err.Error()}
 	}
 	path := filepath.Join(req.Dir, "burn-report-"+now.Format("2006-01-02")+".zip")
 	if err := devexport.WriteBurnReportZip(path, b); err != nil {

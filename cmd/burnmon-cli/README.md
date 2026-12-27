@@ -54,7 +54,8 @@ current each price is. Every subcommand has its own `-h`.
 - `burnmon-cli live -json`: one JSON snapshot of the Now page, for scripting.
 - `burnmon-cli tools -since 30d`: tool_calls totals: tool, calls, sessions, bytes.
 - `burnmon-cli insight -json <session-id>`: findings for one session, table or JSON.
-- `burnmon-cli reown`: re-apply owner and client rules to every event in the store.
+- `burnmon-cli reown`: re-apply owner and client rules to every event in the store. It changes nothing when there
+  is no owner rule, or when a rule has no `match` and no `remote`.
 - `burnmon-cli price-check`: print every price book and when it was last checked.
 - `burnmon-cli export -owner NAME`: write a client-safe daily-rows export, see "Export and merge".
 - `burnmon-cli merge FILE... -out DIR`: combine exports into `merged.json` and an offline `report.html`.

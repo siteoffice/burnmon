@@ -777,6 +777,9 @@ func bindDev(e devBindEnv) {
 
 			var payload exportResultPayload
 			b, err := buildExportBundle(st, sys, &cfg, since, until)
+			if err == nil {
+				err = bundleRules(&cfg, b)
+			}
 			if err != nil {
 				payload = exportResultPayload{OK: false, Error: err.Error()}
 			} else {

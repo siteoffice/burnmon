@@ -7,12 +7,15 @@ Releases up to `v0.6.0` are described on the GitHub releases page.
 - `burnmon-cli` now reads `burnmon.json` in the data folder too, so it uses the same owner rules as the apps. The
   current folder stays the last place it looks.
 - `burnmon-cli reown` refuses when it finds no owner rule. Before, it made every owner empty and said that it worked.
-- An export is refused when its rows have an owner and no owner rule is found. This holds in the apps too.
+  It also refuses when one rule has no `match` and no `remote`, and gives the number of that rule.
+- An export is refused when its rows have an owner or a client and no owner rule is found. This holds in the apps,
+  for `burnmon-cli -json`, for `burnmon-dev export` and for a Burn Report with names.
 - Rows that were read without owner rules get their owner and client at the next read with rules. A read never changes
   an owner that is already set.
 - Files in the `extra_sources` folders are now counted. A file named `rollout-*.jsonl` is read as Codex, every other
   `.jsonl` as Claude. A folder that does not exist is named in the log.
-- When `rules.json` cannot be read, the file, skill and lane lists hide every name and say which line to fix.
+- When `rules.json` cannot be read, the file, skill and lane lists hide every name and say which line to fix. This
+  holds for a value of the wrong kind too.
 - A mistake in a settings file no longer costs you the rest of that file. BurnMon, BurnMon Dev, the Control Centre and
   `znd` refuse to save, leave the file as it is, and name the file and the place of the mistake.
 - BurnMon shows a window when it cannot read `burnmon.json`. Before, it stopped without a word. BurnMon Dev runs on with

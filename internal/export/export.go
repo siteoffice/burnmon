@@ -209,9 +209,9 @@ func Validate(cfg *pricing.Config, f Filter) error {
 	return nil
 }
 
-// ErrRulesMissing refuses rows that carry an owner when no owner rule is
-// configured: the wall rule cannot ask which owner may leave.
-var ErrRulesMissing = errors.New("no owner rule found, but the rows carry an owner; nothing written")
+// ErrRulesMissing refuses rows that carry an owner or a client when no owner
+// rule is configured: the wall rule cannot ask which owner may leave.
+var ErrRulesMissing = errors.New("no owner rule found, but the rows carry an owner or a client; nothing written")
 
 // ValidateRows checks the selected rows before they are built into a file.
 func ValidateRows(cfg *pricing.Config, selected []schema.Event) error {
@@ -219,7 +219,8 @@ func ValidateRows(cfg *pricing.Config, selected []schema.Event) error {
 		return nil
 	}
 	for _, e := range selected {
-		if e.Owner != "" {
+		// A rule may set a client and no owner.
+		if e.Owner != "" || (e.Client != "" && e.Client != "unassigned") {
 			return ErrRulesMissing
 		}
 	}

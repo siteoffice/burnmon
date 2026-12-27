@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"flag"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -215,5 +216,63 @@ func TestExportOwnerRowsWithoutRulesRefused(t *testing.T) {
 		if _, err := os.Stat(out); !os.IsNotExist(err) {
 			t.Errorf("%v: export wrote a file: %v", extra, err)
 		}
+	}
+}
+
+// A rule without "match" and "remote" never matches, so "reown" refuses it,
+// also when the other rules are right.
+func TestReownRefusesRuleThatNeverMatches(t *testing.T) {
+	for name, body := range map[string]string{
+		"empty rule": `{"owners":[{}]}`,
+		"no match":   `{"owners":[{"owner":"acme","client":"widgets"}]}`,
+		"typing":     `{"owners":[{"mach":"C:\\proj\\demo*","owner":"acme"}]}`,
+		"one of two": `{"owners":[{"match":"C:\\other*","owner":"o"},{"mach":"C:\\proj\\demo*","owner":"acme"}]}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			dataFolderConfig(t, body)
+			t.Chdir(t.TempDir())
+			path := storeWithOwner(t)
+			var code int
+			errText := capture(t, &os.Stderr, func() {
+				captureStdout(t, func() { code = runReown(nil) })
+			})
+			if code != 1 {
+				t.Errorf("exit %d, want 1", code)
+			}
+			want := "rule 1 "
+			if name == "one of two" {
+				want = "rule 2 "
+			}
+			if !strings.Contains(errText, want) {
+				t.Errorf("message does not name the rule: %q", errText)
+			}
+			if got := storedOwners(t, path); len(got) != 1 || got[0] != "acme/widgets" {
+				t.Errorf("owners = %v, want unchanged", got)
+			}
+		})
+	}
+}
+
+// "-json" does not write rows with an owner without rules.
+func TestJSONOwnerRowsWithoutRulesRefused(t *testing.T) {
+	dataFolderConfig(t, `{"wsl_scan":"off"}`)
+	sandboxTrails(t)
+	t.Chdir(t.TempDir())
+	storeWithOwner(t)
+	out := filepath.Join(t.TempDir(), "data.json")
+	reports := t.TempDir()
+	oldArgs, oldFlags := os.Args, flag.CommandLine
+	defer func() { os.Args, flag.CommandLine = oldArgs, oldFlags }()
+	os.Args = []string{"burnmon-cli", "-json", out, "-out", reports, "-no-open", "-quiet"}
+	flag.CommandLine = flag.NewFlagSet("burnmon-cli", flag.ContinueOnError)
+	var code int
+	errText := capture(t, &os.Stderr, func() {
+		captureStdout(t, func() { code = run() })
+	})
+	if code != 1 || !strings.Contains(errText, "no owner rule") || !strings.Contains(errText, "current folder") {
+		t.Errorf("exit %d, message %q", code, errText)
+	}
+	if _, err := os.Stat(out); !os.IsNotExist(err) {
+		t.Errorf("-json wrote a file: %v", err)
 	}
 }

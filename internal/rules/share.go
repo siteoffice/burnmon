@@ -2,6 +2,7 @@ package rules
 
 import (
 	"encoding/json"
+	"errors"
 	"sort"
 	"strings"
 
@@ -92,7 +93,12 @@ func WallTerms(env Env) ([]Wall, error) {
 	}
 	// The cause is left out: it can quote a value of the file, which may be a term.
 	if err := json.Unmarshal(data, &doc); err != nil {
-		return nil, &fsutil.SettingsError{Path: file, Reason: "has a value that cannot be used"}
+		e := &fsutil.SettingsError{Path: file, Reason: "has a value that cannot be used"}
+		var wrong *json.UnmarshalTypeError
+		if errors.As(err, &wrong) {
+			e.Line, e.Col = fsutil.Position(data, wrong.Offset)
+		}
+		return nil, e
 	}
 	for _, rf := range doc.Rules {
 		add(rf)

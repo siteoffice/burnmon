@@ -83,7 +83,7 @@ func ReadSettings(path string, emptyWait time.Duration) (data []byte, seen Seen,
 		e := &SettingsError{Path: path, Reason: "is not valid JSON", Err: jerr}
 		var syntax *json.SyntaxError
 		if errors.As(jerr, &syntax) {
-			e.Line, e.Col = position(data, syntax.Offset)
+			e.Line, e.Col = Position(data, syntax.Offset)
 		}
 		return nil, seen, e
 	}
@@ -93,9 +93,9 @@ func ReadSettings(path string, emptyWait time.Duration) (data []byte, seen Seen,
 	return data, seen, nil
 }
 
-// position is the line and the column, both from 1 and the column in bytes, of
-// the byte a JSON syntax error stopped at: the one before offset.
-func position(data []byte, offset int64) (line, col int) {
+// Position is the line and the column, both from 1 and the column in bytes, of
+// the byte a JSON error stopped at: the one before offset.
+func Position(data []byte, offset int64) (line, col int) {
 	at := min(max(int(offset)-1, 0), len(data))
 	before := data[:at]
 	return bytes.Count(before, []byte("\n")) + 1, at - bytes.LastIndexByte(before, '\n')
