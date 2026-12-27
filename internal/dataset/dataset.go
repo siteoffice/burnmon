@@ -479,20 +479,8 @@ func (c *Cache) ingest(cfg *pricing.Config, files []string, trustSlow map[string
 	// Snapshot once, not per file: RootsByAdapter does not change mid-pass,
 	// and files can number in the thousands.
 	roots := c.RootsSnapshot()
-	// clientCache memoizes ClientFor per project path across this whole
-	// ingest pass: ClientFor's remote match reads .git\config from disk
-	// (gitRemoteURL), and every event from the same file (often thousands,
-	// v0.1 scale) shares the same project path, so recomputing it per event
-	// would mean the same file read over and over in a hot loop.
-	clientCache := map[string]string{}
-	clientFor := func(project string) string {
-		if v, ok := clientCache[project]; ok {
-			return v
-		}
-		v := cfg.ClientFor(project)
-		clientCache[project] = v
-		return v
-	}
+	// ClientFor once per project path across this whole ingest pass.
+	clientFor := memo(cfg.ClientFor)
 	for i, f := range files {
 		a := adapterForPath(f, roots)
 		if a == nil {
@@ -597,6 +585,20 @@ func (c *Cache) ingest(cfg *pricing.Config, files []string, trustSlow map[string
 	}
 	log.Printf("stage ingest: %v, %d/%d files parsed, %d bytes read", time.Since(ingestStart), filesParsed, total, bytesRead)
 	return nil
+}
+
+// memo calls f once per project path. The rules read .git\config for their
+// remote match, and thousands of events share one project path.
+func memo(f func(project string) string) func(project string) string {
+	cache := map[string]string{}
+	return func(project string) string {
+		if v, ok := cache[project]; ok {
+			return v
+		}
+		v := f(project)
+		cache[project] = v
+		return v
+	}
 }
 
 // IngestFile ingests any new bytes of path (one trail file) into the store
@@ -719,6 +721,17 @@ func (c *Cache) Collect(cfg *pricing.Config, opts CollectOpts, progress func(don
 	if backfilling {
 		if err := c.Store.SetMeta(toolCallsBackfillMetaKey, "1"); err != nil {
 			return Payload{}, fmt.Errorf("dataset: set %s: %w", toolCallsBackfillMetaKey, err)
+		}
+	}
+	// Rows read without owner rules get their owner now that there are rules:
+	// a file read to its end is not read again, so the upsert cannot do this.
+	if len(cfg.Owners) > 0 {
+		n, err := c.Store.FillEmptyOwners(memo(cfg.OwnerFor), memo(cfg.ClientFor))
+		if err != nil {
+			return Payload{}, fmt.Errorf("dataset: fill owners: %w", err)
+		}
+		if n > 0 {
+			log.Printf("owner fill: %d event(s) got their owner", n)
 		}
 	}
 	// A transcript that no longer exists on disk (deleted, renamed, moved):

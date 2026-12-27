@@ -193,7 +193,9 @@ ON CONFLICT (vendor, session_id, request_id) DO UPDATE SET
 	output = excluded.output, reasoning = excluded.reasoning,
 	vendor_cost = excluded.vendor_cost, window_used = excluded.window_used,
 	window_reset = excluded.window_reset, tools = excluded.tools,
-	owner = excluded.owner, client = excluded.client, entrypoint = excluded.entrypoint,
+	owner = CASE WHEN events.owner <> '' THEN events.owner ELSE excluded.owner END,
+	client = CASE WHEN events.owner <> '' THEN events.client ELSE excluded.client END,
+	entrypoint = excluded.entrypoint,
 	cache_write_1h = excluded.cache_write_1h
 WHERE excluded.output > events.output
 `)
@@ -1438,7 +1440,21 @@ func sessionIDFromPath(path string) string {
 // client actually changes, in one transaction. Returns the number of rows
 // updated. Used by `burnmon-cli reown`.
 func (s *Store) ReownEvents(ownerFor, clientFor func(project string) string) (int, error) {
-	rows, err := s.db.Query(`SELECT vendor, session_id, request_id, project, owner, client FROM events`)
+	return s.reown(`SELECT vendor, session_id, request_id, project, owner, client FROM events`, ownerFor, clientFor)
+}
+
+// FillEmptyOwners gives owner and client to the rows that have no owner, the
+// ones read without owner rules. A row with an owner is not touched. Call it
+// only with rules: without them there is nothing to fill in.
+func (s *Store) FillEmptyOwners(ownerFor, clientFor func(project string) string) (int, error) {
+	return s.reown(`SELECT vendor, session_id, request_id, project, owner, client FROM events
+	WHERE owner = ''`, ownerFor, clientFor)
+}
+
+// reown recomputes owner and client of the rows query selects and writes the
+// ones that change.
+func (s *Store) reown(query string, ownerFor, clientFor func(project string) string) (int, error) {
+	rows, err := s.db.Query(query)
 	if err != nil {
 		return 0, fmt.Errorf("store: list events for reown: %w", err)
 	}
