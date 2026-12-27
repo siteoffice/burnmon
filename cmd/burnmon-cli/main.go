@@ -119,7 +119,11 @@ func runLive(args []string) int {
 // and a fake collect pass. The zero value means the real ones.
 var liveEnv livecmd.Env
 
-func runLiveTo(w io.Writer, args []string) int { return livecmd.Run(w, args, liveEnv) }
+func runLiveTo(w io.Writer, args []string) int {
+	env := liveEnv
+	env.CurrentFolder = true
+	return livecmd.Run(w, args, env)
+}
 
 // runReown re-applies burnmon.json's owner rules (P6) to every event already
 // in the store, for after an owner rule change: without this, an existing
@@ -248,7 +252,7 @@ var waitsNow = time.Now
 var waitsStderr io.Writer = os.Stderr
 
 func runWaitsTo(w io.Writer, args []string) int {
-	return waitscmd.Run(w, args, waitscmd.Env{Now: waitsNow, Warn: waitsStderr})
+	return waitscmd.Run(w, args, waitscmd.Env{Now: waitsNow, Warn: waitsStderr, CurrentFolder: true})
 }
 
 // waitsReport is the text form; the body lives in internal\waitscmd, shared
@@ -917,23 +921,37 @@ func run() int {
 	return 0
 }
 
-// loadConfig prefers burnmon.json, exe-adjacent then cwd, falling back to
-// claudecost.json (the pre-rename config name, v0.1.2 and earlier) in the
-// same two locations so an existing portable folder keeps working.
+// loadConfig finds the config file where the apps find it, in their order:
+// -config, next to the exe, the BurnMon data folder. The current folder is the
+// last place. claudecost.json is the name before the rename and counts in each.
 func loadConfig(explicit string, quiet bool) (pricing.Config, error) {
 	path := explicit
 	if path == "" {
-		exeDir := ""
-		if exe, err := os.Executable(); err == nil {
-			exeDir = filepath.Dir(exe)
+		exeDir, dataDir := store.ExeAndDataDir()
+		if path = pricing.FindConfig(exeDir, dataDir); path == "" {
+			path = pricing.FindConfig("", "")
 		}
-		path = pricing.FindConfig(exeDir, "")
 	}
 	cfg, err := pricing.Load(path)
 	if err == nil && path != "" && !quiet {
 		fmt.Println("Using config overrides from", path)
 	}
 	return cfg, err
+}
+
+// configPlaces names where loadConfig looked, for a refusal message.
+func configPlaces(explicit string) string {
+	if explicit != "" {
+		return explicit
+	}
+	exeDir, dataDir := store.ExeAndDataDir()
+	var places []string
+	for _, d := range []string{exeDir, dataDir} {
+		if d != "" {
+			places = append(places, d)
+		}
+	}
+	return strings.Join(append(places, "the current folder"), "; ")
 }
 
 func defaultReportDir() string {

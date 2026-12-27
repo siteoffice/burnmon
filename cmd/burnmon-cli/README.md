@@ -88,7 +88,7 @@ an absolute path (it starts as your Downloads folder) and can set since, until a
 ## 5. Settings
 
 The CLI reads `burnmon.json`, the same file as the app: next to the exe, else in
-`%LOCALAPPDATA%\burnmon\burnmon.json`. Every key is in `cmd\burnmon\README.md`, section 5.
+`%LOCALAPPDATA%\burnmon\burnmon.json`, else in the current folder. Every key is in `cmd\burnmon\README.md`, section 5.
 
 `burnmon-cli` also keeps every claudecost-era flag: `-months`, `-seat`, `-no-open`, `-json data.json`,
 `-source DIR`, `-no-cache`, `-out DIR`, `-config`, `-version`. See `burnmon-cli -h` for the full list.

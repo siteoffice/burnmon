@@ -37,6 +37,17 @@ func FindConfigFunc(exeDir, fallbackDir string, usable func(path string) bool) s
 	return ""
 }
 
+// OrCurrentFolder adds the last place of "burnmon-cli": when ResolveConfig found
+// no file and on is true, the current folder is looked in too.
+func OrCurrentFolder(path, note string, on bool) (string, string) {
+	if path == "" && on {
+		if p := FindConfig("", ""); p != "" {
+			return p, "config: " + p
+		}
+	}
+	return path, note
+}
+
 // ResolveConfig is the lookup the read commands share: the explicit file when
 // one is named, else burnmon.json next to the exe, then in dataDir. The note
 // names the file used, or says that none was found, so a caller can print it.

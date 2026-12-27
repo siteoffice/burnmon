@@ -46,6 +46,8 @@ type Env struct {
 	// reads neither, so every open session is estimated and a test never reads this
 	// laptop's own sessions.
 	Machine func() agentcount.Machine
+	// CurrentFolder also looks for burnmon.json in the current folder, last.
+	CurrentFolder bool
 	// Collect is the one pass that brings the store up to date. Nil means the
 	// real pass over the session trails on this machine.
 	Collect func(st *store.Store, cfg *pricing.Config) error
@@ -129,6 +131,7 @@ func Run(w io.Writer, args []string, env Env) int {
 
 	exeDir, dataDir := env.dirs()
 	cfgFile, note := pricing.ResolveConfig(*cfgPath, exeDir, dataDir)
+	cfgFile, note = pricing.OrCurrentFolder(cfgFile, note, env.CurrentFolder)
 	// The note comes last, so the first line of stderr stays the error.
 	defer fmt.Fprintln(warn, note)
 	cfg, err := pricing.Load(cfgFile)
