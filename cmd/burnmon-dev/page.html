@@ -145,6 +145,8 @@ main{flex:1; min-height:0; min-width:0; display:flex; flex-direction:column; pad
   font:700 12px/1 var(--mono); letter-spacing:.1em; padding:6px 10px; text-transform:uppercase;
 }
 .zonebody{flex:1; min-height:0; padding:4px; display:flex; flex-direction:column; gap:4px; overflow:hidden; position:relative}
+/* O and I: a Station taller than its section, or than the view, scrolls in the section (D28). */
+.zone.burn .zonebody.station-scroll{overflow-x:hidden; overflow-y:auto; scrollbar-width:thin; scrollbar-color:var(--sb) transparent}
 /* overflow:hidden is a blanket no-scroll patch section 3 backstop: any
    panel squeezed below its own content's natural size (a genuinely tiny
    window, after every droppable panel is already gone) clips silently
@@ -2137,6 +2139,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
   function stationPeek(on){
     if(!stationPanel) return;
     if(on){
+      stationUnclip();
       stationPanel.hidden.forEach(function(el){ el.style.display = ''; });
       stationPanel.box.style.display = 'none';
     } else stationSettle();
@@ -2148,7 +2151,31 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     kids.forEach(function(el){ el.style.display = 'none'; });
     stationPanel.hidden = kids;
     stationPanel.box.style.display = '';
-    stationPanel.box.style.flex = S > 0 ? '0 0 ' + Math.round(S) + 'px' : '1';
+    stationPanel.box.style.flex = S > 0 ? '0 0 ' + Math.floor(S) + 'px' : '1';
+    stationClip();
+  }
+  // The section body is no taller than the view and scrolls what does not fit.
+  // The zone keeps its height, so nothing around it moves. A Station that fits
+  // gets no scrollbar. The wheel stays the Station's zoom, so the body takes
+  // focus for the keys.
+  function stationClip(){
+    var zb = stationPanel.box.parentNode, zone = zb.parentNode, ps = document.getElementById('pageScroll');
+    var z = zone.getBoundingClientRect(), b = zb.getBoundingClientRect(), around = z.height - b.height;
+    stationPanel.zoneMin = zone.style.minHeight;
+    zone.style.minHeight = z.height + 'px';
+    zb.classList.add('station-scroll');
+    if(ps) zb.style.maxHeight = Math.max(0, Math.floor(ps.clientHeight - around)) + 'px';
+    zb.tabIndex = 0;
+    zb.scrollTop = stationPanel.top || 0;
+  }
+  function stationUnclip(){
+    var zb = stationPanel.box.parentNode;
+    if(!zb.classList.contains('station-scroll')) return;
+    stationPanel.top = zb.scrollTop;
+    zb.parentNode.style.minHeight = stationPanel.zoneMin;
+    zb.classList.remove('station-scroll');
+    zb.style.maxHeight = '';
+    zb.removeAttribute('tabindex');
   }
   function mountStation(){
     if(station.isMounted()) return;
@@ -2162,14 +2189,15 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
       // and the box takes exactly the span they occupied, measured right
       // before the swap, so nothing around it moves. The zone label stays.
       var host = document.querySelector('.zone.burn .zonebody');
-      var kids = Array.prototype.slice.call(host.children);
+      var kids = Array.prototype.slice.call(host.children), before = host.scrollTop;
       var S = stationSpan(kids);
       kids.forEach(function(el){ el.style.display = 'none'; });
       var box = document.createElement('div');
       box.id = 'stationPanel';
-      box.style.cssText = S > 0 ? 'flex:0 0 ' + Math.round(S) + 'px;min-height:0' : 'flex:1;min-height:0';
+      box.style.cssText = S > 0 ? 'flex:0 0 ' + Math.floor(S) + 'px;min-height:0' : 'flex:1;min-height:0';
       host.appendChild(box);
-      stationPanel = {box: box, hidden: kids};
+      stationPanel = {box: box, hidden: kids, before: before};
+      stationClip();
       station.mount(box, 'panel', stationMode === 'iso' ? 'iso' : 'top');
     }
     feedStation();
@@ -2179,7 +2207,9 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     station.unmount();
     document.getElementById('stationOverlay').classList.remove('on');
     if(stationPanel){
-      stationPanel.box.parentNode.removeChild(stationPanel.box);
+      var zb = stationPanel.box.parentNode, before = stationPanel.before;
+      stationUnclip();
+      zb.removeChild(stationPanel.box);
       stationPanel.hidden.forEach(function(el){ el.style.display = ''; });
       stationPanel = null;
       // The parts were hidden, so the heatmaps may have drawn at width 0:
@@ -2187,6 +2217,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
       applyPanelFit();
       renderHeatmap(lastHeatmapPayload);
       renderHarnessHeatmap(lastProcessGroupsHistory);
+      zb.scrollTop = before;
     }
   }
   function closeStation(){

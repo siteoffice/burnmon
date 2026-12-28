@@ -1814,6 +1814,11 @@
       var r = canvas.getBoundingClientRect();
       var vr = Math.min(W, window.innerWidth - r.left), vb = Math.min(H, window.innerHeight - r.top);
       var vl = Math.max(0, -r.left), vt = Math.max(0, -r.top);
+      if(mode === 'panel' && host.parentNode){ // and inside the section, which may scroll the Station
+        var c = host.parentNode.getBoundingClientRect();
+        vr = Math.min(vr, c.right - r.left); vb = Math.min(vb, c.bottom - r.top);
+        vl = Math.max(vl, c.left - r.left); vt = Math.max(vt, c.top - r.top);
+      }
       tip.style.left = clamp(mx + 14, vl + 4, vr - tw - 4) + 'px';
       tip.style.top = clamp(my + 14, vt + 4, vb - th - 4) + 'px';
     }
