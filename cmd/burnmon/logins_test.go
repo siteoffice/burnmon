@@ -56,7 +56,7 @@ func TestPageClaudeLoginsAddAndRemove(t *testing.T) {
 	runAppPage(t, `window.__calls = []; window.__list = [];
 window.bmClaudeLogin = function(op, dir){
   window.__calls.push(op + ':' + dir);
-  if(op === 'add') window.__list = [{path: dir, found: false}];
+  if(op === 'add') window.__list = [{path: dir, found: false, note: 'not found now; its history stays'}];
   if(op === 'remove') window.__list = [];
   return Promise.resolve(window.__list);
 };

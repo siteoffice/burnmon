@@ -1113,7 +1113,8 @@ ON CONFLICT (path) DO UPDATE SET offset = excluded.offset, mtime = excluded.mtim
 // file produced (same SessionID as its filename, per the claude adapter).
 // A transcript that no longer exists (deleted, renamed, moved) therefore
 // has its cursor removed here, and its events removed by SessionID in the
-// same call, so it stops contributing to every future report. A path below
+// same call, so it stops contributing to every future report, unless a kept
+// path has the same session id. A path below
 // one of keepFolders stays: the caller could not open that folder.
 func (s *Store) DeleteEventsForOtherPaths(keepPaths []string, keepFolders ...string) error {
 	rows, err := s.db.Query(`SELECT path FROM cursors`)
@@ -1121,8 +1122,12 @@ func (s *Store) DeleteEventsForOtherPaths(keepPaths []string, keepFolders ...str
 		return fmt.Errorf("store: list cursor paths: %w", err)
 	}
 	keep := make(map[string]bool, len(keepPaths))
+	// kept holds the sessions that another file still carries, such as a copy of
+	// the transcript in a second login.
+	kept := make(map[string]bool, len(keepPaths))
 	for _, p := range keepPaths {
 		keep[p] = true
+		kept[sessionIDFromPath(p)] = true
 	}
 	var stale []string
 	for rows.Next() {
@@ -1150,7 +1155,7 @@ func (s *Store) DeleteEventsForOtherPaths(keepPaths []string, keepFolders ...str
 	defer tx.Rollback()
 	for _, p := range stale {
 		sessionID := sessionIDFromPath(p)
-		if sessionID != "" {
+		if sessionID != "" && !kept[sessionID] {
 			if _, err := tx.Exec(`DELETE FROM events WHERE session_id = ?`, sessionID); err != nil {
 				return fmt.Errorf("store: delete events for %s: %w", p, err)
 			}

@@ -12,10 +12,11 @@ import (
 )
 
 // ClaudeLogin is one folder of claude_config_dirs as Settings shows it. Found
-// is false for a folder that is missing or offline; its history stays.
+// is false for a folder that nothing is read from now; Note says why.
 type ClaudeLogin struct {
 	Path  string `json:"path"`
 	Found bool   `json:"found"`
+	Note  string `json:"note,omitempty"`
 }
 
 // LoginPaths is the folder list of logins.
@@ -31,17 +32,34 @@ func LoginPaths(logins []ClaudeLogin) []string {
 // hold a stat for many seconds, and Settings asks from the window's thread.
 const loginStatWait = 500 * time.Millisecond
 
-func folderThere(dir string) bool {
-	found := make(chan bool, 1)
+const (
+	noteNotFound   = "not found now; its history stays"
+	noteNoProjects = "no projects folder in it, so nothing is read"
+)
+
+// loginNote says why nothing is read from a login folder, "" when it has a
+// projects folder.
+func loginNote(dir string) string {
+	note := make(chan string, 1)
 	go func() {
-		fi, err := os.Stat(dir)
-		found <- err == nil && fi.IsDir()
+		isDir := func(p string) bool {
+			fi, err := os.Stat(p)
+			return err == nil && fi.IsDir()
+		}
+		switch {
+		case !isDir(dir):
+			note <- noteNotFound
+		case !isDir(filepath.Join(dir, "projects")):
+			note <- noteNoProjects
+		default:
+			note <- ""
+		}
 	}()
 	select {
-	case ok := <-found:
-		return ok
+	case n := <-note:
+		return n
 	case <-time.After(loginStatWait):
-		return false
+		return noteNotFound
 	}
 }
 
@@ -100,7 +118,8 @@ func EditClaudeLogins(path, op, dir string) ([]ClaudeLogin, error) {
 	}
 	out := []ClaudeLogin{}
 	for _, d := range dirs {
-		out = append(out, ClaudeLogin{Path: d, Found: folderThere(d)})
+		note := loginNote(d)
+		out = append(out, ClaudeLogin{Path: d, Found: note == "", Note: note})
 	}
 	return out, nil
 }

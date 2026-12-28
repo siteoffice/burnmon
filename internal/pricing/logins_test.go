@@ -36,6 +36,9 @@ func TestEditClaudeLogins(t *testing.T) {
 	if err != nil || len(got) != 0 {
 		t.Fatalf("list of no file = %+v, %v", got, err)
 	}
+	if err := os.Mkdir(filepath.Join(there, "projects"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := os.Stat(p); err == nil {
 		t.Fatal("list made the file")
 	}
@@ -48,7 +51,7 @@ func TestEditClaudeLogins(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	want := []ClaudeLogin{{Path: there, Found: true}, {Path: gone, Found: false}}
+	want := []ClaudeLogin{{Path: there, Found: true}, {Path: gone, Note: "not found now; its history stays"}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("after add = %+v, want %+v", got, want)
 	}

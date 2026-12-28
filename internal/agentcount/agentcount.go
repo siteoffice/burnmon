@@ -44,6 +44,9 @@ type Machine struct {
 	// it says nothing about a Claude session either.
 	NoPidDir bool
 	Procs    []graph.Proc
+	// Unseen reports whether a Claude session belongs to a login without a
+	// process file folder, so its last turn decides; nil when there is none.
+	Unseen func(sessionID string) bool
 }
 
 // ok reports whether both sources were read. An empty walk is a failed one: it
@@ -85,8 +88,9 @@ type Agent struct {
 // Result is the count and the verdict per session.
 type Result struct {
 	Counts Counts
-	agents map[string]Agent // by graph.SessionID
-	known  bool             // Machine was readable, so a Claude session not in agents is closed
+	agents map[string]Agent            // by graph.SessionID
+	known  bool                        // Machine was readable, so a Claude session not in agents is closed
+	unseen func(sessionID string) bool // Machine.Unseen
 }
 
 // Of is the verdict on one session. A session Decide did not see gives the zero Agent.
@@ -96,7 +100,7 @@ func isClaude(vendor, agent string) bool { return vendor == "anthropic" && agent
 
 // Decide is the one count.
 func Decide(in Input) Result {
-	r := Result{agents: map[string]Agent{}, known: in.Machine.ok()}
+	r := Result{agents: map[string]Agent{}, known: in.Machine.ok(), unseen: in.Machine.Unseen}
 	pids := map[string]int32{}
 	sessions := append([]graph.Session{}, in.Sessions...)
 	seen := map[string]bool{}
@@ -127,7 +131,7 @@ func Decide(in Input) Result {
 			continue
 		}
 		a := Agent{}
-		if isClaude(s.Vendor, s.Agent) && r.known {
+		if isClaude(s.Vendor, s.Agent) && r.known && (pids[id] != 0 || !r.isUnseen(s.ID)) {
 			a.PID, a.Open = pids[id], pids[id] != 0
 		} else if isClaude(s.Vendor, s.Agent) && pids[id] != 0 {
 			a.PID, a.Open = pids[id], true
@@ -195,6 +199,8 @@ func (r Result) MarkGraph(g graph.Graph) {
 	}
 }
 
+func (r Result) isUnseen(sessionID string) bool { return r.unseen != nil && r.unseen(sessionID) }
+
 // Closed reports whether the wait item or graph node id names a session that is
 // not open. Anything that is not a session is never closed, and neither is a
 // session BurnMon cannot know about because a source failed.
@@ -205,7 +211,8 @@ func (r Result) Closed(id string) bool {
 	}
 	a, seen := r.agents[id]
 	if !seen {
-		return r.known
+		part := strings.SplitN(id, ":", 3)
+		return r.known && !(len(part) == 3 && r.isUnseen(part[2]))
 	}
 	if a.Root != "" {
 		vendor := strings.SplitN(id, ":", 3)[1]

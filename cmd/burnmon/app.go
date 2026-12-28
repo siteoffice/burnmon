@@ -749,7 +749,7 @@ func (a *app) settingsModalHTML() string {
       (list || []).forEach(function(l){
         var row = document.createElement('li'), name = document.createElement('span'), off = document.createElement('button');
         row.style.cssText = 'display:flex;gap:8px;align-items:center;margin-top:4px';
-        name.textContent = l.path + (l.found ? '' : ' (not found now; its history stays)');
+        name.textContent = l.path + (l.found ? '' : ' (' + l.note + ')');
         name.style.cssText = 'flex:1;overflow-wrap:anywhere';
         off.type = 'button';
         off.textContent = 'Remove';

@@ -5233,7 +5233,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
       ul.textContent = '';
       (list || []).forEach(function(l){
         var li = document.createElement('li'), name = document.createElement('span'), off = document.createElement('button');
-        name.textContent = l.path + (l.found ? '' : ' (not found now; its history stays)');
+        name.textContent = l.path + (l.found ? '' : ' (' + l.note + ')');
         off.type = 'button';
         off.className = 'setbtn';
         off.textContent = 'Remove';

@@ -145,13 +145,34 @@ func FindJSONL(sources []string) []string {
 }
 
 // FindJSONLWithFailed is FindJSONL that also returns the folders that gave an
-// error during the walk, so what lies below them is unknown.
-func FindJSONLWithFailed(sources []string) (paths, failed []string) {
+// error during the walk, so what lies below them is unknown. logins are the
+// projects folders of the Claude logins: a name that is in two of them is read
+// from each, since a session can be continued in both. The store counts a turn
+// that is in both once.
+func FindJSONLWithFailed(sources []string, logins ...string) (paths, failed []string) {
 	type pick struct {
 		path  string
 		mtime time.Time
 	}
 	best := map[string]pick{}
+	perLogin := map[string]map[string]pick{} // name, then the login folder
+	inLogin := func(p string, mtime time.Time) {
+		low := strings.ToLower(filepath.Clean(p))
+		for _, l := range logins {
+			root := strings.ToLower(filepath.Clean(l))
+			if !strings.HasPrefix(low, root+string(filepath.Separator)) {
+				continue
+			}
+			name := filepath.Base(p)
+			if perLogin[name] == nil {
+				perLogin[name] = map[string]pick{}
+			}
+			if prev, ok := perLogin[name][root]; !ok || mtime.After(prev.mtime) {
+				perLogin[name][root] = pick{p, mtime}
+			}
+			return
+		}
+	}
 	for _, src := range sources {
 		fi, err := os.Stat(src)
 		if err != nil {
@@ -189,6 +210,7 @@ func FindJSONLWithFailed(sources []string) (paths, failed []string) {
 			if err != nil {
 				return nil
 			}
+			inLogin(p, info.ModTime())
 			prev, ok := best[d.Name()]
 			if !ok || info.ModTime().After(prev.mtime) {
 				best[d.Name()] = pick{p, info.ModTime()}
@@ -197,8 +219,21 @@ func FindJSONLWithFailed(sources []string) (paths, failed []string) {
 		})
 	}
 	paths = make([]string, 0, len(best))
+	taken := map[string]bool{}
 	for _, v := range best {
+		taken[strings.ToLower(filepath.Clean(v.path))] = true
 		paths = append(paths, v.path)
+	}
+	for _, copies := range perLogin {
+		if len(copies) < 2 {
+			continue
+		}
+		for _, v := range copies {
+			if k := strings.ToLower(filepath.Clean(v.path)); !taken[k] {
+				taken[k] = true
+				paths = append(paths, v.path)
+			}
+		}
 	}
 	sort.Strings(paths)
 	return paths, failed

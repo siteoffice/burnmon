@@ -757,14 +757,16 @@ func (c *Cache) Collect(cfg *pricing.Config, opts CollectOpts, progress func(don
 	walkStart := time.Now()
 	// failed holds the folders that could not be listed. Their rows stay below.
 	var files, failed []string
+	home, _ := os.UserHomeDir()
+	logins := scan.ProjectsDirs(home, cfg.ClaudeConfigDirs)
 	if opts.RefreshSlow {
-		files, failed = scan.FindJSONLWithFailed(all)
+		files, failed = scan.FindJSONLWithFailed(all, logins...)
 		c.slowFailed = failed
 		c.SlowFiles = filesUnderAny(files, slow)
 		c.SlowScannedAt = time.Now()
 		log.Printf("stage WSL walk (full FindJSONL): %v, %d files", time.Since(walkStart), len(files))
 	} else {
-		files, failed = scan.FindJSONLWithFailed(fast)
+		files, failed = scan.FindJSONLWithFailed(fast, logins...)
 		files = append(files, c.SlowFiles...)
 		failed = append(failed, c.slowFailed...)
 		log.Printf("stage source walk (fast tier): %v, %d files", time.Since(walkStart), len(files))

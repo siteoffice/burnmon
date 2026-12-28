@@ -78,6 +78,8 @@ func ReadPidFiles(dir string) ([]PidFile, error) {
 // agent type and model are read; the description is prompt text and stays
 // out.
 type SubagentMeta struct {
+	// Skip, when set, leaves out a login folder that does not answer.
+	Skip  func(login string) bool
 	roots []string
 	mu    sync.Mutex
 	cache map[string]SubagentInfo
@@ -103,6 +105,9 @@ func (m *SubagentMeta) metaPath(parent, id string) string {
 		}
 	}
 	for _, root := range m.roots {
+		if m.Skip != nil && m.Skip(filepath.Dir(root)) {
+			continue
+		}
 		entries, err := os.ReadDir(root)
 		if err != nil {
 			continue
@@ -190,6 +195,8 @@ type cachedFile struct {
 // from ~/.claude.json, and a project's .mcp.json. Each file is parsed again
 // only when it changes.
 type MCPConfig struct {
+	// Skip, when set, leaves out a login folder that does not answer.
+	Skip  func(login string) bool
 	paths []string // .claude.json, one per Claude login
 	mu    sync.Mutex
 	files map[string]cachedFile
@@ -264,6 +271,9 @@ func (c *MCPConfig) For(cwd string) []MCPServer {
 	var errs []error
 	seen := map[string]bool{}
 	for _, path := range c.paths {
+		if c.Skip != nil && c.Skip(filepath.Dir(path)) {
+			continue
+		}
 		v, err := c.load(path, parseClaudeJSON)
 		if err != nil {
 			if len(c.paths) > 1 {

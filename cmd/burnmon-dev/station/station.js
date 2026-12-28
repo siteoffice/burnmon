@@ -1807,7 +1807,7 @@
         (opts.onAgentClick ? '<div class="bms-tt-f">click for the latest turn</div>' : '');
       tip.style.display = 'block';
       tip.style.left = '0px'; // the width of an absolute box follows its left, so measure from a fixed one
-      var tw = tip.offsetWidth, th = tip.offsetHeight;
+      tip.classList.remove('bms-tight');
       // Keep the card on the part of the Station the window shows: in O and I
       // the Station box can run below the fold while the page scrolls, and the
       // card must stay inside the window (roadmap 2026-10-03 item F).
@@ -1819,8 +1819,11 @@
         vr = Math.min(vr, c.right - r.left); vb = Math.min(vb, c.bottom - r.top);
         vl = Math.max(vl, c.left - r.left); vt = Math.max(vt, c.top - r.top);
       }
+      // A section lower than the card: one line per value, cut at its end.
+      if(tip.offsetHeight > vb - vt - 8) tip.classList.add('bms-tight');
+      var tw = tip.offsetWidth, th = tip.offsetHeight;
       tip.style.left = clamp(mx + 14, vl + 4, vr - tw - 4) + 'px';
-      tip.style.top = clamp(my + 14, vt + 4, vb - th - 4) + 'px';
+      tip.style.top = Math.max(vt + 4, Math.min(my + 14, vb - th - 4)) + 'px'; // the first line wins
     }
 
     function hit(mx, my){
@@ -2021,7 +2024,9 @@
     '.bms-tip{position:absolute;display:none;pointer-events:none;background:rgba(6,10,18,.94);border:1px solid #1c2532;color:#cbd5e1;font:12px "Segoe UI",system-ui,sans-serif;padding:8px 10px;border-radius:4px;min-width:190px;max-width:320px;box-sizing:border-box;overflow-wrap:anywhere;z-index:5}' +
     '.bms-tip div{line-height:18px}.bms-tip span{display:inline-block;width:58px;color:#64748b}' +
     '.bms-tt-h{font-weight:700;color:#e2e8f0;border-left:3px solid;padding-left:6px;margin-bottom:4px}' +
-    '.bms-tt-f{color:#64748b;font-size:11px;margin-top:4px}';
+    '.bms-tt-f{color:#64748b;font-size:11px;margin-top:4px}' +
+    '.bms-tip.bms-tight{padding:3px 8px}.bms-tight div{line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+    '.bms-tight .bms-tt-h{margin-bottom:0}.bms-tight .bms-tt-f{display:none}';
   var styleEl = document.createElement('style'); styleEl.textContent = css;
   (document.head || document.documentElement).appendChild(styleEl);
 
