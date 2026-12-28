@@ -177,7 +177,50 @@ func (s *Store) UpsertEvents(events []schema.Event) error {
 		return err
 	}
 	defer tx.Rollback()
+	if err := upsertEvents(tx, events); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
 
+// ReplaceCopilotCLI stores one read of Copilot CLI. An older version stored one
+// row per session, with the session id as request id. That row goes in the same
+// transaction that stores the session's calls, so the session never counts
+// twice. A session that is not in events keeps its old row.
+func (s *Store) ReplaceCopilotCLI(events []schema.Event) error {
+	if len(events) == 0 {
+		return nil
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	drop, err := tx.Prepare(`DELETE FROM events WHERE vendor = 'github' AND agent = 'copilot-cli'
+	AND session_id = ? AND request_id = session_id`)
+	if err != nil {
+		return err
+	}
+	defer drop.Close()
+	done := map[string]bool{}
+	for _, e := range events {
+		if done[e.SessionID] {
+			continue
+		}
+		done[e.SessionID] = true
+		if _, err := drop.Exec(e.SessionID); err != nil {
+			return fmt.Errorf("store: replace copilot cli session %s: %w", e.SessionID, err)
+		}
+	}
+	if err := upsertEvents(tx, events); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// upsertEvents is the write of UpsertEvents, inside the caller's transaction.
+func upsertEvents(tx *sql.Tx, events []schema.Event) error {
 	stmt, err := tx.Prepare(`
 INSERT INTO events (
 	vendor, agent, surface, session_id, request_id, parent_id, at, model,
@@ -273,7 +316,7 @@ WHERE excluded.output > events.output
 			return fmt.Errorf("store: upsert %s/%s: %w", e.Vendor, e.RequestID, err)
 		}
 	}
-	return tx.Commit()
+	return nil
 }
 
 // UpsertToolCalls inserts tool calls, keyed by (vendor, session_id, call_id).

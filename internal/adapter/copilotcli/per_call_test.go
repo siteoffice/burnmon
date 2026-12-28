@@ -2,6 +2,7 @@ package copilotcli_test
 
 import (
 	"database/sql"
+	"os"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -74,10 +75,12 @@ func TestFixtureSessionTotalsAlsoAfterSecondRead(t *testing.T) {
 }
 
 // A store from before this change holds one row per session, keyed by the
-// session id. The migration removes those rows once, so they do not count
-// twice next to the per-call rows.
-func TestMigrationRemovesOneRowSessionsOnce(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "burnmon.db")
+// session id. The migration deletes none of them. The first read of a session's
+// calls replaces its old row, and a session that Copilot no longer holds keeps
+// it.
+func TestOneRowSessionsAreReplacedOnReadAndNeverLost(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "burnmon.db")
 	st, err := store.Open(path)
 	if err != nil {
 		t.Fatal(err)
@@ -87,54 +90,94 @@ func TestMigrationRemovesOneRowSessionsOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	var old []schema.Event
-	seen := map[string]bool{}
+	var ids []string
+	full := map[string]int64{}
 	for _, e := range events {
-		if !seen[e.SessionID] {
-			seen[e.SessionID] = true
-			e.RequestID, e.Input = e.SessionID, 128_807
-			old = append(old, e)
+		if _, seen := full[e.SessionID]; !seen {
+			ids = append(ids, e.SessionID)
+			first := e
+			first.RequestID = e.SessionID
+			old = append(old, first)
 		}
+		full[e.SessionID] += tokens(e)
+	}
+	if len(old) != 3 {
+		t.Fatalf("fixture sessions = %d, want 3", len(old))
 	}
 	// A row of another Copilot harness with the same key shape must stay.
 	other := old[0]
 	other.Agent, other.SessionID, other.RequestID = "copilot-vscode", "vsc", "vsc"
-	if err := st.UpsertEvents(append(old, other)); err != nil {
+	if err := st.UpsertEvents(append(slices.Clone(old), other)); err != nil {
 		t.Fatal(err)
 	}
 	st.Close()
+	execOn(t, path, `UPDATE schema_version SET version = 11`)
 
-	db, err := sql.Open("sqlite", path)
+	// Copilot's own store, without the first session.
+	raw, err := os.ReadFile(fixture)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`UPDATE schema_version SET version = 11`); err != nil {
+	source := filepath.Join(dir, "session-store.db")
+	if err := os.WriteFile(source, raw, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	db.Close()
+	gone := ids[0]
+	execOn(t, source, `DELETE FROM assistant_usage_events WHERE session_id = ?`, gone)
+	execOn(t, source, `DELETE FROM sessions WHERE id = ?`, gone)
 
-	st, err = store.Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := storedTotals(t, st); !slices.Equal(got, wantTotals) {
-		t.Fatalf("totals after migration %v, want %v", got, wantTotals)
-	}
-	if kept, err := st.EventsForSession("vsc"); err != nil || len(kept) != 1 {
-		t.Fatalf("other harness rows = %d (%v), want 1", len(kept), err)
-	}
-
-	again := old[0]
-	again.SessionID, again.RequestID = "later", "later"
-	if err := st.UpsertEvents([]schema.Event{again}); err != nil {
-		t.Fatal(err)
-	}
-	st.Close()
 	st, err = store.Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	if kept, err := st.EventsForSession("later"); err != nil || len(kept) != 1 {
-		t.Fatalf("rows after a second open = %d (%v), want 1: the migration must run once", len(kept), err)
+	check := func(when string, want func(i int) int64) {
+		t.Helper()
+		for i, id := range ids {
+			rows, err := st.EventsForSession(id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var n int64
+			for _, e := range rows {
+				n += tokens(e)
+			}
+			if n != want(i) {
+				t.Fatalf("%s: session %d holds %d tokens, want %d", when, i, n, want(i))
+			}
+		}
+	}
+	check("after the migration", func(i int) int64 { return tokens(old[i]) })
+
+	for _, when := range []string{"after a read", "after a second read"} {
+		read, err := copilotcli.PollOnce(source)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := st.ReplaceCopilotCLI(read); err != nil {
+			t.Fatal(err)
+		}
+		check(when, func(i int) int64 {
+			if ids[i] == gone {
+				return tokens(old[i])
+			}
+			return full[ids[i]]
+		})
+	}
+
+	if kept, err := st.EventsForSession("vsc"); err != nil || len(kept) != 1 {
+		t.Fatalf("other harness rows = %d (%v), want 1", len(kept), err)
+	}
+}
+
+func execOn(t *testing.T, path, query string, args ...any) {
+	t.Helper()
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(query, args...); err != nil {
+		t.Fatal(err)
 	}
 }

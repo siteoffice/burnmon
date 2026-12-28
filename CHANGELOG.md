@@ -24,9 +24,9 @@ Releases up to `v0.6.0` are described on the GitHub releases page.
   is minimised or closes.
 - A second start of BurnMon or BurnMon Dev brings the window back, also when it was minimised.
 - The To Do panel of BurnMon Dev names `burnmon-dev.json`, and the History tab of the gear no longer says "Saved".
-- Copilot CLI shows every call of a session, not only one. The old rows are removed once and read again, so they are
-  missing until BurnMon or BurnMon Dev has started. Close both apps before you update. A session that Copilot itself
-  removed does not come back.
+- Copilot CLI shows every call of a session, not only one. Nothing is removed at the update. The old one-row session
+  stays until BurnMon or BurnMon Dev has read its calls, and is replaced in the same step. A session that Copilot
+  itself removed keeps its old row.
 - The live cost is the API list price with cache included. It is higher than before for a session with much cache, and
   lower for one with little. This holds for the live view, `znd live`, the Herdr Burn pane, the agent map, BurnMon Dev
   and Glim.
