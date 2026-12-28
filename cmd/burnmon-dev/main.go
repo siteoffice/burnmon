@@ -963,7 +963,7 @@ func startBackgroundIngest(a *app, st *store.Store, w winbind.Window) {
 		pushHeaderStatus(w, fmt.Sprintf("backfilling: %d of %d files", done, total))
 		pushLoadingStep(w, fmt.Sprintf("Reading sessions: %d of %d files", done, total), pct)
 	})
-	<-a.initialCollectDone
+	a.awaitFirstRead(st)
 	startupMark("initial collect and backfill done")
 	pushLoadingStep(w, "Ready", 100)
 	pushHeaderStatus(w, "")
