@@ -454,16 +454,60 @@ func TestHubShowCreatesChangesAndDeletesNoFile(t *testing.T) {
 
 func TestReadWallTermsFromZndJSON(t *testing.T) {
 	dir := t.TempDir()
-	if got := readWallTerms(dir); got != nil {
-		t.Errorf("no file: %v", got)
+	if got, err := readWallTerms(dir); got != nil || err != nil {
+		t.Errorf("no file: %v %v", got, err)
 	}
-	os.WriteFile(filepath.Join(dir, "znd.json"), []byte(`{"wall_terms":["Aa","bb"],"other":1}`), 0o644)
-	if got := readWallTerms(dir); len(got) != 2 || got[0] != "aa" || got[1] != "bb" {
-		t.Errorf("terms %v, want lower case", got)
+	write := func(body string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, "znd.json"), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
-	os.WriteFile(filepath.Join(dir, "znd.json"), []byte(`{broken`), 0o644)
-	if got := readWallTerms(dir); got != nil {
-		t.Errorf("broken file: %v", got)
+	write(`{"wall_terms":["Aa","bb"],"other":1}`)
+	if got, err := readWallTerms(dir); err != nil || len(got) != 2 || got[0] != "aa" || got[1] != "bb" {
+		t.Errorf("terms %v %v, want lower case", got, err)
+	}
+	write(`{"other":1}`)
+	if got, err := readWallTerms(dir); got != nil || err != nil {
+		t.Errorf("no key: %v %v", got, err)
+	}
+	for _, body := range []string{`{broken`, "", `{"wall_terms":"aa"}`} {
+		write(body)
+		if _, err := readWallTerms(dir); err == nil {
+			t.Errorf("%q: no error", body)
+		}
+	}
+}
+
+// A znd.json that cannot be read leaves the walls unknown, so no headline and no
+// deadline text is shown. This holds for the file next to the exe and in the
+// data folder.
+func TestBrokenZndJSONHidesTheHubHeadlines(t *testing.T) {
+	root := makeHub(t, threeNewOneChanged(), ledgerHead+ledgerRow("2026-12-10T08:00:00", "n"))
+	for _, where := range []string{"exe", "data"} {
+		exeDir, dataDir := t.TempDir(), t.TempDir()
+		broken := exeDir
+		if where == "data" {
+			broken = dataDir
+		}
+		if err := os.WriteFile(filepath.Join(broken, "znd.json"), []byte(`{broken`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		env := realHubEnv(exeDir, dataDir)
+		env.Now = hubNow
+		got := showOne(t, deps{hub: func() hubEnv { return env }}, root)
+		if len(got.New) == 0 {
+			t.Fatalf("%s: no rows to check", where)
+		}
+		for _, item := range append(got.New, got.Changed...) {
+			if item.Headline != hubHidden {
+				t.Errorf("%s: headline %q is shown", where, item.Headline)
+			}
+		}
+		row, ok := hubDeadlineRowOf("| **2026-12-31** | Kettle | Ship | |", 1, env.WallTerms)
+		if !ok || row.Item != "private row" || row.Project != "" {
+			t.Errorf("%s: deadline row %+v is shown", where, row)
+		}
 	}
 }
 

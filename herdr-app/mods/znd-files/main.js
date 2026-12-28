@@ -91,23 +91,24 @@ function ageSec(iso, nowMs) {
 }
 
 // outputRow: one Outputs row. A private row has its word, its time and the words "private file", and no path.
-function outputRow(rules, o, nowMs) {
+// It has no id either, so its key holds its place in the list (index).
+function outputRow(rules, o, nowMs, index) {
   const base = {
     word: kindWord(rules, o.kind, o.exists), mark: kindMark(rules, o.kind, o.exists), token: kindToken(rules, o.kind, o.exists),
     agent: o.agent || "", age: fmtAge(rules, ageSec(o.at, nowMs)), ageTitle: fmtExact(Date.parse(o.at)),
     exists: o.exists, calls: o.calls, private: !!o.private,
   };
-  if (o.private) return Object.assign(base, { key: ["out", "private", o.at, o.agent].join("|"), name: o.hidden ? rules.words.name_hidden : rules.words.private, folder: "", path: "", secret: false });
+  if (o.private) return Object.assign(base, { key: ["out", "private", o.at, o.agent, index].join("|"), name: o.hidden ? rules.words.name_hidden : rules.words.private, folder: "", path: "", secret: false });
   return Object.assign(base, { key: ["out", o.path].join("|"), name: o.name, folder: lastPart(o.dir), path: o.path, secret: !!o.secret, size: o.size });
 }
 
 // entryRow: one Files row. A folder has no size; a private row has its time and the words "private file".
-function entryRow(rules, e, nowMs) {
+function entryRow(rules, e, nowMs, index) {
   const m = rules.marks;
   const mark = String.fromCodePoint(e.link ? m.link : e.type === "dir" ? m.dir : m.file);
   const hasAge = !!e.mtime;
   return {
-    key: ["ent", e.path || "private|" + e.mtime].join("|"), type: e.type, name: e.private ? (e.hidden ? rules.words.name_hidden : rules.words.private) : e.name, path: e.path || "",
+    key: ["ent", e.path || "private|" + e.mtime + "|" + index].join("|"), type: e.type, name: e.private ? (e.hidden ? rules.words.name_hidden : rules.words.private) : e.name, path: e.path || "",
     size: e.type === "dir" || e.private || e.link ? "" : fmtSize(e.size), age: hasAge ? fmtAge(rules, ageSec(e.mtime, nowMs)) : "",
     ageTitle: hasAge ? fmtExact(Date.parse(e.mtime)) : "", secret: !!e.secret, private: !!e.private, link: !!e.link, mark: mark,
   };
@@ -438,12 +439,12 @@ function firstSelection(ids, current) {
 // else the first entry of the open project folder while the project files show, else null.
 function firstListedSelection(rules, outs, listDoc, root, showFiles, nowMs) {
   if (outs.length > 0) {
-    const rows = outs.map((o) => outputRow(rules, o, nowMs));
+    const rows = outs.map((o, i) => outputRow(rules, o, nowMs, i));
     const at = rows.findIndex((x) => x.key === firstSelection(rows.map((y) => y.key), ""));
     return at >= 0 ? selOfOutput(rows[at], outs[at]) : null;
   }
   if (!showFiles || !listDoc || !Array.isArray(listDoc.entries) || listDoc.entries.length === 0) return null;
-  const rows = listDoc.entries.map((e) => entryRow(rules, e, nowMs));
+  const rows = listDoc.entries.map((e, i) => entryRow(rules, e, nowMs, i));
   const at = rows.findIndex((x) => x.key === firstSelection(rows.map((y) => y.key), ""));
   return at >= 0 ? selOfEntry(rows[at], listDoc.entries[at], root) : null;
 }
@@ -1080,8 +1081,8 @@ export default class ZndFiles extends View {
       list.child(this.ui(div().px(8).pt(4).tooltip(r.view_words.empty), 13, "text_muted").child(r.view_words.empty));
       list.child(this.ui(div().px(8).tooltip(w.empty_help), 11, "text_muted").child(w.empty_help));
     }
-    outs.forEach((o) => {
-      const row = outputRow(r, o, now);
+    outs.forEach((o, i) => {
+      const row = outputRow(r, o, now, i);
       const selected = this.sel && this.sel.key === row.key;
       const tip = row.private ? row.name : row.path;
       list.child(h_flex().id("files-out-" + row.key).h(r.row_px).px(8).gap(8).items_center().track_focus(this.fh("row-" + row.key))
@@ -1168,8 +1169,8 @@ export default class ZndFiles extends View {
       list.child(this.ui(div().p(10), 13, "text_muted").child(w.reading));
     } else {
       const entries = this.list.doc.entries.slice(0, MAX_ROWS);
-      entries.forEach((ent) => {
-        const row = entryRow(r, ent, now);
+      entries.forEach((ent, i) => {
+        const row = entryRow(r, ent, now, i);
         const selected = this.sel && this.sel.key === row.key;
         const tip = row.private ? row.name : row.link ? row.path + " (" + w.link_mark + ")" : row.path;
         list.child(h_flex().id("files-ent-" + row.key).h(r.row_px).px(8).gap(8).items_center().track_focus(this.fh("row-" + row.key))

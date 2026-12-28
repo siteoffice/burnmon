@@ -68,8 +68,9 @@ type Wall struct {
 }
 
 // WallTerms returns the walls of the rule list that hold at least one term, from the default rules and
-// the user's rules.json, the same file and the same lookup Evaluate uses. A rules.json that cannot be read
-// is an error that names the file and the place: the walls are then unknown, and the caller hides every name.
+// the user's rules.json, the same file and the same lookup Evaluate uses. A rules.json that cannot be read,
+// or that is there without a rules list (an empty file, a misspelled key), is an error that names the file
+// and the place: the walls are then unknown, and the caller hides every name.
 func WallTerms(env Env) ([]Wall, error) {
 	var out []Wall
 	add := func(rf ruleFile) {
@@ -89,7 +90,7 @@ func WallTerms(env Env) ([]Wall, error) {
 		return nil, err
 	}
 	var doc struct {
-		Rules []ruleFile `json:"rules"`
+		Rules *[]ruleFile `json:"rules"`
 	}
 	// The cause is left out: it can quote a value of the file, which may be a term.
 	if err := json.Unmarshal(data, &doc); err != nil {
@@ -100,7 +101,10 @@ func WallTerms(env Env) ([]Wall, error) {
 		}
 		return nil, e
 	}
-	for _, rf := range doc.Rules {
+	if doc.Rules == nil {
+		return nil, &fsutil.SettingsError{Path: file, Reason: "has no rules list"}
+	}
+	for _, rf := range *doc.Rules {
 		add(rf)
 	}
 	return out, nil
