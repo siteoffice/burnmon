@@ -63,6 +63,7 @@ func assemblePage(theme, uiTheme string) string {
 		// Light is set in the markup, so it is there before the first paint.
 		page = strings.Replace(page, `<html lang="en">`, `<html lang="en" data-theme="light">`, 1)
 	}
+	page = withGlass(page)
 	return strings.Replace(page, stationMarker,
 		"<script>\n"+stationAtlasJS+"\n</script>\n<script>\n"+stationAtlasSiteJS+"\n</script>\n"+
 			`<script>window.BM_STATION_THEME = "`+theme+`";</script>`+"\n"+
@@ -247,9 +248,9 @@ func main() {
 	// Dispatch heartbeat (alpha.7): why it exists is in winbind.StartHeartbeat.
 	winbind.StartHeartbeat(w)
 
-	startUICheckServer(w, func() string { return assemblePage(devCfg.StationTheme, loadUITheme(setDir)) })
+	startUICheckServer(w, func() string { return startPage(setDir, devCfg.StationTheme) })
 
-	w.SetHtml(assemblePage(devCfg.StationTheme, loadUITheme(setDir)))
+	w.SetHtml(startPage(setDir, devCfg.StationTheme))
 	go startBackgroundIngest(a, st, w)
 	if !uicheckActive() {
 		startLampAsync(setDir, lampKid)
@@ -590,7 +591,11 @@ func bindDev(e devBindEnv) {
 		// never make this dip. The header no longer waits on vendorStrip's
 		// own 60s refresh to move.
 		HeadlineToday int64 `json:"headline_today"`
+		// Lanes and Titles are for the new look only and never leave the page.
+		Lanes  map[string][]int64 `json:"lanes,omitempty"`
+		Titles map[string]string  `json:"titles,omitempty"`
 	}
+	var titles titleCache
 	var startFolders live.StartFolders // a session keeps the project it started in
 	if err := w.Bind("bdevSnapshotNow", func(cursor snapshotCursor) (snapshotPayload, error) {
 		now := time.Now()
@@ -641,7 +646,7 @@ func bindDev(e devBindEnv) {
 		}
 		// Only while the Station is open (the page sets cursor.Stages), so a
 		// closed Station adds no store read to the tick.
-		if cursor.Stages {
+		if cursor.Stages || cursor.Glass {
 			if err := live.ApplyStages(burn.Sessions, st, now); err != nil {
 				log.Println("bdevSnapshotNow: stages:", err)
 			}
@@ -671,6 +676,10 @@ func bindDev(e devBindEnv) {
 			TodoTasks:            todoTasks,
 			Faults:               a.slowFaults(),
 			HeadlineToday:       a.headlineTodayMonotonic(vendorStrip.Total, vendorStrip.GeneratedAt, events, now),
+		}
+		if cursor.Glass {
+			payload.Lanes = laneSums(burn.Chart, burn.WindowStart, parentsOf(events))
+			payload.Titles = titles.get(st, cursor.TitlesFor)
 		}
 		if a.perf.record(time.Since(now), tBurn.Sub(tEvents), tTotals.Sub(tBurn), tDone.Sub(tTotals), len(sysHistory), len(groupsHistory)) {
 			a.perf.setSize(payload)
@@ -916,6 +925,8 @@ func bindDev(e devBindEnv) {
 	// startSlowRefreshers' own 300s background loop (app.go); either way,
 	// the page just paints whatever bdevSnapshotNow's own todo_tasks field
 	// carries on its next tick.
+
+	bindGlass(e)
 }
 
 // startBackgroundIngest is section 11 steps 2-3: everything that used to run

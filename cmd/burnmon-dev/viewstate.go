@@ -1,7 +1,7 @@
 //go:build windows || darwin
 
-// viewstate.go remembers the one view preference the page has: light or dark
-// (the L key); sections_view.go keeps the section switches in the same file. It lives in burnmon-dev-view.json next to burnmon-dev.db and
+// viewstate.go remembers the view preferences of the page: the theme, the look
+// and the view of the scene; sections_view.go keeps the section switches in the same file. It lives in burnmon-dev-view.json next to burnmon-dev.db and
 // is written by the app, never by hand and never into burnmon-dev.json, which
 // is the user's own config. That file is written one key at a time, by
 // saveDevConfigKey (station_theme.go). The page is loaded with
@@ -12,41 +12,78 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strconv"
 
 	"burnmon/internal/fsutil"
 )
 
 type viewState struct {
-	UITheme string `json:"ui_theme"`
+	UITheme   string `json:"ui_theme"`
+	Look      string `json:"look"`
+	SceneView string `json:"scene_view"`
 }
+
+// The words each key takes; the first is the default.
+var (
+	uiThemes   = []string{"dark", "light", "system"}
+	looks      = []string{"glass", "classic"}
+	sceneViews = []string{"lanes", "crew", "station"}
+)
 
 func viewStatePath(dataDir string) string {
 	return filepath.Join(dataDir, "burnmon-dev-view.json")
 }
 
-// loadUITheme returns "light" or "dark". A missing, unparsable or unknown
-// value means dark, the default look.
-func loadUITheme(dataDir string) string {
-	b, err := fsutil.ReadFileRetry(viewStatePath(dataDir))
-	if err != nil {
-		return "dark"
-	}
+// loadView reads the file; a missing or unparsable file is the empty state.
+func loadView(dataDir string) viewState {
 	var st viewState
-	if json.Unmarshal(fsutil.TrimBOM(b), &st) != nil || st.UITheme != "light" {
-		return "dark"
+	b, err := fsutil.ReadFileRetry(viewStatePath(dataDir))
+	if err != nil || json.Unmarshal(fsutil.TrimBOM(b), &st) != nil {
+		return viewState{}
 	}
-	return "light"
+	return st
 }
 
-// saveUITheme writes theme, which must be exactly "light" or "dark".
-func saveUITheme(dataDir, theme string) error {
-	if theme != "light" && theme != "dark" {
-		return fmt.Errorf("ui theme %q is not light or dark", theme)
+// known returns v when it is one of words, else the default.
+func known(v string, words []string) string {
+	if slices.Contains(words, v) {
+		return v
+	}
+	return words[0]
+}
+
+// loadThemeChoice returns the saved theme: "dark", "light" or "system".
+func loadThemeChoice(dataDir string) string { return known(loadView(dataDir).UITheme, uiThemes) }
+
+// loadUITheme returns "light" or "dark", for the readers that draw one of the
+// two. "system" reads as dark here: only the page can ask the system.
+func loadUITheme(dataDir string) string {
+	if loadThemeChoice(dataDir) == "light" {
+		return "light"
+	}
+	return "dark"
+}
+
+func loadLook(dataDir string) string      { return known(loadView(dataDir).Look, looks) }
+func loadSceneView(dataDir string) string { return known(loadView(dataDir).SceneView, sceneViews) }
+
+// saveViewWord writes one key and keeps every other key of the file.
+func saveViewWord(dataDir, key, v string, words []string) error {
+	if !slices.Contains(words, v) {
+		return fmt.Errorf("%s %q is not one of %v", key, v, words)
 	}
 	// The file also holds the sections choice (sections_view.go); it stays.
 	return fsutil.UpdateJSON(viewStatePath(dataDir), fsutil.Options{}, func(m map[string]json.RawMessage, _ bool) error {
-		m["ui_theme"] = json.RawMessage(strconv.Quote(theme))
+		m[key] = json.RawMessage(strconv.Quote(v))
 		return nil
 	})
+}
+
+func saveUITheme(dataDir, theme string) error {
+	return saveViewWord(dataDir, "ui_theme", theme, uiThemes)
+}
+func saveLook(dataDir, look string) error { return saveViewWord(dataDir, "look", look, looks) }
+func saveSceneView(dataDir, v string) error {
+	return saveViewWord(dataDir, "scene_view", v, sceneViews)
 }

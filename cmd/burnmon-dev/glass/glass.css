@@ -1,0 +1,101 @@
+/* The new look of BurnMon Dev. look.css gives the parts, this file the places.
+   Classic is untouched: every rule here needs html.look-glass or #glass. */
+#glassScope{display:none}
+html.look-glass #glassScope{display:block}
+html.look-glass{font-size:clamp(13px,13px + (100vw - 1280px)*.0036,24px);--amber:#cfd8e3;--amber2:#dfe7f0;--blu:#8fa6c4;--cyn:#8fa6c4;--mag:#8fa6c4;--mag-dim:#6f86a4;--grn:#8fa6c4;--red:#ff7e78;--yel:#f5bc55;--panel:transparent;--panel2:rgba(150,180,225,.075);--panel3:transparent;--bd:rgba(160,185,220,.16);--bd2:rgba(160,185,220,.45);--txt:#eaf1f8;--strong:#eaf1f8;--dim:#a3b4cb;--mono:"JetBrains Mono",Consolas,monospace}
+html.look-glass[data-theme="light"]{--amber:#1f2a37;--amber2:#1f2a37;--blu:#4f6788;--cyn:#4f6788;--mag:#4f6788;--mag-dim:#6f86a4;--grn:#4f6788;--red:#b3261e;--yel:#7a5200;--panel:transparent;--panel2:rgba(20,50,95,.055);--panel3:transparent;--bd:rgba(20,45,80,.14);--bd2:rgba(20,45,80,.5);--txt:#0a1422;--strong:#0a1422;--dim:#40516a}
+html.look-glass body > header{display:none}
+html.look-glass #cfgNotes{position:fixed;left:16px;right:16px;top:80px;z-index:20}
+html.look-glass #secSettings{background:#0e192b}
+html.look-glass[data-theme="light"] #secSettings{background:#fafcff}
+#glass{position:fixed;inset:0;z-index:10;display:grid;gap:16px;padding:16px 16px 8px}
+#glass [hidden]{display:none!important}
+#glass .g{-webkit-backdrop-filter:none;backdrop-filter:none;min-height:0}
+#glass .gl-top{grid-area:top;display:flex;align-items:center;gap:8px;padding:0 16px;position:relative;z-index:5}
+#glass .gl-menu{position:absolute;right:8px;top:100%;display:flex;flex-direction:column;gap:8px;padding:8px;--ga:.97;z-index:6;max-width:20rem}
+#glass .gl-total{font-size:1.4rem;white-space:nowrap}
+#glass .gl-notice{position:fixed;left:16px;right:16px;top:74px;z-index:19;padding:4px 16px;border-radius:.65rem;background:rgb(var(--gl)/.96);border:1px solid var(--work)}
+#glass .gl-scene{grid-area:scene;display:flex;flex-direction:column;gap:8px;padding:8px;overflow:hidden}
+#glass .gl-views{display:flex;gap:8px;align-items:center}
+#glass .gl-stage{position:relative;flex:1;min-height:0}
+#glass .gl-still,#glass .gl-3d,#glass .gl-labels{position:absolute;inset:0}
+#glass .gl-3d{pointer-events:none}
+#glass .gl-3d canvas{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:auto}
+#glass .gl-labels{pointer-events:none;overflow:hidden}
+#glass .gl-labels .lb{font-size:.8rem;max-width:11rem;overflow:hidden;text-overflow:ellipsis;pointer-events:auto;padding:4px}
+#glass .gl-labels .lb>*{display:block;overflow:hidden;text-overflow:ellipsis}
+#glass .gl-scene.has3d .gl-still{visibility:hidden}
+#glass .gl-lane{display:grid;grid-template-columns:minmax(0,12rem) 6rem minmax(0,1fr);gap:8px;align-items:center;width:100%;border:0;background:none;text-align:left;padding:4px 8px;min-height:28px;border-radius:.5rem}
+#glass .gl-lane[aria-pressed=true]{background:var(--acct)}
+#glass .gl-lane svg{width:100%;height:24px;display:block}
+#glass .gl-lane rect{fill:var(--mut)}
+#glass .gl-crew{display:grid;grid-template-columns:repeat(auto-fill,minmax(13rem,1fr));gap:8px;align-content:start}
+#glass .gl-box{border:1px solid var(--line2);border-radius:.75rem;padding:8px;display:grid;gap:4px;align-content:start}
+#glass .gl-box .st{flex:none}
+#glass .gl-box button{display:flex;gap:8px;align-items:center;border:0;background:none;text-align:left;padding:0;min-height:28px}
+#glass .gl-empty{display:grid;place-content:center;gap:8px;height:100%;text-align:center}
+#glass .gl-nums{grid-area:nums;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:8px 0;align-items:center}
+#glass .gl-nums>div{display:grid;padding:0 16px;border-left:1px solid var(--line);overflow:hidden}
+#glass .gl-nums>div:first-child{border:0}
+#glass .gl-nums .s{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#glass .gl-nums .num{white-space:nowrap}
+#glass .num.nm{font-size:1rem;color:var(--mut);font-weight:500}
+#glass .need{color:var(--need)}#glass .work{color:var(--work)}#glass .done{color:var(--done)}
+#glass .gl-card{grid-area:card;display:flex;flex-direction:column;gap:8px;overflow:auto}
+#glass .gl-card h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:none}
+#glass .gl-card p{margin:0}
+#glass .gl-list{grid-area:list;padding:8px}
+#glass .gl-row{display:grid;grid-template-columns:6.6rem minmax(0,1.5fr) 7.2rem minmax(0,1fr) 5rem;gap:8px;align-items:center;width:100%;min-height:28px;text-align:left;border:1px solid transparent;background:none;border-radius:.6rem;padding:0 8px}
+#glass .gl-row:hover{background:var(--in)}
+#glass .gl-row[aria-pressed=true]{background:var(--acct);border-color:var(--acc)}
+#glass .gl-row>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#glass .gl-head{display:flex;gap:8px;padding:0 8px 4px}
+#glass .gl-bench{grid-area:bench;display:flex;flex-direction:column;gap:8px;padding:8px;overflow:hidden}
+#glass .gl-tabs{flex-wrap:wrap;flex:none}
+#glass .gl-benchbody{flex:1;min-height:0}
+#glass .gl-foot{grid-area:foot;display:flex;gap:24px;white-space:nowrap;overflow:hidden;align-items:center}
+#glass .ctlprev,#glass .ctlres{display:block}
+#glass code.ctlcmd{display:block;overflow-wrap:anywhere}
+
+/* The old panels inside the bench: plain blocks, one tab's group at a time. */
+#glass #pageScroll{display:block;height:auto;overflow:visible;flex:none}
+#glass #pageScroll :is(#secHost,#legacy,main,.zone,.zonebody,#secPanels,.secrow1,.splitrow,.sysbottom){display:block;height:auto;min-height:0;max-height:none;overflow:visible;width:auto;flex:none}
+#glass #pageScroll :is(.zonelabel,#secNotice){display:none}
+#glass #pageScroll :is(#secHost,#legacy,main,.zone,.zonebody,#secPanels,.secrow1){border:0;padding:0;margin:0;background:none}
+#glass #pageScroll .panel{max-height:none!important;height:auto;margin:0 0 8px;flex:none!important}
+#glass #pageScroll .burnchart{height:12rem!important;display:flex;flex-direction:column}
+#glass #pageScroll .histwrap{height:14rem!important;display:flex;flex-direction:column}
+#glass #pageScroll .seclist{max-height:18rem}
+#glass #pageScroll [data-part="sessions_list"],#glass #pageScroll [data-part="agents_map"]{display:none}
+#glass[data-tab="now"] #pageScroll [data-part]:not([data-part="system"]),
+#glass[data-tab="waits"] #pageScroll [data-part]:not([data-part="waits"]):not([data-part="outcomes"]):not([data-part="git"]),
+#glass[data-tab="burn"] #pageScroll [data-part]:not([data-part="burn"]):not([data-part="burn_30min"]),
+#glass[data-tab="tools"] #pageScroll [data-part]:not([data-part="vendor_strip"]),
+#glass[data-tab="activity"] #pageScroll [data-part]:not([data-part="activity"]):not([data-part="heatmap"]),
+#glass[data-tab="turns"] #pageScroll [data-part]:not([data-part="turn_ticker"]),
+#glass[data-tab="programs"] #pageScroll [data-part]:not([data-part="process_groups"]):not([data-part="processes"]),
+#glass[data-tab="todo"] #pageScroll [data-part]:not([data-part="todo"]),
+#glass[data-tab="sessions"] #pageScroll [data-part],
+#glass[data-tab="card"] #pageScroll [data-part]{display:none!important}
+#glass:not([data-tab="now"]) .gl-laptop{display:none}
+
+/* Four layouts, chosen by the window size (data-size). */
+#glass[data-size="tall"]{grid-template:56px minmax(0,528fr) 88px 200px minmax(0,304fr) minmax(0,592fr) 24px / minmax(0,1fr);grid-template-areas:"top" "scene" "nums" "card" "list" "bench" "foot"}
+#glass[data-size="mid1"]{grid-template:56px 480px 88px 200px minmax(0,1fr) 24px / minmax(0,835fr) minmax(0,557fr);grid-template-areas:"top top" "scene scene" "nums nums" "card bench" "list bench" "foot foot"}
+#glass[data-size="mid2"]{grid-template:56px 200px minmax(0,224fr) 72px minmax(0,218fr) 24px / minmax(0,835fr) minmax(0,557fr);grid-template-areas:"top top" "scene card" "scene bench" "nums bench" "list bench" "foot foot"}
+#glass[data-size="low"]{grid-template:48px 160px minmax(0,1fr) / minmax(0,604fr) minmax(0,396fr);grid-template-areas:"top top" "scene card" "scene bench";gap:8px;padding:8px}
+#glass[data-size="narrow"]{grid-template:auto minmax(0,1fr) minmax(0,1fr) / minmax(0,1fr);grid-template-areas:"top" "scene" "bench";gap:8px;padding:8px}
+#glass[data-size="low"] :is(.gl-foot,.logo),#glass[data-size="narrow"] :is(.gl-foot,.gl-nums){display:none}
+#glass[data-size="narrow"] .gl-top{flex-wrap:wrap}
+#glass[data-size="low"] .gl-top .gl-nums{display:flex;background:none;border:0;box-shadow:none;padding:0;order:-1}
+#glass[data-size="low"] .gl-nums>div{padding:0 8px}
+#glass[data-size="low"] .gl-nums .num{font-size:1.1rem}
+#glass[data-size="low"] .gl-nums .s{font-size:.72rem;max-width:6rem}
+#glass[data-size="low"] :is(.gl-apps button,.gl-top .btn){padding:4px 8px}
+#glass[data-size="low"] .gl-total{display:none}
+#glass[data-size="low"] .gl-card h1{font-size:1.1rem}
+#glass .gl-benchbody :is(.gl-card,.gl-list){background:none;border:0;box-shadow:none}
+#glass:is([data-size="low"],[data-size="narrow"]) .gl-row{grid-template-columns:6rem minmax(0,1fr) 4rem}
+#glass:is([data-size="low"],[data-size="narrow"]) .gl-row>:is(:nth-child(3),:nth-child(4)){display:none}
+#glass[data-size="low"] .gl-tabs button{padding:2px 6px;font-size:.8rem;min-height:28px}
+#glass[data-size="low"] .gl-card{padding:8px;gap:4px}

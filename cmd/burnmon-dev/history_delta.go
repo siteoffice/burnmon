@@ -26,6 +26,10 @@ type snapshotCursor struct {
 	// Stages is true while the Station is open: only then does the tick
 	// read the latest tool calls and fill each session's stage.
 	Stages bool `json:"stages"`
+	// Glass is true while the page shows the new look: the tick then fills the
+	// lanes and the titles of the sessions TitlesFor names.
+	Glass     bool       `json:"glass"`
+	TitlesFor []titleRef `json:"titles_for"`
 }
 
 // sysHistSince returns the part of buf the page still needs. full is true

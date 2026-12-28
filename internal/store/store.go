@@ -5,6 +5,7 @@ package store
 
 import (
 	"database/sql"
+	"errors"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -1713,4 +1714,17 @@ func (s *Store) PurgePullCopies(projectDir string) (events, toolCalls, cursors i
 		return 0, 0, 0, err
 	}
 	return events, toolCalls, cursors, nil
+}
+
+// FirstTitle returns the first non-empty title of a session, "" when it has
+// none. The title is the user's cleaned first message, so it stays on this
+// computer.
+func (s *Store) FirstTitle(vendor, sessionID string) (string, error) {
+	var t string
+	err := s.readDB.QueryRow(`SELECT title FROM events WHERE vendor = ? AND session_id = ? AND title <> '' ORDER BY at LIMIT 1`,
+		vendor, sessionID).Scan(&t)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return t, err
 }

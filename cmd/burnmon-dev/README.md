@@ -61,6 +61,27 @@ amd64 zip, signing and notarizing.
 
 ## 4. Use
 
+### The two looks
+
+BurnMon Dev has two looks. **Glass** is the default. **Classic** is the screen described in the rest of
+this section. Change it under Settings, tab Layout, row Look; it works at once. Both read the same numbers.
+
+In Glass the top bar switches to BurnMon or Herdr, a strip gives tokens a minute, who needs you, who works
+and the 5 hour limit, and a card shows the chosen session. Stop works as in Classic, with its preview.
+A number without a source reads "not measured".
+
+| Key in Glass | What it does |
+|---|---|
+| L | Lanes: one lane per session, its last 30 minutes |
+| M | Crew: one box per project. Press M again for the full agent map |
+| P, O, I | The Station, over the whole window |
+| T | Station theme |
+| Esc | One step back |
+
+The session titles (your first message, cleaned) are shown on screen only. They are not written to
+`snapshot.json` or to an export.
+
+
 Double-click `burnmon-dev.exe`. The first launch opens an ordinary 1280x860 window, centered. After that
 its size, position, maximized state and monitor are remembered, and restored if that monitor still exists.
 Open Settings (the gear) first: the section sizes live there (section 5).

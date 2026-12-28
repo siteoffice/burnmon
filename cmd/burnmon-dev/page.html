@@ -675,6 +675,7 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px; height:auto !important}
 </style>
 <style id="bm-uistyle">/*BM_UISTYLE*/</style>
 <style id="bm-skin"></style>
+<!--BM_GLASS_CSS-->
 <script>/*BM_STATEWORDS*/
 function stateWord(s){ return (typeof BM_STATE_WORDS === 'object' && BM_STATE_WORDS[s]) || s; }
 function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase() + w.slice(1); }
@@ -827,6 +828,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     <button type="button" role="tab" id="gtab_history" data-gear-tab="history" aria-selected="false" aria-controls="gpanel_history">History<i class="gdot"></i></button>
   </div>
   <div class="gearpanel on" role="tabpanel" id="gpanel_layout" data-gear-panel="layout">
+  <!--look-row--><div class="setrow" id="secLook">Look <button type="button" class="setbtn" data-look="glass" aria-pressed="false">Glass</button> <button type="button" class="setbtn" data-look="classic" aria-pressed="false">Classic</button><div class="sechint">Works at once. Percent sizes and Overall scrollbar are used by Classic only.</div></div><!--/look-row-->
   <div id="secSizes">
     <div class="sechint">Saved in burnmon-dev-view.json, next to burnmon.json.</div>
     <div class="sechint">Tick what each mode shows. A section is a percent of the window height, a pane a percent of its section. An empty box shares what is left. Nothing is saved until you press Save layout.</div>
@@ -981,6 +983,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
   </div>
 </div>
 <!--BM_STATION-->
+<!--BM_GLASS-->
 <script>
 (function(){
   // HARNESS_HUE (no-scroll patch section 2) is the one fixed categorical
@@ -1031,7 +1034,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
   Object.keys(HARNESS_HUE).forEach(function(k){ LIGHT_OF_HUE[HARNESS_HUE[k]] = HARNESS_HUE_LIGHT[k]; });
   function isLightTheme(){ return document.documentElement.getAttribute('data-theme') === 'light'; }
   function themed(hex){ return isLightTheme() ? (LIGHT_OF_HUE[hex] || hex) : hex; }
-  function agentColor(agent){ return themed(AGENT_COLOR[agent] || HARNESS_HUE.other); }
+  function agentColor(agent){ if(isGlass()) return glassInk(); return themed(AGENT_COLOR[agent] || HARNESS_HUE.other); }
 
   // hexToHSL/hslToHex (WS2 follow-up, 2026-09-28): shared hex<->HSL math,
   // used by sessionColor below to hold a vendor's own hue and saturation
@@ -1108,7 +1111,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     'burnmon-dev-webview2': HARNESS_HUE.burnmonDev,
     'node': HARNESS_HUE.other
   };
-  function harnessColor(h){ return themed(HARNESS_COLOR[h] || HARNESS_HUE.other); }
+  function harnessColor(h){ if(isGlass()) return glassInk(); return themed(HARNESS_COLOR[h] || HARNESS_HUE.other); }
 
   // sessionColor (WS2 follow-up, 2026-09-28, supersedes the 2026-09-24
   // "distinct colours per session" decision): a session's colour is now its
@@ -1223,6 +1226,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
   // (same vendor hue and shade slot, darkened) in the light one. The Station
   // keeps its own scene colours and is fed sessionColorDark.
   function sessionColor(sid, agent){
+    if(isGlass()) return glassInk();
     var dark = sessionColorDark(sid, agent);
     if(!isLightTheme()) return dark;
     var info = sessionShadeInfo[sid];
@@ -2315,7 +2319,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     if(line){ line.textContent = st.line; line.title = st.line; }
     gearSync(document.getElementById('secSkinFollow'), st.follow ? '1' : '0');
     skinOn = !!st.applied;
-    var light = st.applied ? !!st.light : !!st.own_light;
+    var light = st.applied ? !!st.light : (st.own_system ? matchMedia('(prefers-color-scheme: light)').matches : !!st.own_light);
     if(el.textContent === css && isLightTheme() === light) return;
     el.textContent = css;
     applyTheme(light, false);
@@ -2490,30 +2494,30 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     el.title = ok ? w.tip : secNoSnap();
   }
 
-  function renderHeaderBurn(snap){
+  // burnRate is the one rate of the last 5 minutes, per minute, for both looks.
+  function burnRate(snap){
     var chart = snap.chart || [];
     var bucketSeconds = snap.bucket_seconds || 60;
     var recent = recentBuckets(chart, 300, bucketSeconds);
     var minutes = recent.length * bucketSeconds / 60;
-
-    var rateEl = document.getElementById('hdrBurnRate');
-    if(rateEl){
-      var cost = recent.reduce(function(sum, b){ return sum + (b.cost || 0); }, 0);
-      rateEl.textContent = fmtCost(minutes > 0 ? cost / minutes : 0);
-    }
-
-    var tokMinEl = document.getElementById('hdrTokMin');
-    if(tokMinEl){
-      var tokens = 0;
-      recent.forEach(function(bucket){
-        var bySession = bucket.by_session || {};
-        Object.keys(bySession).forEach(function(sid){
-          var c = bySession[sid];
-          tokens += (c.fresh || 0) + (c.cache_write || 0) + (c.cache_read || 0) + (c.output || 0);
-        });
+    var cost = recent.reduce(function(sum, b){ return sum + (b.cost || 0); }, 0);
+    var tokens = 0;
+    recent.forEach(function(bucket){
+      var bySession = bucket.by_session || {};
+      Object.keys(bySession).forEach(function(sid){
+        var c = bySession[sid];
+        tokens += (c.fresh || 0) + (c.cache_write || 0) + (c.cache_read || 0) + (c.output || 0);
       });
-      tokMinEl.textContent = fmtTokens(minutes > 0 ? tokens / minutes : 0);
-    }
+    });
+    return { cost: cost, tokens: tokens, minutes: minutes };
+  }
+
+  function renderHeaderBurn(snap){
+    var rate = burnRate(snap), cost = rate.cost, minutes = rate.minutes;
+    var rateEl = document.getElementById('hdrBurnRate');
+    if(rateEl) rateEl.textContent = fmtCost(minutes > 0 ? cost / minutes : 0);
+    var tokMinEl = document.getElementById('hdrTokMin');
+    if(tokMinEl) tokMinEl.textContent = fmtTokens(minutes > 0 ? rate.tokens / minutes : 0);
   }
 
   // renderBurnPanels (section 5): the burn zone's per-tick render, fed
@@ -3355,6 +3359,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     renderHarnessHeatmap(lastProcessGroupsHistory, snap.now, (snap.burn && snap.burn.turns) || []); paintMark('harnessHeatmap');
     renderTodoPanel(snap.todo, snap.todo_tasks); paintMark('todo');
     applyPanelFit();
+    glassTick(snap);
     paintMark('tickEnd');
   }
 
@@ -3429,7 +3434,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     var mySeq = ++tickSeq;
     var startedAt = performance.now();
     tickInFlightSince = startedAt;
-    return window.bdevSnapshotNow({ sys_since: ringNewestMs(sysRing), groups_since: ringNewestMs(groupsRing), stages: !!stationMode && !document.hidden }).then(function(snap){
+    return window.bdevSnapshotNow({ sys_since: ringNewestMs(sysRing), groups_since: ringNewestMs(groupsRing), stages: !!stationMode && !document.hidden, glass: isGlass(), titles_for: glassTitlesFor() }).then(function(snap){
       if(mySeq === tickSeq) tickInFlight = false;
       if(mySeq === abandonedSeq) abandonedSeq = 0;
       perfWin.rts.push(performance.now() - startedAt);
@@ -4098,6 +4103,8 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     return Math.ceil(m.chrome + Math.max(0, need));
   }
   function applyPanelFit(){
+    // Glass lays the old panels out itself: undo the sizes of Classic and stop.
+    if(isGlass()){ if(pctWholeObs) pctWholeObs.disconnect(); pctWholeReset(); pctFoldReset(); pctUndo(); return; }
     var sp = stationPanel; if(sp) stationPeek(true);
     // A pass changes list and page heights; each goes back where the user scrolled it.
     var tops = secListTops();
@@ -4524,7 +4531,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
       'target ' + p.label + ', press Confirm again within 5 s';
   }
   function ctlFill(){
-    Array.prototype.forEach.call(document.querySelectorAll('#secPanels [data-ctlfill]'), function(el){
+    Array.prototype.forEach.call(document.querySelectorAll('#secPanels [data-ctlfill], #glass [data-ctlfill]'), function(el){
       var key = el.getAttribute('data-ctlid') || (el.parentNode && el.parentNode.getAttribute('data-ctlid')), f = el.getAttribute('data-ctlfill');
       var p = ctlPending[key], r = ctlResult[key];
       if(f === 'cmd' && p) el.textContent = p.command;
@@ -4979,6 +4986,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     secApplyParts();
     secFit();
     secListRestore(tops);
+    glassRender();
   }
   // The render keeps the Waits list where it was, so the header the user just
   // used can sit outside the list's visible part; it is scrolled into view
@@ -6021,6 +6029,13 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
   setInterval(secPoll, 5000);
   setInterval(secStampPoll, 1000);
   setupExportButton();
+  // The page without the new look: glass.js replaces these five when it is put in below.
+  function isGlass(){ return false; }
+  function glassInk(){ return ''; }
+  function glassTick(){}
+  function glassRender(){}
+  function glassTitlesFor(){ return []; }
+/*BM_GLASS_JS*/
 })();
 </script>
 </body>

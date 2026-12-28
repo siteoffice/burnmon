@@ -12,6 +12,8 @@ import (
 type skinReply struct {
 	uistyle.SkinState
 	OwnLight bool `json:"own_light"`
+	// OwnSystem is true when the saved theme is "system".
+	OwnSystem bool `json:"own_system"`
 }
 
 // skinNow reads the ZND skin for BurnMon Dev: znd.json next to the exe or in the data folder
@@ -24,7 +26,7 @@ var skinNow = func() uistyle.SkinState {
 
 // skinFor is the bdevSkin handler.
 func skinFor(setDir string) skinReply {
-	return skinReply{SkinState: skinNow(), OwnLight: loadUITheme(setDir) == "light"}
+	return skinReply{SkinState: skinNow(), OwnLight: loadUITheme(setDir) == "light", OwnSystem: loadThemeChoice(setDir) == "system"}
 }
 
 // setSkinFollow is the bdevSetSkinFollow handler: it writes the app's own follow key of znd.json.

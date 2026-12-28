@@ -37,4 +37,9 @@ var devBindingNames = []string{
 	"bdevBurnReport",
 	"bdevHistoryInfo",
 	"bdevTodoLogin",
+	"bdevSetLook",
+	"bdevSetSceneView",
+	"bdevLookAssets",
+	"bdevApps",
+	"bdevOpenApp",
 }
