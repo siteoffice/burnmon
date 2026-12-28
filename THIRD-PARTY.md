@@ -25,6 +25,17 @@ or in the Herdr app install folder on this laptop. No web page was read.
 | Kenney Factory Kit 3.0 (sprites) | Screen and crate pictures of the scene site, cut out of the atlas of BurnMon Dev by tools/station_atlas/draw_scene_site.py | herdr-app/scenes/site | kenney.nl asset download | CC0 | 2026-12-06, KENNEY_FACTORY_KIT_LICENSE.txt in tools/station_atlas |
 | Kenney Car Kit 3.1 (sprites) | Cone picture of the scene site, cut out of the atlas of BurnMon Dev by tools/station_atlas/draw_scene_site.py | herdr-app/scenes/site | kenney.nl asset download | CC0 | 2026-12-06, KENNEY_CAR_KIT_LICENSE.txt in tools/station_atlas |
 
+## Copied into the repo
+
+These parts are copied into `internal/look`, unchanged, because a page loads nothing from the
+internet. Each licence text is in `internal/look/licenses` and is built into the program.
+
+| Tool | What it does for us | Used by | Installed from | Licence | Read on |
+|---|---|---|---|---|---|
+| three.js 0.128.0 | Draws the 3D scenes; `build/three.min.js` | internal/look | npm package three, fixed version | MIT | 2026-12-28, LICENSE file of the npm package |
+| IBM Plex Sans | Text font; Latin woff2 files, weights 400, 500 and 600 | internal/look | npm package @fontsource/ibm-plex-sans 6.0.1 | SIL Open Font License 1.1 | 2026-12-28, LICENSE file of the npm package |
+| JetBrains Mono | Number and code font; Latin woff2 files, weights 400, 500 and 600 | internal/look | npm package @fontsource/jetbrains-mono 6.0.1 | SIL Open Font License 1.1 | 2026-12-28, LICENSE file of the npm package |
+
 ## Skills from elsewhere
 
 Public skills that a ZND part uses. None today. The table stays, so the first one has a place.
