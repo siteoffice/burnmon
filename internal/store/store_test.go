@@ -3,7 +3,6 @@ package store
 import (
 	"database/sql"
 	"net/url"
-	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -511,27 +510,6 @@ func rawEventKeys(t *testing.T, path string) (map[string]bool, int) {
 	return keys, len(keys)
 }
 
-// TestMigrateRealV01Store is S1's own acceptance test: snapshot the real store
-// of this machine (DefaultPath) into a temp dir, and when it is a v0.1 store
-// (an events table and no schema_version table) run it to head through Open
-// and check every one of its events survived with identical (vendor,
-// session_id, request_id) ids and that schema_version reads the head version.
-// The snapshot goes through SQLite (snapshotStore), so rows still in the -wal
-// file of a running app are in it. Skips (does not fail) when the machine has
-// no store, when it cannot be read, or when it is not a v0.1 store (any store
-// made by v0.2 or later), since none of these says anything about whether the
-// migration code is correct.
-func TestMigrateRealV01Store(t *testing.T) {
-	real, err := DefaultPath()
-	if err != nil {
-		t.Skip("no default store path resolvable on this platform")
-	}
-	if _, err := os.Stat(real); err != nil {
-		t.Skipf("no real store at %s to migrate: %v", real, err)
-	}
-	checkV01Migration(t, real, false)
-}
-
 // TestMigrateV01StoreHeldOpenInWAL makes a v0.1 store the way a running app
 // leaves one: WAL mode, a connection still open and no checkpoint, so its
 // tables sit in the -wal file and the main file holds only its first page.
@@ -567,10 +545,10 @@ VALUES ('anthropic', 'claude-code', 'cli', 's1', ?, '2026-09-01T10:00:00Z', 'cla
 	if err := tx.Commit(); err != nil {
 		t.Fatal(err)
 	}
-	checkV01Migration(t, src, true)
+	checkV01Migration(t, src)
 }
 
-// TestNotV01Reason pins when the real-store check skips: a file with no events
+// TestNotV01Reason pins what checkV01Migration refuses: a file with no events
 // table (a store that is new or not read whole), and a store that already has
 // schema_version (made by v0.2 or later), are not v0.1 stores.
 func TestNotV01Reason(t *testing.T) {
@@ -620,29 +598,22 @@ func TestNotV01Reason(t *testing.T) {
 	}
 }
 
-// checkV01Migration snapshots the store at src into a temp dir, runs the copy
-// to head through Open, and checks every event survived with the same ids.
-// With mustRun a failed snapshot or a store that is not v0.1 fails the test:
-// t.Skipf ends the test at once, so a caller cannot turn a skip into a failure
-// after the call.
-func checkV01Migration(t *testing.T, src string, mustRun bool) {
+// checkV01Migration snapshots the v0.1 store at src into a temp dir, runs the
+// copy to head through Open, and checks every event survived with the same ids.
+func checkV01Migration(t *testing.T, src string) {
 	t.Helper()
-	stop := t.Skipf
-	if mustRun {
-		stop = t.Fatalf
-	}
 	dir := t.TempDir()
 	dst := filepath.Join(dir, "burnmon.db")
 	if err := snapshotStore(src, dst); err != nil {
-		stop("could not snapshot the store at %s (likely locked by a running app): %v", src, err)
+		t.Fatalf("could not snapshot the store at %s: %v", src, err)
 	}
 	if why := notV01Reason(t, dst); why != "" {
-		stop("the store at %s is not a v0.1 store: %s", src, why)
+		t.Fatalf("the store at %s is not a v0.1 store: %s", src, why)
 	}
 
 	wantKeys, wantCount := rawEventKeys(t, dst)
 	if wantCount == 0 {
-		t.Skip("real store has no events to check")
+		t.Fatal("the v0.1 store has no events to check")
 	}
 
 	st, err := Open(dst)

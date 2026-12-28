@@ -18,6 +18,7 @@ permissions:
 jobs:
   macos:
     runs-on: macos-latest
+    timeout-minutes: 45
     env:
       CGO_ENABLED: "1"
       BURNMON_NO_BROWSER: "1"

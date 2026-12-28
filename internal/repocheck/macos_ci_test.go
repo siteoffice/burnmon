@@ -21,6 +21,8 @@ func TestMacOSWorkflow(t *testing.T) {
 	text := readLF(t, "../../.github/workflows/macos.yml")
 	for _, want := range []string{
 		"runs-on: macos-latest",
+		// A hung run ends here and not at the 6 hour limit of GitHub.
+		"timeout-minutes: 45",
 		`CGO_ENABLED: "1"`,
 		"go build -o dist/burnmon ./cmd/burnmon",
 		"go build -o dist/burnmon-dev ./cmd/burnmon-dev",
