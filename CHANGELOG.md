@@ -23,7 +23,8 @@ Releases up to `v0.6.0` are described on the GitHub releases page.
 - BurnMon Dev holds F11 only while its window is in front. Other programs get the key again when it loses the focus,
   is minimised or closes.
 - A second start of BurnMon or BurnMon Dev brings the window back, also when it was minimised.
-- The To Do panel of BurnMon Dev names `burnmon-dev.json`, and the History tab of the gear no longer says "Saved".
+- The To Do panel of BurnMon Dev names `burnmon-dev.json`, and the History tab of the gear has no Save and
+  Discard any more, because it never kept its fields. Export refuses a date that is not YYYY-MM-DD.
 - Copilot CLI shows every call of a session, not only one. Nothing is removed at the update. The old one-row session
   stays until BurnMon or BurnMon Dev has read its calls, and is replaced in the same step. A session that Copilot
   itself removed keeps its old row.

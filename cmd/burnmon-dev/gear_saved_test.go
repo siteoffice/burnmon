@@ -11,9 +11,8 @@ import (
 	"burnmon/internal/testexec"
 )
 
-// The History tab of the gear does not say "Saved": its fields are not stored.
-// The other tabs still do.
-func TestHistoryTabDoesNotClaimSaved(t *testing.T) {
+// A tab that was just saved says "Saved"; a tab with nothing to say says so.
+func TestGearSaysSaved(t *testing.T) {
 	node, err := exec.LookPath("node")
 	if err != nil {
 		t.Skip("node is not installed")
@@ -29,7 +28,7 @@ func TestHistoryTabDoesNotClaimSaved(t *testing.T) {
 		t.Fatal("page.html lacks gearRender")
 	}
 	js := `var state = {};
-var gearBusy = {}, gearFail = {}, gearFlash = {history:true, lamp:true};
+var gearBusy = {}, gearFail = {}, gearFlash = {lamp:true};
 function gearChanges(){ return []; }
 function gearReportHeld(){}
 var document = {querySelector:function(sel){
@@ -37,13 +36,13 @@ var document = {querySelector:function(sel){
   return m ? (state[m[1]] = {}) : null;
 }};
 ` + page[from:to] + `
-gearRender('history'); gearRender('lamp');
-console.log(state.history.textContent + '|' + state.lamp.textContent);`
+gearRender('controls'); gearRender('lamp');
+console.log(state.controls.textContent + '|' + state.lamp.textContent);`
 	out, err := testexec.Command(node, "-e", js).CombinedOutput()
 	if err != nil {
 		t.Fatalf("node: %v\n%s", err, out)
 	}
 	if got := strings.TrimSpace(string(out)); got != "No changes|Saved" {
-		t.Errorf("history|lamp = %q, want No changes|Saved", got)
+		t.Errorf("controls|lamp = %q, want No changes|Saved", got)
 	}
 }

@@ -897,12 +897,12 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
   <div id="histAdmin">
     <h4>History</h4>
     <div class="sechint" id="hist_keep"></div>
-    <div class="sechint">Fields wait for Save history settings. The acts below act at once, after a second press on Confirm.</div>
-    <div class="histrow"><label>Folder (absolute path) <input id="hist_dir" class="setin" type="text" style="width:260px"></label></div>
+    <div class="sechint">The fields are not kept. The acts below act at once, after a second press on Confirm.</div>
+    <div class="histrow"><label>Folder (absolute path) <input id="hist_dir" class="setin" type="text" style="width:260px" data-gear-act></label></div>
     <div class="histrow">
-      <label>Since <input id="hist_since" class="setin" type="text" placeholder="YYYY-MM-DD" style="width:96px"></label>
-      <label>Until <input id="hist_until" class="setin" type="text" placeholder="YYYY-MM-DD" style="width:96px"></label>
-      <label>Label <input id="hist_label" class="setin" type="text" value="dev-1" style="width:70px"></label>
+      <label>Since <input id="hist_since" class="setin" type="text" placeholder="YYYY-MM-DD" style="width:96px" data-gear-act></label>
+      <label>Until <input id="hist_until" class="setin" type="text" placeholder="YYYY-MM-DD" style="width:96px" data-gear-act></label>
+      <label>Label <input id="hist_label" class="setin" type="text" value="dev-1" style="width:70px" data-gear-act></label>
     </div>
     <div class="histrow" id="hist_owners"></div>
     <h4>Acts</h4>
@@ -925,7 +925,6 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     </div>
     <div class="sechint" id="hist_burn_result" style="word-break:break-all"></div>
   </div>
-  <div class="gearsave"><span class="gstate sechint" data-gear-state="history">No changes</span><button type="button" class="setbtn" data-gear-discard="history" aria-disabled="true">Discard</button><button type="button" class="setbtn primary" data-gear-save="history" aria-disabled="true">Save history settings</button></div>
   </div>
   <div id="gearCloseCheck" class="gearcheck" role="alert" hidden>
     <div id="gearCloseText"></div>
@@ -5045,8 +5044,8 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
   // Nothing a control does writes a setting. Each control remembers the saved value it was
   // given (el.__gs); a control whose value differs is a change of its tab. A poll moves a
   // control that nobody changed and leaves one that was changed. Save writes the changes of
-  // its tab, Discard puts every control of the tab back. The acts of the History tab carry
-  // data-gear-act and are not changes.
+  // its tab, Discard puts every control of the tab back. The History tab stores nothing: it has
+  // no Save, and its acts and fields carry data-gear-act, so none of them is a change.
   var GEAR_TABS = ['layout', 'controls', 'lamp', 'history'];
   var GEAR_TAB_NAME = { layout:'Layout', controls:'Controls', lamp:'Lamp', history:'History' };
   var gearTab = 'layout', gearFlash = {}, gearFlashTimer = {}, gearBusy = {}, gearFail = {}, gearCloseTab = '';
@@ -5094,8 +5093,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     if(gearFail[tab]){ text = 'Not saved: ' + gearFail[tab]; cls = 'bad'; }
     else if(why){ text = why; cls = 'bad'; }
     else if(n){ text = n + (n === 1 ? ' change' : ' changes') + ' not saved' + (tab === 'lamp' ? ' (preview on the lamp)' : ''); cls = 'warn'; }
-    // The History fields are not stored (localStorage fails in this page), so that tab claims nothing.
-    else if(gearFlash[tab] && tab !== 'history'){ text = 'Saved'; cls = 'ok'; }
+    else if(gearFlash[tab]){ text = 'Saved'; cls = 'ok'; }
     var st = document.querySelector('[data-gear-state="' + tab + '"]');
     if(st){ st.textContent = text; st.title = text; st.className = 'gstate sechint' + (cls ? ' ' + cls : ''); }
     var sv = document.querySelector('[data-gear-save="' + tab + '"]'), dc = document.querySelector('[data-gear-discard="' + tab + '"]');
@@ -5194,7 +5192,6 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     }
     secRender();
   }
-  var GEAR_HIST_FIELDS = ['hist_dir', 'hist_since', 'hist_until', 'hist_label'];
   var GEAR_SAVE = {
     layout: function(){
       var c = gearCollectLayout();
@@ -5225,12 +5222,6 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
         chain = chain.then(function(){ return gearCall('bdevSetLamp', LAMP_GEAR[id][0], gearLampValue(el)); });
       });
       return chain.then(function(){ return gearCall('bdevPreviewLamp', {}); });
-    },
-    history: function(){
-      var o = {};
-      GEAR_HIST_FIELDS.forEach(function(id){ o[id] = histEl(id).value; });
-      try{ window.localStorage.setItem('bdev_hist_fields', JSON.stringify(o)); }catch(e3){}
-      return Promise.resolve();
     }
   };
   function gearSave(tab){
@@ -5239,11 +5230,11 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     gearBusy[tab] = true;
     gearFail[tab] = '';
     gearRender(tab);
-    var write = secFrozen && tab !== 'history' ? Promise.resolve() : GEAR_SAVE[tab]();
+    var write = secFrozen ? Promise.resolve() : GEAR_SAVE[tab]();
     return write.then(function(){
       // The write went through: what is on screen is now the saved value.
       gearControls(tab).forEach(function(el){ el.__gs = gearVal(el); });
-      if(secFrozen && tab !== 'history') gearApplyFrozen(tab);
+      if(secFrozen) gearApplyFrozen(tab);
       secLastJSON = 'x';
       return secFrozen ? null : secPoll();
     }).then(function(){
@@ -5322,17 +5313,6 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
   });
   secSettingsEl.addEventListener('input', gearOnEdit);
   secSettingsEl.addEventListener('change', gearOnEdit);
-  // The History fields start from what Save history settings kept; the folder default is not a change.
-  (function(){
-    var o = {};
-    try{ o = JSON.parse(window.localStorage.getItem('bdev_hist_fields') || '{}') || {}; }catch(e7){}
-    GEAR_HIST_FIELDS.forEach(function(id){
-      var el = histEl(id);
-      if(!el) return;
-      if(typeof o[id] === 'string') el.value = o[id];
-      el.__gs = gearVal(el);
-    });
-  })();
   // The gear's one table (2026-11-15 first look, tabs 2026-12-01): a row per section, bold on a
   // band, with its tick and percent per mode and its pane total; below it, indented,
   // a row per pane (percent) and per part (tick). A pane of one part is one row
@@ -5550,6 +5530,9 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
   histEl('hist_export').addEventListener('click', function(){
     var owners = [], boxes = histEl('hist_owners').querySelectorAll('input[type=checkbox]');
     for(var i = 0; i < boxes.length; i++){ if(boxes[i].checked) owners.push(boxes[i].value); }
+    // A bad date would filter without saying so.
+    var why = gearWhy('history');
+    if(why){ histEl('hist_export_result').textContent = 'Export failed: ' + why; return; }
     histEl('hist_export').disabled = true;
     histEl('hist_export_result').textContent = 'Exporting...';
     window.bdevExportHistory({ dir: histEl('hist_dir').value.trim(), since: histEl('hist_since').value.trim(),
@@ -5574,7 +5557,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     window.bdevHistoryInfo().then(function(info){
       histEl('hist_keep').textContent = 'Keep history: ' + (info.keep_history ? 'on' : 'off') + ' (keep_history in burnmon.json)';
       var dir = histEl('hist_dir');
-      if(!dir.value){ dir.value = info.export_dir || ''; dir.__gs = dir.value; }
+      if(!dir.value) dir.value = info.export_dir || '';
       var box = histEl('hist_owners'), owners = info.owners || [];
       if(box.getAttribute('data-n') === String(owners.length)) return;
       box.textContent = '';
