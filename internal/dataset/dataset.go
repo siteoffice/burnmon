@@ -726,8 +726,15 @@ func (c *Cache) Collect(cfg *pricing.Config, opts CollectOpts, progress func(don
 		c.RootsByAdapter["extra"] = cfg.ExtraSources
 	}
 	c.rootsMu.Unlock()
+	// A folder that cannot be opened now (a drive or share that is offline)
+	// says nothing about its files, so their rows stay below.
+	var offline []string
 	for _, dir := range cfg.ExtraSources {
-		if _, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
+		_, err := os.Stat(dir)
+		if err != nil {
+			offline = append(offline, dir)
+		}
+		if errors.Is(err, fs.ErrNotExist) {
 			if _, named := c.missingNamed.LoadOrStore(dir, true); !named {
 				log.Println("extra_sources folder does not exist:", dir)
 			}
@@ -783,7 +790,7 @@ func (c *Cache) Collect(cfg *pricing.Config, opts CollectOpts, progress func(don
 	// forgotten, so a restored file is re-read from byte 0 and the upsert keys
 	// keep its totals unchanged. Without it the events go too, so the session
 	// stops contributing to every future report, as v0.0.1's gob cache pruned
-	// on every save.
+	// on every save. A file in an offline folder of extra_sources is not gone.
 	deleteStart := time.Now()
 	if cfg.KeepHistory {
 		if _, err := c.Store.ForgetCursorsForOtherPaths(files); err != nil {
@@ -791,7 +798,7 @@ func (c *Cache) Collect(cfg *pricing.Config, opts CollectOpts, progress func(don
 		}
 		log.Printf("stage ForgetCursorsForOtherPaths: %v", time.Since(deleteStart))
 	} else {
-		if err := c.Store.DeleteEventsForOtherPaths(files); err != nil {
+		if err := c.Store.DeleteEventsForOtherPaths(files, offline...); err != nil {
 			return Payload{}, err
 		}
 		log.Printf("stage DeleteEventsForOtherPaths: %v", time.Since(deleteStart))

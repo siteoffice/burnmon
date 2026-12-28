@@ -1113,8 +1113,9 @@ ON CONFLICT (path) DO UPDATE SET offset = excluded.offset, mtime = excluded.mtim
 // file produced (same SessionID as its filename, per the claude adapter).
 // A transcript that no longer exists (deleted, renamed, moved) therefore
 // has its cursor removed here, and its events removed by SessionID in the
-// same call, so it stops contributing to every future report.
-func (s *Store) DeleteEventsForOtherPaths(keepPaths []string) error {
+// same call, so it stops contributing to every future report. A path below
+// one of keepFolders stays: the caller could not open that folder.
+func (s *Store) DeleteEventsForOtherPaths(keepPaths []string, keepFolders ...string) error {
 	rows, err := s.db.Query(`SELECT path FROM cursors`)
 	if err != nil {
 		return fmt.Errorf("store: list cursor paths: %w", err)
@@ -1130,7 +1131,7 @@ func (s *Store) DeleteEventsForOtherPaths(keepPaths []string) error {
 			rows.Close()
 			return fmt.Errorf("store: scan cursor path: %w", err)
 		}
-		if !keep[p] {
+		if !keep[p] && !belowAny(p, keepFolders) {
 			stale = append(stale, p)
 		}
 	}
@@ -1159,6 +1160,20 @@ func (s *Store) DeleteEventsForOtherPaths(keepPaths []string) error {
 		}
 	}
 	return tx.Commit()
+}
+
+// belowAny reports whether path lies in one of the folders, ignoring case.
+func belowAny(path string, folders []string) bool {
+	path = strings.ToLower(filepath.Clean(path))
+	sep := string(filepath.Separator)
+	for _, f := range folders {
+		// Clean keeps the separator of a drive root, so it is trimmed first.
+		f = strings.TrimSuffix(strings.ToLower(filepath.Clean(f)), sep)
+		if strings.HasPrefix(path, f+sep) {
+			return true
+		}
+	}
+	return false
 }
 
 // rowsAffected reads a delete's row count and returns the driver's error when

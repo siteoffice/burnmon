@@ -62,3 +62,60 @@ func TestExtraSourcesReachTheirAdapter(t *testing.T) {
 		t.Errorf("missing folder named %d time(s), want 1", n)
 	}
 }
+
+// An extra folder that is offline loses no rows, also without keep_history. A
+// file deleted from a folder that is there still loses its rows.
+func TestOfflineExtraFolderKeepsItsRows(t *testing.T) {
+	env := newKeepHistoryEnv(t)
+	other := t.TempDir()
+	body := bytes.ReplaceAll(env.fix, []byte("2026-09-10"), []byte("2026-09-12"))
+	if err := os.WriteFile(filepath.Join(other, "sess-c.jsonl"), body, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg := pricing.Defaults()
+	cfg.WSLScan = "off"
+	cfg.KeepHistory = false
+	// A trailing separator, as a user can type it.
+	cfg.ExtraSources = []string{env.srcDir + string(os.PathSeparator)}
+	collect := func() {
+		t.Helper()
+		opts := CollectOpts{Seat: "Standard", MonthsN: 1200, Sources: []string{other}, RefreshSlow: true}
+		if _, err := env.c.Collect(&cfg, opts, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rows := func(id string) int {
+		t.Helper()
+		events, err := env.st.EventsForSession(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(events)
+	}
+
+	collect()
+	a, b := rows("sess-a"), rows("sess-b")
+	if a == 0 || b == 0 {
+		t.Fatalf("first read: %d and %d rows", a, b)
+	}
+	away := env.srcDir + "-away"
+	if err := os.Rename(env.srcDir, away); err != nil {
+		t.Fatal(err)
+	}
+	collect()
+	collect()
+	if gotA, gotB := rows("sess-a"), rows("sess-b"); gotA != a || gotB != b {
+		t.Fatalf("folder offline: %d and %d rows, want %d and %d", gotA, gotB, a, b)
+	}
+
+	if err := os.Rename(away, env.srcDir); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(env.path("sess-b")); err != nil {
+		t.Fatal(err)
+	}
+	collect()
+	if gotA, gotB := rows("sess-a"), rows("sess-b"); gotA != a || gotB != 0 {
+		t.Fatalf("file deleted: %d and %d rows, want %d and 0", gotA, gotB, a)
+	}
+}

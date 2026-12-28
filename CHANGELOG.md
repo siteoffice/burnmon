@@ -30,6 +30,7 @@ Releases up to `v0.6.0` are described on the GitHub releases page.
 - Names stay hidden when a settings file is damaged. A `rules.json` that is empty or has no `rules` list now hides
   every name and says why. A `znd.json` that cannot be read hides the hub headlines and deadline texts. In the files
   view of `znd`, each hidden row can be selected on its own.
+- A folder of `extra_sources` that is offline loses no rows, also with `keep_history: false`.
 - The live cost is the API list price with cache included. It is higher than before for a session with much cache, and
   lower for one with little. This holds for the live view, `znd live`, the Herdr Burn pane, the agent map, BurnMon Dev
   and Glim.
