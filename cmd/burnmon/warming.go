@@ -19,7 +19,7 @@ const firstCollectionRetry = 30 * time.Second
 // differs from the one shown last, so the window is not reset on every try.
 // A rebuild that is already running elsewhere is not a failure: it is waited
 // out. sleep is time.Sleep in the apps and a recorder in the tests.
-func firstCollection(rebuild func() error, show func(msg string), every time.Duration, sleep func(time.Duration)) error {
+func firstCollection(rebuild func() error, show func(msg string), every time.Duration, sleep func(time.Duration), logins ...string) error {
 	last := ""
 	for {
 		err := rebuild()
@@ -27,7 +27,7 @@ func firstCollection(rebuild func() error, show func(msg string), every time.Dur
 			return nil
 		}
 		if !errors.Is(err, errRebuildBusy) {
-			if msg := startupFailureMessage(err); msg != last {
+			if msg := startupFailureMessage(err, logins...); msg != last {
 				last = msg
 				show(msg)
 			}
@@ -39,7 +39,16 @@ func firstCollection(rebuild func() error, show func(msg string), every time.Dur
 // sourceFoldersLine names, on one line, the folders BurnMon reads on goos.
 // It is written out here, not built from the folders that exist, because the
 // point is to show where to look when none exists.
-func sourceFoldersLine(goos string) string {
+// logins are the folders of claude_config_dirs, named after the fixed ones.
+func sourceFoldersLine(goos string, logins ...string) string {
+	line := nativeFoldersLine(goos)
+	if len(logins) > 0 {
+		line += " Further Claude logins: " + strings.Join(logins, ", ") + "."
+	}
+	return line
+}
+
+func nativeFoldersLine(goos string) string {
 	switch goos {
 	case "windows":
 		return `BurnMon looks in: %USERPROFILE%\.claude\projects (Claude Code), %APPDATA%\Claude (Claude Desktop and Cowork), %USERPROFILE%\.codex\sessions (Codex), then %USERPROFILE%\.copilot (Copilot CLI), the Copilot in VS Code log file named in your VS Code settings, and %LOCALAPPDATA%\hermes (Hermes).`

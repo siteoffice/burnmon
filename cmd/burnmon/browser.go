@@ -311,6 +311,13 @@ func (b *browserBridge) serveAPI(w http.ResponseWriter, r *http.Request) {
 				result = map[string]string{"rebuildError": rebuildErr}
 			}
 		}
+	case "bmClaudeLogin":
+		var op, dir string
+		if err = arg(0, &op); err == nil {
+			if err = arg(1, &dir); err == nil {
+				result, err = b.a.claudeLogins(op, dir)
+			}
+		}
 	case "bmDeleteHistory":
 		var req historyadmin.DeleteRequest
 		if err = arg(0, &req); err == nil {
@@ -390,6 +397,7 @@ const bridgeScript = `<script>
       window.__bmExportHistoryResolve && window.__bmExportHistoryResolve('export', {error: String(e.message || e)});
     });
   };
+  window.bmClaudeLogin = function(op, dir){ return call('bmClaudeLogin', [op, dir]); };
   window.ccRefresh = function(){
     call('ccRefresh').then(reload).catch(function(){ window.ccRefreshFailed && window.ccRefreshFailed(); });
   };

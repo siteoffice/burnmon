@@ -358,8 +358,8 @@ func resolveSources(cfg *pricing.Config, opts CollectOpts) (fast, slow []string,
 		fast = subtractCaseInsensitive(opts.Sources, slow)
 		roots = map[string][]string{"claude": append([]string{}, opts.Sources...)}
 	case opts.RefreshSlow:
-		nativeClaude := scan.DefaultSourcesWithOptions(false)
-		fullClaude := scan.DefaultSourcesWithOptions(cfg.WSLScan != "off")
+		nativeClaude := scan.DefaultSourcesWithOptions(false, cfg.ClaudeConfigDirs...)
+		fullClaude := scan.DefaultSourcesWithOptions(cfg.WSLScan != "off", cfg.ClaudeConfigDirs...)
 		nativeCodex := codex.NativeSources()
 		fullCodex := codex.DefaultSourcesWithOptions(cfg.WSLScan != "off")
 		fast = append(append([]string{}, nativeClaude...), nativeCodex...)
@@ -367,7 +367,7 @@ func resolveSources(cfg *pricing.Config, opts CollectOpts) (fast, slow []string,
 			subtractCaseInsensitive(fullCodex, nativeCodex)...)
 		roots = map[string][]string{"claude": fullClaude, "codex": fullCodex}
 	default:
-		fast = append(scan.DefaultSourcesWithOptions(false), codex.NativeSources()...)
+		fast = append(scan.DefaultSourcesWithOptions(false, cfg.ClaudeConfigDirs...), codex.NativeSources()...)
 	}
 	fast = append(fast, cfg.ExtraSources...)
 	if roots != nil {
@@ -725,6 +725,11 @@ func (c *Cache) Collect(cfg *pricing.Config, opts CollectOpts, progress func(don
 	} else if c.RootsByAdapter != nil {
 		// A fast-tier pass keeps the roots; a folder added since then counts.
 		c.RootsByAdapter["extra"] = cfg.ExtraSources
+		var logins []string
+		for _, d := range cfg.ClaudeConfigDirs {
+			logins = append(logins, filepath.Join(d, "projects"))
+		}
+		c.RootsByAdapter["claude"] = dedupeCaseInsensitive(append(logins, c.RootsByAdapter["claude"]...))
 	}
 	c.rootsMu.Unlock()
 	// A folder that cannot be opened now (a drive or share that is offline)
@@ -739,6 +744,12 @@ func (c *Cache) Collect(cfg *pricing.Config, opts CollectOpts, progress func(don
 			if _, named := c.missingNamed.LoadOrStore(dir, true); !named {
 				log.Println("extra_sources folder does not exist:", dir)
 			}
+		}
+	}
+	// The same for a second Claude login that is offline.
+	for _, dir := range cfg.ClaudeConfigDirs {
+		if _, err := os.Stat(dir); err != nil {
+			offline = append(offline, dir)
 		}
 	}
 	log.Printf("stage source listing: %v, %d source(s)", time.Since(sourceListStart), len(all))

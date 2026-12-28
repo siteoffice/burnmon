@@ -6,6 +6,7 @@ package snapshotwriter
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"os"
 	"path/filepath"
@@ -18,6 +19,7 @@ import (
 	"burnmon/internal/live"
 	"burnmon/internal/meter"
 	"burnmon/internal/pricing"
+	"burnmon/internal/scan"
 	"burnmon/internal/schema"
 	"burnmon/internal/snapshot"
 	"burnmon/internal/store"
@@ -46,7 +48,9 @@ const AgentViewFirstPoll = "no poll has finished yet"
 // Every reader is local disk or the Windows process and TCP tables: no port,
 // no network, no model call.
 type GraphReaders struct {
-	PidDir      string
+	PidDir string
+	// MorePidDirs are the process file folders of further Claude logins.
+	MorePidDirs []string
 	ForemanRoot string
 	Rows        func() ([]sysmon.ProcRow, time.Time)
 	Listen      func() ([]graph.Listen, error)
@@ -79,13 +83,22 @@ type GraphReaders struct {
 }
 
 // NewGraphReaders reads Claude Code's files under home (the user's profile
-// folder) and Foreman's state under foremanRoot ("" for none).
-func NewGraphReaders(home, foremanRoot string) *GraphReaders {
+// folder) and Foreman's state under foremanRoot ("" for none). logins are the
+// folders of claude_config_dirs, read next to home's .claude and
+// CLAUDE_CONFIG_DIR.
+func NewGraphReaders(home, foremanRoot string, logins ...string) *GraphReaders {
+	dirs := pidDirs(home, logins)
+	// The default login keeps .claude.json next to its folder, any other inside.
+	claudeJSON := []string{filepath.Join(home, ".claude.json")}
+	for _, d := range scan.LoginDirs(home, logins)[1:] {
+		claudeJSON = append(claudeJSON, filepath.Join(d, ".claude.json"))
+	}
 	return &GraphReaders{
-		PidDir:      filepath.Join(home, ".claude", "sessions"),
+		PidDir:      dirs[0],
+		MorePidDirs: dirs[1:],
 		ForemanRoot: foremanRoot,
-		mcp:         graph.NewMCPConfig(filepath.Join(home, ".claude.json")),
-		meta:        graph.NewSubagentMeta(filepath.Join(home, ".claude", "projects")),
+		mcp:         graph.NewMCPConfig(claudeJSON...),
+		meta:        graph.NewSubagentMeta(scan.ProjectsDirs(home, logins)...),
 		repos:       graph.NewRepoLocator(),
 		merged:      gitrefs.NewChecker(),
 		Listen:      graph.Listening,
@@ -122,7 +135,7 @@ func (gr *GraphReaders) machine() (agentcount.Machine, time.Time) {
 		rows, at = gr.Rows()
 		m.Procs = procsOf(rows)
 	}
-	readPids(&m, gr.PidDir, gr.IgnoreDir)
+	readPids(&m, append([]string{gr.PidDir}, gr.MorePidDirs...), gr.IgnoreDir)
 	return m, at
 }
 
@@ -135,25 +148,46 @@ func procsOf(rows []sysmon.ProcRow) []graph.Proc {
 	return out
 }
 
-func readPids(m *agentcount.Machine, dir, ignoreDir string) {
-	if _, err := os.Stat(dir); errors.Is(err, os.ErrNotExist) {
-		m.NoPidDir = true
-		return
+func pidDirs(home string, logins []string) []string {
+	var out []string
+	for _, d := range scan.LoginDirs(home, logins) {
+		out = append(out, filepath.Join(d, "sessions"))
 	}
-	pids, err := graph.ReadPidFiles(dir)
-	m.PidErr = err
-	for _, pf := range pids {
-		if ignoreDir == "" || !waits.SameDir(pf.Cwd, ignoreDir) {
-			m.Pids = append(m.Pids, pf)
-		}
-	}
+	return out
 }
 
-// ReadMachine is one read of the process files under home and one process walk,
-// for a command that runs once.
-func ReadMachine(home, ignoreDir string) agentcount.Machine {
+// readPids reads each login's process files on its own, so a bad file in one
+// folder drops that folder only. A folder that does not exist says nothing.
+func readPids(m *agentcount.Machine, dirs []string, ignoreDir string) {
+	found := false
+	var errs []error
+	for _, dir := range dirs {
+		if _, err := os.Stat(dir); errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		found = true
+		pids, err := graph.ReadPidFiles(dir)
+		if err != nil {
+			if len(dirs) > 1 {
+				err = fmt.Errorf("%s: %w", filepath.Dir(dir), err)
+			}
+			errs = append(errs, err)
+		}
+		for _, pf := range pids {
+			if ignoreDir == "" || !waits.SameDir(pf.Cwd, ignoreDir) {
+				m.Pids = append(m.Pids, pf)
+			}
+		}
+	}
+	m.NoPidDir = !found
+	m.PidErr = errors.Join(errs...)
+}
+
+// ReadMachine is one read of the process files of each login and one process
+// walk, for a command that runs once.
+func ReadMachine(home, ignoreDir string, logins ...string) agentcount.Machine {
 	var m agentcount.Machine
-	readPids(&m, filepath.Join(home, ".claude", "sessions"), ignoreDir)
+	readPids(&m, pidDirs(home, logins), ignoreDir)
 	ps := sysmon.NewProcessSampler()
 	if _, err := ps.Tick(false); err == nil {
 		rows, _ := ps.Procs()

@@ -319,6 +319,11 @@ including `owners` (empty by default). Three keys are the ones a tester is likel
 wants background agents and the agent map), `foreman_root` (Foreman users only) and `claude_path` (only when BurnMon
 cannot start `claude`). Their meaning is in `cmd\burnmon-dev\README.md`, section 5.
 
+`claude_config_dirs` (default empty) lists the config folders of further Claude logins, as full paths. Each counts as a
+second `.claude` folder: history, live chart, sessions list, agent map and helper names. Both apps add and remove folders
+in their settings. The history follows at the next read, the live chart and the sessions list after a restart. Questions
+from the agent view (`agent_view`) are read for your main login only. The cloud pull keeps its own folder.
+
 `cloud_pull` (default `false`) is the switch Read Cowork (Cloud) sessions, saved by either app's settings and read by
 both every 30 seconds (see Cowork (Cloud) sessions above).
 

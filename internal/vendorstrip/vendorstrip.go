@@ -247,12 +247,16 @@ func Build(st *store.Store, cfg *pricing.Config, now time.Time) (Payload, error)
 
 	sort.Slice(rows, func(i, j int) bool { return rows[i].AgentLabel < rows[j].AgentLabel })
 
+	var logins []string
+	if cfg != nil {
+		logins = cfg.ClaudeConfigDirs
+	}
 	p := Payload{
 		GeneratedAt: now.UTC().Format(time.RFC3339),
 		Rows:        rows,
 		Total:       total,
 		CloudPull:   pull,
-		NotFound:    payloadNotFound(rows),
+		NotFound:    payloadNotFound(rows, logins...),
 		CloudReason: reason,
 	}
 	if haveLast {
@@ -373,4 +377,12 @@ func notFound(rows []Row, present func(agent string) bool) []string {
 	return out
 }
 
-func payloadNotFound(rows []Row) []string { return notFound(rows, folderPresent) }
+// A second Claude login counts as Claude Code's session folder.
+func payloadNotFound(rows []Row, logins ...string) []string {
+	return notFound(rows, func(agent string) bool {
+		if agent == "claude-code" && len(logins) > 0 && len(scan.DefaultSourcesWithOptions(false, logins...)) > 0 {
+			return true
+		}
+		return folderPresent(agent)
+	})
+}

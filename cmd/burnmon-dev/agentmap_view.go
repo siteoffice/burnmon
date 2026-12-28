@@ -10,13 +10,13 @@ package main
 import (
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
 	"burnmon/internal/agentmap"
 	"burnmon/internal/gitrefs"
 	"burnmon/internal/graph"
+	"burnmon/internal/scan"
 	"burnmon/internal/snapshot"
 	"burnmon/internal/snapshotwriter"
 	"burnmon/internal/store"
@@ -49,6 +49,8 @@ type agentMapEnv struct {
 	// Writer is the snapshot writer's state for the live note; nil means
 	// unknown.
 	Writer func() snapshotwriter.StatusView
+	// Logins are the folders of claude_config_dirs, for helper names.
+	Logins []string
 }
 
 // agentMapRequest is what the page sends: live or history, how many hours of
@@ -139,7 +141,7 @@ func agentMapFor(env agentMapEnv, req agentMapRequest, now time.Time) (agentMapP
 		p.Hours = clampMapHours(req.Hours)
 		hi := graph.HistoryInput{From: now.Add(-time.Duration(p.Hours) * time.Hour), To: now, Now: now, RepoFor: graph.NewRepoLocator().For}
 		if home, err := os.UserHomeDir(); err == nil {
-			hi.SubagentFor = graph.NewSubagentMeta(filepath.Join(home, ".claude", "projects")).Lookup
+			hi.SubagentFor = graph.NewSubagentMeta(scan.ProjectsDirs(home, env.Logins)...).Lookup
 		}
 		p.Note = "Tokens and prices are not kept in the history view, so they read unknown."
 		if env.ForemanRoot != "" {

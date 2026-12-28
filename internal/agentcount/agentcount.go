@@ -50,9 +50,10 @@ type Machine struct {
 // always sees at least the process that asks.
 func (m Machine) ok() bool { return m.PidErr == nil && !m.NoPidDir && len(m.Procs) > 0 }
 
-// Alive lists the process files whose process runs, or nothing when a source failed.
+// Alive lists the process files whose process runs, or nothing without a process
+// walk. With a bad folder of one login, Pids holds the files of the other logins.
 func (m Machine) Alive() []graph.PidFile {
-	if !m.ok() {
+	if m.NoPidDir || len(m.Procs) == 0 {
 		return nil
 	}
 	return graph.LivePids(m.Pids, m.Procs)
@@ -128,6 +129,8 @@ func Decide(in Input) Result {
 		a := Agent{}
 		if isClaude(s.Vendor, s.Agent) && r.known {
 			a.PID, a.Open = pids[id], pids[id] != 0
+		} else if isClaude(s.Vendor, s.Agent) && pids[id] != 0 {
+			a.PID, a.Open = pids[id], true
 		} else {
 			a.Open = within(s, in.Window)
 			a.Estimated = a.Open

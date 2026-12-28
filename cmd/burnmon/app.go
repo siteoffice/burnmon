@@ -405,6 +405,21 @@ func (a *app) cloudPullBlockHTML() string {
   </div>`
 }
 
+// claudeLoginsBlockHTML is the list of further Claude logins
+// (claude_config_dirs); the script of the overlay fills it.
+const claudeLoginsBlockHTML = `
+  <div style="margin-top:16px;border-top:1px solid var(--pine-40);padding-top:12px;font-size:13px">
+   <div style="color:#fff">Further Claude logins</div>
+   <p style="margin:4px 0 0;color:#9fb4bd;font-size:12px">The config folder of another Claude login, read like .claude. Saved at once. The history follows at the next read, the live chart and the sessions list after a restart.</p>
+   <p style="margin:4px 0 0;color:#9fb4bd;font-size:12px">Questions from Claude's agent view are read for your main login only.</p>
+   <ul id="cc_logins" style="list-style:none;margin:4px 0;padding:0;font-size:12px"></ul>
+   <div style="display:flex;gap:8px">
+    <input id="cc_login_dir" type="text" placeholder="Full path of the folder" aria-label="Folder of a further Claude login" style="flex:1">
+    <button id="cc_login_add" type="button">Add</button>
+   </div>
+   <div id="cc_login_note" role="status" style="color:#ff8a65;font-size:12px"></div>
+  </div>`
+
 // cloudPullStateWords is the one-line state of the cloud pull for the
 // settings dialog (rule 20, row BM11): off, on with its last copy, partly
 // read, or failed with what to check.
@@ -706,7 +721,7 @@ func (a *app) settingsModalHTML() string {
     <label>Window<input id="cc_s_window" type="text" value="` + escapeAttr(sub.Window) + `"></label>
    </div>
   </details>
-` + a.cloudPullBlockHTML() + a.historyBlockHTML() + `
+` + a.cloudPullBlockHTML() + claudeLoginsBlockHTML + a.historyBlockHTML() + `
   <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:20px">
    <button id="cc_s_cancel" style="padding:6px 14px;border:1px solid var(--pine-40);border-radius:6px;background:transparent;color:#fff;font:13px 'Inter','Segoe UI',sans-serif;cursor:pointer">Cancel</button>
    <button id="cc_s_save" style="padding:6px 14px;border:1px solid #FFDD32;border-radius:6px;background:transparent;color:#FFDD32;font:13px 'Inter','Segoe UI',sans-serif;cursor:pointer">Save and reload</button>
@@ -721,7 +736,33 @@ func (a *app) settingsModalHTML() string {
   var errEl = document.getElementById('cc_settings_error');
   var saveBtn = document.getElementById('cc_s_save');
 
-  btn.onclick = function(){ if(errEl) errEl.style.display='none'; overlay.style.display='flex'; };
+  // Further Claude logins. Add and Remove save at once, apart from Save below.
+  var logins = document.getElementById('cc_logins');
+  var loginNote = document.getElementById('cc_login_note');
+  var loginBox = document.getElementById('cc_login_dir');
+  function loginCall(op, dir){
+    if(!window.bmClaudeLogin || !logins) return;
+    loginNote.textContent = '';
+    window.bmClaudeLogin(op, dir).then(function(list){
+      if(op === 'add') loginBox.value = '';
+      logins.textContent = '';
+      (list || []).forEach(function(l){
+        var row = document.createElement('li'), name = document.createElement('span'), off = document.createElement('button');
+        row.style.cssText = 'display:flex;gap:8px;align-items:center;margin-top:4px';
+        name.textContent = l.path + (l.found ? '' : ' (not found now; its history stays)');
+        name.style.cssText = 'flex:1;overflow-wrap:anywhere';
+        off.type = 'button';
+        off.textContent = 'Remove';
+        off.onclick = function(){ loginCall('remove', l.path); };
+        row.appendChild(name);
+        row.appendChild(off);
+        logins.appendChild(row);
+      });
+    }).catch(function(err){ loginNote.textContent = String(err); });
+  }
+  var loginAdd = document.getElementById('cc_login_add');
+  if(loginAdd) loginAdd.onclick = function(){ loginCall('add', loginBox.value); };
+  btn.onclick = function(){ if(errEl) errEl.style.display='none'; overlay.style.display='flex'; loginCall('list', ''); };
   var cancelBtn = document.getElementById('cc_s_cancel');
   // Cancel puts every field back, or a cancelled value would still be shown and
   // go along with the next Save.
@@ -801,10 +842,10 @@ func toFileURL(path string) string {
 // transcripts... Starting..." forever: exactly what a chat-only user, or
 // anyone whose Cowork sessions all run in Anthropic's cloud, hits, since
 // neither leaves a local transcript for this machine to find.
-func startupFailureMessage(err error) string {
+func startupFailureMessage(err error, logins ...string) string {
 	switch {
 	case errors.Is(err, dataset.ErrNoSources):
-		return "No session folders were found on this machine: BurnMon has nothing to read yet. Cowork sessions that run in Anthropic's cloud leave no local transcript. BurnMon keeps looking and shows your sessions once a folder appears." + "\n" + sourceFoldersLine(runtime.GOOS)
+		return "No session folders were found on this machine: BurnMon has nothing to read yet. Cowork sessions that run in Anthropic's cloud leave no local transcript. BurnMon keeps looking and shows your sessions once a folder appears." + "\n" + sourceFoldersLine(runtime.GOOS, logins...)
 	case errors.Is(err, dataset.ErrNoFiles):
 		return "Claude's folders exist but contain no transcript files. Cloud Cowork sessions and claude.ai browser chats leave no local transcript. Start a session in Claude Code or Codex on this computer; BurnMon shows it once it has written a turn."
 	case errors.Is(err, dataset.ErrNoSessions):

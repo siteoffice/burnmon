@@ -148,7 +148,7 @@ func NewSnapshotWriter(st *store.Store, path string, cfgFn func() pricing.Config
 	_, dataDir := store.ExeAndDataDir()
 	w.MeterDir = filepath.Join(dataDir, "meter")
 	if home, err := os.UserHomeDir(); err == nil {
-		w.Graph = snapshotwriter.NewGraphReaders(home, cfg.ForemanRoot)
+		w.Graph = snapshotwriter.NewGraphReaders(home, cfg.ForemanRoot, cfg.ClaudeConfigDirs...)
 		w.Graph.Rows = ps.Procs
 		w.Graph.ConfigPath = loadedCfg
 		w.Graph.IgnoreDir = cloudpull.PullDir() // the pull's own claude runs are not sessions

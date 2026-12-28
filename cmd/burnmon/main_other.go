@@ -21,10 +21,8 @@ import (
 	"runtime"
 	"time"
 
-	"burnmon/internal/adapter/codex"
 	"burnmon/internal/fatalbox"
 	"burnmon/internal/pricing"
-	"burnmon/internal/scan"
 	"burnmon/internal/store"
 )
 
@@ -137,8 +135,7 @@ func main() {
 		openInBrowser(bridge.url())
 	}
 
-	nativeClaudeRoots := scan.DefaultSourcesWithOptions(false)
-	nativeCodexRoots := codex.NativeSources()
+	nativeClaudeRoots, nativeCodexRoots := a.nativeRoots()
 	a.cache.SeedNativeRoots(nativeClaudeRoots, nativeCodexRoots)
 	a.startLiveWatch(nativeClaudeRoots, nativeCodexRoots)
 	startHermesPoll(a, st)
@@ -154,7 +151,7 @@ func main() {
 			log.Println("initial collection failed:", err)
 		}
 		return err
-	}, bridge.setStartErr, firstCollectionRetry, time.Sleep)
+	}, bridge.setStartErr, firstCollectionRetry, time.Sleep, a.cfg.ClaudeConfigDirs...)
 	bridge.setStartErr("")
 	a.extendLiveWatchWSL(nativeClaudeRoots, nativeCodexRoots)
 

@@ -25,8 +25,8 @@ func TestAppBindingNamesCoverPage(t *testing.T) {
 		}
 		known[n] = true
 	}
-	if len(appBindingNames) != 10 {
-		t.Errorf("len(appBindingNames) = %d, want 10", len(appBindingNames))
+	if len(appBindingNames) != 11 {
+		t.Errorf("len(appBindingNames) = %d, want 11", len(appBindingNames))
 	}
 	for _, c := range winbind.PageCalls(all.String(), "cc", "bm") {
 		if !known[c] {

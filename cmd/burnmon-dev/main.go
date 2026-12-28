@@ -25,7 +25,6 @@ import (
 	"strings"
 	"time"
 
-	"burnmon/internal/adapter/codex"
 	"burnmon/internal/controls"
 	"burnmon/internal/devexport"
 	"burnmon/internal/fatalbox"
@@ -33,7 +32,6 @@ import (
 	"burnmon/internal/historyadmin"
 	"burnmon/internal/live"
 	"burnmon/internal/pricing"
-	"burnmon/internal/scan"
 	"burnmon/internal/snapshot"
 	"burnmon/internal/store"
 	"burnmon/internal/sysmon"
@@ -410,6 +408,16 @@ func bindDev(e devBindEnv) {
 	}); err != nil {
 		log.Println("could not bind bdevSetCloudPull:", err)
 	}
+	// bdevClaudeLogin: the gear list of further Claude logins.
+	if err := w.Bind("bdevClaudeLogin", func(op, dir string) ([]pricing.ClaudeLogin, error) {
+		list, err := a.claudeLogins(op, dir)
+		if err != nil {
+			log.Println("bdevClaudeLogin:", err)
+		}
+		return list, err
+	}); err != nil {
+		log.Println("could not bind bdevClaudeLogin:", err)
+	}
 	// bdevSetLamp saves one of the twelve keys of the gear's Lamp group
 	// (lamp_enabled, lamp_position, lamp_language, lamp_lines,
 	// lamp_foreman_items, lamp_ticker_rows, lamp_size, lamp_theme,
@@ -500,7 +508,7 @@ func bindDev(e devBindEnv) {
 		root := a.cfg.ForemanRoot
 		a.mu.Unlock()
 		go func() {
-			p, err := agentMapFor(agentMapEnv{DataDir: setDir, SnapPath: snapPath, St: st, ForemanRoot: root, Writer: a.snapStatus.View}, req, time.Now())
+			p, err := agentMapFor(agentMapEnv{DataDir: setDir, SnapPath: snapPath, St: st, ForemanRoot: root, Writer: a.snapStatus.View, Logins: a.cfgSnapshot().ClaudeConfigDirs}, req, time.Now())
 			if err != nil {
 				log.Println("bdevAgentMap:", err)
 			}
@@ -935,8 +943,7 @@ func startBackgroundIngest(a *app, st *store.Store, w winbind.Window) {
 	startCopilotVSCPoll(a, st)
 
 	pushLoadingStep(w, "Starting watchers", 30)
-	nativeClaudeRoots := scan.DefaultSourcesWithOptions(false)
-	nativeCodexRoots := codex.NativeSources()
+	nativeClaudeRoots, nativeCodexRoots := a.nativeRoots()
 	a.cache.SeedNativeRoots(nativeClaudeRoots, nativeCodexRoots)
 	a.startLiveWatch(nativeClaudeRoots, nativeCodexRoots)
 	startupMark("watcher and pollers started")

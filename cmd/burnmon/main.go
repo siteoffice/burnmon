@@ -19,14 +19,12 @@ import (
 	"sync"
 	"time"
 
-	"burnmon/internal/adapter/codex"
 	"burnmon/internal/fatalbox"
 	"burnmon/internal/forecast"
 	"burnmon/internal/history"
 	"burnmon/internal/historyadmin"
 	"burnmon/internal/live"
 	"burnmon/internal/pricing"
-	"burnmon/internal/scan"
 	"burnmon/internal/store"
 	"burnmon/internal/vendorstrip"
 	"burnmon/internal/winbind"
@@ -213,8 +211,7 @@ func main() {
 	// v0.1.1) still holds: the live watcher is registered before Collect is
 	// called below, in the same order as before, just one goroutine later.
 	go func() {
-		nativeClaudeRoots := scan.DefaultSourcesWithOptions(false)
-		nativeCodexRoots := codex.NativeSources()
+		nativeClaudeRoots, nativeCodexRoots := a.nativeRoots()
 		a.cache.SeedNativeRoots(nativeClaudeRoots, nativeCodexRoots)
 		a.startLiveWatch(nativeClaudeRoots, nativeCodexRoots)
 		startProfiling(dataDir, func() int {
@@ -252,7 +249,7 @@ func main() {
 			} else {
 				w.Dispatch(func() { w.Eval(staleDashboardFailureJS(msg)) })
 			}
-		}, firstCollectionRetry, time.Sleep)
+		}, firstCollectionRetry, time.Sleep, a.cfg.ClaudeConfigDirs...)
 		// The backfill above has now resolved the WSL roots (if any); add
 		// them to the watcher already running on native roots.
 		a.extendLiveWatchWSL(nativeClaudeRoots, nativeCodexRoots)
@@ -470,6 +467,13 @@ func bindApp(w winbind.Window, a *app, st *store.Store, resetWSLTicker func()) {
 		return nil
 	}); err != nil {
 		log.Println("could not bind ccSaveSettings:", err)
+	}
+
+	// bmClaudeLogin: the settings list of further Claude logins.
+	if err := w.Bind("bmClaudeLogin", func(op, dir string) ([]pricing.ClaudeLogin, error) {
+		return a.claudeLogins(op, dir)
+	}); err != nil {
+		log.Println("could not bind bmClaudeLogin:", err)
 	}
 
 	// bmDeleteHistory and bmExportHistory (B1): the settings dialog's History

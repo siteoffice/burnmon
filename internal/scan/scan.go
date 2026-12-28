@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -17,6 +18,40 @@ import (
 // warm distro and short enough that a cold-start stall does not hold up the
 // window's first paint.
 const wslDeadline = 5 * time.Second
+
+// LoginDirs lists the Claude config folders: home's .claude, CLAUDE_CONFIG_DIR
+// and logins, each once. The folders need not exist.
+func LoginDirs(home string, logins []string) []string {
+	var out []string
+	seen := map[string]bool{}
+	add := func(d string) {
+		if d == "" {
+			return
+		}
+		d = filepath.Clean(d)
+		if k := strings.ToLower(d); !seen[k] {
+			seen[k] = true
+			out = append(out, d)
+		}
+	}
+	if home != "" {
+		add(filepath.Join(home, ".claude"))
+	}
+	add(os.Getenv("CLAUDE_CONFIG_DIR"))
+	for _, d := range logins {
+		add(d)
+	}
+	return out
+}
+
+// ProjectsDirs is the transcripts folder of each of LoginDirs.
+func ProjectsDirs(home string, logins []string) []string {
+	var out []string
+	for _, d := range LoginDirs(home, logins) {
+		out = append(out, filepath.Join(d, "projects"))
+	}
+	return out
+}
 
 // DefaultSources lists every place Cowork or Claude Code is known to write
 // JSONL transcripts, keeping only those that exist on this machine,
@@ -33,7 +68,8 @@ func DefaultSources() []string {
 // any UNC probing entirely. The option is threaded through as a plain bool
 // rather than read from config here, so this package never needs to import
 // the pricing config types.
-func DefaultSourcesWithOptions(scanWSL bool) []string {
+// logins are the folders of claude_config_dirs.
+func DefaultSourcesWithOptions(scanWSL bool, logins ...string) []string {
 	var out []string
 	add := func(p string) {
 		if fi, err := os.Stat(p); err == nil && fi.IsDir() {
@@ -42,16 +78,10 @@ func DefaultSourcesWithOptions(scanWSL bool) []string {
 	}
 	home, _ := os.UserHomeDir()
 
-	// Claude Code CLI
-	if home != "" {
-		add(filepath.Join(home, ".claude", "projects"))
-	}
-	// A moved CLAUDE_CONFIG_DIR relocates the whole .claude tree, transcripts
-	// included. Honouring it here is a native-side bug fix independent of
-	// WSL: a user who moved it currently sees the same empty report a WSL
-	// tester with a moved config dir sees. Costs one env lookup when unset.
-	if ccd := os.Getenv("CLAUDE_CONFIG_DIR"); ccd != "" {
-		add(filepath.Join(ccd, "projects"))
+	// Claude Code CLI, one projects folder per login. A moved
+	// CLAUDE_CONFIG_DIR relocates the whole .claude tree, transcripts included.
+	for _, p := range ProjectsDirs(home, logins) {
+		add(p)
 	}
 
 	// The two session folder names Claude Desktop has used. Cowork and Chat

@@ -577,6 +577,9 @@ body.plain #mapOverlay{font-size:13.5px}
 #secSettings .setstation{display:flex; gap:14px; align-items:center}
 .setbtn{background:none; border:1px solid var(--bd); color:var(--blu); font:inherit; padding:3px 8px; cursor:pointer}
 .setbtn.primary{border-color:var(--amber); color:var(--amber)}
+#secLogins{list-style:none; margin:4px 0; padding:0}
+#secLogins li{display:flex; gap:8px; align-items:center; margin-top:4px}
+#secLogins span{flex:1; overflow-wrap:anywhere}
 /* One look for every gear input and select; color-scheme follows the theme so an open list is dark in the dark theme. */
 #secSettings .setin{background:var(--bg); color:inherit; border:1px solid var(--bd); font:inherit; color-scheme:dark}
 :root[data-theme="light"] #secSettings .setin{color-scheme:light}
@@ -850,6 +853,14 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     <div class="sechint">Starts your Claude Code CLI to copy your cloud sessions to this computer.</div>
     <div class="sechint">Needs Claude Code installed and signed in to the same account.</div>
     <div class="sechint">Reads cloud sessions you start in the Claude app on this computer. Sessions started from your phone, the browser or another computer are not read, and neither is subagent usage inside a cloud session.</div>
+  </div>
+  <div class="setrow setlogins">Further Claude logins
+    <div class="sechint">The config folder of another Claude login, read like .claude. Saved at once. The history follows at the next read, the live chart and the sessions list after a restart.</div>
+    <div class="sechint">Questions from Claude's agent view are read for your main login only.</div>
+    <ul id="secLogins"></ul>
+    <input type="text" id="secLoginDir" class="setin" data-gear-act="login" placeholder="Full path of the folder" aria-label="Folder of a further Claude login">
+    <button type="button" class="setbtn" id="secLoginAdd" data-gear-act="login">Add</button>
+    <div class="sechint" id="secLoginNote" role="status"></div>
   </div>
   <div class="setrow setstation">Station starts as
     <label><input type="radio" name="secStationStart" value="space"> space</label>
@@ -5077,7 +5088,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
       var r = secGearEl.getBoundingClientRect();
       secSettingsEl.style.top = Math.round(r.bottom + 6) + 'px';
     }
-    if(open){ histLoadInfo(); gearSelectTab(gearTab); gearCheckEl().hidden = true; }
+    if(open){ histLoadInfo(); loginCall('list', ''); gearSelectTab(gearTab); gearCheckEl().hidden = true; }
     secSettingsEl.classList.toggle('open', open);
     secGearEl.classList.toggle('on', open);
     secGearEl.setAttribute('aria-expanded', open ? 'true' : 'false');
@@ -5212,6 +5223,28 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     gearRender(tab);
   }
   // A binding takes exactly the arguments it was bound with, so no undefined one is passed along.
+  // Further Claude logins. Add and Remove save at once, apart from Save controls.
+  function loginCall(op, dir){
+    var f = window.bdevClaudeLogin, ul = document.getElementById('secLogins'), note = document.getElementById('secLoginNote');
+    if(typeof f !== 'function' || !ul) return;
+    note.textContent = '';
+    Promise.resolve(f(op, dir)).then(function(list){
+      if(op === 'add') document.getElementById('secLoginDir').value = '';
+      ul.textContent = '';
+      (list || []).forEach(function(l){
+        var li = document.createElement('li'), name = document.createElement('span'), off = document.createElement('button');
+        name.textContent = l.path + (l.found ? '' : ' (not found now; its history stays)');
+        off.type = 'button';
+        off.className = 'setbtn';
+        off.textContent = 'Remove';
+        off.addEventListener('click', function(){ loginCall('remove', l.path); });
+        li.appendChild(name);
+        li.appendChild(off);
+        ul.appendChild(li);
+      });
+    }).catch(function(e){ note.textContent = String(e && e.message || e); });
+  }
+  document.getElementById('secLoginAdd').addEventListener('click', function(){ loginCall('add', document.getElementById('secLoginDir').value); });
   function gearCall(name){
     var f = window[name];
     return typeof f === 'function' ? Promise.resolve(f.apply(window, Array.prototype.slice.call(arguments, 1))) : Promise.resolve();
