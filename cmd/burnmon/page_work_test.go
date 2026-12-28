@@ -14,13 +14,18 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"burnmon/internal/history"
+	"burnmon/internal/pricing"
 	"burnmon/internal/report"
+	"burnmon/internal/schema"
+	"burnmon/internal/store"
 	"burnmon/internal/testexec"
+	"burnmon/internal/vendorstrip"
 )
 
 // pageStubs answers the page's bindings before its own scripts run. bmHistory
@@ -122,6 +127,94 @@ func TestVendorStripClickOpensHistory(t *testing.T) {
 }, 500);`, &got)
 	if !got.Shown || got.Period != "day" || got.Vendor != "codex" || got.Asked.Period != "day" || got.Asked.Vendor != "codex" {
 		t.Errorf("after the click: %+v, want History by day for codex", got)
+	}
+}
+
+// History opens on the period of the clicked number: today from today, the week
+// from its local Monday, the month from the 1st, each up to today.
+func TestVendorStripClickOpensThatPeriod(t *testing.T) {
+	var got struct {
+		Asked []history.Filter
+		Range string
+	}
+	runAppPage(t, `var r = {asked: []};
+function click(period){
+  document.querySelector('.tab[data-t="now"]').click();
+  document.querySelector('#t_vendorstrip tbody tr td a[data-period="'+period+'"]').click();
+}
+setTimeout(function(){
+  click('day');
+  setTimeout(function(){
+    r.asked.push(window.__filters[window.__filters.length-1]);
+    click('week');
+    setTimeout(function(){
+      r.asked.push(window.__filters[window.__filters.length-1]);
+      click('month');
+      setTimeout(function(){
+        r.asked.push(window.__filters[window.__filters.length-1]);
+        r.range = byId('h_range').value;
+        put(r);
+      }, 500);
+    }, 500);
+  }, 500);
+}, 500);`, &got)
+	now := time.Now()
+	today := now.Format("2006-01-02")
+	monday := now.AddDate(0, 0, -((int(now.Weekday()) + 6) % 7)).Format("2006-01-02")
+	first := now.Format("2006-01") + "-01"
+	want := []struct{ period, from string }{{"day", today}, {"week", monday}, {"month", first}}
+	if len(got.Asked) != len(want) || got.Range != "custom" {
+		t.Fatalf("%+v", got)
+	}
+	for i, w := range want {
+		if a := got.Asked[i]; a.Period != w.period || a.From != w.from || a.To != today {
+			t.Errorf("%s asked %+v, want from %s to %s", w.period, a, w.from, today)
+		}
+	}
+}
+
+// History over the period of a vendor strip number has that number as its total.
+func TestHistoryTotalEqualsTheVendorStripNumber(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "burnmon.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	now := time.Date(2026, 10, 21, 15, 0, 0, 0, time.Local) // a Wednesday
+	var events []schema.Event
+	// One event today, one on Monday, one earlier in the month, one in the month before.
+	for i, day := range []int{21, 19, 2, -3} {
+		read := int64(1)
+		events = append(events, schema.Event{
+			Vendor: "openai", Agent: "codex", Surface: "cli", SessionID: "s", RequestID: strconv.Itoa(i),
+			Model: "m", At: time.Date(2026, 10, day, 12, 0, 0, 0, time.Local),
+			Input: 10 << i, Output: 1, CacheRead: &read,
+		})
+	}
+	if err := st.UpsertEvents(events); err != nil {
+		t.Fatal(err)
+	}
+	cfg := pricing.Defaults()
+	strip, err := vendorstrip.Build(st, &cfg, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	all, err := st.AllEvents()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		period, from string
+		number       int64
+	}{
+		{"day", "2026-10-21", strip.Total.Today},
+		{"week", "2026-10-19", strip.Total.Week},
+		{"month", "2026-10-01", strip.Total.Month},
+	} {
+		got := history.Build(all, &cfg, history.Filter{Period: c.period, From: c.from, To: "2026-10-21"})
+		if got.Totals.Tokens != c.number || c.number == 0 {
+			t.Errorf("%s: History total %d, the strip says %d", c.period, got.Totals.Tokens, c.number)
+		}
 	}
 }
 

@@ -2128,12 +2128,20 @@ function startNowPolling(){
 // backing query sums the whole events table rather than a 30-minute window.
 var vsTimer = null;
 
-// vsHistoryHash builds the History hash a vendor-strip cell links to: period
-// and vendor set, range picked to match that period's own default width in
-// the History filter's own dropdown (day:7, week:30, month:90).
+// vsDates is the period a vendor-strip number counts: today, the week from its
+// local Monday or the month from the 1st, each up to today.
+function vsDates(period){
+  var now = new Date(), y = now.getFullYear(), m = now.getMonth(), d = now.getDate();
+  var from = period === 'week' ? new Date(y, m, d - (now.getDay()+6)%7)
+    : (period === 'month' ? new Date(y, m, 1) : now);
+  return {from: isoDate(from), to: isoDate(now)};
+}
+
+// vsHistoryHash builds the History hash a vendor-strip cell links to: the
+// period, the vendor and exactly the dates the number counts.
 function vsHistoryHash(agent, period){
-  var range = period === 'day' ? '7' : (period === 'week' ? '30' : '90');
-  var parts = ['period='+encodeURIComponent(period), 'range='+encodeURIComponent(range)];
+  var dates = vsDates(period);
+  var parts = ['period='+encodeURIComponent(period), 'range=custom', 'from='+dates.from, 'to='+dates.to];
   if(agent) parts.push('vendor='+encodeURIComponent(agent));
   return '#history?'+parts.join('&');
 }
@@ -2143,7 +2151,10 @@ function vsHistoryHash(agent, period){
 // leaving it at whatever History last showed.
 function openVendorStripCell(agent, period){
   UI_HIST.period = period;
-  UI_HIST.range = period === 'day' ? '7' : (period === 'week' ? '30' : '90');
+  var dates = vsDates(period);
+  UI_HIST.range = 'custom';
+  UI_HIST.from = dates.from;
+  UI_HIST.to = dates.to;
   UI_HIST.vendor = agent || '';
   // The number counts every owner and client, so History does too.
   UI_HIST.owner = UI_HIST.client = '';

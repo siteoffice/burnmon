@@ -14,8 +14,8 @@ Releases up to `v0.6.0` are described on the GitHub releases page.
 - The page of BurnMon Dev never scrolls, from 1024 x 480 up. In a window too low for all panes, the lowest panes fold
   to one line with their name and number of rows. This happens at the default window size too. In a very low window
   Status stands beside Sessions. With "Overall scrollbar" switched on, the page scrolls as before.
-- In BurnMon a click on a number in the vendor strip opens History with that vendor and period, for every owner
-  and client. Cancel in the settings dialog puts the old values back.
+- In BurnMon a click on a number in the vendor strip opens History with that vendor, on exactly today, this week or
+  this month, for every owner and client, so the total at the top is the number you clicked. Cancel in the settings dialog puts the old values back.
 - History in BurnMon says when it cannot read the store, and shows no old numbers under the new filter. The next
   change of a filter tries again.
 - The timed reload of BurnMon waits while the settings dialog or a turn drawer is open, so what you type stays. The
