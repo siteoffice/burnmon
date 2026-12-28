@@ -103,10 +103,20 @@ func DefaultSourcesWithOptions(scanWSL bool) []string {
 	return out
 }
 
+// WalkDir lists a source folder. A test replaces it to refuse a listing.
+var WalkDir = filepath.WalkDir
+
 // FindJSONL walks the sources and returns one path per transcript file name.
 // The same session can be mirrored in several places; keep the most recently
 // modified copy, like the Python extractor does.
 func FindJSONL(sources []string) []string {
+	paths, _ := FindJSONLWithFailed(sources)
+	return paths
+}
+
+// FindJSONLWithFailed is FindJSONL that also returns the folders that gave an
+// error during the walk, so what lies below them is unknown.
+func FindJSONLWithFailed(sources []string) (paths, failed []string) {
 	type pick struct {
 		path  string
 		mtime time.Time
@@ -123,8 +133,9 @@ func FindJSONL(sources []string) []string {
 			}
 			continue
 		}
-		_ = filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
+		_ = WalkDir(src, func(p string, d fs.DirEntry, err error) error {
 			if err != nil {
+				failed = append(failed, p)
 				return nil
 			}
 			if d.IsDir() {
@@ -155,10 +166,10 @@ func FindJSONL(sources []string) []string {
 			return nil
 		})
 	}
-	paths := make([]string, 0, len(best))
+	paths = make([]string, 0, len(best))
 	for _, v := range best {
 		paths = append(paths, v.path)
 	}
 	sort.Strings(paths)
-	return paths
+	return paths, failed
 }

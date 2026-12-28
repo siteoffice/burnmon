@@ -2,6 +2,7 @@ package dataset
 
 import (
 	"bytes"
+	"io/fs"
 	"log"
 	"os"
 	"path/filepath"
@@ -9,6 +10,7 @@ import (
 	"testing"
 
 	"burnmon/internal/pricing"
+	"burnmon/internal/scan"
 )
 
 // A folder of extra_sources is a root: a rollout-*.jsonl in it is read as
@@ -117,5 +119,70 @@ func TestOfflineExtraFolderKeepsItsRows(t *testing.T) {
 	collect()
 	if gotA, gotB := rows("sess-a"), rows("sess-b"); gotA != a || gotB != 0 {
 		t.Fatalf("file deleted: %d and %d rows, want %d and 0", gotA, gotB, a)
+	}
+}
+
+// A folder that is there but refuses to list says nothing about its files, so
+// their rows stay, also without keep_history. This holds for an extra folder
+// itself and for a folder below it.
+func TestExtraFolderThatRefusesToListKeepsItsRows(t *testing.T) {
+	for _, name := range []string{"the folder", "a folder below it"} {
+		t.Run(name, func(t *testing.T) {
+			env := newKeepHistoryEnv(t)
+			other, root := t.TempDir(), t.TempDir()
+			body := bytes.ReplaceAll(env.fix, []byte("2026-09-10"), []byte("2026-09-12"))
+			if err := os.WriteFile(filepath.Join(other, "sess-c.jsonl"), body, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			sub := filepath.Join(root, "sub")
+			if err := os.Mkdir(sub, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			body = bytes.ReplaceAll(env.fix, []byte("2026-09-10"), []byte("2026-09-13"))
+			if err := os.WriteFile(filepath.Join(sub, "sess-d.jsonl"), body, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			cfg := pricing.Defaults()
+			cfg.WSLScan = "off"
+			cfg.KeepHistory = false
+			cfg.ExtraSources = []string{root}
+			// A full pass, then a fast pass that reuses what the full pass saw.
+			collect := func(full bool) int {
+				t.Helper()
+				opts := CollectOpts{Seat: "Standard", MonthsN: 1200, Sources: []string{other}, RefreshSlow: full}
+				if _, err := env.c.Collect(&cfg, opts, nil); err != nil {
+					t.Fatal(err)
+				}
+				events, err := env.st.EventsForSession("sess-d")
+				if err != nil {
+					t.Fatal(err)
+				}
+				return len(events)
+			}
+
+			before := collect(true)
+			if before == 0 {
+				t.Fatal("first read: no rows")
+			}
+			refused := root
+			if name == "a folder below it" {
+				refused = sub
+			}
+			defer func(walk func(string, fs.WalkDirFunc) error) { scan.WalkDir = walk }(scan.WalkDir)
+			scan.WalkDir = func(dir string, fn fs.WalkDirFunc) error {
+				return filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+					if err == nil && p == refused {
+						_ = fn(p, d, fs.ErrPermission)
+						return fs.SkipDir
+					}
+					return fn(p, d, err)
+				})
+			}
+			for _, full := range []bool{true, false} {
+				if got := collect(full); got != before {
+					t.Fatalf("listing refused (full %v): %d rows, want %d", full, got, before)
+				}
+			}
+		})
 	}
 }

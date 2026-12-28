@@ -396,6 +396,8 @@ tr.vexpand b{font-variant-numeric:tabular-nums}
 .sec-off{display:none !important}
 /* one line per settings file with a mistake (secDrawNotes) */
 #cfgNotes{flex:0 0 auto; margin:4px 4px 0; padding:6px 8px; border:1px solid var(--bd); border-left:3px solid var(--amber); background:var(--panel2); color:var(--txt); font-size:12px; overflow-wrap:anywhere}
+/* In a low window the settings mistakes take one line and scroll inside it. */
+#cfgNotes.low{height:17px; margin-top:0; padding-top:0; padding-bottom:0; line-height:15px; box-sizing:border-box; overflow-y:auto}
 #pageScroll{flex:1 1 auto; min-height:0; display:flex; flex-direction:column; overflow:hidden}
 body.scroll-on #pageScroll{overflow-y:auto; scrollbar-width:thin; scrollbar-color:var(--sb) transparent}
 #legacy{flex:1 1 auto; min-height:0; display:flex; flex-direction:column}
@@ -405,6 +407,15 @@ body.scroll-on #pageScroll{overflow-y:auto; scrollbar-width:thin; scrollbar-colo
 .secpanels{display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:4px}
 .secrow1{grid-column:1 / -1; display:flex; gap:4px}
 .secrow1 > .secpanel{flex:1 1 0; min-width:0}
+/* In a narrow Waits on you pane (all five parts on) the words of a question
+   take a line of their own, and the folder and links go under it. */
+.secrow1 > [data-sec="waits"]{container-type:inline-size}
+@container (max-width: 359px){
+  [data-sec="waits"] .secitem{grid-template-columns:minmax(0,1fr) 4.5em}
+  [data-sec="waits"] .secwhat{grid-column:1; grid-row:1}
+  [data-sec="waits"] .secsince{grid-column:2; grid-row:1}
+  [data-sec="waits"] .secwhere, [data-sec="waits"] .secitemmeta{grid-column:1 / -1}
+}
 .secpanel .secbody{flex:1 1 auto; min-height:0; padding:6px 8px; display:flex; flex-direction:column; gap:3px; font-size:12px; overflow:hidden}
 body.plain .secpanel .secbody{font-size:13.5px}
 .secpanel.secwide{grid-column:1 / -1}
@@ -610,7 +621,7 @@ body.plain #mapOverlay{font-size:13.5px}
 #pageScroll.low > #legacy{flex:1 1 0; min-width:0}
 #pageScroll.low > .pct-fold{flex:0 0 calc(100% - 8px); margin:0 4px}
 #pageScroll.low .secpanels{display:flex; flex-direction:column}
-#pageScroll.low .secrow1{flex:1 1 auto; min-height:0; display:grid; grid-template-columns:1fr 1fr; grid-auto-rows:minmax(0,1fr)}
+#pageScroll.low .secrow1{flex:1 1 auto; min-height:0; display:grid; grid-template-columns:1fr 1fr; grid-template-rows:minmax(128px,1fr); grid-auto-rows:minmax(0,1fr)}
 #pageScroll.low .secrow1 > [data-sec="waits"]{grid-column:1 / -1}
 #pageScroll.low .secrow1 > [data-sec="waits"] ~ .secpanel:last-child:nth-child(even){grid-column:1 / -1}
 .pct-more{color:var(--dim); font-size:11px; white-space:nowrap}
@@ -3717,8 +3728,8 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     });
   }
   // The least one element of a pane needs: everything down to its first full row
-  // (title, table head and notes included) and the "+N more" line when it has
-  // more rows. Without rows: its title, table head and fixed parts, and a chart
+  // (title, table head and notes included) and the "+N more" line, also with one
+  // row, so a pane is as high with one row as with many. Without rows: its title, table head and fixed parts, and a chart
   // counts 40 px.
   var PCT_MORE_PX = 18;
   function pctBoxH(el){
@@ -3731,7 +3742,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     var foot = fitPx(c.paddingBottom) + fitPx(c.borderBottomWidth);
     var rows = el.querySelectorAll('tbody tr, .secitem, .todorow, li, .line, .ticker > *, .coreitem, .legenditem, .heatrow');
     var first = rows.length ? rows[0].getBoundingClientRect() : null;
-    if(first && first.height) return Math.ceil(first.bottom - el.getBoundingClientRect().top + foot + (rows.length > 1 ? PCT_MORE_PX : 0));
+    if(first && first.height) return Math.ceil(first.bottom - el.getBoundingClientRect().top + foot + PCT_MORE_PX);
     var need = foot + fitPx(c.paddingTop) + fitPx(c.borderTopWidth);
     need += pctBoxH(el.querySelector('.panelhead, .zonelabel, h4')) + pctBoxH(el.querySelector('thead'));
     Array.prototype.forEach.call(el.querySelectorAll('.cpubar, .cpumeta, .histlegend, .histaxis, .burnaxis'), function(x){ need += pctBoxH(x); });
@@ -3832,6 +3843,9 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     var p = row.parentElement, hide = [], n = row;
     for(; n; n = n.nextElementSibling) if(!n.classList.contains('pct-more') && pctVisible(n)) hide.push(n);
     hide.forEach(function(x){ x.classList.add('pct-cut'); });
+    // The note under the vendor strip is not a row of a list: it goes alone,
+    // and no "+N more" line takes the table above it.
+    if(row.id === 'vendorStripNote') return;
     var old = p.querySelector(':scope > .pct-more'), count = (old ? +old.getAttribute('data-n') : 0) + hide.filter(pctIsRow).length;
     if(old) old.remove();
     var kids = Array.prototype.filter.call(p.children, function(x){ return x.tagName === row.tagName && !x.classList.contains('pct-more'); });
@@ -3974,6 +3988,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     Array.prototype.forEach.call(document.querySelectorAll('.pct-folded'), function(x){ x.classList.remove('pct-folded'); });
     var ps = document.getElementById('pageScroll');
     if(ps) ps.classList.remove('low');
+    document.getElementById('cfgNotes').classList.remove('low');
   }
   // The row counts on the fold lines; rows arrive after the pass too.
   function pctFoldText(){
@@ -4125,7 +4140,10 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
         }
         pctUndo();
         // Before the boxes are fixed: side by side their flex value is their width.
-        if(low) ps.classList.add('low');
+        if(low){
+          ps.classList.add('low');
+          document.getElementById('cfgNotes').classList.add('low');
+        }
         [host, lg, mainEl, td, secPanels, zb, zs].forEach(function(x){ if(x && fitShown(x)) pctFix(x); });
         if(low){
           // Status beside Sessions, everything that may fold on one line under both.

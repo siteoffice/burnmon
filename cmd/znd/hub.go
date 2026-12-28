@@ -273,7 +273,8 @@ func hubReadSnapshot(path string, fi os.FileInfo, devRoot string, now time.Time,
 			skipped++
 			continue
 		}
-		item := hubItem{Date: m[1], Project: m[2], File: hubBase(m[3]), Rel: hubRel(m[3], devRoot), Headline: hubHeadline(m[4], walls)}
+		item := hubItem{Date: m[1], Project: hubWalled(m[2], walls), File: hubWalled(hubBase(m[3]), walls),
+			Rel: hubWalled(hubRel(m[3], devRoot), walls), Headline: hubHeadline(m[4], walls)}
 		if section == "new" {
 			bl.news = append(bl.news, item)
 		} else {
@@ -383,14 +384,22 @@ func hubRel(p, devRoot string) string {
 	return strings.ReplaceAll(p[len(devRoot):], `\`, "/")
 }
 
+// hubWalled hides a text with a wall term. An empty text stays empty.
+func hubWalled(s string, walls []string) string {
+	low := strings.ToLower(s)
+	for _, w := range walls {
+		if s != "" && strings.Contains(low, w) {
+			return hubHidden
+		}
+	}
+	return s
+}
+
 // hubHeadline hides a headline with a wall term, replaces anything that is not printable ASCII and cuts it to
 // 160 characters.
 func hubHeadline(h string, walls []string) string {
-	low := strings.ToLower(h)
-	for _, w := range walls {
-		if strings.Contains(low, w) {
-			return hubHidden
-		}
+	if hubWalled(h, walls) == hubHidden {
+		return hubHidden
 	}
 	var b strings.Builder
 	n := 0

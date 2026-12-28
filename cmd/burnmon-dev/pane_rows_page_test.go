@@ -39,6 +39,12 @@ type paneRowsOpts struct {
 	vendors   int
 	todoOn    bool
 	scrollbar bool
+	waits     int  // waiting questions, 0 is four
+	notes     int  // lines about a mistake in a settings file
+	allParts  bool // every part switched on
+	cloud     bool // the cloud mod's line under the vendor strip
+
+	noStripRows bool // the vendor strip holds its Total row only
 }
 
 // paneRowsData returns the two answers the page asks for, with data for every
@@ -55,14 +61,22 @@ func paneRowsData(t *testing.T, o paneRowsOpts) (sectionsJSON, snapJSON []byte) 
 		o.vendors = 4
 	}
 	vendors = vendors[:o.vendors]
+	stripVendors := vendors
+	if o.noStripRows {
+		stripVendors = nil
+	}
 
 	strip := vendorstrip.Payload{GeneratedAt: iso(0), Total: vendorstrip.Row{AgentLabel: "Total"}}
-	for i, v := range vendors {
+	for i, v := range stripVendors {
 		n := int64((i + 1) * 100000)
 		strip.Rows = append(strip.Rows, vendorstrip.Row{Agent: v.agent, AgentLabel: v.label, Today: n, Week: 5 * n, Month: 20 * n})
 		strip.Total.Today += n
 		strip.Total.Week += 5 * n
 		strip.Total.Month += 20 * n
+	}
+
+	if o.cloud {
+		strip.CloudMod, strip.CloudModDelivered = "cloud mod: newest delivery 2026-12-27 10:00", true
 	}
 
 	var list []live.ListRow
@@ -100,7 +114,10 @@ func paneRowsData(t *testing.T, o paneRowsOpts) (sectionsJSON, snapJSON []byte) 
 	}
 
 	var waitItems, outcomes []waits.Item
-	for i := 0; i < 4; i++ {
+	if o.waits == 0 {
+		o.waits = 4
+	}
+	for i := 0; i < o.waits; i++ {
 		waitItems = append(waitItems, waits.Item{Kind: "question", ID: fmt.Sprintf("w%d", i), Title: "A question waits for you", Since: iso(time.Hour), Source: "fixture", Group: "your_turn", Holds: 1})
 		outcomes = append(outcomes, waits.Item{Kind: "outcome", ID: fmt.Sprintf("o%d", i), Title: "A run finished", Since: iso(time.Hour), Source: "fixture", Group: "done", Holds: 1})
 	}
@@ -109,7 +126,7 @@ func paneRowsData(t *testing.T, o paneRowsOpts) (sectionsJSON, snapJSON []byte) 
 	snapPath := filepath.Join(dir, "snapshot.json")
 	file := snapshot.Snapshot{SchemaVersion: snapshot.SchemaVersion, WrittenAt: iso(0), TickSeconds: 3600,
 		Sources: []snapshot.Source{{Name: "store", OK: true, ReadAt: iso(0)}}, Processes: procs,
-		WaitItems: waitItems, OutcomeItems: outcomes, WaitCounts: waits.Counts{YourTurn: 4, Done: 4}, SessionsList: list}
+		WaitItems: waitItems, OutcomeItems: outcomes, WaitCounts: waits.Counts{YourTurn: o.waits, Done: o.waits}, SessionsList: list}
 	b, err := json.Marshal(file)
 	if err != nil {
 		t.Fatal(err)
@@ -123,6 +140,14 @@ func paneRowsData(t *testing.T, o paneRowsOpts) (sectionsJSON, snapJSON []byte) 
 		p.Standard["todo"], p.Parts["todo"] = true, true
 	}
 	p.Scrollbar = o.scrollbar
+	for i := 0; i < o.notes; i++ {
+		p.ConfigNotes = append(p.ConfigNotes, fmt.Sprintf("burnmon.json, line %d: not read", i+1))
+	}
+	if o.allParts {
+		for id := range p.Parts {
+			p.Parts[id], p.Standard[id] = true, true
+		}
+	}
 	if o.scrollbar {
 		// Over 100 percent, which only the scrollbar allows: the page scrolls.
 		p.SectionsPct = map[string]map[string]int{"standard": {"status": 40, "sessions_30min": 60, "processes_30min": 60}}
@@ -432,39 +457,90 @@ func TestPaneRowsAtSixtySizes(t *testing.T) {
 		{"one vendor", paneRowsOpts{vendors: 1}},
 		{"To Do on", paneRowsOpts{todoOn: true}},
 	} {
-		t.Run(c.name, func(t *testing.T) {
-			pageJSON, err := json.Marshal(paneRowsPageWith(t, c.o))
-			if err != nil {
-				t.Fatal(err)
-			}
-			sizesJSON, _ := json.Marshal(sizes)
-			outer := "<!doctype html><meta charset=\"utf-8\"><body><pre id=\"out\"></pre><script>var PAGE=" + string(pageJSON) +
-				", SIZES=" + string(sizesJSON) + ", TODO=" + fmt.Sprint(c.o.todoOn) + ";" + paneRowsMeasure + "</script>"
-			dom := headlessChrome(t, outer, "--window-size=1920,1400", "--virtual-time-budget=400000", "--dump-dom")
-			m := regexp.MustCompile(`(?s)<pre id="out">(.*?)</pre>`).FindSubmatch(dom)
-			if m == nil || len(m[1]) == 0 {
-				t.Fatal("the page gave no result")
-			}
-			var res []struct {
-				W, H int
-				Bad  []string
-			}
-			if err := json.Unmarshal([]byte(html.UnescapeString(string(m[1]))), &res); err != nil {
-				t.Fatal(err)
-			}
-			if len(res) != len(sizes) {
-				t.Fatalf("%d of %d sizes measured", len(res), len(sizes))
-			}
-			failed := 0
-			for _, r := range res {
-				if len(r.Bad) > 0 {
-					failed++
-					t.Logf("%dx%d: %s", r.W, r.H, strings.Join(r.Bad, "; "))
-				}
-			}
-			if failed > 0 {
-				t.Errorf("%d of %d sizes fail", failed, len(res))
-			}
-		})
+		t.Run(c.name, func(t *testing.T) { paneRowsCheck(t, c.o, sizes) })
+	}
+}
+
+// paneRowsCheck loads the page with o's data at every size and fails for each
+// size where paneRowsMeasure finds a problem.
+func paneRowsCheck(t *testing.T, o paneRowsOpts, sizes [][2]int) {
+	t.Helper()
+	pageJSON, err := json.Marshal(paneRowsPageWith(t, o))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sizesJSON, _ := json.Marshal(sizes)
+	outer := "<!doctype html><meta charset=\"utf-8\"><body><pre id=\"out\"></pre><script>var PAGE=" + string(pageJSON) +
+		", SIZES=" + string(sizesJSON) + ", TODO=" + fmt.Sprint(o.todoOn) + ";" + paneRowsMeasure + "</script>"
+	dom := headlessChrome(t, outer, "--window-size=1920,1400", "--virtual-time-budget=400000", "--dump-dom")
+	m := regexp.MustCompile(`(?s)<pre id="out">(.*?)</pre>`).FindSubmatch(dom)
+	if m == nil || len(m[1]) == 0 {
+		t.Fatal("the page gave no result")
+	}
+	var res []struct {
+		W, H int
+		Bad  []string
+	}
+	if err := json.Unmarshal([]byte(html.UnescapeString(string(m[1]))), &res); err != nil {
+		t.Fatal(err)
+	}
+	if len(res) != len(sizes) {
+		t.Fatalf("%d of %d sizes measured", len(res), len(sizes))
+	}
+	failed := 0
+	for _, r := range res {
+		if len(r.Bad) > 0 {
+			failed++
+			t.Logf("%dx%d: %s", r.W, r.H, strings.Join(r.Bad, "; "))
+		}
+	}
+	if failed > 0 {
+		t.Errorf("%d of %d sizes fail", failed, len(res))
+	}
+}
+
+// Four cases the sixty sizes miss: a cloud line under the vendor strip, one
+// waiting question, lines about a settings mistake above the page, and every
+// part switched on.
+func TestPaneRowsInTheHardCases(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		o     paneRowsOpts
+		sizes [][2]int
+	}{
+		{"cloud line", paneRowsOpts{vendors: 7, cloud: true}, [][2]int{{1700, 1160}, {1700, 1170}, {1700, 1180}, {1700, 1190}}},
+		{"cloud line, all parts", paneRowsOpts{vendors: 7, cloud: true, allParts: true}, [][2]int{{1800, 1290}}},
+		{"one question", paneRowsOpts{waits: 1}, [][2]int{{1200, 555}, {1250, 580}, {1290, 600}, {1680, 505}, {1680, 560}, {1300, 560}, {1300, 576}, {1300, 590}, {1300, 604}}},
+		{"three notes", paneRowsOpts{notes: 3}, [][2]int{{1024, 480}, {1279, 480}, {1100, 505}}},
+		{"one note", paneRowsOpts{notes: 1}, [][2]int{{1279, 480}}},
+		{"all parts", paneRowsOpts{allParts: true}, [][2]int{{1100, 930}, {1024, 1290}, {1290, 600}, {1366, 768}, {1440, 789}, {1024, 480}, {1279, 480}}},
+	} {
+		t.Run(c.name, func(t *testing.T) { paneRowsCheck(t, c.o, c.sizes) })
+	}
+}
+
+// The vendor strip is as high with the Total row only as with vendors under
+// it, so no pane moves when the first vendor comes in.
+func TestVendorStripMinimumDoesNotFollowItsRows(t *testing.T) {
+	const probe = `<script>
+setTimeout(function(){ window.__bdevEnterFakeMode(); window.__bdevPaintFake(window.__fixtureSnap); }, 1500);
+setTimeout(function(){
+  var pre = document.createElement('pre'); pre.id = 'out';
+  pre.textContent = String(window.__bdevFit.panes.vendor_strip.min); document.body.appendChild(pre);
+}, 5000);
+</script></body>`
+	min := func(o paneRowsOpts) string {
+		page := paneRowsPageWith(t, o)
+		at := strings.LastIndex(page, "</body>")
+		page = page[:at] + probe + page[at+len("</body>"):]
+		dom := headlessChrome(t, page, "--window-size=1600,900", "--virtual-time-budget=30000", "--dump-dom")
+		m := regexp.MustCompile(`<pre id="out">(\d+)</pre>`).FindSubmatch(dom)
+		if m == nil {
+			t.Fatal("the page gave no result")
+		}
+		return string(m[1])
+	}
+	if one, many := min(paneRowsOpts{noStripRows: true}), min(paneRowsOpts{}); one != many {
+		t.Errorf("vendor strip minimum %s px with the Total row only, %s px with vendors", one, many)
 	}
 }

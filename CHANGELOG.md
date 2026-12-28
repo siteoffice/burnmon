@@ -13,7 +13,8 @@ Releases up to `v0.6.0` are described on the GitHub releases page.
   counts every hidden row in "+N more".
 - The page of BurnMon Dev never scrolls, from 1024 x 480 up. In a window too low for all panes, the lowest panes fold
   to one line with their name and number of rows. This happens at the default window size too. In a very low window
-  Status stands beside Sessions. With "Overall scrollbar" switched on, the page scrolls as before.
+  Status stands beside Sessions, and the lines about a mistake in a settings file take one line that scrolls. "Waits
+  on you" keeps room for the words of a question. With "Overall scrollbar" switched on, the page scrolls as before.
 - In BurnMon a click on a number in the vendor strip opens History with that vendor, on exactly today, this week or
   this month, for every owner and client, so the total at the top is the number you clicked. Cancel in the settings dialog puts the old values back.
 - History in BurnMon says when it cannot read the store, and shows no old numbers under the new filter. The next
@@ -26,12 +27,15 @@ Releases up to `v0.6.0` are described on the GitHub releases page.
 - The To Do panel of BurnMon Dev names `burnmon-dev.json`, and the History tab of the gear has no Save and
   Discard any more, because it never kept its fields. Export refuses a date that is not YYYY-MM-DD.
 - Copilot CLI shows every call of a session, not only one. Nothing is removed at the update. The old one-row session
-  stays until BurnMon or BurnMon Dev has read its calls, and is replaced in the same step. A session that Copilot
-  itself removed keeps its old row.
+  stays until BurnMon or BurnMon Dev has read its call, and is replaced in the same step. A session that Copilot
+  no longer holds, in full or in part, keeps its old row. Close both apps before you update: an older version that
+  is still open writes the old row again.
 - Names stay hidden when a settings file is damaged. A `rules.json` that is empty or has no `rules` list now hides
-  every name and says why. A `znd.json` that cannot be read hides the hub headlines and deadline texts. In the files
+  every name and says why. A `znd.json` that cannot be read hides the hub headlines and deadline texts.
+  A private name in the project or file name of a hub brief is hidden too. In the files
   view of `znd`, each hidden row can be selected on its own.
-- A folder of `extra_sources` that is offline loses no rows, also with `keep_history: false`.
+- A folder of `extra_sources` that is offline, or that refuses to list its files, loses no rows, also with
+  `keep_history: false`.
 - The export and the summary of `burnmon-cli` name the tokens without a price and no longer show a cost of 0 for them.
   A Claude model name with a dot, such as `claude-sonnet-5.5`, now finds the price of the same model with a dash.
 - The live cost is the API list price with cache included. It is higher than before for a session with much cache, and

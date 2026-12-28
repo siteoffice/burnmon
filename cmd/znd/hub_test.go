@@ -641,3 +641,17 @@ func TestHubIsLinkSeesALinkAndNotAFile(t *testing.T) {
 		t.Error("hubIsLink must be true for a link and false for a folder")
 	}
 }
+
+// A private name can also stand in the project, the file name and the path of a
+// brief. The whole output shows none of them, also with unknown walls.
+func TestHubShowHidesAPrivateNameInEveryField(t *testing.T) {
+	snap := hubSnap("2026-12-10T09:00:00", "1 new, 0 changed, 0 already processed (1 briefs on disk).",
+		[]string{bullet("2026-12-10", "zorbcorp", "zorbcorp/04_assets/hub_agent_update_zorbcorp.md", "A plain headline")}, nil)
+	root := makeHub(t, snap, ledgerHead+ledgerRow("2026-12-10T08:00:00", ""))
+	for name, walls := range map[string][]string{"a wall term": {"zorbcorp"}, "unknown walls": {""}} {
+		_, out, _ := hubRun(t, hubDeps(walls...), "--json", "--root", root)
+		if !strings.Contains(out, hubHidden) || strings.Contains(strings.ToLower(out), "zorbcorp") {
+			t.Errorf("%s: a private name is printed:\n%s", name, out)
+		}
+	}
+}

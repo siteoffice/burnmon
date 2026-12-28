@@ -216,6 +216,7 @@ type Cache struct {
 	Sources           []string
 	Files             []string
 	SlowFiles         []string
+	slowFailed        []string // folders the last full pass could not list
 	SlowScannedAt     time.Time
 	DroppedDuplicates int
 
@@ -743,15 +744,18 @@ func (c *Cache) Collect(cfg *pricing.Config, opts CollectOpts, progress func(don
 	log.Printf("stage source listing: %v, %d source(s)", time.Since(sourceListStart), len(all))
 
 	walkStart := time.Now()
-	var files []string
+	// failed holds the folders that could not be listed. Their rows stay below.
+	var files, failed []string
 	if opts.RefreshSlow {
-		files = scan.FindJSONL(all)
+		files, failed = scan.FindJSONLWithFailed(all)
+		c.slowFailed = failed
 		c.SlowFiles = filesUnderAny(files, slow)
 		c.SlowScannedAt = time.Now()
 		log.Printf("stage WSL walk (full FindJSONL): %v, %d files", time.Since(walkStart), len(files))
 	} else {
-		files = scan.FindJSONL(fast)
+		files, failed = scan.FindJSONLWithFailed(fast)
 		files = append(files, c.SlowFiles...)
+		failed = append(failed, c.slowFailed...)
 		log.Printf("stage source walk (fast tier): %v, %d files", time.Since(walkStart), len(files))
 	}
 	c.Files = files
@@ -790,7 +794,8 @@ func (c *Cache) Collect(cfg *pricing.Config, opts CollectOpts, progress func(don
 	// forgotten, so a restored file is re-read from byte 0 and the upsert keys
 	// keep its totals unchanged. Without it the events go too, so the session
 	// stops contributing to every future report, as v0.0.1's gob cache pruned
-	// on every save. A file in an offline folder of extra_sources is not gone.
+	// on every save. A file in an offline folder of extra_sources, or below a
+	// folder that could not be listed, is not gone.
 	deleteStart := time.Now()
 	if cfg.KeepHistory {
 		if _, err := c.Store.ForgetCursorsForOtherPaths(files); err != nil {
@@ -798,7 +803,7 @@ func (c *Cache) Collect(cfg *pricing.Config, opts CollectOpts, progress func(don
 		}
 		log.Printf("stage ForgetCursorsForOtherPaths: %v", time.Since(deleteStart))
 	} else {
-		if err := c.Store.DeleteEventsForOtherPaths(files, offline...); err != nil {
+		if err := c.Store.DeleteEventsForOtherPaths(files, append(offline, failed...)...); err != nil {
 			return Payload{}, err
 		}
 		log.Printf("stage DeleteEventsForOtherPaths: %v", time.Since(deleteStart))

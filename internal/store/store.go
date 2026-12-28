@@ -184,9 +184,11 @@ func (s *Store) UpsertEvents(events []schema.Event) error {
 }
 
 // ReplaceCopilotCLI stores one read of Copilot CLI. An older version stored one
-// row per session, with the session id as request id. That row goes in the same
-// transaction that stores the session's calls, so the session never counts
-// twice. A session that is not in events keeps its old row.
+// row per session, with the session id as request id: a copy of one call, with
+// the whole prompt as input. That row goes, in the same transaction, once the
+// store holds its call, so the session never counts twice and nothing Copilot
+// no longer gives is lost. An older version that is still open can write the
+// row again; the next read takes it out.
 func (s *Store) ReplaceCopilotCLI(events []schema.Event) error {
 	if len(events) == 0 {
 		return nil
@@ -196,25 +198,23 @@ func (s *Store) ReplaceCopilotCLI(events []schema.Event) error {
 		return err
 	}
 	defer tx.Rollback()
-
-	drop, err := tx.Prepare(`DELETE FROM events WHERE vendor = 'github' AND agent = 'copilot-cli'
-	AND session_id = ? AND request_id = session_id`)
-	if err != nil {
-		return err
-	}
-	defer drop.Close()
-	done := map[string]bool{}
-	for _, e := range events {
-		if done[e.SessionID] {
-			continue
-		}
-		done[e.SessionID] = true
-		if _, err := drop.Exec(e.SessionID); err != nil {
-			return fmt.Errorf("store: replace copilot cli session %s: %w", e.SessionID, err)
-		}
-	}
 	if err := upsertEvents(tx, events); err != nil {
 		return err
+	}
+	// The same call: the same time, or the same counts. An older version put
+	// the time of its read on a row whose time it could not parse.
+	if _, err := tx.Exec(`DELETE FROM events WHERE vendor = 'github' AND agent = 'copilot-cli'
+	AND request_id = session_id AND EXISTS (
+		SELECT 1 FROM events c WHERE c.vendor = 'github' AND c.agent = 'copilot-cli'
+		AND c.session_id = events.session_id AND c.request_id <> c.session_id
+		AND (c.at = events.at OR (
+			c.output = events.output
+			AND IFNULL(c.cache_read, 0) = IFNULL(events.cache_read, 0)
+			AND IFNULL(c.cache_write, 0) = IFNULL(events.cache_write, 0)
+			AND events.input IN (c.input, c.input + IFNULL(c.cache_read, 0) + IFNULL(c.cache_write, 0))
+		))
+	)`); err != nil {
+		return fmt.Errorf("store: replace copilot cli sessions: %w", err)
 	}
 	return tx.Commit()
 }
