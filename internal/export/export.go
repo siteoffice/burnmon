@@ -41,6 +41,9 @@ type Row struct {
 	Reasoning  int64 `json:"reasoning"`
 
 	Costs []pricing.BasisCost `json:"costs,omitempty"`
+	// UnpricedTokens counts the tokens of calls whose model has no price. A
+	// row with only such tokens has no Costs, never a cost of 0.
+	UnpricedTokens int64 `json:"unpriced_tokens,omitempty"`
 
 	ActiveMinutes float64 `json:"active_minutes"`
 }
@@ -149,6 +152,10 @@ func Build(events []schema.Event, cfg *pricing.Config, label string, exportedAt 
 			}
 		}
 		for _, vc := range cfg.CostForEvents(group) {
+			row.UnpricedTokens += vc.UnpricedTokens
+			if vc.Headline == nil && vc.UnpricedTokens > 0 {
+				continue
+			}
 			row.Costs = append(row.Costs, vc.Bases...)
 		}
 		row.ActiveMinutes = dataset.ActiveTimeMinutes(group, cfg)

@@ -1040,14 +1040,27 @@ func printSummary(cfg *pricing.Config, p dataset.Payload, htmlPath string, quiet
 	fmt.Printf("  sessions  %d, API calls %d, tokens %.2fB\n", t.Sessions, t.Calls, float64(t.Tokens)/1e9)
 	// Without a configured subscription there is no share: list price only.
 	hasSub := cfg.SubscriptionConfigured()
-	if hasSub {
+	// A cost over tokens that all lack a price is unknown, not 0.
+	noPrice := func(tokens, unpriced int64) bool { return unpriced > 0 && unpriced >= tokens }
+	unknown := noPrice(t.Tokens, t.UnpricedTokens)
+	switch {
+	case hasSub && unknown:
+		fmt.Println("  subscription cost unknown   API list equivalent unknown")
+	case hasSub:
 		fmt.Printf("  subscription cost EUR %.2f (USD %.2f)   API list equivalent USD %.2f\n",
 			t.CostSub*eurPerUSD, t.CostSub, t.Cost)
-		fmt.Println()
+	case unknown:
+		fmt.Println("  API list price unknown")
+	default:
+		fmt.Printf("  API list price USD %.2f\n", t.Cost)
+	}
+	if t.UnpricedTokens > 0 {
+		fmt.Printf("  %d tokens without a price, not in the cost\n", t.UnpricedTokens)
+	}
+	fmt.Println()
+	if hasSub {
 		fmt.Println("  month      sub EUR    sub USD    list USD    calls   tokens  sessions")
 	} else {
-		fmt.Printf("  API list price USD %.2f\n", t.Cost)
-		fmt.Println()
 		fmt.Println("  month        list USD    calls   tokens  sessions")
 	}
 	keys := make([]string, 0, len(p.Months))
@@ -1057,13 +1070,23 @@ func printSummary(cfg *pricing.Config, p dataset.Payload, htmlPath string, quiet
 	sort.Strings(keys)
 	for _, k := range keys {
 		m := p.Months[k]
+		money := func(usd float64) string {
+			if noPrice(m.Tokens, m.Unpriced) {
+				return "-"
+			}
+			return fmt.Sprintf("%.2f", usd)
+		}
+		note := ""
+		if m.Unpriced > 0 {
+			note = fmt.Sprintf("  %d tokens without a price", m.Unpriced)
+		}
 		if !hasSub {
-			fmt.Printf("  %s  %10.2f  %7d  %6.2fB  %8d\n",
-				k, m.Cost, m.Calls, float64(m.Tokens)/1e9, m.Sessions)
+			fmt.Printf("  %s  %10s  %7d  %6.2fB  %8d%s\n",
+				k, money(m.Cost), m.Calls, float64(m.Tokens)/1e9, m.Sessions, note)
 			continue
 		}
-		fmt.Printf("  %s  %9.2f  %9.2f  %10.2f  %7d  %6.2fB  %8d\n",
-			k, m.CostSub*eurPerUSD, m.CostSub, m.Cost, m.Calls, float64(m.Tokens)/1e9, m.Sessions)
+		fmt.Printf("  %s  %9s  %9s  %10s  %7d  %6.2fB  %8d%s\n",
+			k, money(m.CostSub*eurPerUSD), money(m.CostSub), money(m.Cost), m.Calls, float64(m.Tokens)/1e9, m.Sessions, note)
 	}
 
 	// The single most useful observation: cost share sitting in marathon sessions.

@@ -269,3 +269,34 @@ func TestValidateRowsNeedsRulesForClients(t *testing.T) {
 		t.Errorf("rows without a client: %v", err)
 	}
 }
+
+// A row whose model has no price names its tokens and shows no cost of 0.
+func TestBuild_UnpricedRowNamesItsTokens(t *testing.T) {
+	cfg := testConfig(t)
+	at := time.Date(2026, 10, 20, 12, 0, 0, 0, time.UTC)
+	read := int64(7)
+	doc := Build([]schema.Event{
+		{Vendor: "github", Model: "claude-sonnet-4.5", At: at, Input: 100, CacheRead: &read, Output: 10},
+		{Vendor: "nous", Model: "hermes-x", At: at, Input: 5, Output: 1},
+		{Vendor: "anthropic", Model: "claude-sonnet-5", At: at, Input: 100, Output: 10},
+	}, &cfg, "dev-1", at)
+	want := map[string]int64{"claude-sonnet-4.5": 117, "hermes-x": 6, "claude-sonnet-5": 0}
+	if len(doc.Rows) != len(want) {
+		t.Fatalf("%d rows", len(doc.Rows))
+	}
+	for _, r := range doc.Rows {
+		if r.UnpricedTokens != want[r.Model] {
+			t.Errorf("%s: unpriced_tokens %d, want %d", r.Model, r.UnpricedTokens, want[r.Model])
+		}
+		if (len(r.Costs) == 0) != (want[r.Model] > 0) {
+			t.Errorf("%s: costs %+v", r.Model, r.Costs)
+		}
+	}
+	b, err := Encode(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(b, []byte(`"unpriced_tokens": 117`)) || bytes.Contains(b, []byte(`"usd": 0`+"\n")) {
+		t.Errorf("export:\n%s", b)
+	}
+}
