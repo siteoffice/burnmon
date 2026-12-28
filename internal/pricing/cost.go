@@ -2,6 +2,7 @@ package pricing
 
 import (
 	"sort"
+	"strings"
 
 	"burnmon/internal/schema"
 )
@@ -41,6 +42,9 @@ type VendorCost struct {
 	Vendor   string      `json:"vendor"`
 	Bases    []BasisCost `json:"bases"`
 	Headline *BasisCost  `json:"headline,omitempty"`
+	// UnpricedTokens counts the tokens of calls whose model has no rate in
+	// this vendor's book. Headline is nil when nothing at all is priced.
+	UnpricedTokens int64 `json:"unpriced_tokens,omitempty"`
 }
 
 // SubscriptionConfigured reports whether Subscription carries a real
@@ -99,7 +103,18 @@ func (c *Config) vendorCost(vendor string, events []schema.Event) VendorCost {
 	// Any other vendor (e.g. "nous"/Hermes): no case matches, Bases stays
 	// nil, Headline resolves to nil below. "Tokens only."
 
-	vc.Headline = headlineBasis(vendor, vc.Bases)
+	priced := false
+	for _, e := range events {
+		if _, _, _, unpriced := c.EventCost(e); unpriced {
+			cw, cr := cacheTokens(e.CacheWrite, e.CacheRead)
+			vc.UnpricedTokens += e.Input + cw + cr + e.Output
+		} else {
+			priced = true
+		}
+	}
+	if priced || vc.UnpricedTokens == 0 {
+		vc.Headline = headlineBasis(vendor, vc.Bases)
+	}
 	return vc
 }
 
@@ -142,14 +157,36 @@ func cacheTokens(cacheWrite, cacheRead *int64) (write, read int64) {
 	return write, read
 }
 
-// anthropicEventCostUSD prices one anthropic-vendor event at its exact
+// modelRate finds a model's entry in one book. A claude- name that is not in
+// the book is tried with its dots as dashes (claude-sonnet-4.5, as Copilot
+// writes it), then as that name plus an eight digit date, the newest first.
+func modelRate[R any](models map[string]R, model string) (R, bool) {
+	if rate, ok := models[model]; ok || !strings.HasPrefix(model, "claude-") {
+		return rate, ok
+	}
+	name := strings.ReplaceAll(model, ".", "-")
+	if rate, ok := models[name]; ok {
+		return rate, true
+	}
+	newest := ""
+	for id := range models {
+		date, ok := strings.CutPrefix(id, name+"-")
+		if ok && len(date) == 8 && strings.Trim(date, "0123456789") == "" && id > newest {
+			newest = id
+		}
+	}
+	rate, ok := models[newest]
+	return rate, ok
+}
+
+// anthropicEventCostUSD prices one anthropic-vendor event at its
 // model's AnthropicBook rate, cache writes at the 5-minute rate unless the
 // event names a 1-hour share (CacheWrite1h), which pays the 1-hour rate. ok is false when the model has
 // no entry in the book (an id the live check never confirmed), in which
 // case usd is 0: the book itself, printed by price-check, is where a
 // missing model is visible.
 func (c *Config) anthropicEventCostUSD(e schema.Event) (usd float64, label string, ok bool) {
-	rate, ok := c.AnthropicBook.Models[e.Model]
+	rate, ok := modelRate(c.AnthropicBook.Models, e.Model)
 	if !ok {
 		return 0, e.Model, false
 	}
@@ -184,7 +221,7 @@ func isLongPrompt(e schema.Event, cw, cr int64) bool {
 // model rather than family so it tracks AnthropicBook's per-model split. 0
 // when the model has no book entry.
 func (c *Config) anthropicEventSubCostUSD(e schema.Event) float64 {
-	rate, ok := c.AnthropicBook.Models[e.Model]
+	rate, ok := modelRate(c.AnthropicBook.Models, e.Model)
 	if !ok {
 		return 0
 	}
@@ -258,15 +295,19 @@ func (c *Config) openAIAPICostUSD(events []schema.Event) float64 {
 // (vendorCost) via CopilotCredits.creditUSD(). ok is false when the model
 // has no book entry, in which case usd is 0.
 func (c *Config) copilotEventCostUSD(e schema.Event) (usd float64, label string, ok bool) {
-	rate, ok := c.CopilotCredits.Models[e.Model]
+	rate, ok := modelRate(c.CopilotCredits.Models, e.Model)
 	if !ok {
 		return 0, e.Model, false
 	}
 	cw, cr := cacheTokens(e.CacheWrite, e.CacheRead)
-	usd = (float64(e.Input)*rate.In +
-		float64(cw)*rate.CacheWrite +
-		float64(cr)*rate.CachedIn +
-		float64(e.Output)*rate.Out) / 1e6
+	tier := CreditTierRate{In: rate.In, CachedIn: rate.CachedIn, CacheWrite: rate.CacheWrite, Out: rate.Out}
+	if rate.Over != nil && isLongPrompt(e, cw, cr) {
+		tier = *rate.Over
+	}
+	usd = (float64(e.Input)*tier.In +
+		float64(cw)*tier.CacheWrite +
+		float64(cr)*tier.CachedIn +
+		float64(e.Output)*tier.Out) / 1e6
 	return usd, rate.Label, true
 }
 

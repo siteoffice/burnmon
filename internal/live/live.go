@@ -201,16 +201,14 @@ const BucketSeconds = 60
 // chartSlots is ChartWindow's slot count at BucketSeconds width (30).
 const chartSlots = int(ChartWindow / (BucketSeconds * time.Second))
 
-// turnCost returns one event's subscription-share cost, the same per-vendor
-// book routing buildSession uses (pricing.Config.EventCost): output-driven
-// for Claude, list-price for OpenAI (no calibrated Codex invoice exists in
-// v0.1), credits-as-USD for GitHub Copilot, 0 for a vendor with no book.
-// Before this fix (v0.3.1 cleanup), every non-OpenAI vendor fell through to
-// Claude's family-generic price table here too, the same bug already found
-// and fixed in buildSession.
+// turnCost returns one event's API list price, cache included, from the same
+// per-vendor books History and Sessions use (pricing.Config.EventCost):
+// credits-as-USD for GitHub Copilot, 0 for a vendor or model with no price.
+// The live views label it "API price equivalent", so it is never the
+// subscription share.
 func turnCost(e schema.Event, cfg *pricing.Config) float64 {
-	_, sub, _, _ := cfg.EventCost(e)
-	return sub
+	usd, _, _, _ := cfg.EventCost(e)
+	return usd
 }
 
 // isTurn reports whether e is a real API-call turn rather than the claude
@@ -526,11 +524,13 @@ type TurnDetail struct {
 	CacheWrite int64              `json:"cache_write"`
 	CacheRead  int64              `json:"cache_read"`
 	Output     int64              `json:"output"`
-	// Cost is turnCost's own subscription-share figure for this one event
+	// Cost is turnCost's API list price for this one event
 	// (BurnMon Dev UI review patch, section 5: the turn detail popup shows
 	// cost alongside the token split, which burnmon.exe's own drawer,
 	// ported from here, does not surface).
 	Cost float64 `json:"cost"`
+	// NoPrice is true when the turn's model has no rate in the price book.
+	NoPrice bool `json:"no_price,omitempty"`
 	// HasGap is false for a session's own first turn: there is no previous
 	// turn to measure a gap against.
 	HasGap     bool               `json:"has_gap"`
@@ -576,6 +576,7 @@ func BuildTurnDetail(st *store.Store, cfg *pricing.Config, sessionID string, tur
 		Turn: turn, At: e.At.UTC().Format(time.RFC3339),
 		Fresh: e.Input, Output: e.Output, Cost: turnCost(e, cfg),
 	}
+	_, _, _, d.NoPrice = cfg.EventCost(e)
 	if e.CacheWrite != nil {
 		d.CacheWrite = *e.CacheWrite
 	}
@@ -755,12 +756,9 @@ func ApplySessionTotals(sessions []*Session, st *store.Store, cfg *pricing.Confi
 					Input: r.Input, CacheWrite: &cw, CacheWrite1h: &cw1, CacheRead: &cr, Output: r.Output,
 					LongPrompt: &long,
 				}
-				// EventCost (v0.3.1): the same per-vendor book routing
-				// turnCost above uses, fixing the same bug here (a
-				// non-OpenAI vendor used to price through Claude's
-				// family-generic table via cfg.ModelFamily/CallCostSubUSD).
-				_, sub, _, unpriced := cfg.EventCost(ev)
-				cost += sub
+				// The same per-vendor books turnCost above uses.
+				usd, _, _, unpriced := cfg.EventCost(ev)
+				cost += usd
 				noPrice = noPrice || unpriced
 				synth = append(synth, ev)
 			}

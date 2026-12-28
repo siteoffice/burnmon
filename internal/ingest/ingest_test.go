@@ -82,6 +82,23 @@ func TestApplyPolled_EmptyDoesNotReadConfig(t *testing.T) {
 	}
 }
 
+// The Copilot CLI poll removes the one-row session an older version stored, in
+// the step that stores the session's calls.
+func TestCopilotCLISinkReplacesTheOneRowSession(t *testing.T) {
+	st := testStore(t)
+	row := testEvent()
+	row.Vendor, row.Agent, row.RequestID = "github", "copilot-cli", "s1"
+	if err := st.UpsertEvents([]schema.Event{row}); err != nil {
+		t.Fatal(err)
+	}
+	call := row
+	call.RequestID = "s1:1"
+	applyPolled("copilot cli poll", []schema.Event{call}, nil, copilotCLISink{st}, testCfg, true)
+	if got := stored(t, st); len(got) != 1 || got[0].RequestID != "s1:1" {
+		t.Fatalf("want only the per-call row, got %+v", got)
+	}
+}
+
 func TestStartPollsNoopWithoutSource(t *testing.T) {
 	// No copilot_vscode_otel_file: StartCopilotVSCPoll must return without a goroutine.
 	StartCopilotVSCPoll(nil, func() pricing.Config { return pricing.Config{} })

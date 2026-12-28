@@ -292,6 +292,8 @@ tr.vexpand b{font-variant-numeric:tabular-nums}
 
 /* system panel, section 6: perfadvisor layout, smoother and a little smaller */
 .cpubox{padding:8px 10px; flex:0 0 auto}
+/* A shorter box loses core rows, never its title or total bar. */
+.cpubox > h4, .cpubox > .cpubar, .cpubox > .cpumeta{flex-shrink:0}
 .cpubox h4{margin:0 0 6px; font:11px/1 var(--mono); color:var(--dim); letter-spacing:.05em; text-transform:uppercase; font-weight:400}
 .cpubar{position:relative; height:16px; background:var(--panel2); border:1px solid var(--bd); margin-bottom:2px; overflow:hidden}
 .cpubar i{display:block; height:100%; background:var(--grn)}
@@ -394,6 +396,8 @@ tr.vexpand b{font-variant-numeric:tabular-nums}
 .sec-off{display:none !important}
 /* one line per settings file with a mistake (secDrawNotes) */
 #cfgNotes{flex:0 0 auto; margin:4px 4px 0; padding:6px 8px; border:1px solid var(--bd); border-left:3px solid var(--amber); background:var(--panel2); color:var(--txt); font-size:12px; overflow-wrap:anywhere}
+/* In a low window the settings mistakes take one line and scroll inside it. */
+#cfgNotes.low{height:17px; margin-top:0; padding-top:0; padding-bottom:0; line-height:15px; box-sizing:border-box; overflow-y:auto}
 #pageScroll{flex:1 1 auto; min-height:0; display:flex; flex-direction:column; overflow:hidden}
 body.scroll-on #pageScroll{overflow-y:auto; scrollbar-width:thin; scrollbar-color:var(--sb) transparent}
 #legacy{flex:1 1 auto; min-height:0; display:flex; flex-direction:column}
@@ -403,6 +407,15 @@ body.scroll-on #pageScroll{overflow-y:auto; scrollbar-width:thin; scrollbar-colo
 .secpanels{display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:4px}
 .secrow1{grid-column:1 / -1; display:flex; gap:4px}
 .secrow1 > .secpanel{flex:1 1 0; min-width:0}
+/* In a narrow Waits on you pane (all five parts on) the words of a question
+   take a line of their own, and the folder and links go under it. */
+.secrow1 > [data-sec="waits"]{container-type:inline-size}
+@container (max-width: 359px){
+  [data-sec="waits"] .secitem{grid-template-columns:minmax(0,1fr) 4.5em}
+  [data-sec="waits"] .secwhat{grid-column:1; grid-row:1}
+  [data-sec="waits"] .secsince{grid-column:2; grid-row:1}
+  [data-sec="waits"] .secwhere, [data-sec="waits"] .secitemmeta{grid-column:1 / -1}
+}
 .secpanel .secbody{flex:1 1 auto; min-height:0; padding:6px 8px; display:flex; flex-direction:column; gap:3px; font-size:12px; overflow:hidden}
 body.plain .secpanel .secbody{font-size:13.5px}
 .secpanel.secwide{grid-column:1 / -1}
@@ -426,7 +439,8 @@ body.plain .secpanel .secbody{font-size:13.5px}
 /* Rule 7: a data row is 28 px high, the reference row of the Control Centre. */
 .seclist-tbl td, .seclist-tbl th, #vendorStripPanel td, #vendorStripPanel th, #processesHost td, #processesHost th{height:28px; box-sizing:border-box; padding-top:0; padding-bottom:0}
 .seclist-tbl td, .seclist-tbl th{white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
-#sessionsList{flex:0 0 auto}
+/* A column that clips, so its list shrinks to the pane and scrolls instead of drawing over the next one. */
+#sessionsList{flex:0 0 auto; display:flex; flex-direction:column; overflow:hidden}
 .sesl table{table-layout:fixed}
 .sesl td, .sesl th{overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
 .sectier{flex:0 0 auto; font:700 10px/1.4 var(--mono); letter-spacing:.06em; text-transform:uppercase; color:var(--dim)}
@@ -597,8 +611,21 @@ body.plain #mapOverlay{font-size:13.5px}
 #activityHeatmapRow > *, #turnTickerPanel, .cpubox, .histwrap, #processGroupsPanel, .sysbottom > *, #processesHost > *,
 #todoPanel{overflow:hidden}
 .pct-cut{display:none !important}
+/* A pane with no room is folded: its name and row count stand on one line per section. */
+.pct-folded{display:none !important}
+.pct-fold{flex:0 0 22px; height:22px; box-sizing:border-box; display:flex; align-items:center; gap:12px; padding:0 8px; overflow:hidden;
+  white-space:nowrap; font:11px var(--mono); color:var(--dim); background:var(--panel2); border:1px solid var(--bd)}
+/* Too low for one column: Status stands beside Sessions, with one fold line under both. */
+#pageScroll.low{flex-direction:row; flex-wrap:wrap; align-content:flex-start}
+#pageScroll.low > .sechost{flex:0 0 44%}
+#pageScroll.low > #legacy{flex:1 1 0; min-width:0}
+#pageScroll.low > .pct-fold{flex:0 0 calc(100% - 8px); margin:0 4px}
+#pageScroll.low .secpanels{display:flex; flex-direction:column}
+#pageScroll.low .secrow1{flex:1 1 auto; min-height:0; display:grid; grid-template-columns:1fr 1fr; grid-template-rows:minmax(128px,1fr); grid-auto-rows:minmax(0,1fr)}
+#pageScroll.low .secrow1 > [data-sec="waits"]{grid-column:1 / -1}
+#pageScroll.low .secrow1 > [data-sec="waits"] ~ .secpanel:last-child:nth-child(even){grid-column:1 / -1}
 .pct-more{color:var(--dim); font-size:11px; white-space:nowrap}
-tr.pct-more td{padding-top:1px; padding-bottom:1px}
+tr.pct-more td{padding-top:1px; padding-bottom:1px; height:auto !important}
 #secSizes .setsave{display:flex; gap:10px; align-items:center; margin-top:4px}
 /* Every gear button sits at the right end of its row, its hint text at the left (second look 2026-11-15). */
 #secSizes .setsave .setbtn, #histAdmin .histrow .histbtn{order:2; margin-left:auto; flex:none}
@@ -881,12 +908,12 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
   <div id="histAdmin">
     <h4>History</h4>
     <div class="sechint" id="hist_keep"></div>
-    <div class="sechint">Fields wait for Save history settings. The acts below act at once, after a second press on Confirm.</div>
-    <div class="histrow"><label>Folder (absolute path) <input id="hist_dir" class="setin" type="text" style="width:260px"></label></div>
+    <div class="sechint">The fields are not kept. The acts below act at once, after a second press on Confirm.</div>
+    <div class="histrow"><label>Folder (absolute path) <input id="hist_dir" class="setin" type="text" style="width:260px" data-gear-act></label></div>
     <div class="histrow">
-      <label>Since <input id="hist_since" class="setin" type="text" placeholder="YYYY-MM-DD" style="width:96px"></label>
-      <label>Until <input id="hist_until" class="setin" type="text" placeholder="YYYY-MM-DD" style="width:96px"></label>
-      <label>Label <input id="hist_label" class="setin" type="text" value="dev-1" style="width:70px"></label>
+      <label>Since <input id="hist_since" class="setin" type="text" placeholder="YYYY-MM-DD" style="width:96px" data-gear-act></label>
+      <label>Until <input id="hist_until" class="setin" type="text" placeholder="YYYY-MM-DD" style="width:96px" data-gear-act></label>
+      <label>Label <input id="hist_label" class="setin" type="text" value="dev-1" style="width:70px" data-gear-act></label>
     </div>
     <div class="histrow" id="hist_owners"></div>
     <h4>Acts</h4>
@@ -909,7 +936,6 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     </div>
     <div class="sechint" id="hist_burn_result" style="word-break:break-all"></div>
   </div>
-  <div class="gearsave"><span class="gstate sechint" data-gear-state="history">No changes</span><button type="button" class="setbtn" data-gear-discard="history" aria-disabled="true">Discard</button><button type="button" class="setbtn primary" data-gear-save="history" aria-disabled="true">Save history settings</button></div>
   </div>
   <div id="gearCloseCheck" class="gearcheck" role="alert" hidden>
     <div id="gearCloseText"></div>
@@ -1844,7 +1870,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
         var tokens = row ? row.tokens : 0;
         var cost = row && row.cost_usd != null ? row.cost_usd : null;
         if(tokens > 0) activeDays++;
-        col.push({ date: key, tokens: tokens, cost: cost });
+        col.push({ date: key, tokens: tokens, cost: cost, unpriced: row ? row.unpriced_tokens || 0 : 0 });
       }
       cols.push(col);
     }
@@ -1873,7 +1899,8 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
         if(!c){ html += '<i class="heatcell empty"></i>'; return; }
         var active = c.tokens > 0;
         var op = active ? (0.15 + 0.85 * Math.min(1, c.tokens / max)) : 0;
-        var title = c.date + ': ' + fmtTokens(c.tokens) + ' tok' + (c.cost != null ? ', ' + fmtCost(c.cost) : '');
+        var title = c.date + ': ' + fmtTokens(c.tokens) + ' tok' + (c.cost != null ? ', ' + fmtCost(c.cost) : '')
+          + (c.unpriced ? ', ' + fmtTokens(c.unpriced) + ' tokens without a price' : '');
         html += '<i class="heatcell' + (active ? ' active' : '') + '" style="opacity:' + op.toFixed(2) + '" title="' + title + '"></i>';
       });
       html += '</div>';
@@ -2270,6 +2297,9 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     currentTurnKey = null;
   }
 
+  // turnCostText is the money of one turn; a model without a price has none.
+  function turnCostText(d){ return d.no_price ? 'no price' : fmtCost(d.cost); }
+
   // renderTurnPopup: model, token split, cache hit, cost, tools, findings
   // (section 5), the burnmon-dev equivalent of burnmon.exe's own turn
   // drawer (internal/report/template.html's renderTurnDrawer), restyled to
@@ -2319,7 +2349,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     var head =
       '<h3>Turn ' + d.turn + '</h3>' +
       '<div class="dim">Session ' + esc(d.session_id) + ' &middot; ' + esc(d.model || 'model unknown') + '</div>' +
-      '<div class="dim">' + fmtHMS(new Date(d.at)) + ' &middot; ' + esc(gapText) + ' &middot; ' + fmtCost(d.cost) + '</div>' +
+      '<div class="dim">' + fmtHMS(new Date(d.at)) + ' &middot; ' + esc(gapText) + ' &middot; ' + turnCostText(d) + '</div>' +
       '<h4>Token classes</h4>' +
       '<div>fresh ' + fmtTokens(d.fresh) + ', cache write ' + fmtTokens(d.cache_write) +
         ', cache read ' + fmtTokens(d.cache_read) + ' (' + hitRate.toFixed(0) + '% hit), output ' + fmtTokens(d.output) + '</div>' +
@@ -2866,44 +2896,6 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
       processGroupRowEls[h].tr.remove();
       delete processGroupRowEls[h];
     });
-
-    // Crop to whatever whole-row count wrap's own budget fits, same effect
-    // cropTableRows had, from one real row's own rendered height instead of
-    // a rebuild-and-measure loop: every row is the same height (no
-    // per-harness variation in this table), so the first row already
-    // measured is representative of all of them.
-    var firstRow = tbody.firstChild;
-    if(firstRow && firstRow.offsetHeight > 0){
-      // Measured against the real thead height (found by review,
-      // 2026-09-26: a flat "-1 row" guess for the thead's own headroom
-      // hid one row that actually fit whenever the real thead was
-      // shorter than one data row, which it usually is - "CPU %MACH"
-      // only wraps to two lines at a handful of specific widths).
-      var theadEl = tbody.previousElementSibling;
-      var theadHeight = theadEl ? theadEl.offsetHeight : firstRow.offsetHeight;
-      var availableForRows = wrap.clientHeight - theadHeight;
-      var maxRows = Math.max(1, Math.floor(availableForRows / firstRow.offsetHeight));
-      var i = 0;
-      var node = tbody.firstChild;
-      while(node){
-        node.style.display = i < maxRows ? '' : 'none';
-        node = node.nextSibling;
-        i++;
-      }
-      // A crop that still overflows (the -1 headroom above proved too
-      // little, e.g. a taller thead this estimate did not fully account
-      // for) tightens by one row at a time, the same tail cropTableRows'
-      // own while-loop had, just against already-built rows instead of
-      // rebuilding HTML for each attempt.
-      while(maxRows > 1 && wrap.scrollHeight > wrap.clientHeight + 1){
-        maxRows--;
-        var j = 0; node = tbody.firstChild;
-        while(node){
-          if(j >= maxRows) node.style.display = 'none';
-          node = node.nextSibling; j++;
-        }
-      }
-    }
   }
 
   // lastProcessGroupsHistory: the shared snapshot's own process_groups_history
@@ -3156,7 +3148,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     if(!status || !status.enabled){
       panel.style.display = 'flex';
       var offBody = document.getElementById('todoBody');
-      if(offBody) offBody.innerHTML = '<div class="placeholder" style="padding:10px">Microsoft To Do is off. Turn it on with microsoft_todo_enabled in burnmon.json.</div>';
+      if(offBody) offBody.innerHTML = '<div class="placeholder" style="padding:10px">Microsoft To Do is off. Turn it on with microsoft_todo_enabled in burnmon-dev.json.</div>';
       todoState = 'unknown';
       return;
     }
@@ -3478,7 +3470,8 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
   // empty box with nothing left draws equal shares. Side by side (1600 px and
   // up) Sessions and Processes share one row as tall as the larger of the two;
   // Status gets what that leaves, up to where the page fits. A pane smaller than its content clips
-  // (lists crop or scroll in their own box); nothing is hidden.
+  // (lists crop or scroll in their own box); a pane with no room at all is
+  // folded to its name and row count, so the page never scrolls.
   var PCT_SECTIONS = ['status', 'sessions_30min', 'processes_30min', 'todo'];
   var PCT_SECTION_LABEL = { status:'Status', sessions_30min:'Sessions, last 30 min', processes_30min:'Processes, last 30 min', todo:'Microsoft To Do' };
   // The panes come from the payload (sections.Panes); this copy is the fallback before the first one.
@@ -3655,8 +3648,9 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     if(!m) return null;
     var grow = m[0][m[1]];
     var els = m[0].filter(function(el){ return el && fitShown(el); });
-    if(!els.length || !grow || !fitShown(grow)) return null;
-    return { els: els, grow: grow };
+    if(!els.length) return null;
+    // With its grow element folded or off, the last one left takes its place.
+    return { els: els, grow: els.indexOf(grow) >= 0 ? grow : els[els.length - 1] };
   }
   // window.__bdevFit is tools\uicheck's read of the last pass (the pct dev group, d45's mark).
   window.__bdevFit = { scroll: true, fitScroll: false, hidden: [], sections: {}, panes: {} };
@@ -3697,13 +3691,13 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
   }
   function pctKids(el){ return Array.prototype.filter.call(el.children, fitShown); }
   // The height the visible children of a column take, from its content top to
-  // the last child's bottom margin.
+  // the last child's bottom margin, the same whether the box is scrolled or not.
   function pctUsed(box){
     var kids = pctKids(box);
     if(!kids.length) return 0;
     var c = getComputedStyle(box), r = box.getBoundingClientRect(), last = kids[kids.length - 1];
     var top = r.top + fitPx(c.borderTopWidth) + fitPx(c.paddingTop);
-    return last.getBoundingClientRect().bottom + fitPx(getComputedStyle(last).marginBottom) - top;
+    return last.getBoundingClientRect().bottom + fitPx(getComputedStyle(last).marginBottom) - top + box.scrollTop;
   }
   function pctContentH(box){
     var c = getComputedStyle(box);
@@ -3728,22 +3722,71 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     groups.forEach(function(g){ mins[g.id] = pctPaneMin(g); });
     var pxs = pctClampMin(ids, pctPixels(ids, pct, room), mins);
     groups.forEach(function(g){
-      var px = pxs[g.id], extra = pctSpan(g.els) - g.grow.getBoundingClientRect().height;
-      pctHeight(g.grow, px - extra);
+      var px = pxs[g.id];
+      pctPaneHeight(g, px);
       rec[g.id] = { pct: pct[g.id], px: px, min: mins[g.id], room: Math.round(room) };
     });
   }
-  // A pane's minimum height: its fixed parts (legend, cards, CPU box) plus
-  // the box's padding, its header and one full row (a chart counts 40 px).
+  // The least one element of a pane needs: everything down to its first full row
+  // (title, table head and notes included) and the "+N more" line, also with one
+  // row, so a pane is as high with one row as with many. Without rows: its title, table head and fixed parts, and a chart
+  // counts 40 px.
+  var PCT_MORE_PX = 18;
+  function pctBoxH(el){
+    if(!el || !fitShown(el)) return 0;
+    var c = getComputedStyle(el);
+    return el.getBoundingClientRect().height + fitPx(c.marginTop) + fitPx(c.marginBottom);
+  }
+  function pctLeanOne(el){
+    var c = getComputedStyle(el);
+    var foot = fitPx(c.paddingBottom) + fitPx(c.borderBottomWidth);
+    var rows = el.querySelectorAll('tbody tr, .secitem, .todorow, li, .line, .ticker > *, .coreitem, .legenditem, .heatrow');
+    var first = rows.length ? rows[0].getBoundingClientRect() : null;
+    if(first && first.height) return Math.ceil(first.bottom - el.getBoundingClientRect().top + foot + PCT_MORE_PX);
+    var need = foot + fitPx(c.paddingTop) + fitPx(c.borderTopWidth);
+    need += pctBoxH(el.querySelector('.panelhead, .zonelabel, h4')) + pctBoxH(el.querySelector('thead'));
+    Array.prototype.forEach.call(el.querySelectorAll('.cpubar, .cpumeta, .histlegend, .histaxis, .burnaxis'), function(x){ need += pctBoxH(x); });
+    return Math.ceil(need + (el.querySelector('canvas, svg, .bars') ? 40 : 20));
+  }
+  // A box of several panes side by side (status row, activity row, the three
+  // boxes under the process groups) needs what its neediest child needs.
+  var PCT_ROW_BOXES = '#secRow1, #activityHeatmapRow, .sysbottom';
+  // The CPU box and the three boxes under the process groups are whole or folded, never cut.
+  var PCT_WHOLE_BOXES = '.cpubox, .sysbottom';
+  function pctNeed(el){
+    if(el.matches(PCT_WHOLE_BOXES)) return Math.ceil(el.getBoundingClientRect().height);
+    if(el.matches(PCT_ROW_BOXES)) return pctKids(el).reduce(function(m, k){ return Math.max(m, pctLeanOne(k)); }, 0);
+    return pctLeanOne(el);
+  }
+  // What an element that keeps its own height may shrink to: never more than it takes now.
+  function pctLean(el){
+    var h = el.getBoundingClientRect().height, need = pctNeed(el);
+    return h > 0 ? Math.min(need, Math.ceil(h)) : need;
+  }
+  // A pane's minimum height: the least of each of its elements plus the gaps between them.
   function pctPaneMin(g){
-    var gr = g.grow, c = getComputedStyle(gr);
-    var fixed = pctSpan(g.els) - gr.getBoundingClientRect().height;
-    var pad = fitPx(c.paddingTop) + fitPx(c.paddingBottom) + fitPx(c.borderTopWidth) + fitPx(c.borderBottomWidth);
-    var head = gr.querySelector('.panelhead, .zonelabel, h4, thead');
-    var row = gr.querySelector('tbody tr, .secitem, .todorow, li, .line, .tkrow');
-    var rowH = row ? row.getBoundingClientRect().height : 0;
-    if(!rowH) rowH = gr.querySelector('canvas, svg, .bars') ? 40 : 20;
-    return Math.ceil(Math.max(0, fixed) + pad + (head ? head.getBoundingClientRect().height : 0) + rowH);
+    var gap = pctSpan(g.els), need = 0;
+    g.els.forEach(function(el){ gap -= el.getBoundingClientRect().height; need += el === g.grow ? pctNeed(el) : pctLean(el); });
+    return Math.ceil(need + Math.max(0, gap));
+  }
+  // Gives the pane px: the grow element takes what the others leave; when that
+  // is under its minimum, the others give up height down to theirs.
+  function pctPaneHeight(g, px){
+    var gap = pctSpan(g.els), others = g.els.filter(function(el){ return el !== g.grow; });
+    g.els.forEach(function(el){ gap -= el.getBoundingClientRect().height; });
+    var hs = others.map(function(el){ return el.getBoundingClientRect().height; });
+    var taken = hs.reduce(function(a, b){ return a + b; }, 0);
+    var short = pctNeed(g.grow) - (px - gap - taken);
+    if(short > 0 && others.length){
+      var spare = others.map(function(el, i){ return Math.max(0, hs[i] - pctLean(el)); });
+      var all = spare.reduce(function(a, b){ return a + b; }, 0);
+      if(all > 0){
+        var take = Math.min(short, all);
+        others.forEach(function(el, i){ pctHeight(el, hs[i] - take * spare[i] / all); });
+        taken -= take;
+      }
+    }
+    if(!g.grow.matches(PCT_WHOLE_BOXES)) pctHeight(g.grow, px - gap - taken);
   }
 
   // ---- Whole rows (second look 2026-11-15) ---------------------------------
@@ -3780,7 +3823,8 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
         if(ab < edge){ edge = ab; clip = a; }
       }
       var r = el.getBoundingClientRect();
-      if(r.height >= 1 && r.top < edge - 1 && r.bottom > edge + 1) return { el: el, clip: clip, top: r.top, edge: edge };
+      // Also a row that starts on or under the edge: it is hidden and must be counted.
+      if(r.height >= 1 && r.bottom > edge + 1) return { el: el, clip: clip, top: r.top, edge: edge };
     }
     return null;
   }
@@ -3791,13 +3835,18 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     while(row.parentElement && row.parentElement !== cut.clip && row.parentElement.getBoundingClientRect().top >= cut.top - 1) row = row.parentElement;
     return row;
   }
+  // A bar between two lines is hidden with them but is not a row to count.
+  function pctIsRow(el){ return (el.textContent || '').trim() !== ''; }
   // Hides row and every row after it in its parent; a list (two rows or more
   // of the same kind) gets one "+N more" line where they were.
   function pctCutFrom(row, edge){
     var p = row.parentElement, hide = [], n = row;
     for(; n; n = n.nextElementSibling) if(!n.classList.contains('pct-more') && pctVisible(n)) hide.push(n);
     hide.forEach(function(x){ x.classList.add('pct-cut'); });
-    var old = p.querySelector(':scope > .pct-more'), count = (old ? +old.getAttribute('data-n') : 0) + hide.length;
+    // The note under the vendor strip is not a row of a list: it goes alone,
+    // and no "+N more" line takes the table above it.
+    if(row.id === 'vendorStripNote') return;
+    var old = p.querySelector(':scope > .pct-more'), count = (old ? +old.getAttribute('data-n') : 0) + hide.filter(pctIsRow).length;
     if(old) old.remove();
     var kids = Array.prototype.filter.call(p.children, function(x){ return x.tagName === row.tagName && !x.classList.contains('pct-more'); });
     if(kids.length < 2 || row.tagName === 'TBODY') return;
@@ -3820,7 +3869,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
       for(n = more.previousElementSibling; n; n = n.previousElementSibling) if(pctVisible(n) && !n.classList.contains('pct-more')){ last = n; break; }
       if(!last){ more.remove(); return; }
       last.classList.add('pct-cut');
-      count++;
+      if(pctIsRow(last)) count++;
     }
   }
   var pctWholeObs = null, pctWholeQueued = false;
@@ -3839,6 +3888,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     if(pctWholeObs) pctWholeObs.disconnect();
     pctWholeReset();
     pctFitCharts();
+    pctFoldText();
     Array.prototype.forEach.call(document.querySelectorAll(PCT_PANE_BOXES), function(box){
       if(!pctVisible(box)) return;
       for(var i = 0; i < 40; i++){
@@ -3882,7 +3932,8 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
       var bb = box.getBoundingClientRect(), boxBottom = bb.top + box.clientTop + box.clientHeight;
       for(var round = 0; round < 6; round++){
         var cr = c.getBoundingClientRect(), bottom = Math.min(cr.top + c.clientTop + c.clientHeight, boxBottom), over = 0;
-        var rows = Array.prototype.filter.call(c.children, pctVisible);
+        // A table list counts by its table rows, not as the one block it is.
+        var rows = Array.prototype.filter.call(c.querySelectorAll(':scope > :not(table), :scope > table tr'), pctVisible);
         for(var i = 0; i < rows.length; i++){
           var r = rows[i].getBoundingClientRect();
           if(r.top < bottom - 1 && r.bottom > bottom + 1){ over = bottom - r.top; break; }
@@ -3909,14 +3960,111 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     if(el) pctWholeObs.observe(el, { childList: true, subtree: true });
   }
   var PCT_WHOLE_MS = 1000;
+  // ---- Folded panes --------------------------------------------------------
+  // The page never scrolls. A section without room for all its panes folds the
+  // lowest one first: the element is hidden and one line at the end of the
+  // section names it with its number of rows. Each entry: the element, then per
+  // name on the line its part, its words and the rows it counts ('' for a chart).
+  var PCT_FOLD_PX = 22, PCT_GAP_PX = 4;
+  var PCT_FOLD = {
+    sessions_30min: ['#activityHeatmapRow', '#turnTickerPanel'],
+    processes_30min: ['#processesHost', '.sysbottom', '#processGroupsPanel', '.histwrap', '.cpubox'],
+    todo: ['#todoPanel']
+  };
+  var PCT_FOLD_NAMES = {
+    '#activityHeatmapRow': [['activity', 'Activity', ''], ['heatmap', 'Heatmap', '#harnessHeatmap .heatrow']],
+    '#turnTickerPanel': [['turn_ticker', 'Turn ticker', '#turnTicker > :not(.pct-more)']],
+    '.cpubox': [['system', 'CPU', '#coreGrid .coreitem:not(.pct-more)']],
+    '.histwrap': [['system', 'History', '']],
+    '#processGroupsPanel': [['process_groups', 'Process groups', '#processGroups > tr:not(.pct-more)']],
+    '.sysbottom': [['process_groups', 'Memory', '#boxMemory .line'], ['process_groups', 'Disks', '#disksBody .line'],
+      ['process_groups', 'Network', '#netBody .line']],
+    '#processesHost': [['processes', 'Processes', '#processesHost tbody tr:not(.pct-more)']],
+    '#todoPanel': [['todo', 'To Do', '#todoBody .todorow']]
+  };
+  // Takes the fold lines and the hidden marks of the last pass away.
+  function pctFoldReset(){
+    Array.prototype.forEach.call(document.querySelectorAll('.pct-fold'), function(x){ x.remove(); });
+    Array.prototype.forEach.call(document.querySelectorAll('.pct-folded'), function(x){ x.classList.remove('pct-folded'); });
+    var ps = document.getElementById('pageScroll');
+    if(ps) ps.classList.remove('low');
+    document.getElementById('cfgNotes').classList.remove('low');
+  }
+  // The row counts on the fold lines; rows arrive after the pass too.
+  function pctFoldText(){
+    Array.prototype.forEach.call(document.querySelectorAll('.pct-fold [data-name]'), function(x){
+      var sel = x.getAttribute('data-rows'), n = sel ? document.querySelectorAll(sel).length : 0;
+      var text = x.getAttribute('data-name') + (n ? ' ' + n : '');
+      if(x.textContent !== text) x.textContent = text;
+    });
+  }
+  // One line naming the folded elements (given as their selectors).
+  function pctFoldLine(sels){
+    var line = document.createElement('div');
+    line.className = 'pct-fold';
+    sels.forEach(function(sel){
+      PCT_FOLD_NAMES[sel].forEach(function(n){
+        if(!secPartOn(n[0])) return;
+        var x = document.createElement('span');
+        x.setAttribute('data-part', n[0]);
+        x.setAttribute('data-name', n[1]);
+        x.setAttribute('data-rows', n[2]);
+        line.appendChild(x);
+      });
+    });
+    return line;
+  }
+  // What one section needs, measured once: the height outside its panes, its
+  // panes' minimums and, per element that may fold, what folding it saves.
+  function pctMeasure(mode, sec, sectionEl, box){
+    var out = { chrome: 0, need: 0, items: [] }, groups = [];
+    pctShownPanes(mode, sec).forEach(function(id){ var g = pctPaneEls(id); if(g){ g.id = id; groups.push(g); } });
+    if(!groups.length) return out;
+    if(groups.length === 1 && groups[0].grow === box){
+      out.need = pctNeed(box);
+    } else {
+      pctKids(box).forEach(pctFix);
+      var spans = 0;
+      groups.forEach(function(g){ spans += pctSpan(g.els); out.need += pctPaneMin(g); });
+      out.chrome = sectionEl.getBoundingClientRect().height - pctContentH(box) + pctUsed(box) - spans;
+    }
+    (PCT_FOLD[sec] || []).forEach(function(sel){
+      groups.forEach(function(g){
+        g.els.forEach(function(el){
+          if(el.matches(sel)) out.items.push({ sel: sel, el: el, id: g.id, save: (el === g.grow ? pctNeed(el) : pctLean(el)) + PCT_GAP_PX });
+        });
+      });
+    });
+    out.panes = groups.map(function(g){ return { id: g.id, min: pctPaneMin(g) }; });
+    return out;
+  }
+  // Which elements fold when the section gets px; line says a fold line is there already.
+  function pctFolds(m, px, line){
+    var need = m.need, avail = px - m.chrome, folded = [];
+    for(var i = 0; i < m.items.length && need > avail + 0.5; i++){
+      need -= m.items[i].save;
+      if(!line){ need += PCT_FOLD_PX + PCT_GAP_PX; line = true; }
+      folded.push(m.items[i]);
+    }
+    return folded;
+  }
+  // The least a section can be drawn with: all that may fold folded.
+  function pctFloor(m){
+    var need = m.need;
+    m.items.forEach(function(it){ need -= it.save; });
+    if(m.items.length) need += PCT_FOLD_PX + PCT_GAP_PX;
+    return Math.ceil(m.chrome + Math.max(0, need));
+  }
   function applyPanelFit(){
     var sp = stationPanel; if(sp) stationPeek(true);
-    // A pass changes list heights; each list goes back where the user scrolled it.
+    // A pass changes list and page heights; each goes back where the user scrolled it.
     var tops = secListTops();
+    var page = document.getElementById('pageScroll'), pageTop = page ? page.scrollTop : 0;
     var hist = document.querySelector('.histwrap'), histBefore = hist ? hist.getBoundingClientRect().height : 0;
     // Hidden rows count again while the minimums are measured; pctWhole at the end hides what is cut.
     if(pctWholeObs) pctWholeObs.disconnect();
     pctWholeReset();
+    pctFoldReset();
     pctUndo();
     var mode = secState.plain ? 'plain' : 'standard', scroll = !!secState.scrollbar;
     var ps = document.getElementById('pageScroll'), host = document.getElementById('secHost');
@@ -3952,16 +4100,105 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
       // Side by side the row counts once: Processes takes the px Sessions gets.
       var order = secs.filter(function(s){ return !(row && s === 'processes_30min'); });
       var pxs = pctPixels(order, draw, room);
-      if(row) pxs.processes_30min = pxs.sessions_30min;
-      secs.forEach(function(s){
-        if(!el[s] || !fitShown(el[s])) return;
-        pctHeight(el[s], pxs[s]);
-        fit.sections[s] = { pct: pct[s], px: pxs[s] };
-      });
-      pctPanes(mode, 'status', host, fit.panes);
-      pctPanes(mode, 'sessions_30min', zb && zb.querySelector('.zonebody'), fit.panes);
-      pctPanes(mode, 'processes_30min', zs && zs.querySelector('.zonebody'), fit.panes);
-      pctPanes(mode, 'todo', td, fit.panes);
+      // Folding (not with Overall scrollbar on: then the page scrolls as typed).
+      var low = false, joined = false, folds = {}, ms = {};
+      var boxOf = { status: host, sessions_30min: zb && zb.querySelector('.zonebody'), processes_30min: zs && zs.querySelector('.zonebody'), todo: td };
+      var has = function(s){ return secs.indexOf(s) >= 0 && el[s] && fitShown(el[s]); };
+      if(!scroll){
+        // Measured once, at the typed sizes.
+        secs.forEach(function(s){ if(has(s)) pctHeight(el[s], pxs[row && s === 'processes_30min' ? 'sessions_30min' : s]); });
+        secs.forEach(function(s){ if(has(s)) ms[s] = pctMeasure(mode, s, el[s], boxOf[s]); });
+        var floors = {}, sum = 0, withSessions = !!ms.sessions_30min;
+        order.forEach(function(s){
+          floors[s] = ms[s] ? pctFloor(ms[s]) : 0;
+          // Processes folds to nothing: its names then stand on the Sessions line.
+          if(s === 'processes_30min' && withSessions) floors[s] = 0;
+          sum += floors[s];
+        });
+        low = sum > room && !!ms.status && withSessions;
+        // To Do is not a system pane: it keeps what it needs while the rest still fits.
+        var keepTodo = false;
+        if(ms.todo){
+          var whole = Math.ceil(ms.todo.need);
+          if(sum - floors.todo + whole <= room){ floors.todo = whole; keepTodo = true; }
+        }
+        if(!low && order.some(function(s){ return pxs[s] < floors[s]; })) pxs = pctClampMin(order, pxs, floors);
+        if(low){
+          // Decided below, once Status and Sessions stand side by side.
+        } else {
+          var pm = ms.processes_30min, ppx = pm ? pxs[row ? 'sessions_30min' : 'processes_30min'] : 0;
+          if(pm) folds.processes_30min = pctFolds(pm, ppx, false);
+          // With all its panes folded and no room for a line of its own, the
+          // Processes names join the Sessions line.
+          joined = !!pm && withSessions && pm.items.length > 0 && folds.processes_30min.length === pm.items.length && ppx < pctFloor(pm);
+          if(joined && !row){ pxs.sessions_30min += pxs.processes_30min; pxs.processes_30min = 0; }
+          if(ms.sessions_30min) folds.sessions_30min = pctFolds(ms.sessions_30min, pxs.sessions_30min, false);
+          // The joined names need the line even when Sessions folds nothing of its own.
+          if(joined && !folds.sessions_30min.length)
+            folds.sessions_30min = pctFolds(ms.sessions_30min, pxs.sessions_30min - PCT_FOLD_PX - PCT_GAP_PX, true);
+          if(ms.todo && !keepTodo) folds.todo = pctFolds(ms.todo, pxs.todo, false);
+        }
+        pctUndo();
+        // Before the boxes are fixed: side by side their flex value is their width.
+        if(low){
+          ps.classList.add('low');
+          document.getElementById('cfgNotes').classList.add('low');
+        }
+        [host, lg, mainEl, td, secPanels, zb, zs].forEach(function(x){ if(x && fitShown(x)) pctFix(x); });
+        if(low){
+          // Status beside Sessions, everything that may fold on one line under both.
+          var tall = Math.max(0, ps.clientHeight - PCT_FOLD_PX);
+          pxs.status = tall - fitPx(getComputedStyle(host).marginTop);
+          var names = [];
+          ['processes_30min', 'todo'].forEach(function(s){ if(ms[s]) names = names.concat(ms[s].items.slice().reverse()); });
+          if(zs) zs.classList.add('pct-folded');
+          pctHeight(lg, tall);
+          pctHeight(mainEl, tall);
+          var mc = getComputedStyle(mainEl);
+          pxs.sessions_30min = tall - fitPx(mc.paddingTop) - fitPx(mc.paddingBottom);
+          // The Sessions panes may be wider or narrower here; measured again in place.
+          pctHeight(zb, pxs.sessions_30min);
+          names = pctFolds(pctMeasure(mode, 'sessions_30min', zb, boxOf.sessions_30min), pxs.sessions_30min, true).reverse().concat(names);
+          names.forEach(function(it){ it.el.classList.add('pct-folded'); });
+          ps.appendChild(pctFoldLine(names.map(function(it){ return it.sel; })));
+        } else {
+          var lines = {};
+          Object.keys(folds).forEach(function(s){
+            if(!folds[s].length && !(joined && s === 'sessions_30min')) return;
+            folds[s].forEach(function(it){ it.el.classList.add('pct-folded'); });
+            var to = joined && s === 'processes_30min' ? 'sessions_30min' : s;
+            lines[to] = (lines[to] || []).concat(folds[s].map(function(it){ return it.sel; }));
+          });
+          Object.keys(lines).forEach(function(s){
+            // Page order: the line reads from the top pane down.
+            var line = pctFoldLine(lines[s].slice().reverse());
+            if(s === 'todo') td.parentNode.insertBefore(line, td);
+            else boxOf[s].appendChild(line);
+            if(s === 'todo') pxs.todo = PCT_FOLD_PX;
+          });
+          if(joined) zs.classList.add('pct-folded');
+        }
+      }
+      var place = function(){
+        if(row) pxs.processes_30min = pxs.sessions_30min;
+        secs.forEach(function(s){
+          if(!el[s] || !fitShown(el[s])) return;
+          pctHeight(el[s], pxs[s]);
+          fit.sections[s] = { pct: pct[s], px: pxs[s] };
+        });
+        pctPanes(mode, 'status', host, fit.panes);
+        if(fitShown(zb)) pctPanes(mode, 'sessions_30min', boxOf.sessions_30min, fit.panes);
+        if(zs && fitShown(zs)) pctPanes(mode, 'processes_30min', boxOf.processes_30min, fit.panes);
+        if(fitShown(td)) pctPanes(mode, 'todo', td, fit.panes);
+        // A folded pane keeps its minimum for the gear's hints, drawn at 0 px.
+        Object.keys(ms).forEach(function(s){
+          (ms[s].panes || []).forEach(function(p){
+            if(!fit.panes[p.id] && !pctPaneEls(p.id)) fit.panes[p.id] = { pct: 0, px: 0, min: p.min, room: Math.round(pxs[s] - ms[s].chrome) };
+          });
+        });
+      };
+      place();
+      fit.low = low;
       fit.fitScroll = pctUsed(ps) > ps.clientHeight + 1;
     }
     secListRestore(tops);
@@ -3972,6 +4209,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     // The chart canvas was drawn at the height it had before this pass.
     if(hist && Math.abs(hist.getBoundingClientRect().height - histBefore) > 0.5) renderHistoryChart(lastSysmonHistory, lastHistWindowStart);
     pctWhole();
+    if(page && pageTop) page.scrollTop = pageTop;
     pctMinTips();
     if(sp) stationPeek(false);
   }
@@ -4526,7 +4764,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
       var subs = x.subagents ? ', includes ' + x.subagents + (x.subagents === 1 ? ' subagent' : ' subagents') : '';
       return '<tr class="sesrow ses-' + esc(st) + '"><td title="' + esc(word + when + (x.cloud_age ? ', ' + x.cloud_age : '') + (x.estimated ? '. ' + AGENT_EST_TIP : '')) + '">' + esc(word + (x.last_turn ? ' ' + secDur(sec) : '')) + (x.cloud_age ? ' · ' + esc(x.cloud_age) : '') + '</td>' +
         cell(secBase(x.project), '', x.project + subs) + cell(x.kind) + cell(x.model || '-') + cell(String(x.turns || 0), 'num') +
-        cell(fmtTokens(x.tokens), 'num') + cell(x.no_price ? 'no price' : fmtCost(x.cost_usd), 'num') +
+        cell(fmtTokens(x.tokens), 'num') + cell(x.no_price ? (x.cost_usd ? fmtCost(x.cost_usd) + ' + no price' : 'no price') : fmtCost(x.cost_usd), 'num') +
         (withCtl ? '<td class="ctlcell">' + ctls[i].chips + '</td>' : '') + '</tr>' +
         (ctls[i].lines ? '<tr class="ctlrow"><td colspan="8">' + ctls[i].lines + '</td></tr>' : '');
     }).join('');
@@ -4824,8 +5062,8 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
   // Nothing a control does writes a setting. Each control remembers the saved value it was
   // given (el.__gs); a control whose value differs is a change of its tab. A poll moves a
   // control that nobody changed and leaves one that was changed. Save writes the changes of
-  // its tab, Discard puts every control of the tab back. The acts of the History tab carry
-  // data-gear-act and are not changes.
+  // its tab, Discard puts every control of the tab back. The History tab stores nothing: it has
+  // no Save, and its acts and fields carry data-gear-act, so none of them is a change.
   var GEAR_TABS = ['layout', 'controls', 'lamp', 'history'];
   var GEAR_TAB_NAME = { layout:'Layout', controls:'Controls', lamp:'Lamp', history:'History' };
   var gearTab = 'layout', gearFlash = {}, gearFlashTimer = {}, gearBusy = {}, gearFail = {}, gearCloseTab = '';
@@ -4972,7 +5210,6 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     }
     secRender();
   }
-  var GEAR_HIST_FIELDS = ['hist_dir', 'hist_since', 'hist_until', 'hist_label'];
   var GEAR_SAVE = {
     layout: function(){
       var c = gearCollectLayout();
@@ -5003,12 +5240,6 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
         chain = chain.then(function(){ return gearCall('bdevSetLamp', LAMP_GEAR[id][0], gearLampValue(el)); });
       });
       return chain.then(function(){ return gearCall('bdevPreviewLamp', {}); });
-    },
-    history: function(){
-      var o = {};
-      GEAR_HIST_FIELDS.forEach(function(id){ o[id] = histEl(id).value; });
-      try{ window.localStorage.setItem('bdev_hist_fields', JSON.stringify(o)); }catch(e3){}
-      return Promise.resolve();
     }
   };
   function gearSave(tab){
@@ -5017,11 +5248,11 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     gearBusy[tab] = true;
     gearFail[tab] = '';
     gearRender(tab);
-    var write = secFrozen && tab !== 'history' ? Promise.resolve() : GEAR_SAVE[tab]();
+    var write = secFrozen ? Promise.resolve() : GEAR_SAVE[tab]();
     return write.then(function(){
       // The write went through: what is on screen is now the saved value.
       gearControls(tab).forEach(function(el){ el.__gs = gearVal(el); });
-      if(secFrozen && tab !== 'history') gearApplyFrozen(tab);
+      if(secFrozen) gearApplyFrozen(tab);
       secLastJSON = 'x';
       return secFrozen ? null : secPoll();
     }).then(function(){
@@ -5100,17 +5331,6 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
   });
   secSettingsEl.addEventListener('input', gearOnEdit);
   secSettingsEl.addEventListener('change', gearOnEdit);
-  // The History fields start from what Save history settings kept; the folder default is not a change.
-  (function(){
-    var o = {};
-    try{ o = JSON.parse(window.localStorage.getItem('bdev_hist_fields') || '{}') || {}; }catch(e7){}
-    GEAR_HIST_FIELDS.forEach(function(id){
-      var el = histEl(id);
-      if(!el) return;
-      if(typeof o[id] === 'string') el.value = o[id];
-      el.__gs = gearVal(el);
-    });
-  })();
   // The gear's one table (2026-11-15 first look, tabs 2026-12-01): a row per section, bold on a
   // band, with its tick and percent per mode and its pane total; below it, indented,
   // a row per pane (percent) and per part (tick). A pane of one part is one row
@@ -5328,6 +5548,9 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
   histEl('hist_export').addEventListener('click', function(){
     var owners = [], boxes = histEl('hist_owners').querySelectorAll('input[type=checkbox]');
     for(var i = 0; i < boxes.length; i++){ if(boxes[i].checked) owners.push(boxes[i].value); }
+    // A bad date would filter without saying so.
+    var why = gearWhy('history');
+    if(why){ histEl('hist_export_result').textContent = 'Export failed: ' + why; return; }
     histEl('hist_export').disabled = true;
     histEl('hist_export_result').textContent = 'Exporting...';
     window.bdevExportHistory({ dir: histEl('hist_dir').value.trim(), since: histEl('hist_since').value.trim(),
@@ -5352,7 +5575,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     window.bdevHistoryInfo().then(function(info){
       histEl('hist_keep').textContent = 'Keep history: ' + (info.keep_history ? 'on' : 'off') + ' (keep_history in burnmon.json)';
       var dir = histEl('hist_dir');
-      if(!dir.value){ dir.value = info.export_dir || ''; dir.__gs = dir.value; }
+      if(!dir.value) dir.value = info.export_dir || '';
       var box = histEl('hist_owners'), owners = info.owners || [];
       if(box.getAttribute('data-n') === String(owners.length)) return;
       box.textContent = '';

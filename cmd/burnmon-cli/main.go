@@ -34,6 +34,7 @@ import (
 	"burnmon/internal/mergereport"
 	"burnmon/internal/pricing"
 	"burnmon/internal/report"
+	"burnmon/internal/schema"
 	"burnmon/internal/store"
 	"burnmon/internal/waits"
 	"burnmon/internal/waitscmd"
@@ -119,7 +120,11 @@ func runLive(args []string) int {
 // and a fake collect pass. The zero value means the real ones.
 var liveEnv livecmd.Env
 
-func runLiveTo(w io.Writer, args []string) int { return livecmd.Run(w, args, liveEnv) }
+func runLiveTo(w io.Writer, args []string) int {
+	env := liveEnv
+	env.CurrentFolder = true
+	return livecmd.Run(w, args, env)
+}
 
 // runReown re-applies burnmon.json's owner rules (P6) to every event already
 // in the store, for after an owner rule change: without this, an existing
@@ -136,6 +141,20 @@ func runReown(args []string) int {
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "config error:", err)
 		return 1
+	}
+	// Without rules every owner would become empty.
+	if len(cfg.Owners) == 0 {
+		fmt.Fprintln(os.Stderr, "reown: no owner rule found, nothing changed. Looked in:", configPlaces(*cfgPath))
+		return 1
+	}
+	// A rule that can never match, such as one with a typing error in "match",
+	// would give the rows it was written for another owner.
+	for i, r := range cfg.Owners {
+		if r.Match == "" && r.Remote == "" {
+			fmt.Fprintf(os.Stderr, "reown: owner rule %d has no \"match\" and no \"remote\", nothing changed. Looked in: %s\n",
+				i+1, configPlaces(*cfgPath))
+			return 1
+		}
 	}
 
 	storePath, err := store.DefaultPath()
@@ -248,7 +267,7 @@ var waitsNow = time.Now
 var waitsStderr io.Writer = os.Stderr
 
 func runWaitsTo(w io.Writer, args []string) int {
-	return waitscmd.Run(w, args, waitscmd.Env{Now: waitsNow, Warn: waitsStderr})
+	return waitscmd.Run(w, args, waitscmd.Env{Now: waitsNow, Warn: waitsStderr, CurrentFolder: true})
 }
 
 // waitsReport is the text form; the body lives in internal\waitscmd, shared
@@ -519,6 +538,10 @@ func runExport(args []string) int {
 
 	doc, err := writeExport(st, &cfg, f, *label, *out, time.Now())
 	if err != nil {
+		if errors.Is(err, export.ErrRulesMissing) {
+			fmt.Fprintln(os.Stderr, "export:", err.Error()+". Looked in:", configPlaces(*cfgPath))
+			return 1
+		}
 		fmt.Fprintln(os.Stderr, exportFailureText(err, *out))
 		return 1
 	}
@@ -533,7 +556,11 @@ func writeExport(st *store.Store, cfg *pricing.Config, f export.Filter, label, o
 	if err != nil {
 		return export.Doc{}, err
 	}
-	doc := export.Build(export.Select(events, f), cfg, label, now)
+	selected := export.Select(events, f)
+	if err := export.ValidateRows(cfg, selected); err != nil {
+		return export.Doc{}, err
+	}
+	doc := export.Build(selected, cfg, label, now)
 	b, err := export.Encode(doc)
 	if err != nil {
 		return export.Doc{}, err
@@ -876,6 +903,16 @@ func run() int {
 	}
 
 	if *jsonOut != "" {
+		// The file holds each session's owner and client, so the wall rule of
+		// "export" applies.
+		rows := make([]schema.Event, 0, len(payload.Sessions))
+		for _, s := range payload.Sessions {
+			rows = append(rows, schema.Event{Owner: s.Owner, Client: s.Client})
+		}
+		if err := export.ValidateRows(&cfg, rows); err != nil {
+			fmt.Fprintln(os.Stderr, "-json:", err.Error()+". Looked in:", configPlaces(*cfgPath))
+			return 1
+		}
 		b, err := json.MarshalIndent(payload, "", " ")
 		if err == nil {
 			err = os.WriteFile(*jsonOut, b, 0o644)
@@ -917,23 +954,37 @@ func run() int {
 	return 0
 }
 
-// loadConfig prefers burnmon.json, exe-adjacent then cwd, falling back to
-// claudecost.json (the pre-rename config name, v0.1.2 and earlier) in the
-// same two locations so an existing portable folder keeps working.
+// loadConfig finds the config file where the apps find it, in their order:
+// -config, next to the exe, the BurnMon data folder. The current folder is the
+// last place. claudecost.json is the name before the rename and counts in each.
 func loadConfig(explicit string, quiet bool) (pricing.Config, error) {
 	path := explicit
 	if path == "" {
-		exeDir := ""
-		if exe, err := os.Executable(); err == nil {
-			exeDir = filepath.Dir(exe)
+		exeDir, dataDir := store.ExeAndDataDir()
+		if path = pricing.FindConfig(exeDir, dataDir); path == "" {
+			path = pricing.FindConfig("", "")
 		}
-		path = pricing.FindConfig(exeDir, "")
 	}
 	cfg, err := pricing.Load(path)
 	if err == nil && path != "" && !quiet {
 		fmt.Println("Using config overrides from", path)
 	}
 	return cfg, err
+}
+
+// configPlaces names where loadConfig looked, for a refusal message.
+func configPlaces(explicit string) string {
+	if explicit != "" {
+		return explicit
+	}
+	exeDir, dataDir := store.ExeAndDataDir()
+	var places []string
+	for _, d := range []string{exeDir, dataDir} {
+		if d != "" {
+			places = append(places, d)
+		}
+	}
+	return strings.Join(append(places, "the current folder"), "; ")
 }
 
 func defaultReportDir() string {
@@ -987,10 +1038,31 @@ func printSummary(cfg *pricing.Config, p dataset.Payload, htmlPath string, quiet
 	fmt.Println()
 	fmt.Printf("  window    %s to %s\n", p.WindowFrom, p.WindowTo)
 	fmt.Printf("  sessions  %d, API calls %d, tokens %.2fB\n", t.Sessions, t.Calls, float64(t.Tokens)/1e9)
-	fmt.Printf("  subscription cost EUR %.2f (USD %.2f)   API list equivalent USD %.2f\n",
-		t.CostSub*eurPerUSD, t.CostSub, t.Cost)
+	// Without a configured subscription there is no share: list price only.
+	hasSub := cfg.SubscriptionConfigured()
+	// A cost over tokens that all lack a price is unknown, not 0.
+	noPrice := func(tokens, unpriced int64) bool { return unpriced > 0 && unpriced >= tokens }
+	unknown := noPrice(t.Tokens, t.UnpricedTokens)
+	switch {
+	case hasSub && unknown:
+		fmt.Println("  subscription cost unknown   API list equivalent unknown")
+	case hasSub:
+		fmt.Printf("  subscription cost EUR %.2f (USD %.2f)   API list equivalent USD %.2f\n",
+			t.CostSub*eurPerUSD, t.CostSub, t.Cost)
+	case unknown:
+		fmt.Println("  API list price unknown")
+	default:
+		fmt.Printf("  API list price USD %.2f\n", t.Cost)
+	}
+	if t.UnpricedTokens > 0 {
+		fmt.Printf("  %d tokens without a price, not in the cost\n", t.UnpricedTokens)
+	}
 	fmt.Println()
-	fmt.Println("  month      sub EUR    sub USD    list USD    calls   tokens  sessions")
+	if hasSub {
+		fmt.Println("  month      sub EUR    sub USD    list USD    calls   tokens  sessions")
+	} else {
+		fmt.Println("  month        list USD    calls   tokens  sessions")
+	}
 	keys := make([]string, 0, len(p.Months))
 	for k := range p.Months {
 		keys = append(keys, k)
@@ -998,19 +1070,42 @@ func printSummary(cfg *pricing.Config, p dataset.Payload, htmlPath string, quiet
 	sort.Strings(keys)
 	for _, k := range keys {
 		m := p.Months[k]
-		fmt.Printf("  %s  %9.2f  %9.2f  %10.2f  %7d  %6.2fB  %8d\n",
-			k, m.CostSub*eurPerUSD, m.CostSub, m.Cost, m.Calls, float64(m.Tokens)/1e9, m.Sessions)
+		money := func(usd float64) string {
+			if noPrice(m.Tokens, m.Unpriced) {
+				return "-"
+			}
+			return fmt.Sprintf("%.2f", usd)
+		}
+		note := ""
+		if m.Unpriced > 0 {
+			note = fmt.Sprintf("  %d tokens without a price", m.Unpriced)
+		}
+		if !hasSub {
+			fmt.Printf("  %s  %10s  %7d  %6.2fB  %8d%s\n",
+				k, money(m.Cost), m.Calls, float64(m.Tokens)/1e9, m.Sessions, note)
+			continue
+		}
+		fmt.Printf("  %s  %9s  %9s  %10s  %7d  %6.2fB  %8d%s\n",
+			k, money(m.CostSub*eurPerUSD), money(m.CostSub), money(m.Cost), m.Calls, float64(m.Tokens)/1e9, m.Sessions, note)
 	}
 
 	// The single most useful observation: cost share sitting in marathon sessions.
 	var marathon float64
 	for _, s := range p.Sessions {
 		if s.Long {
-			marathon += s.CostSub
+			if hasSub {
+				marathon += s.CostSub
+			} else {
+				marathon += s.Cost
+			}
 		}
 	}
-	if t.CostSub > 0 {
-		share := marathon / t.CostSub
+	total := t.Cost
+	if hasSub {
+		total = t.CostSub
+	}
+	if total > 0 {
+		share := marathon / total
 		if share > 0.45 {
 			fmt.Println()
 			fmt.Printf("  Note: %.0f%% of your cost sits in sessions past %d calls. An agent session\n",
@@ -1023,5 +1118,9 @@ func printSummary(cfg *pricing.Config, p dataset.Payload, htmlPath string, quiet
 
 	fmt.Println()
 	fmt.Println("  Report:", htmlPath)
-	fmt.Println("  These are allocated shares of a flat monthly invoice, not money owed.")
+	if hasSub {
+		fmt.Println("  These are allocated shares of a flat monthly invoice, not money owed.")
+	} else {
+		fmt.Println("  These are API list prices, not money owed.")
+	}
 }

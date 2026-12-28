@@ -1,9 +1,12 @@
 package rules
 
 import (
+	"encoding/json"
+	"errors"
 	"sort"
 	"strings"
 
+	"burnmon/internal/fsutil"
 	"burnmon/internal/settings"
 )
 
@@ -65,8 +68,10 @@ type Wall struct {
 }
 
 // WallTerms returns the walls of the rule list that hold at least one term, from the default rules and
-// the user's rules.json, the same file and the same lookup Evaluate uses.
-func WallTerms(env Env) []Wall {
+// the user's rules.json, the same file and the same lookup Evaluate uses. A rules.json that cannot be read,
+// or that is there without a rules list (an empty file, a misspelled key), is an error that names the file
+// and the place: the walls are then unknown, and the caller hides every name.
+func WallTerms(env Env) ([]Wall, error) {
 	var out []Wall
 	add := func(rf ruleFile) {
 		if rf.Wall != "" && len(rf.Terms) > 0 {
@@ -76,12 +81,31 @@ func WallTerms(env Env) []Wall {
 	for _, rf := range defaults() {
 		add(rf)
 	}
-	if file, exists, _ := settings.LocateFile(RulesFile, env.ExeDir, env.DataDir); exists {
-		if user, err := readUser(file); err == nil {
-			for _, rf := range user {
-				add(rf)
-			}
-		}
+	file, exists, _ := settings.LocateFile(RulesFile, env.ExeDir, env.DataDir)
+	if !exists {
+		return out, nil
 	}
-	return out
+	data, _, err := fsutil.ReadSettings(file, 0)
+	if err != nil {
+		return nil, err
+	}
+	var doc struct {
+		Rules *[]ruleFile `json:"rules"`
+	}
+	// The cause is left out: it can quote a value of the file, which may be a term.
+	if err := json.Unmarshal(data, &doc); err != nil {
+		e := &fsutil.SettingsError{Path: file, Reason: "has a value that cannot be used"}
+		var wrong *json.UnmarshalTypeError
+		if errors.As(err, &wrong) {
+			e.Line, e.Col = fsutil.Position(data, wrong.Offset)
+		}
+		return nil, e
+	}
+	if doc.Rules == nil {
+		return nil, &fsutil.SettingsError{Path: file, Reason: "has no rules list"}
+	}
+	for _, rf := range *doc.Rules {
+		add(rf)
+	}
+	return out, nil
 }

@@ -454,16 +454,60 @@ func TestHubShowCreatesChangesAndDeletesNoFile(t *testing.T) {
 
 func TestReadWallTermsFromZndJSON(t *testing.T) {
 	dir := t.TempDir()
-	if got := readWallTerms(dir); got != nil {
-		t.Errorf("no file: %v", got)
+	if got, err := readWallTerms(dir); got != nil || err != nil {
+		t.Errorf("no file: %v %v", got, err)
 	}
-	os.WriteFile(filepath.Join(dir, "znd.json"), []byte(`{"wall_terms":["Aa","bb"],"other":1}`), 0o644)
-	if got := readWallTerms(dir); len(got) != 2 || got[0] != "aa" || got[1] != "bb" {
-		t.Errorf("terms %v, want lower case", got)
+	write := func(body string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, "znd.json"), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
-	os.WriteFile(filepath.Join(dir, "znd.json"), []byte(`{broken`), 0o644)
-	if got := readWallTerms(dir); got != nil {
-		t.Errorf("broken file: %v", got)
+	write(`{"wall_terms":["Aa","bb"],"other":1}`)
+	if got, err := readWallTerms(dir); err != nil || len(got) != 2 || got[0] != "aa" || got[1] != "bb" {
+		t.Errorf("terms %v %v, want lower case", got, err)
+	}
+	write(`{"other":1}`)
+	if got, err := readWallTerms(dir); got != nil || err != nil {
+		t.Errorf("no key: %v %v", got, err)
+	}
+	for _, body := range []string{`{broken`, "", `{"wall_terms":"aa"}`} {
+		write(body)
+		if _, err := readWallTerms(dir); err == nil {
+			t.Errorf("%q: no error", body)
+		}
+	}
+}
+
+// A znd.json that cannot be read leaves the walls unknown, so no headline and no
+// deadline text is shown. This holds for the file next to the exe and in the
+// data folder.
+func TestBrokenZndJSONHidesTheHubHeadlines(t *testing.T) {
+	root := makeHub(t, threeNewOneChanged(), ledgerHead+ledgerRow("2026-12-10T08:00:00", "n"))
+	for _, where := range []string{"exe", "data"} {
+		exeDir, dataDir := t.TempDir(), t.TempDir()
+		broken := exeDir
+		if where == "data" {
+			broken = dataDir
+		}
+		if err := os.WriteFile(filepath.Join(broken, "znd.json"), []byte(`{broken`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		env := realHubEnv(exeDir, dataDir)
+		env.Now = hubNow
+		got := showOne(t, deps{hub: func() hubEnv { return env }}, root)
+		if len(got.New) == 0 {
+			t.Fatalf("%s: no rows to check", where)
+		}
+		for _, item := range append(got.New, got.Changed...) {
+			if item.Headline != hubHidden {
+				t.Errorf("%s: headline %q is shown", where, item.Headline)
+			}
+		}
+		row, ok := hubDeadlineRowOf("| **2026-12-31** | Kettle | Ship | |", 1, env.WallTerms)
+		if !ok || row.Item != "private row" || row.Project != "" {
+			t.Errorf("%s: deadline row %+v is shown", where, row)
+		}
 	}
 }
 
@@ -595,5 +639,19 @@ func TestHubIsLinkSeesALinkAndNotAFile(t *testing.T) {
 	}
 	if hubIsLink(fi) || !hubIsLink(fakeLink{fi}) {
 		t.Error("hubIsLink must be true for a link and false for a folder")
+	}
+}
+
+// A private name can also stand in the project, the file name and the path of a
+// brief. The whole output shows none of them, also with unknown walls.
+func TestHubShowHidesAPrivateNameInEveryField(t *testing.T) {
+	snap := hubSnap("2026-12-10T09:00:00", "1 new, 0 changed, 0 already processed (1 briefs on disk).",
+		[]string{bullet("2026-12-10", "zorbcorp", "zorbcorp/04_assets/hub_agent_update_zorbcorp.md", "A plain headline")}, nil)
+	root := makeHub(t, snap, ledgerHead+ledgerRow("2026-12-10T08:00:00", ""))
+	for name, walls := range map[string][]string{"a wall term": {"zorbcorp"}, "unknown walls": {""}} {
+		_, out, _ := hubRun(t, hubDeps(walls...), "--json", "--root", root)
+		if !strings.Contains(out, hubHidden) || strings.Contains(strings.ToLower(out), "zorbcorp") {
+			t.Errorf("%s: a private name is printed:\n%s", name, out)
+		}
 	}
 }

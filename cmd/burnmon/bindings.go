@@ -14,6 +14,7 @@ import (
 	"burnmon/internal/schema"
 	"burnmon/internal/store"
 	"burnmon/internal/vendorstrip"
+	"burnmon/internal/winbind"
 )
 
 // The page's live functions (bmLive, bmTurn, bmSessionInsight, bmHistory,
@@ -121,6 +122,16 @@ func (a *app) historyPayload(st *store.Store, f history.Filter) (historyResult, 
 		log.Printf("bound bmHistory: %v waiting for the store, %d rows", elapsed, len(events))
 	}
 	return res, nil
+}
+
+// historyReplyJS is the page call that answers one bmHistory request, with the
+// payload, or with the error when the store could not be read.
+func historyReplyJS(reqID string, payload historyResult, err error) (string, error) {
+	var data any = payload
+	if err != nil {
+		data = map[string]string{"error": err.Error()}
+	}
+	return winbind.AsyncResolveJS("__bmHistoryResolve", reqID, data)
 }
 
 // historyRunsCap is the most unattended runs the History list carries.

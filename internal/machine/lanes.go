@@ -191,7 +191,7 @@ func lanesOf(in Input, cfg Config) ([]Lane, int) {
 		if l.Kind == KindBrowser && l.Owner == noOwner {
 			l.Verdict = Watch
 		}
-		if w := wallOf(cfg.Walls, l.Label); l.Kind == KindNight && w != "" {
+		if w := wallOf(cfg.Walls, l.Label); l.Kind == KindNight && (w != "" || cfg.WallsError != "") {
 			l.Private, l.Wall, l.Label = true, w, ""
 		}
 		lanes = append(lanes, l)

@@ -1,4 +1,4 @@
-//go:build windows
+//go:build windows || darwin
 
 package main
 
@@ -36,7 +36,7 @@ func TestRule20PageWords(t *testing.T) {
 		{"T-BD13", "No process samples yet."},
 		{"T-BD14", "No turns in the last 30 minutes. Source: the live session trails."},
 		{"T-BD15", "No per-core figures yet. Source: the process monitor of this window."},
-		{"T-BD16", "Microsoft To Do is off. Turn it on with microsoft_todo_enabled in burnmon.json."},
+		{"T-BD16", "Microsoft To Do is off. Turn it on with microsoft_todo_enabled in burnmon-dev.json."},
 		{"T-BD16", "Sign in to read your Microsoft To Do tasks."},
 		{"T-BD17", "Saved in burnmon-dev-view.json, next to burnmon.json."},
 		{"T-BD18", "Close chips are hidden: set \"foreman_root\" in burnmon.json to the Foreman folder."},

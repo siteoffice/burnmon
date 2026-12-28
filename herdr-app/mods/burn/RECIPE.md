@@ -154,7 +154,7 @@ Host calls:
 
 ### 4. Watch out
 
-- Cost basis: the cost of a unit is the API price equivalent of the events of its sessions (`cost`). The Sessions list of BurnMon Dev shows `cost_usd` from the business cost. The two can differ for the same sessions; that is the basis, not a fault. A model with no rate in the price book reads "no price", never 0.00.
+- Cost basis: the cost of a unit is the API price equivalent of the events of its sessions (`cost`). That is the API list price, cache included. The Sessions list of BurnMon Dev shows the same amount as `cost_usd`. A model with no rate in the price book reads "no price", never 0.00.
 - Window of a unit (run B28): `burn_units[].tokens`, `.cost` and `.session_count` count the last 30 minutes only,
   from the same chart buckets as the 30 minute rate (SOURCE: `internal\snapshot\burn_units.go`, BurnUnitsFromChart);
   a session that ran four hours counts its last 30 minutes, and the rows add up to the header. The unit rows

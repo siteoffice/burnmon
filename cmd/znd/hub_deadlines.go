@@ -281,7 +281,7 @@ func hubDeadlineRowOf(line string, lineNo int, walls []string) (hubDeadlineRow, 
 	}
 	low := strings.ToLower(first + " " + cell(1) + " " + cell(2))
 	for _, w := range walls {
-		if w != "" && strings.Contains(low, w) {
+		if strings.Contains(low, w) {
 			r.Project, r.Item = "", "private row"
 			break
 		}

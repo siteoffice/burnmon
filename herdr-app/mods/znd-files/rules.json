@@ -71,6 +71,8 @@
     "pick_folder": "Pick a folder",
     "pick_hint": "Herdr gave no project folder; pick one to list its files",
     "private": "private file",
+    "name_hidden": "name hidden",
+    "names_hidden": "names hidden: {why}",
     "link_mark": "link",
     "select_file": "No file selected",
     "reading_preview": "reading the first lines",

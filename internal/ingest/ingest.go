@@ -25,11 +25,24 @@ import (
 // pollEvery is how often each poller runs.
 const pollEvery = 5 * time.Second
 
+// eventSink is where one poll's events go: the store, or copilotCLISink.
+type eventSink interface {
+	UpsertEvents([]schema.Event) error
+}
+
+// copilotCLISink stores a Copilot CLI read so that it replaces the one-row
+// sessions of an older version.
+type copilotCLISink struct{ st *store.Store }
+
+func (s copilotCLISink) UpsertEvents(events []schema.Event) error {
+	return s.st.ReplaceCopilotCLI(events)
+}
+
 // applyPolled stamps one poll's events with their owner (and, for the VS Code
 // poll, their client) and upserts them. The config copy is taken only when
 // there is something to store, so an idle poll never touches the app's lock.
 // name is the log prefix, for example "hermes poll".
-func applyPolled(name string, events []schema.Event, err error, st *store.Store, cfgFn func() pricing.Config, withClient bool) {
+func applyPolled(name string, events []schema.Event, err error, st eventSink, cfgFn func() pricing.Config, withClient bool) {
 	if err != nil {
 		log.Println(name+":", err)
 		return
@@ -75,8 +88,8 @@ func StartHermesPoll(st *store.Store, cfgFn func() pricing.Config) {
 // Copilot CLI install is found (DefaultDBPath returns ""). Same shape as
 // StartHermesPoll for the same reason: session-store.db is a SQLite WAL file,
 // not a .jsonl trail; PollOnce needs no cursor, since it always returns every
-// session's current latest-row totals and the store's own upsert skips a
-// no-op write when a session has not grown.
+// usage row, one per call, and the store's own upsert skips a row it already
+// holds. A read replaces the one-row session of an older version. It stamps the client, so a session read again keeps its client.
 func StartCopilotCLIPoll(st *store.Store, cfgFn func() pricing.Config) {
 	dbPath := copilotcli.DefaultDBPath()
 	if dbPath == "" {
@@ -87,7 +100,7 @@ func StartCopilotCLIPoll(st *store.Store, cfgFn func() pricing.Config) {
 		defer ticker.Stop()
 		for range ticker.C {
 			events, err := copilotcli.PollOnce(dbPath)
-			applyPolled("copilot cli poll", events, err, st, cfgFn, false)
+			applyPolled("copilot cli poll", events, err, copilotCLISink{st}, cfgFn, true)
 		}
 	}()
 }

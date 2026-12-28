@@ -7,10 +7,12 @@
 # appDataDir), so dropping the exe and burnmon.json in one portable
 # folder works for either. Run from the project root in PowerShell:
 # .\build.ps1
+# A release build names its tag: .\build.ps1 -Version v1.2.3. Without it znd --version says dev.
 # First run needs internet access (go mod tidy + go-winres download).
 # If build.local.ps1 exists next to this script (gitignored, machine-local),
 # it runs afterward for any private post-build step, such as copying the
 # built app into another folder outside this repo.
+param([string]$Version = "")
 $ErrorActionPreference = "Stop"
 if (-not (Get-Command go -ErrorAction SilentlyContinue)) {
     Write-Host "Go is not installed. Install it first: winget install GoLang.Go, then re-run."
@@ -52,7 +54,7 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 $stampCommit = "unknown"
 $stampDate = Get-Date -Format "yyyy-MM-dd"
 try { $c = (git rev-parse --short HEAD 2>$null); if ($LASTEXITCODE -eq 0 -and $c) { $stampCommit = $c.Trim() } } catch { }
-go build -trimpath -ldflags "-s -w -X main.commit=$stampCommit -X main.buildDate=$stampDate" -o znd.exe .\cmd\znd
+go build -trimpath -ldflags "-s -w -X main.version=$Version -X main.commit=$stampCommit -X main.buildDate=$stampDate" -o znd.exe .\cmd\znd
 Get-ChildItem -Directory herdr-app\mods | ForEach-Object {
     $stamp = '{"commit": "' + $stampCommit + '", "date": "' + $stampDate + '"}'
     [System.IO.File]::WriteAllText((Join-Path $_.FullName "stamp.json"), $stamp)

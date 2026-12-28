@@ -82,6 +82,8 @@
     "fix_note": "fix: your hand step, see the snippet",
     "stop_note": "stop: your hand step, see the snippet",
     "private": "private lane",
+    "name_hidden": "name hidden",
+    "names_hidden": "names hidden: {why}",
     "wall": "Wall: {wall}, label never shown",
     "line_from": "watch from {watch}, critical from {critical}",
     "line_above": "watch above {watch}, critical above {critical}",

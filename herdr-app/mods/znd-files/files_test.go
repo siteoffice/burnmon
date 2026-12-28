@@ -149,6 +149,19 @@ out.tg = kindToken(rules, "edited", false); out.mg = kindMark(rules, "written", 
 	}
 }
 
+// Two hidden rows with one time and one agent have no path, so the place in the
+// list makes their keys differ.
+func TestHiddenRowsGetTheirOwnKey(t *testing.T) {
+	m := runJS(t, `const o = { private: true, hidden: true, kind: "written", at: "2026-12-09T11:00:00Z", agent: "claude-code", calls: 1, exists: true };
+const outs = [o, Object.assign({}, o)].map((x, i) => outputRow(rules, x, NOW, i).key);
+const e = ent({ private: true, hidden: true, name: undefined, path: undefined });
+const ents = [e, Object.assign({}, e)].map((x, i) => entryRow(rules, x, NOW, i).key);
+out.outputs = outs[0] !== outs[1]; out.entries = ents[0] !== ents[1];`)
+	if m["outputs"] != true || m["entries"] != true {
+		t.Errorf("two hidden rows share a key: %v", m)
+	}
+}
+
 // One Outputs row per entry of the fixture, in the order znd gave (newest first), with the right word.
 func TestOutputRows(t *testing.T) {
 	m := runJS(t, `const doc = { outputs: [outp({ name: "b.md", kind: "edited", at: "2026-12-09T11:55:00Z" }), outp({ name: "a.md" }), outp({ name: "x.md", exists: false, size: undefined })] };

@@ -45,19 +45,21 @@ type PerModel struct {
 	Tokens  int64   `json:"tokens"`
 	Cost    float64 `json:"cost"`
 	CostSub float64 `json:"cost_sub"`
+	// Unpriced is the part of Tokens without a price-book rate.
+	Unpriced int64 `json:"unpriced_tokens,omitempty"`
 }
 
 // Session is one parsed transcript. JSON tags match schema 1 of
 // claude_usage_extract.py; CWD and Daily are internal only.
 type Session struct {
-	SessionID      string               `json:"session_id"`
-	Title          string               `json:"title"`
+	SessionID string `json:"session_id"`
+	Title     string `json:"title"`
 	// Owner is P6's light client map result, "" when no owner rules are
 	// configured (one owner, no owner column shown anywhere).
-	Owner          string               `json:"owner,omitempty"`
+	Owner string `json:"owner,omitempty"`
 	// Client is K1's client map result, "unassigned" when Owners is
 	// configured but nothing matched, "" when the store predates K1.
-	Client         string               `json:"client,omitempty"`
+	Client string `json:"client,omitempty"`
 	// Vendor and Agent are the same values every event in this session
 	// carries (schema.Event.Vendor/Agent): the harness this session actually
 	// ran under, e.g. vendor "openai" agent "codex", independent of Surface

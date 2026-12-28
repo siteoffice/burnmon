@@ -37,7 +37,7 @@ type ListRow struct {
 	Turns     int     `json:"turns"`
 	Tokens    int64   `json:"tokens"`
 	CostUSD   float64 `json:"cost_usd"` // the figure the run row of BurnMon shows
-	NoPrice   bool    `json:"no_price"` // a model of the session has no rate
+	NoPrice   bool    `json:"no_price"` // a model of the session has no rate; CostUSD leaves its calls out
 	Subagents int     `json:"subagents"`
 	// CloudAge is OF28's age label of a Cowork (Cloud) session's data, empty for every other agent.
 	CloudAge string `json:"cloud_age,omitempty"`
@@ -192,7 +192,6 @@ func BuildSessionsList(events []schema.Event, snap Snapshot, st *store.Store, cf
 		if l.Entrypoint == "sdk-cli" && l.Agent != coworkCloudAgent {
 			row.Kind = KindUnattended
 		}
-		var synth []schema.Event
 		for _, m := range members[k] {
 			for _, r := range byKey[m] {
 				row.Turns += int(r.Count)
@@ -200,19 +199,10 @@ func BuildSessionsList(events []schema.Event, snap Snapshot, st *store.Store, cf
 				cw, cw1, cr, long := r.CacheWrite, r.CacheWrite1h, r.CacheRead, r.LongPrompt
 				ev := schema.Event{Vendor: r.Vendor, Model: r.Model,
 					Input: r.Input, CacheWrite: &cw, CacheWrite1h: &cw1, CacheRead: &cr, Output: r.Output, LongPrompt: &long}
-				if _, _, _, unpriced := cfg.EventCost(ev); unpriced {
-					row.NoPrice = true
-				}
-				synth = append(synth, ev)
+				usd, _, _, unpriced := cfg.EventCost(ev)
+				row.CostUSD += usd
+				row.NoPrice = row.NoPrice || unpriced
 			}
-		}
-		if h := headlineForEvents(synth, cfg); h != nil {
-			row.CostUSD = h.USD
-		} else {
-			row.NoPrice = true
-		}
-		if row.NoPrice {
-			row.CostUSD = 0
 		}
 		if l.Agent == coworkCloudAgent {
 			row.CloudAge = CloudAgeLabel(now.Sub(l.At))

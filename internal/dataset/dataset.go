@@ -7,9 +7,11 @@ package dataset
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"log"
 	"math"
 	"os"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -95,20 +97,23 @@ type totalsOut struct {
 
 // Payload is the full dataset injected into the dashboard template.
 type Payload struct {
-	Schema           int                    `json:"schema"`
-	GeneratedAt      string                 `json:"generated_at"`
-	WindowFrom       string                 `json:"window_from"`
-	WindowTo         string                 `json:"window_to"`
-	Prices           map[string]priceOut    `json:"prices_usd_per_mtok"`
-	RefreshTaskID    string                 `json:"refresh_task_id"`
-	Subscription     subOut                 `json:"subscription"`
-	SurfaceLabels    map[string]string      `json:"surface_labels"`
-	AgentLabels      map[string]string      `json:"agent_labels"`
-	LongSessionCalls int                    `json:"long_session_calls"`
-	Totals           totalsOut              `json:"totals"`
-	Months           map[string]*agg.Bucket `json:"months"`
-	Days             map[string]*agg.Bucket `json:"days"`
-	Sessions         []*scan.Session        `json:"sessions"`
+	Schema        int                 `json:"schema"`
+	GeneratedAt   string              `json:"generated_at"`
+	WindowFrom    string              `json:"window_from"`
+	WindowTo      string              `json:"window_to"`
+	Prices        map[string]priceOut `json:"prices_usd_per_mtok"`
+	RefreshTaskID string              `json:"refresh_task_id"`
+	Subscription  subOut              `json:"subscription"`
+	// SubscriptionConfigured is false while Subscription is the built-in
+	// example: the page and the CLI then show the list price only.
+	SubscriptionConfigured bool                   `json:"subscription_configured"`
+	SurfaceLabels          map[string]string      `json:"surface_labels"`
+	AgentLabels            map[string]string      `json:"agent_labels"`
+	LongSessionCalls       int                    `json:"long_session_calls"`
+	Totals                 totalsOut              `json:"totals"`
+	Months                 map[string]*agg.Bucket `json:"months"`
+	Days                   map[string]*agg.Bucket `json:"days"`
+	Sessions               []*scan.Session        `json:"sessions"`
 }
 
 func round4(x float64) float64 { return math.Round(x*1e4) / 1e4 }
@@ -182,6 +187,8 @@ func BuildPayload(cfg *pricing.Config, seat string, cutoff, today time.Time,
 			YourSeat:               seat,
 			YourSeatPriceUSD:       sub.SeatPriceUSD[seat],
 		},
+		SubscriptionConfigured: cfg.SubscriptionConfigured(),
+
 		SurfaceLabels:    scan.SurfaceLabel,
 		AgentLabels:      scan.AgentLabel,
 		LongSessionCalls: scan.LongSessionCalls,
@@ -209,6 +216,7 @@ type Cache struct {
 	Sources           []string
 	Files             []string
 	SlowFiles         []string
+	slowFailed        []string // folders the last full pass could not list
 	SlowScannedAt     time.Time
 	DroppedDuplicates int
 
@@ -226,6 +234,9 @@ type Cache struct {
 	// onAdvance, set through SetOnAdvance, is called with every file whose
 	// cursor an ingest pass moved forward.
 	onAdvance atomic.Pointer[func(path string)]
+
+	// missingNamed holds the extra_sources folders already logged as missing.
+	missingNamed sync.Map
 }
 
 // SetOnAdvance registers fn to be called with every file whose cursor an
@@ -333,7 +344,7 @@ type CollectOpts struct {
 // distro, so it resolves native sources only and leaves the slow tier to
 // whatever Cache.SlowFiles already holds from the last full pass.
 // cfg.ExtraSources is appended to the fast tier in every case, then the
-// caller dedupes.
+// caller dedupes; in roots they are listed as "extra" (see adapterForPath).
 // roots is, per adapter name, every root folder resolved this pass (native
 // plus WSL when scanned); ingest uses it to classify which adapter parses a
 // given file. It is nil on the explicit -source path, which has only ever
@@ -359,11 +370,23 @@ func resolveSources(cfg *pricing.Config, opts CollectOpts) (fast, slow []string,
 		fast = append(scan.DefaultSourcesWithOptions(false), codex.NativeSources()...)
 	}
 	fast = append(fast, cfg.ExtraSources...)
+	if roots != nil {
+		roots["extra"] = cfg.ExtraSources
+	}
 	return fast, slow, roots
 }
 
+// underRoot reports whether path is root or a file below it, ignoring case.
+func underRoot(path, root string) bool {
+	lp := strings.ToLower(filepath.Clean(path))
+	lr := strings.ToLower(filepath.Clean(root))
+	return lp == lr || strings.HasPrefix(lp, strings.TrimRight(lr, `\/`)+string(os.PathSeparator))
+}
+
 // adapterForPath classifies which adapter owns path by matching it against
-// each registered adapter's resolved roots. Falls back to the claude
+// each registered adapter's resolved roots. A folder of extra_sources ("extra",
+// matched after those) holds either kind: a rollout-*.jsonl is Codex, every
+// other .jsonl is Claude. Falls back to the claude
 // adapter when roots is empty (no full pass has run yet on this Cache),
 // matching v0.1 Step 1 behaviour exactly, since Claude was the only adapter
 // before this step.
@@ -376,6 +399,19 @@ func adapterForPath(path string, roots map[string][]string) adapter.Adapter {
 				return a
 			}
 		}
+	}
+	for _, r := range roots["extra"] {
+		if !underRoot(path, r) {
+			continue
+		}
+		name := strings.ToLower(filepath.Base(path))
+		switch {
+		case !strings.HasSuffix(name, ".jsonl"):
+			return nil
+		case strings.HasPrefix(name, "rollout-"):
+			return adapterFor("codex")
+		}
+		return adapterFor("claude")
 	}
 	if len(roots) == 0 {
 		return adapterFor("claude")
@@ -447,7 +483,6 @@ func filesUnderAny(files, roots []string) []string {
 // existed. See Collect's own comment.
 const toolCallsBackfillMetaKey = "tool_calls_backfilled_v1"
 
-
 // Registered adapters. v0.1 Step 1 wired only Claude; Step 2 adds Codex
 // alongside it without touching this loop's shape.
 var adapters = []adapter.Adapter{claude.Adapter{}, codex.Adapter{}}
@@ -479,20 +514,8 @@ func (c *Cache) ingest(cfg *pricing.Config, files []string, trustSlow map[string
 	// Snapshot once, not per file: RootsByAdapter does not change mid-pass,
 	// and files can number in the thousands.
 	roots := c.RootsSnapshot()
-	// clientCache memoizes ClientFor per project path across this whole
-	// ingest pass: ClientFor's remote match reads .git\config from disk
-	// (gitRemoteURL), and every event from the same file (often thousands,
-	// v0.1 scale) shares the same project path, so recomputing it per event
-	// would mean the same file read over and over in a hot loop.
-	clientCache := map[string]string{}
-	clientFor := func(project string) string {
-		if v, ok := clientCache[project]; ok {
-			return v
-		}
-		v := cfg.ClientFor(project)
-		clientCache[project] = v
-		return v
-	}
+	// ClientFor once per project path across this whole ingest pass.
+	clientFor := memo(cfg.ClientFor)
 	for i, f := range files {
 		a := adapterForPath(f, roots)
 		if a == nil {
@@ -599,6 +622,20 @@ func (c *Cache) ingest(cfg *pricing.Config, files []string, trustSlow map[string
 	return nil
 }
 
+// memo calls f once per project path. The rules read .git\config for their
+// remote match, and thousands of events share one project path.
+func memo(f func(project string) string) func(project string) string {
+	cache := map[string]string{}
+	return func(project string) string {
+		if v, ok := cache[project]; ok {
+			return v
+		}
+		v := f(project)
+		cache[project] = v
+		return v
+	}
+}
+
 // IngestFile ingests any new bytes of path (one trail file) into the store
 // and advances its cursor, without touching any other file or rebuilding the
 // payload. For internal/watch's live watcher: a file-change notification
@@ -682,23 +719,43 @@ func (c *Cache) Collect(cfg *pricing.Config, opts CollectOpts, progress func(don
 	if len(all) == 0 {
 		return Payload{}, ErrNoSources
 	}
+	c.rootsMu.Lock()
 	if roots != nil {
-		c.rootsMu.Lock()
 		c.RootsByAdapter = roots
-		c.rootsMu.Unlock()
+	} else if c.RootsByAdapter != nil {
+		// A fast-tier pass keeps the roots; a folder added since then counts.
+		c.RootsByAdapter["extra"] = cfg.ExtraSources
+	}
+	c.rootsMu.Unlock()
+	// A folder that cannot be opened now (a drive or share that is offline)
+	// says nothing about its files, so their rows stay below.
+	var offline []string
+	for _, dir := range cfg.ExtraSources {
+		_, err := os.Stat(dir)
+		if err != nil {
+			offline = append(offline, dir)
+		}
+		if errors.Is(err, fs.ErrNotExist) {
+			if _, named := c.missingNamed.LoadOrStore(dir, true); !named {
+				log.Println("extra_sources folder does not exist:", dir)
+			}
+		}
 	}
 	log.Printf("stage source listing: %v, %d source(s)", time.Since(sourceListStart), len(all))
 
 	walkStart := time.Now()
-	var files []string
+	// failed holds the folders that could not be listed. Their rows stay below.
+	var files, failed []string
 	if opts.RefreshSlow {
-		files = scan.FindJSONL(all)
+		files, failed = scan.FindJSONLWithFailed(all)
+		c.slowFailed = failed
 		c.SlowFiles = filesUnderAny(files, slow)
 		c.SlowScannedAt = time.Now()
 		log.Printf("stage WSL walk (full FindJSONL): %v, %d files", time.Since(walkStart), len(files))
 	} else {
-		files = scan.FindJSONL(fast)
+		files, failed = scan.FindJSONLWithFailed(fast)
 		files = append(files, c.SlowFiles...)
+		failed = append(failed, c.slowFailed...)
 		log.Printf("stage source walk (fast tier): %v, %d files", time.Since(walkStart), len(files))
 	}
 	c.Files = files
@@ -721,12 +778,24 @@ func (c *Cache) Collect(cfg *pricing.Config, opts CollectOpts, progress func(don
 			return Payload{}, fmt.Errorf("dataset: set %s: %w", toolCallsBackfillMetaKey, err)
 		}
 	}
+	// Rows read without owner rules get their owner now that there are rules:
+	// a file read to its end is not read again, so the upsert cannot do this.
+	if len(cfg.Owners) > 0 {
+		n, err := c.Store.FillEmptyOwners(memo(cfg.OwnerFor), memo(cfg.ClientFor))
+		if err != nil {
+			return Payload{}, fmt.Errorf("dataset: fill owners: %w", err)
+		}
+		if n > 0 {
+			log.Printf("owner fill: %d event(s) got their owner", n)
+		}
+	}
 	// A transcript that no longer exists on disk (deleted, renamed, moved):
 	// with keep_history (the default) its events stay and only its cursor is
 	// forgotten, so a restored file is re-read from byte 0 and the upsert keys
 	// keep its totals unchanged. Without it the events go too, so the session
 	// stops contributing to every future report, as v0.0.1's gob cache pruned
-	// on every save.
+	// on every save. A file in an offline folder of extra_sources, or below a
+	// folder that could not be listed, is not gone.
 	deleteStart := time.Now()
 	if cfg.KeepHistory {
 		if _, err := c.Store.ForgetCursorsForOtherPaths(files); err != nil {
@@ -734,7 +803,7 @@ func (c *Cache) Collect(cfg *pricing.Config, opts CollectOpts, progress func(don
 		}
 		log.Printf("stage ForgetCursorsForOtherPaths: %v", time.Since(deleteStart))
 	} else {
-		if err := c.Store.DeleteEventsForOtherPaths(files); err != nil {
+		if err := c.Store.DeleteEventsForOtherPaths(files, append(offline, failed...)...); err != nil {
 			return Payload{}, err
 		}
 		log.Printf("stage DeleteEventsForOtherPaths: %v", time.Since(deleteStart))

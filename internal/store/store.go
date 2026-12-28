@@ -177,7 +177,50 @@ func (s *Store) UpsertEvents(events []schema.Event) error {
 		return err
 	}
 	defer tx.Rollback()
+	if err := upsertEvents(tx, events); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
 
+// ReplaceCopilotCLI stores one read of Copilot CLI. An older version stored one
+// row per session, with the session id as request id: a copy of one call, with
+// the whole prompt as input. That row goes, in the same transaction, once the
+// store holds its call, so the session never counts twice and nothing Copilot
+// no longer gives is lost. An older version that is still open can write the
+// row again; the next read takes it out.
+func (s *Store) ReplaceCopilotCLI(events []schema.Event) error {
+	if len(events) == 0 {
+		return nil
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := upsertEvents(tx, events); err != nil {
+		return err
+	}
+	// The same call: the same time, or the same counts. An older version put
+	// the time of its read on a row whose time it could not parse.
+	if _, err := tx.Exec(`DELETE FROM events WHERE vendor = 'github' AND agent = 'copilot-cli'
+	AND request_id = session_id AND EXISTS (
+		SELECT 1 FROM events c WHERE c.vendor = 'github' AND c.agent = 'copilot-cli'
+		AND c.session_id = events.session_id AND c.request_id <> c.session_id
+		AND (c.at = events.at OR (
+			c.output = events.output
+			AND IFNULL(c.cache_read, 0) = IFNULL(events.cache_read, 0)
+			AND IFNULL(c.cache_write, 0) = IFNULL(events.cache_write, 0)
+			AND events.input IN (c.input, c.input + IFNULL(c.cache_read, 0) + IFNULL(c.cache_write, 0))
+		))
+	)`); err != nil {
+		return fmt.Errorf("store: replace copilot cli sessions: %w", err)
+	}
+	return tx.Commit()
+}
+
+// upsertEvents is the write of UpsertEvents, inside the caller's transaction.
+func upsertEvents(tx *sql.Tx, events []schema.Event) error {
 	stmt, err := tx.Prepare(`
 INSERT INTO events (
 	vendor, agent, surface, session_id, request_id, parent_id, at, model,
@@ -193,9 +236,12 @@ ON CONFLICT (vendor, session_id, request_id) DO UPDATE SET
 	output = excluded.output, reasoning = excluded.reasoning,
 	vendor_cost = excluded.vendor_cost, window_used = excluded.window_used,
 	window_reset = excluded.window_reset, tools = excluded.tools,
-	owner = excluded.owner, client = excluded.client, entrypoint = excluded.entrypoint,
+	owner = CASE WHEN events.owner <> '' THEN events.owner ELSE excluded.owner END,
+	client = CASE WHEN events.owner <> '' THEN events.client ELSE excluded.client END,
+	entrypoint = excluded.entrypoint,
 	cache_write_1h = excluded.cache_write_1h
 WHERE excluded.output > events.output
+	OR (excluded.output = events.output AND events.cache_write_1h IS NULL AND excluded.cache_write_1h > 0)
 `)
 	if err != nil {
 		return err
@@ -270,7 +316,7 @@ WHERE excluded.output > events.output
 			return fmt.Errorf("store: upsert %s/%s: %w", e.Vendor, e.RequestID, err)
 		}
 	}
-	return tx.Commit()
+	return nil
 }
 
 // UpsertToolCalls inserts tool calls, keyed by (vendor, session_id, call_id).
@@ -1067,8 +1113,9 @@ ON CONFLICT (path) DO UPDATE SET offset = excluded.offset, mtime = excluded.mtim
 // file produced (same SessionID as its filename, per the claude adapter).
 // A transcript that no longer exists (deleted, renamed, moved) therefore
 // has its cursor removed here, and its events removed by SessionID in the
-// same call, so it stops contributing to every future report.
-func (s *Store) DeleteEventsForOtherPaths(keepPaths []string) error {
+// same call, so it stops contributing to every future report. A path below
+// one of keepFolders stays: the caller could not open that folder.
+func (s *Store) DeleteEventsForOtherPaths(keepPaths []string, keepFolders ...string) error {
 	rows, err := s.db.Query(`SELECT path FROM cursors`)
 	if err != nil {
 		return fmt.Errorf("store: list cursor paths: %w", err)
@@ -1084,7 +1131,7 @@ func (s *Store) DeleteEventsForOtherPaths(keepPaths []string) error {
 			rows.Close()
 			return fmt.Errorf("store: scan cursor path: %w", err)
 		}
-		if !keep[p] {
+		if !keep[p] && !belowAny(p, keepFolders) {
 			stale = append(stale, p)
 		}
 	}
@@ -1113,6 +1160,20 @@ func (s *Store) DeleteEventsForOtherPaths(keepPaths []string) error {
 		}
 	}
 	return tx.Commit()
+}
+
+// belowAny reports whether path lies in one of the folders, ignoring case.
+func belowAny(path string, folders []string) bool {
+	path = strings.ToLower(filepath.Clean(path))
+	sep := string(filepath.Separator)
+	for _, f := range folders {
+		// Clean keeps the separator of a drive root, so it is trimmed first.
+		f = strings.TrimSuffix(strings.ToLower(filepath.Clean(f)), sep)
+		if strings.HasPrefix(path, f+sep) {
+			return true
+		}
+	}
+	return false
 }
 
 // rowsAffected reads a delete's row count and returns the driver's error when
@@ -1438,7 +1499,21 @@ func sessionIDFromPath(path string) string {
 // client actually changes, in one transaction. Returns the number of rows
 // updated. Used by `burnmon-cli reown`.
 func (s *Store) ReownEvents(ownerFor, clientFor func(project string) string) (int, error) {
-	rows, err := s.db.Query(`SELECT vendor, session_id, request_id, project, owner, client FROM events`)
+	return s.reown(`SELECT vendor, session_id, request_id, project, owner, client FROM events`, ownerFor, clientFor)
+}
+
+// FillEmptyOwners gives owner and client to the rows that have no owner, the
+// ones read without owner rules. A row with an owner is not touched. Call it
+// only with rules: without them there is nothing to fill in.
+func (s *Store) FillEmptyOwners(ownerFor, clientFor func(project string) string) (int, error) {
+	return s.reown(`SELECT vendor, session_id, request_id, project, owner, client FROM events
+	WHERE owner = ''`, ownerFor, clientFor)
+}
+
+// reown recomputes owner and client of the rows query selects and writes the
+// ones that change.
+func (s *Store) reown(query string, ownerFor, clientFor func(project string) string) (int, error) {
+	rows, err := s.db.Query(query)
 	if err != nil {
 		return 0, fmt.Errorf("store: list events for reown: %w", err)
 	}

@@ -5,6 +5,7 @@ package instance
 import (
 	"fmt"
 	"os"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -36,6 +37,27 @@ func TestAlreadyRunningSecondClaim(t *testing.T) {
 func TestAlreadyRunningBadName(t *testing.T) {
 	if AlreadyRunning("bad\x00name") {
 		t.Fatal("a name with a NUL reported already running")
+	}
+}
+
+// A second start brings the window back, also when it was minimised: restore
+// first, then raise. A window that is not minimised is only raised, so a
+// maximised one stays maximised.
+func TestBringToFrontRestoresMinimised(t *testing.T) {
+	find, iconic, restore, raise := findWindow, isIconic, restoreWindow, setForeground
+	t.Cleanup(func() { findWindow, isIconic, restoreWindow, setForeground = find, iconic, restore, raise })
+	var calls []string
+	minimised := true
+	findWindow = func(*uint16) uintptr { return 42 }
+	isIconic = func(uintptr) bool { return minimised }
+	restoreWindow = func(h uintptr) { calls = append(calls, fmt.Sprintf("restore %d", h)) }
+	setForeground = func(h uintptr) { calls = append(calls, fmt.Sprintf("raise %d", h)) }
+
+	BringToFront("BurnMon")
+	minimised = false
+	BringToFront("BurnMon")
+	if got, want := strings.Join(calls, ", "), "restore 42, raise 42, raise 42"; got != want {
+		t.Errorf("calls: %s, want %s", got, want)
 	}
 }
 

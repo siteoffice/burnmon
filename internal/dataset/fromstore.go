@@ -152,6 +152,9 @@ func buildSession(events []schema.Event, cfg *pricing.Config) *scan.Session {
 		pm.Tokens += tokens
 		pm.Cost += c
 		pm.CostSub += cs
+		if unpricedCall {
+			pm.Unpriced += tokens
+		}
 
 		// day (local calendar day, Wilco's decision, 2026-09-26: local time
 		// everywhere) keys scan.Session.Daily, which feeds internal/agg's
@@ -172,6 +175,9 @@ func buildSession(events []schema.Event, cfg *pricing.Config) *scan.Session {
 		d.Tokens += tokens
 		d.Cost += c
 		d.CostSub += cs
+		if unpricedCall {
+			d.Unpriced += tokens
+		}
 	}
 	if callsN == 0 {
 		return nil

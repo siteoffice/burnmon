@@ -68,6 +68,9 @@ type Payload struct {
 	CostCovered       bool    `json:"cost_covered"`
 	EndOfDayCostUSD   float64 `json:"end_of_day_cost_usd,omitempty"`
 	EndOfMonthCostUSD float64 `json:"end_of_month_cost_usd,omitempty"`
+	// UnpricedTokens counts this month's tokens the two amounts leave out:
+	// their model has no rate in a price book.
+	UnpricedTokens int64 `json:"unpriced_tokens,omitempty"`
 }
 
 // dayStart, weekStart and monthStart are LOCAL calendar boundaries (Wilco's
@@ -162,14 +165,15 @@ func Build(st *store.Store, cfg *pricing.Config, now time.Time) (Payload, error)
 // headlineCostUSD sums cfg.CostForEvents' Headline basis across every vendor
 // present in events, the same helper internal/history uses: covered is false
 // only when not one event's vendor has any price book at all.
-func headlineCostUSD(events []schema.Event, cfg *pricing.Config) (usd float64, covered bool) {
+func headlineCostUSD(events []schema.Event, cfg *pricing.Config) (usd float64, unpriced int64, covered bool) {
 	for _, vc := range cfg.CostForEvents(events) {
+		unpriced += vc.UnpricedTokens
 		if vc.Headline != nil {
 			usd += vc.Headline.USD
 			covered = true
 		}
 	}
-	return usd, covered
+	return usd, unpriced, covered
 }
 
 // addCostForecast is C3's business-mode forecast: the same end-of-day/
@@ -194,14 +198,15 @@ func addCostForecast(p *Payload, st *store.Store, cfg *pricing.Config, now time.
 	if err != nil {
 		return err
 	}
-	todayUSD, todayCovered := headlineCostUSD(todayEvents, cfg)
+	todayUSD, _, todayCovered := headlineCostUSD(todayEvents, cfg)
 
 	ms := monthStart(now)
 	monthEvents, err := st.EventsSince(ms)
 	if err != nil {
 		return err
 	}
-	monthUSD, monthCovered := headlineCostUSD(monthEvents, cfg)
+	monthUSD, monthUnpriced, monthCovered := headlineCostUSD(monthEvents, cfg)
+	p.UnpricedTokens = monthUnpriced
 
 	if !todayCovered && !monthCovered {
 		return nil

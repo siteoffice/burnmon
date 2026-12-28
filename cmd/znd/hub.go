@@ -2,8 +2,10 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -27,7 +29,7 @@ const (
 )
 
 // hubEnv is what znd hub show needs from the machine: the clock and the wall terms of znd.json. The terms are
-// lower case and never printed.
+// lower case and never printed. An empty term is in every text, so it hides all of them.
 type hubEnv struct {
 	Now       func() time.Time
 	WallTerms []string
@@ -271,7 +273,8 @@ func hubReadSnapshot(path string, fi os.FileInfo, devRoot string, now time.Time,
 			skipped++
 			continue
 		}
-		item := hubItem{Date: m[1], Project: m[2], File: hubBase(m[3]), Rel: hubRel(m[3], devRoot), Headline: hubHeadline(m[4], walls)}
+		item := hubItem{Date: m[1], Project: hubWalled(m[2], walls), File: hubWalled(hubBase(m[3]), walls),
+			Rel: hubWalled(hubRel(m[3], devRoot), walls), Headline: hubHeadline(m[4], walls)}
 		if section == "new" {
 			bl.news = append(bl.news, item)
 		} else {
@@ -381,14 +384,22 @@ func hubRel(p, devRoot string) string {
 	return strings.ReplaceAll(p[len(devRoot):], `\`, "/")
 }
 
+// hubWalled hides a text with a wall term. An empty text stays empty.
+func hubWalled(s string, walls []string) string {
+	low := strings.ToLower(s)
+	for _, w := range walls {
+		if s != "" && strings.Contains(low, w) {
+			return hubHidden
+		}
+	}
+	return s
+}
+
 // hubHeadline hides a headline with a wall term, replaces anything that is not printable ASCII and cuts it to
 // 160 characters.
 func hubHeadline(h string, walls []string) string {
-	low := strings.ToLower(h)
-	for _, w := range walls {
-		if w != "" && strings.Contains(low, w) {
-			return hubHidden
-		}
+	if hubWalled(h, walls) == hubHidden {
+		return hubHidden
 	}
 	var b strings.Builder
 	n := 0
@@ -503,21 +514,24 @@ func hubPassState(r hubRoot, last *time.Time, now time.Time, unknown bool) strin
 	return "waiting"
 }
 
-// readWallTerms reads the list key wall_terms of znd.json in one folder, in lower case. A missing or broken file
-// gives no terms, so nothing is hidden. The list is never printed.
-func readWallTerms(dir string) []string {
+// readWallTerms reads the list key wall_terms of znd.json in one folder, in lower case. No file or no key gives no
+// terms. A file that is there and cannot be read is an error: the walls are then unknown. The list is never printed.
+func readWallTerms(dir string) ([]string, error) {
 	if dir == "" {
-		return nil
+		return nil, nil
 	}
 	b, err := os.ReadFile(filepath.Join(dir, "znd.json"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	var z struct {
 		Terms []string `json:"wall_terms"`
 	}
-	if json.Unmarshal(fsutil.TrimBOM(b), &z) != nil {
-		return nil
+	if err := json.Unmarshal(fsutil.TrimBOM(b), &z); err != nil {
+		return nil, err
 	}
 	var out []string
 	for _, t := range z.Terms {
@@ -525,15 +539,19 @@ func readWallTerms(dir string) []string {
 			out = append(out, t)
 		}
 	}
-	return out
+	return out, nil
 }
 
 // realHubEnv is the environment of the real laptop: the clock and the wall terms of the znd.json next to the exe
-// first, then the one in the data folder (as review_report_dirs is found).
+// first, then the one in the data folder (as review_report_dirs is found). When one of the files it reads is
+// broken, the one term is the empty one, which hides every headline and deadline text.
 func realHubEnv(exeDir, dataDir string) hubEnv {
-	terms := readWallTerms(exeDir)
-	if len(terms) == 0 {
-		terms = readWallTerms(dataDir)
+	terms, err := readWallTerms(exeDir)
+	if err == nil && len(terms) == 0 {
+		terms, err = readWallTerms(dataDir)
+	}
+	if err != nil {
+		terms = []string{""}
 	}
 	return hubEnv{Now: time.Now, WallTerms: terms}
 }

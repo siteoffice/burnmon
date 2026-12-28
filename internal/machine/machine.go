@@ -85,7 +85,9 @@ type Config struct {
 	Limits   map[string]settings.MachineLimit
 	Scanners []string
 	Walls    []rules.Wall
-	Now      time.Time
+	// WallsError is set when the walls could not be read: every lane label is then hidden.
+	WallsError string
+	Now        time.Time
 }
 
 // Check is one row of the panel. Value is 0 when the check is not measured.
@@ -113,11 +115,13 @@ type Report struct {
 	Checks    []Check `json:"checks"`
 	Lanes     []Lane  `json:"lanes"`
 	LaneTotal int     `json:"lane_total"`
+	// WallsError is Config.WallsError.
+	WallsError string `json:"walls_error,omitempty"`
 }
 
 // Evaluate makes the report: the checks of the OS of the input, the verdict on top, and the lanes.
 func Evaluate(in Input, cfg Config) Report {
-	r := Report{OS: in.OS, ReadAt: cfg.Now.UTC().Format(time.RFC3339), Full: in.Full}
+	r := Report{OS: in.OS, ReadAt: cfg.Now.UTC().Format(time.RFC3339), Full: in.Full, WallsError: cfg.WallsError}
 	if in.OS == "darwin" {
 		r.Checks = macChecks(in, cfg)
 	} else {

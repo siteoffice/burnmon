@@ -269,7 +269,7 @@ in `burnmon-dev.exe`. It is off by default, and without it the Cowork (Cloud) ro
 
 ### Cowork in the cloud
 
-The `burnmon-cloud` plugin returns as a mod, version 2.2.0, in `plugins\burnmon-cloud`. It runs when it is published to
+The `burnmon-cloud` plugin returns as a mod, version 2.3.0, in `plugins\burnmon-cloud`. It runs when it is published to
 your Claude organization (measured 2026-12-16). Added as a personal plugin only, it delivers nothing. Until the first file
 lands, the line under the vendor strip says "cloud mod: no delivery yet" while it shows a pull reason. Once a file has
 landed, the line says "cloud mod: newest delivery" with its local date and time.
@@ -305,7 +305,9 @@ one moved via a `CLAUDE_CONFIG_DIR` set in a shell startup file.
 - Set `"wsl_scan": "off"` in `burnmon.json` to turn WSL scanning off entirely; it is the first thing to try if a scan
   seems slow and you want to rule WSL out.
 - If detection misses a distro, add the folder directly with `"extra_sources": ["..."]` in `burnmon.json`, or with a
-  repeatable `-source` flag.
+  repeatable `-source` flag. In a folder of `extra_sources`, a file named `rollout-*.jsonl` is read as Codex and every other
+  `.jsonl` as Claude. A folder that does not exist is named once in the log. New lines there show at the next full
+  refresh, not live.
 
 ## 5. Settings
 

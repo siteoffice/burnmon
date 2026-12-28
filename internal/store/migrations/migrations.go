@@ -1,13 +1,13 @@
 // Package migrations lists burnmon's store schema migrations in order.
-// Every migration is additive only: add a table, add a column, or backfill
-// data; none may drop or rewrite the events table. internal/store.Open runs
+// A migration adds a table or a column, or backfills data; none may drop or
+// rewrite the events table. internal/store.Open runs
 // every migration whose Version is greater than the store's recorded
 // version, all inside one transaction, then records the new version.
 package migrations
 
 import "database/sql"
 
-// Migration is one numbered, additive schema step.
+// Migration is one numbered schema step.
 type Migration struct {
 	Version int
 	Name    string
@@ -28,6 +28,7 @@ var All = []Migration{
 	{9, "request_id index on events (Cowork cloud pull, one row per request)", migration9},
 	{10, "entrypoint column on events (unattended claude -p runs)", migration10},
 	{11, "cache_write_1h column on events (1-hour cache writes priced at their own rate)", migration11},
+	{12, "nothing to change, the number is taken", migration12},
 }
 
 // migration1 records the v0.1 schema as version 1 without changing it: the
@@ -220,3 +221,9 @@ func migration11(tx *sql.Tx) error {
 	_, err := tx.Exec(`ALTER TABLE events ADD COLUMN cache_write_1h INTEGER`)
 	return err
 }
+
+// migration12 changes nothing. Test builds of this version ran a step with this
+// number, so their stores already say 12 and the next step must be 13. The old
+// one-row sessions of Copilot CLI are replaced when their calls are read, see
+// Store.ReplaceCopilotCLI.
+func migration12(*sql.Tx) error { return nil }

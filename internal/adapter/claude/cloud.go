@@ -16,11 +16,11 @@ import (
 // never carries message text, tool input or paths
 // (02_roadmap\2026-10-12_cowork_cloud_bucket_spec.md).
 type cloudRow struct {
-	Source        string `json:"source"`
-	TS            string `json:"ts"`
-	SessionID     string `json:"session_id"`
-	RequestID     string `json:"request_id"`
-	MessageID     string `json:"message_id"`
+	Source    string `json:"source"`
+	TS        string `json:"ts"`
+	SessionID string `json:"session_id"`
+	RequestID string `json:"request_id"`
+	MessageID string `json:"message_id"`
 	// StepKey is "turn-<turnId>-<index>", written by the burnmon-cloud mod
 	// for a request whose ids it could not yet read from the transcript, so
 	// the usage still counts (02_roadmap\2026-11-24_cloud_mod_route_plan.md,
@@ -31,7 +31,10 @@ type cloudRow struct {
 	InputTokens   int64  `json:"input_tokens"`
 	OutputTokens  int64  `json:"output_tokens"`
 	CacheCreation int64  `json:"cache_creation_input_tokens"`
-	CacheRead     int64  `json:"cache_read_input_tokens"`
+	// CacheCreation1h is the part of CacheCreation written with the one hour
+	// lifetime; 0 on rows of a plugin before 2.3.0.
+	CacheCreation1h int64 `json:"cache_creation_1h_input_tokens"`
+	CacheRead       int64 `json:"cache_read_input_tokens"`
 }
 
 // parseCloudDrop reads a whole drop file. The plugin rewrites the file every
@@ -85,6 +88,10 @@ func parseCloudDrop(path string) ([]schema.Event, []schema.ToolCall, int64, erro
 		if r.CacheCreation > 0 {
 			v := r.CacheCreation
 			e.CacheWrite = &v
+		}
+		if r.CacheCreation1h > 0 {
+			v := r.CacheCreation1h
+			e.CacheWrite1h = &v
 		}
 		if r.CacheRead > 0 {
 			v := r.CacheRead

@@ -589,14 +589,6 @@ func (c *Config) Label(fam string) string {
 	return c.price(fam).Label
 }
 
-// CallCostSubUSD is the share of the subscription this call accounts for.
-// Output-driven, because that is how Anthropic's consumption meter behaves:
-// cache traffic is not charged.
-func (c *Config) CallCostSubUSD(fam string, fresh, out int64) float64 {
-	p := c.price(fam)
-	return (float64(out)*p.Out + float64(fresh)*p.In) / 1e6 * c.Subscription.OutputCostFactor
-}
-
 // OpenAILabel returns model's display label, or model itself when it has no
 // price-book entry (still useful as a per-model grouping key).
 func (c *Config) OpenAILabel(model string) string {

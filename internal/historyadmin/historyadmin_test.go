@@ -136,6 +136,7 @@ func testConfig(t *testing.T) pricing.Config {
 func TestExportEqualsCLIGolden(t *testing.T) {
 	st := exporttest.Store(t)
 	cfg := testConfig(t)
+	cfg.Owners = exporttest.Rules
 	dir := t.TempDir()
 	res, err := Export(st, &cfg, ExportRequest{Dir: dir, Owners: []string{"wilco"}}, exporttest.FixedNow)
 	if err != nil {
@@ -159,6 +160,7 @@ func TestExportEqualsCLIGolden(t *testing.T) {
 func TestExportEmptyLabelUsesDefaultInFileName(t *testing.T) {
 	st := exporttest.Store(t)
 	cfg := testConfig(t)
+	cfg.Owners = exporttest.Rules
 	res, err := Export(st, &cfg, ExportRequest{Dir: t.TempDir(), Label: "", Owners: []string{"wilco"}}, exporttest.FixedNow)
 	if err != nil {
 		t.Fatal(err)

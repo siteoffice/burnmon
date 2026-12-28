@@ -365,6 +365,8 @@ func num(v any) float64 { f, _ := v.(float64); return f }
 // euro cost). The mod's fields exist in both shapes, so one reader serves both.
 func TestParseBothShapes(t *testing.T) {
 	var out bytes.Buffer
+	// live looks for burnmon.json in the data folder: not the one of this laptop.
+	t.Setenv("LOCALAPPDATA", t.TempDir())
 	storePath := livecmdtest.Store(t)
 	env := livecmd.Env{
 		Now:       func() time.Time { return livecmdtest.FixedNow },

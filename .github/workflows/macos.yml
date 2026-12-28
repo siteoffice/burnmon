@@ -1,7 +1,8 @@
 name: macos
 
 # B9 item 3: compile and test BurnMon on Apple silicon with cgo (webview_go),
-# before the Mac rental. release.yml stays the tagged browser-mode release.
+# before the Mac rental. release.yml calls it before it makes a release. BURNMON_NO_BROWSER makes the tests
+# that start a real browser skip, as on Windows: they can stop a good release.
 on:
   push:
     branches:
@@ -9,6 +10,7 @@ on:
       - "sprint/**"
   pull_request:
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -16,8 +18,10 @@ permissions:
 jobs:
   macos:
     runs-on: macos-latest
+    timeout-minutes: 45
     env:
       CGO_ENABLED: "1"
+      BURNMON_NO_BROWSER: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5

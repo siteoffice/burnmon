@@ -110,6 +110,8 @@ func TestWriteBurnReport_Redacted(t *testing.T) {
 
 func TestWriteBurnReport_ShowNames(t *testing.T) {
 	st, sys, cfg := brtFixture(t)
+	// Names leave only with owner rules configured.
+	cfg.Owners = []pricing.OwnerRule{{Match: brtProject, Owner: brtOwner, Client: brtClient}}
 	out := writeBurnReport(st, sys, cfg, burnReportRequest{Dir: t.TempDir(), ShowNames: true}, brtNow(), brtSalt)
 	if out.Error != "" {
 		t.Fatalf("error: %s", out.Error)

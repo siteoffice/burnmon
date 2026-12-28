@@ -49,9 +49,9 @@ type AnthropicTierRate struct {
 // Source record when and where the numbers below were last checked, printed
 // by `burnmon-cli price-check`.
 type AnthropicAPIBook struct {
-	Date   string                         `json:"date"`
-	Source string                         `json:"source"`
-	Models map[string]AnthropicModelRate  `json:"models"`
+	Date   string                        `json:"date"`
+	Source string                        `json:"source"`
+	Models map[string]AnthropicModelRate `json:"models"`
 }
 
 // OpenAIModelRate is one OpenAI/Codex model's API list price, USD per
@@ -87,6 +87,17 @@ type CreditModelRate struct {
 	CachedIn   float64 `json:"cached_in"`
 	CacheWrite float64 `json:"cache_write"`
 	Out        float64 `json:"out"`
+	// Over holds the rates of a request whose prompt is longer than
+	// LongPromptTokens (Claude Haiku 5.5 only). Nil means one tier.
+	Over *CreditTierRate `json:"over_100k,omitempty"`
+}
+
+// CreditTierRate is one price tier of a Copilot model, USD per million tokens.
+type CreditTierRate struct {
+	In         float64 `json:"in"`
+	CachedIn   float64 `json:"cached_in"`
+	CacheWrite float64 `json:"cache_write"`
+	Out        float64 `json:"out"`
 }
 
 // CreditPlan is one Copilot individual plan's monthly AI-credit allotment,
@@ -104,12 +115,12 @@ type CreditPlan struct {
 // table": GitHub Copilot's AI credits, for vendor "github". CreditUSD is the
 // dollar value of one credit (1 credit = $0.01, docs.github.com/.../models-and-pricing).
 type CreditBook struct {
-	Date        string                      `json:"date"`
-	Source      string                      `json:"source"`
-	CreditUSD   float64                     `json:"credit_usd"`
-	PlansSource string                      `json:"plans_source"`
-	Plans       map[string]CreditPlan       `json:"plans"`
-	Models      map[string]CreditModelRate  `json:"models"`
+	Date        string                     `json:"date"`
+	Source      string                     `json:"source"`
+	CreditUSD   float64                    `json:"credit_usd"`
+	PlansSource string                     `json:"plans_source"`
+	Plans       map[string]CreditPlan      `json:"plans"`
+	Models      map[string]CreditModelRate `json:"models"`
 }
 
 func loadEmbeddedBook(name string, v any) {

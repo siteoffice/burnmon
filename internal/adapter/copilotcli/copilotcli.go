@@ -16,24 +16,20 @@
 //     or `closed` column: "session closed" is not a fact this store
 //     records at all.
 //
-// Design (per Wilco's call after A2, in place of the plan's "totals at
-// session end"): the same shape as internal/adapter/hermes. `input_tokens`
-// and `cache_read_tokens` grow monotonically per call within a session (the
-// conversation's own growing context, same pattern as Codex's cumulative
-// counters), so the right per-session aggregate is the latest row, not a
-// sum. PollOnce emits one Event per session carrying that latest row's
-// totals, RequestID fixed to the session id so the store's own "largest
-// output wins" upsert naturally keeps only the latest state; At is that
-// row's own created_at (a real, recent timestamp while the CLI is active,
-// not a "now" substitute), so internal/live's existing generic
-// last-event-recency window decides running vs finished exactly as it does
-// for every other adapter, with no adapter-side "wait for close" logic.
+// Design: one Event per usage row, that is per API call, keyed by session id
+// and row id. A row's input_tokens counts the whole prompt of that call, so
+// input is what remains after the cache read and the cache write. At is the
+// row's own created_at (a real, recent timestamp while the CLI is active), so
+// internal/live's generic last-event-recency window decides running vs
+// finished as it does for every other adapter, with no adapter-side "wait for
+// close" logic.
 package copilotcli
 
 import (
 	"database/sql"
 	"os"
 	"path/filepath"
+	"strconv"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -63,8 +59,8 @@ func DefaultDBPath() string {
 }
 
 // PollOnce opens dbPath read-only (WAL mode: a concurrent Copilot CLI write
-// never blocks or corrupts this read) and returns one Event per session that
-// has recorded at least one usage event, current as of this call. No offset
+// never blocks or corrupts this read) and returns one Event per recorded usage
+// event, current as of this call. No offset
 // or cursor: call this every 5 seconds (A1's poll interval, reused here) and
 // pass every row straight to store.UpsertEvents.
 func PollOnce(dbPath string) ([]schema.Event, error) {
@@ -75,14 +71,11 @@ func PollOnce(dbPath string) ([]schema.Event, error) {
 	defer db.Close()
 
 	rows, err := db.Query(`
-SELECT s.id, s.cwd, COALESCE(e.model, ''), COALESCE(e.input_tokens, 0), COALESCE(e.output_tokens, 0),
+SELECT s.id, e.id, s.cwd, COALESCE(e.model, ''), COALESCE(e.input_tokens, 0), COALESCE(e.output_tokens, 0),
 	COALESCE(e.cache_read_tokens, 0), COALESCE(e.cache_write_tokens, 0), COALESCE(e.reasoning_tokens, 0), e.created_at
 FROM sessions s
-JOIN assistant_usage_events e ON e.id = (
-	SELECT id FROM assistant_usage_events
-	WHERE session_id = s.id
-	ORDER BY id DESC LIMIT 1
-)`)
+JOIN assistant_usage_events e ON e.session_id = s.id
+ORDER BY e.id`)
 	if err != nil {
 		return nil, err
 	}
@@ -91,14 +84,19 @@ JOIN assistant_usage_events e ON e.id = (
 	var events []schema.Event
 	for rows.Next() {
 		var id, model, createdAt string
+		var row int64
 		var cwd sql.NullString
 		var input, output, cacheRead, cacheWrite, reasoning int64
-		if err := rows.Scan(&id, &cwd, &model, &input, &output,
+		if err := rows.Scan(&id, &row, &cwd, &model, &input, &output,
 			&cacheRead, &cacheWrite, &reasoning, &createdAt); err != nil {
 			return nil, err
 		}
 
 		at, err := time.Parse(time.RFC3339Nano, createdAt)
+		if err != nil {
+			// The column's default, datetime('now'), is UTC without a zone.
+			at, err = time.Parse(time.DateTime, createdAt)
+		}
 		if err != nil {
 			at = time.Now().UTC()
 		}
@@ -108,11 +106,11 @@ JOIN assistant_usage_events e ON e.id = (
 			Agent:      "copilot-cli",
 			Surface:    "cli",
 			SessionID:  id,
-			RequestID:  id, // one row per session; unique within (vendor, session_id) trivially
+			RequestID:  id + ":" + strconv.FormatInt(row, 10),
 			At:         at.UTC(),
 			Model:      model,
 			Project:    cwd.String,
-			Input:      input,
+			Input:      max(input-cacheRead-cacheWrite, 0),
 			CacheWrite: &cacheWrite,
 			CacheRead:  &cacheRead,
 			Output:     output,

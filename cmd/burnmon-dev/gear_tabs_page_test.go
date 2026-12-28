@@ -44,10 +44,10 @@ func TestGearFourTabs(t *testing.T) {
 	}
 }
 
-// D-G4: a Save with its own name and a Discard beside it, per tab.
+// D-G4: a Save with its own name and a Discard beside it, per tab that stores something.
 func TestGearSaveNames(t *testing.T) {
 	g := gearHTML(t)
-	for tab, name := range map[string]string{"layout": "Save layout", "controls": "Save controls", "lamp": "Save lamp", "history": "Save history settings"} {
+	for tab, name := range map[string]string{"layout": "Save layout", "controls": "Save controls", "lamp": "Save lamp"} {
 		if !regexp.MustCompile(`data-gear-save="` + tab + `"[^>]*>` + name + `</button>`).MatchString(g) {
 			t.Errorf("tab %s has no %q button", tab, name)
 		}
@@ -78,26 +78,30 @@ func TestGearSaveAriaDisabled(t *testing.T) {
 	}
 }
 
-// D-G14: the acts of the History tab are not changes. Only the fields wait for Save.
-func TestHistoryActsNotChanges(t *testing.T) {
+// The History tab stores nothing, so it has no Save, no Discard and no state line.
+// Its acts and fields are all there and none of them is a change.
+func TestHistoryTabStoresNothing(t *testing.T) {
 	g := gearHTML(t)
-	for _, id := range []string{"hist_days", "hist_session", "hist_delete_older", "hist_delete_session", "hist_delete_all", "hist_export", "hist_burn_report", "hist_burn_names"} {
-		re := regexp.MustCompile(`<[a-z]+[^>]*id="` + id + `"[^>]*>`)
-		m := re.FindString(g)
+	for _, id := range []string{"hist_days", "hist_session", "hist_delete_older", "hist_delete_session", "hist_delete_all", "hist_export", "hist_burn_report", "hist_burn_names", "hist_dir", "hist_since", "hist_until", "hist_label"} {
+		m := regexp.MustCompile(`<[a-z]+[^>]*id="` + id + `"[^>]*>`).FindString(g)
 		if m == "" {
 			t.Fatalf("no element %s", id)
 		}
 		if !strings.Contains(m, "data-gear-act") {
-			t.Errorf("%s is an act and must carry data-gear-act: %s", id, m)
-		}
-	}
-	for _, id := range []string{"hist_dir", "hist_since", "hist_until", "hist_label"} {
-		m := regexp.MustCompile(`<[a-z]+[^>]*id="` + id + `"[^>]*>`).FindString(g)
-		if m == "" || strings.Contains(m, "data-gear-act") {
-			t.Errorf("%s is a field of the History tab and must not be an act: %s", id, m)
+			t.Errorf("%s stores nothing and must carry data-gear-act: %s", id, m)
 		}
 		if h := strings.Index(g, `data-gear-panel="history"`); h < 0 || strings.Index(g, m) < h {
 			t.Errorf("%s is not inside the History panel", id)
+		}
+	}
+	for _, gone := range []string{`data-gear-save="history"`, `data-gear-discard="history"`, `data-gear-state="history"`} {
+		if strings.Contains(g, gone) {
+			t.Errorf("the History tab still has %s", gone)
+		}
+	}
+	for _, gone := range []string{"Save history settings", "bdev_hist_fields"} {
+		if strings.Contains(pageHTML, gone) {
+			t.Errorf("the page still has %q", gone)
 		}
 	}
 	if !strings.Contains(pageHTML, ":not([data-gear-act])") {

@@ -4,6 +4,65 @@ Releases up to `v0.6.0` are described on the GitHub releases page.
 
 ## Next version, not released
 
+- A release is made only after the Windows and macOS tests passed and all four zips are there. Before, a release page
+  could appear without the Windows zip.
+- `znd --version` prints the version of the release, for example `v1.2.3`, instead of always `0.1.0`. A build without
+  a tag says `dev` and the commit.
+- The tests also run on Windows for every pull request and on `main`. The page tests of BurnMon Dev run on a Mac too.
+- BurnMon Dev shows at least one row in every pane that has data, the Total row in the vendor strip included, and
+  counts every hidden row in "+N more".
+- The page of BurnMon Dev never scrolls, from 1024 x 480 up. In a window too low for all panes, the lowest panes fold
+  to one line with their name and number of rows. This happens at the default window size too. In a very low window
+  Status stands beside Sessions, and the lines about a mistake in a settings file take one line that scrolls. "Waits
+  on you" keeps room for the words of a question. With "Overall scrollbar" switched on, the page scrolls as before.
+- In BurnMon a click on a number in the vendor strip opens History with that vendor, on exactly today, this week or
+  this month, for every owner and client, so the total at the top is the number you clicked. Cancel in the settings dialog puts the old values back.
+- History in BurnMon says when it cannot read the store, and shows no old numbers under the new filter. The next
+  change of a filter tries again.
+- The timed reload of BurnMon waits while the settings dialog or a turn drawer is open, so what you type stays. The
+  open tab and the session filter are the same after a reload.
+- BurnMon Dev holds F11 only while its window is in front. Other programs get the key again when it loses the focus,
+  is minimised or closes.
+- A second start of BurnMon or BurnMon Dev brings the window back, also when it was minimised.
+- The To Do panel of BurnMon Dev names `burnmon-dev.json`, and the History tab of the gear has no Save and
+  Discard any more, because it never kept its fields. Export refuses a date that is not YYYY-MM-DD.
+- Copilot CLI shows every call of a session, not only one. Nothing is removed at the update. The old one-row session
+  stays until BurnMon or BurnMon Dev has read its call, and is replaced in the same step. A session that Copilot
+  no longer holds, in full or in part, keeps its old row. Close both apps before you update: an older version that
+  is still open writes the old row again.
+- Names stay hidden when a settings file is damaged. A `rules.json` that is empty or has no `rules` list now hides
+  every name and says why. A `znd.json` that cannot be read hides the hub headlines and deadline texts.
+  A private name in the project or file name of a hub brief is hidden too. In the files
+  view of `znd`, each hidden row can be selected on its own.
+- A folder of `extra_sources` that is offline, or that refuses to list its files, loses no rows, also with
+  `keep_history: false`.
+- The export and the summary of `burnmon-cli` name the tokens without a price and no longer show a cost of 0 for them.
+  A Claude model name with a dot, such as `claude-sonnet-5.5`, now finds the price of the same model with a dash.
+- The live cost is the API list price with cache included. It is higher than before for a session with much cache, and
+  lower for one with little. This holds for the live view, `znd live`, the Herdr Burn pane, the agent map, BurnMon Dev
+  and Glim.
+- History shows the API list price too, also with a subscription in `burnmon.json`, so one session reads the same in the
+  live view, the session list and History.
+- Without a subscription in `burnmon.json` the Overview opens on the API list price and shows no subscription share.
+  The command line summary does the same.
+- Tokens of a model without a price are named next to the money, as "N tokens without a price". Before, they showed
+  as 0.00. A session with priced and unpriced calls shows the money of the priced calls and says that some have no price.
+- The `burnmon-cloud` plugin 2.3.0 sends the one hour part of a cache write, which costs more than the five minute
+  part. Rows from an older plugin keep their price.
+- The Claude price list has the older Claude models. The Copilot credit list has the models of its page of
+  2026-12-27, and Claude Sonnet 5.5 cached input is now 0.10.
+- `burnmon-cli` now reads `burnmon.json` in the data folder too, so it uses the same owner rules as the apps. The
+  current folder stays the last place it looks.
+- `burnmon-cli reown` refuses when it finds no owner rule. Before, it made every owner empty and said that it worked.
+  It also refuses when one rule has no `match` and no `remote`, and gives the number of that rule.
+- An export is refused when its rows have an owner or a client and no owner rule is found. This holds in the apps,
+  for `burnmon-cli -json`, for `burnmon-dev export` and for a Burn Report with names.
+- Rows that were read without owner rules get their owner and client at the next read with rules. A read never changes
+  an owner that is already set.
+- Files in the `extra_sources` folders are now counted. A file named `rollout-*.jsonl` is read as Codex, every other
+  `.jsonl` as Claude. A folder that does not exist is named in the log.
+- When `rules.json` cannot be read, the file, skill and lane lists hide every name and say which line to fix. This
+  holds for a value of the wrong kind too.
 - A mistake in a settings file no longer costs you the rest of that file. BurnMon, BurnMon Dev, the Control Centre and
   `znd` refuse to save, leave the file as it is, and name the file and the place of the mistake.
 - BurnMon shows a window when it cannot read `burnmon.json`. Before, it stopped without a word. BurnMon Dev runs on with

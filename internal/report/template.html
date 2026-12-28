@@ -281,6 +281,8 @@ code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px
   </div>
 
   <div id="h_empty" class="note hidden"></div>
+  <!-- Everything a failed read hides: no old number stays under a new filter. -->
+  <div id="h_body">
   <div class="grid g4" id="h_totals"></div>
 
   <h2>Burn per period</h2>
@@ -306,6 +308,7 @@ code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px
       <th class="nosort">Client</th><th>Tokens</th><th>Headline cost</th><th>Active time</th><th>Sessions</th>
     </tr></thead><tbody></tbody></table></div>
   </div>
+  </div>
 </section>
 
 <!-- Overview is no longer on the tab bar (v0.2 P1); its markup and render functions
@@ -314,7 +317,7 @@ code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px
      did: see SESSION_LOG.md. -->
 <section id="overview" class="hidden">
   <div class="controls">
-    <div><label>Cost basis</label>
+    <div class="sub-only"><label>Cost basis</label>
       <select id="basis">
         <option value="sub">Subscription, what we pay</option>
         <option value="list">API list price</option>
@@ -333,7 +336,7 @@ code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px
     <div class="card tipped" id="card_last"><div class="k">Last month</div><div class="v" id="o_last">—</div>
       <div class="sub" id="o_last_sub"></div></div>
     <div class="card sun"><div class="k" id="k_top">Busiest session this month</div><div class="v" id="o_top">—</div><div class="sub" id="o_top_sub"></div></div>
-    <div class="card lav"><div class="k" id="k_seat">This month vs your licence</div><div class="v" id="o_seat">—</div><div class="sub" id="o_seat_sub"></div></div>
+    <div class="card lav sub-only" id="card_seat"><div class="k" id="k_seat">This month vs your licence</div><div class="v" id="o_seat">—</div><div class="sub" id="o_seat_sub"></div></div>
   </div>
   <div class="note" id="basis_note"></div>
   <div class="note" id="verdict"></div>
@@ -393,6 +396,7 @@ code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px
        intro paragraph above the chart. -->
   <p class="lede">Running Claude Code, Cowork and Codex sessions, live. Polls every 2 seconds while this window is open; a saved report has nothing to poll.</p>
 
+  <div class="sub-only">
   <h2>How Claude is paid for, in plain words</h2>
   <p class="lede">Anthropic explains this in about six different places and never all at once. Here it is in one go. Nothing below is specific to you, so it is safe to share.</p>
 
@@ -471,15 +475,18 @@ code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px
     </ul>
   </div>
 
+  </div>
+
   <h2>What this shows, and what it cannot</h2>
   <div class="card plain">
     <p style="margin-top:0"><b>Where the numbers come from.</b> Claude Cowork and Claude Code write a transcript of every session onto your own machine, and each assistant reply carries the exact token counts Anthropic returned. This page reads those transcripts, throws away the duplicate entries that streaming produces, and prices what is left. The token counts are exact, not estimated. BurnMon also reads Codex, Copilot CLI, Copilot in VS Code and Hermes sessions on this computer when they exist.</p>
     <p><b>What is missing.</b> claude.ai in the browser and on mobile keeps no local transcript, so none of that usage appears here. There is deliberately no way to pull it in: doing so would mean handing round an organisation-wide export of everyone's activity, and this dashboard is meant to stay yours. If you work mostly in the browser, this page will show less than your real usage, and that is the trade.</p>
-    <p style="margin-bottom:0"><b>Nothing here is money you owe.</b> Your seat is a flat fee. These figures show what your work costs the organisation, and what it would cost if it were metered. Both are for deciding things, not for settling up.</p>
+    <p class="sub-only" style="margin-bottom:0"><b>Nothing here is money you owe.</b> Your seat is a flat fee. These figures show what your work costs the organisation, and what it would cost if it were metered. Both are for deciding things, not for settling up.</p>
   </div>
 
   <div class="note" style="margin-top:16px"><b>macOS and Linux builds are untested.</b> Both platforms build and run in browser mode (no app window, since WebView2 is Windows-only), but neither has been run on real hardware. Report anything odd.</div>
 
+  <div class="sub-only">
   <h2>The two cost bases</h2>
   <div class="card plain">
     <p style="margin-top:0"><b>Subscription, what we pay.</b> The default. Your usage as a share of what the organisation actually pays Anthropic each month. Every euro of the invoice is allocated by consumption, so all the personal dashboards together add up to the real invoice and nothing more.</p>
@@ -495,6 +502,8 @@ code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px
     <p style="margin-bottom:0"><b>Honest limits.</b> The factor is fitted, not published. It was calibrated against one person's usage mix over 30 days, so someone with a very different mix (mostly browser chat, or mostly Haiku) will be somewhat off. It also allocates the cost of idle seats onto the people who do use Claude, which is deliberate: that cost is real and has to land somewhere. Treat these figures as accurate to within a fifth or so, not to the cent.</p>
   </div>
 
+  </div>
+
   <h2>Reading a marathon session</h2>
   <div class="card plain">
     <p style="margin-top:0">An agent session re-sends its entire context on every turn. Across a large measured sample, median cost per call rose from about $0.057 in the first 25 calls to $0.269 by call 300, because median context grew from 98K to 490K tokens. Nothing went wrong; the session simply got heavy.</p>
@@ -505,6 +514,7 @@ code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px
   <div id="t_prices"></div>
   <div class="small" style="margin-top:8px">USD per million tokens. Cache write is 1.25× input, cache read is 0.1× input. The rates come from BurnMon's built-in price book.</div>
 
+  <div class="sub-only">
   <h2>How accurate is this?</h2>
   <div class="card plain">
     <p style="margin-top:0"><b>Close enough to act on, not exact.</b> This dashboard was built
@@ -520,6 +530,8 @@ code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px
     <p style="margin-bottom:0">Two token counts here <i>are</i> exact, for what it is worth:
     the number of API calls and the number of tokens. Anthropic returns both on every reply.
     It is only the conversion into euros that is estimated.</p>
+  </div>
+
   </div>
 
   <h2>Refreshing</h2>
@@ -543,11 +555,21 @@ catch(e){ document.querySelector('.wrap').innerHTML =
 var LS = 'claude-cost-user-v1';
 var UI = {cur:'eur', fx:0.92, basis:'sub', sort:'start', dir:-1, theme:'dark',
   f:{harness:'',surface:'',month:'',q:'',long:'',owner:'',client:''}};
+var savedBasis;
 try { var st = JSON.parse(localStorage.getItem(LS)||'null');
   if(st){ UI.cur = st.cur||UI.cur; UI.fx = st.fx>0?st.fx:UI.fx; UI.basis = st.basis||UI.basis;
-    UI.theme = st.theme||UI.theme; } } catch(e){}
+    savedBasis = st.basis; UI.theme = st.theme||UI.theme; } } catch(e){}
+// Without a configured subscription there is no share to show: the page opens
+// on the list price and drops every block about the share. A saved choice is
+// kept for the day a subscription is configured.
+var HAS_SUB = D.subscription_configured === true;
+if(!HAS_SUB){
+  UI.basis = 'list';
+  document.querySelectorAll('.sub-only').forEach(function(el){ el.remove(); });
+  document.getElementById('f_q').placeholder = 'e.g. hub, sprint, release';
+}
 function persist(){ try{ localStorage.setItem(LS, JSON.stringify(
-  {cur:UI.cur, fx:UI.fx, basis:UI.basis, theme:UI.theme})); }catch(e){} }
+  {cur:UI.cur, fx:UI.fx, basis:HAS_SUB ? UI.basis : savedBasis, theme:UI.theme})); }catch(e){} }
 var SUB = D.subscription || {};
 
 var SL = D.surface_labels || {};
@@ -624,6 +646,8 @@ en:{
   verdict_high:function(v){ return '<b>Session length is your main cost driver.</b> '+v.pct+'% of your '+v.basisWord+' sits in the '+v.ln+' session'+(v.ln===1?'':'s')+' that ran past '+v.longCalls+' calls. Splitting those into shorter, single-topic sessions is the one change that would move this number the most.'; },
   verdict_mid:function(v){ return '<b>A handful of long sessions carry a noticeable share.</b> '+v.pct+'% of your '+v.basisWord+' is in '+v.ln+' marathon session'+(v.ln===1?'':'s')+' this month. Worth watching, not yet worth restructuring how you work.'; },
   verdict_low:function(v){ return '<b>Your sessions are staying lean.</b> Only '+v.pct+'% of your '+v.basisWord+' comes from sessions past '+v.longCalls+' calls, and the average session costs '+v.avg+'. This is the cheap end of the distribution.'; },
+  list_only_note:'What your tokens cost at the published API list prices, cache traffic included. '
+    + 'It is not a bill.',
   basis_word_sub:'subscription cost', basis_word_list:'token value',
   th_share:'Share', th_total:'Total',
   th_sessions:'Sessions', th_calls:'Calls', th_tokens:'Tokens', th_cost:'Cost', th_surface:'Surface', th_model:'Model',
@@ -694,6 +718,22 @@ function money(usd, dp){
   if(dp==null) dp = v<10 ? 2 : 0;
   return sym() + v.toLocaleString('en-GB',{minimumFractionDigits:dp, maximumFractionDigits:dp});
 }
+// amount is usd as money, followed by the tokens that have no price. When
+// none of the tokens has a price there is no money to show, only the note.
+function amount(usd, unpriced, tokens, dp){
+  if(!unpriced) return money(usd, dp);
+  var note = tok(unpriced) + ' tokens without a price';
+  return unpriced >= (tokens||0) ? note : money(usd, dp) + ' <span class="small">' + note + '</span>';
+}
+// priceText is the money of a row that only knows that part of it, or all of
+// it, has no price.
+function priceText(usd, noPrice){
+  if(!noPrice) return money(usd||0);
+  var tip = ' title="This model has no rate in the price book"';
+  return usd ? money(usd) + ' <span class="small"'+tip+'>+ no price</span>' : '<span class="small"'+tip+'>no price</span>';
+}
+function nothingPriced(o){ return !!o.unpriced_tokens && o.unpriced_tokens >= (o.tokens||0); }
+function shown(o){ return amount(pick(o), o.unpriced_tokens, o.tokens); }
 function tok(v){
   if(v>=1e9) return (v/1e9).toFixed(2)+'B';
   if(v>=1e6) return Math.round(v/1e6).toLocaleString('en-GB')+'M';
@@ -753,13 +793,13 @@ function renderOverview(){
   var mk = monthKeys(), cur = mk[mk.length-1], prev = mk.length>1 ? mk[mk.length-2] : null;
   var m = cur ? D.months[cur] : null, p = prev ? D.months[prev] : null;
 
-  document.getElementById('o_this').textContent = m ? money(pick(m)) : '—';
+  document.getElementById('o_this').innerHTML = m ? shown(m) : '—';
   document.getElementById('o_this_sub').textContent = m
     ? monthLabel(cur)+' · '+n(m.sessions)+' '+t('sessions_word')+' · '+n(m.calls)+' '+t('calls_word')+' · '+tok(m.tokens)+' '+t('tokens_word') : '';
-  document.getElementById('o_last').textContent = p ? money(pick(p)) : t('no_data');
+  document.getElementById('o_last').innerHTML = p ? shown(p) : t('no_data');
   document.getElementById('o_last_sub').textContent = p
     ? monthLabel(prev)+' · '+n(p.sessions)+' '+t('sessions_word')+' · '+tok(p.tokens)+' '+t('tokens_word') : t('no_prev_month');
-  var cardNote = UI.basis === 'sub' ? t('card_note_sub') : t('card_note_list');
+  var cardNote = !HAS_SUB ? t('list_only_note') : UI.basis === 'sub' ? t('card_note_sub') : t('card_note_list');
   document.getElementById('card_this').setAttribute('data-tip', cardNote);
   document.getElementById('card_last').setAttribute('data-tip', cardNote);
 
@@ -774,7 +814,7 @@ function renderOverview(){
   thisMonth.forEach(function(s){ if(!top || pick(s) > pick(top)) top = s; });
   document.getElementById('k_top').textContent = cur
     ? t('busiest_in', {month: monthLabel(cur)}) : t('busiest_generic');
-  document.getElementById('o_top').textContent = top ? money(pick(top)) : '—';
+  document.getElementById('o_top').innerHTML = top ? shown(top) : '—';
   document.getElementById('o_top_sub').textContent = top
     ? (top.title.length>58 ? top.title.slice(0,58)+'…' : top.title) + ' · ' + n(top.calls) + ' ' + t('calls_word')
     : t('no_sessions_yet');
@@ -784,22 +824,24 @@ function renderOverview(){
 
   // Current month against the seat price. The month is still running, so this
   // climbs through the month; the sub-line says how far in we are.
+  if(HAS_SUB){
   var seatPrice = SUB.your_seat_price_usd || 0;
   var curCost = m ? pick(m) : 0;
   document.getElementById('k_seat').textContent = cur
     ? t('vs_licence', {month: monthLabel(cur)}) : t('vs_licence_generic');
-  if(seatPrice > 0 && m){
+  if(seatPrice > 0 && m && !nothingPriced(m)){
     var dayNow = new Date(D.window_to || D.generated_at || Date.now()).getDate();
     document.getElementById('o_seat').textContent = (curCost/seatPrice).toFixed(1) + 'x';
     document.getElementById('o_seat_sub').textContent = t('seat_sub', {
       cost: money(curCost), sub: UI.basis === 'sub',
       seatPrice: money(seatPrice), seatName: (SUB.your_seat||'Standard'),
-      dayNow: dayNow, prevX: prev ? (pick(D.months[prev])/seatPrice).toFixed(1) : null
+      dayNow: dayNow, prevX: prev && !nothingPriced(p) ? (pick(p)/seatPrice).toFixed(1) : null
     });
   } else {
     document.getElementById('o_seat').textContent = '—';
     document.getElementById('o_seat_sub').textContent = seatPrice > 0
       ? t('not_enough_data') : t('seat_not_configured');
+  }
   }
 
   // basis explainer
@@ -809,7 +851,7 @@ function renderOverview(){
     bn.innerHTML = t('basis_note_sub_html');
   } else {
     bn.classList.add('warn');
-    bn.innerHTML = t('basis_note_list_html');
+    bn.innerHTML = HAS_SUB ? t('basis_note_list_html') : t('list_only_note');
   }
 
   // verdict
@@ -825,7 +867,7 @@ function renderOverview(){
   } else if(share >= 0.2){
     msg = t('verdict_mid', {pct: Math.round(share*100), basisWord: basisWord, ln: ln, longCalls: longCalls});
   } else {
-    msg = t('verdict_low', {pct: Math.round(share*100), basisWord: basisWord, longCalls: longCalls, avg: money(avg,2)});
+    msg = t('verdict_low', {pct: Math.round(share*100), basisWord: basisWord, longCalls: longCalls, avg: tc > 0 ? money(avg,2) : 'without a price'});
   }
   v.innerHTML = msg;
 
@@ -834,12 +876,12 @@ function renderOverview(){
   Object.keys(D.months||{}).forEach(function(k){
     var mm = D.months[k];
     Object.keys(mm.by_surface||{}).forEach(function(s){
-      surf[s] = surf[s] || {calls:0,tokens:0,cost:0,cost_sub:0,sessions:0};
-      ['calls','tokens','cost','cost_sub','sessions'].forEach(function(f){ surf[s][f] += mm.by_surface[s][f]||0; });
+      surf[s] = surf[s] || {calls:0,tokens:0,cost:0,cost_sub:0,sessions:0,unpriced_tokens:0};
+      ['calls','tokens','cost','cost_sub','sessions','unpriced_tokens'].forEach(function(f){ surf[s][f] += mm.by_surface[s][f]||0; });
     });
     Object.keys(mm.by_model||{}).forEach(function(s){
-      mods[s] = mods[s] || {calls:0,tokens:0,cost:0,cost_sub:0};
-      ['calls','tokens','cost','cost_sub'].forEach(function(f){ mods[s][f] += mm.by_model[s][f]||0; });
+      mods[s] = mods[s] || {calls:0,tokens:0,cost:0,cost_sub:0,unpriced_tokens:0};
+      ['calls','tokens','cost','cost_sub','unpriced_tokens'].forEach(function(f){ mods[s][f] += mm.by_model[s][f]||0; });
     });
   });
   document.getElementById('t_surface').innerHTML = shareTable(surf, ['sessions','calls','tokens','cost'],
@@ -864,12 +906,12 @@ function renderOverview(){
 function shareTable(obj, fields, heads, labeller, firstHead){
   var keys = Object.keys(obj).sort(function(a,b){ return pick(obj[b]) - pick(obj[a]); });
   var tot = {}; fields.forEach(function(f){ tot[f] = 0; keys.forEach(function(k){ tot[f] += obj[k][f]||0; }); });
-  tot.cost_sub = 0; keys.forEach(function(k){ tot.cost_sub += obj[k].cost_sub||0; });
+  tot.cost_sub = 0; tot.unpriced_tokens = 0; keys.forEach(function(k){ tot.cost_sub += obj[k].cost_sub||0; tot.unpriced_tokens += obj[k].unpriced_tokens||0; });
   var h = '<table><thead><tr><th class="nosort">'+esc(firstHead||'')+'</th>' + heads.map(function(x){ return '<th class="nosort">'+x+'</th>'; }).join('') + '<th class="nosort">'+t('th_share')+'</th></tr></thead><tbody>';
   keys.forEach(function(k){
     h += '<tr><td>'+esc(labeller(k))+'</td>';
     fields.forEach(function(f){
-      h += '<td>' + (f==='cost' ? money(pick(obj[k])) : (f==='tokens' ? tok(obj[k][f]) : n(obj[k][f]))) + '</td>';
+      h += '<td>' + (f==='cost' ? shown(obj[k]) : (f==='tokens' ? tok(obj[k][f]) : n(obj[k][f]))) + '</td>';
     });
     var tt = pick(tot);
     var sh = tt>0 ? pick(obj[k])/tt*100 : 0;
@@ -877,7 +919,7 @@ function shareTable(obj, fields, heads, labeller, firstHead){
   });
   h += '</tbody><tfoot><tr><td>'+t('th_total')+'</td>';
   fields.forEach(function(f){
-    h += '<td>' + (f==='cost' ? money(pick(tot)) : (f==='tokens' ? tok(tot[f]) : n(tot[f]))) + '</td>';
+    h += '<td>' + (f==='cost' ? shown(tot) : (f==='tokens' ? tok(tot[f]) : n(tot[f]))) + '</td>';
   });
   h += '<td>100%</td></tr></tfoot></table>';
   return h;
@@ -907,12 +949,13 @@ function drawOverviewCharts(comp, pc){
   if(charts.days) charts.days.destroy();
   charts.days = new Chart(document.getElementById('ch_days'), {type:'bar',
     data:{labels:dayKeys.map(dayLabel),
-      datasets:[{label:t('chart_cost_per_day_label'), data:dayKeys.map(function(k){ return +(pick(D.days[k])*rate()).toFixed(2); }),
+      datasets:[{label:t('chart_cost_per_day_label'), data:dayKeys.map(function(k){ return nothingPriced(D.days[k]) ? null : +(pick(D.days[k])*rate()).toFixed(2); }),
         backgroundColor:pineL, borderRadius:3}]},
     options:{responsive:true, maintainAspectRatio:false,
       plugins:{legend:{display:false}, title:{display:true, text:t('chart_cost_per_day', {sym: sym()}), font:{size:12.5,weight:'600'}, color:pine},
         tooltip:{callbacks:{afterLabel:function(c){ var k=dayKeys[c.dataIndex], d=D.days[k];
-          return t('tooltip_calls_tokens', {calls: n(d.calls), tokens: tok(d.tokens)}); }}}},
+          return t('tooltip_calls_tokens', {calls: n(d.calls), tokens: tok(d.tokens)})
+            + (d.unpriced_tokens ? ' · ' + tok(d.unpriced_tokens) + ' tokens without a price' : ''); }}}},
       scales:{y:{beginAtZero:true, grid:{color:P.grid}, ticks:{font:{size:11}}},
               x:{grid:{display:false}, ticks:{font:{size:10}, maxRotation:0, autoSkip:false}}}}});
 
@@ -1057,9 +1100,9 @@ function renderSessions(){
 
   var tb = document.querySelector('#t_sessions tbody');
   tb.innerHTML = '';
-  var tc = 0, tt = 0, tcalls = 0;
+  var tc = 0, tt = 0, tcalls = 0, tu = 0;
   ss.forEach(function(s){
-    tc += pick(s); tt += s.tokens; tcalls += s.calls;
+    tc += pick(s); tt += s.tokens; tcalls += s.calls; tu += s.unpriced_tokens||0;
     var mkeys = Object.keys(s.models||{});
     var models = mkeys.slice(0,1).map(function(m){
       return '<span class="pill'+(m.indexOf('Fable')!==-1?' sun':(m.indexOf('Opus')!==-1?' lav':''))+'">'+esc(m)+'</span>'; }).join('');
@@ -1074,7 +1117,7 @@ function renderSessions(){
       + '<td title="'+n(s.calls)+'">'+n(s.calls)+(s.long?' <span class="pill sun">'+t('long_pill')+'</span>':'')+'</td>'
       + '<td title="'+n(s.tokens)+' tokens">'+tok(s.tokens)+'</td>'
       + '<td'+(noPrice ? '' : ' title="'+money(pickCall(s),6)+'"')+'>'+(noPrice ? '<span class="small">no price</span>' : money(pickCall(s),3))+'</td>'
-      + '<td'+(noPrice ? '' : ' title="'+money(pick(s),4)+'"')+'>'+(noPrice ? '<span class="small">no price</span>' : '<b>'+money(pick(s),2)+'</b>')+'</td>'
+      + '<td'+(noPrice ? '' : ' title="'+money(pick(s),4)+'"')+'>'+(noPrice ? '<span class="small">no price</span>' : '<b>'+money(pick(s),2)+'</b>'+(s.unpriced_tokens ? ' <span class="small">'+tok(s.unpriced_tokens)+' tokens without a price</span>' : ''))+'</td>'
       + '<td class="col-owner hidden" title="'+esc(s.owner||'')+'">'+esc(s.owner||'')+'</td>'
       + '<td class="col-client hidden" title="'+esc(s.client||'')+'">'+esc(s.client||'')+'</td>'
       + '<td class="col-findings" data-session="'+esc(s.session_id)+'"><span class="small">&hellip;</span></td>';
@@ -1088,7 +1131,7 @@ function renderSessions(){
   });
   if(!ss.length) tb.innerHTML = '<tr><td colspan="11" class="small">'+((D.sessions||[]).length ? t('no_sessions_match') : t('no_sessions_at_all'))+'</td></tr>';
   document.querySelector('#t_sessions tfoot').innerHTML = ss.length
-    ? '<tr><td>'+t('sessions_count',{n:ss.length})+'</td><td></td><td></td><td></td><td>'+n(tcalls)+'</td><td>'+tok(tt)+'</td><td>'+(tcalls?money(tc/tcalls,3):'n/a')+'</td><td>'+money(tc)+'</td><td class="col-owner hidden"></td><td class="col-client hidden"></td><td></td></tr>' : '';
+    ? '<tr><td>'+t('sessions_count',{n:ss.length})+'</td><td></td><td></td><td></td><td>'+n(tcalls)+'</td><td>'+tok(tt)+'</td><td>'+(tcalls && !(tu && tu>=tt)?money(tc/tcalls,3):'n/a')+'</td><td>'+amount(tc, tu, tt)+'</td><td class="col-owner hidden"></td><td class="col-client hidden"></td><td></td></tr>' : '';
   document.getElementById('s_count').textContent = t('sessions_shown', {shown: ss.length, total: (D.sessions||[]).length});
   applyOwnerColumnVisibility();
   // A page load (every Refresh, tick or Settings save reloads the page)
@@ -1438,7 +1481,7 @@ function sessionCardDevBody(s){
       + '<div class="small">'+tok(s.context)+' / '+tok(s.context_window)+' tokens ('+pct.toFixed(0)+'%)</div>';
   }
   return gaugeHtml
-    + '<div class="small">'+tok(s.tokens)+' tokens this session &middot; '+money(s.cost||0)+' &middot; cache hit '+Math.round((s.cache_hit_ratio||0)*100)+'%</div>'
+    + '<div class="small">'+tok(s.tokens)+' tokens this session &middot; '+priceText(s.cost, s.no_price)+' &middot; cache hit '+Math.round((s.cache_hit_ratio||0)*100)+'%</div>'
     + '<div class="small">turn '+n(s.turn_count||0)+' &middot; last turn '+relTimeFrom(s.last_turn)+'</div>'
     + '<div class="small">'+esc(s.runway||'runway unknown')+'</div>';
 }
@@ -2085,12 +2128,20 @@ function startNowPolling(){
 // backing query sums the whole events table rather than a 30-minute window.
 var vsTimer = null;
 
-// vsHistoryHash builds the History hash a vendor-strip cell links to: period
-// and vendor set, range picked to match that period's own default width in
-// the History filter's own dropdown (day:7, week:30, month:90).
+// vsDates is the period a vendor-strip number counts: today, the week from its
+// local Monday or the month from the 1st, each up to today.
+function vsDates(period){
+  var now = new Date(), y = now.getFullYear(), m = now.getMonth(), d = now.getDate();
+  var from = period === 'week' ? new Date(y, m, d - (now.getDay()+6)%7)
+    : (period === 'month' ? new Date(y, m, 1) : now);
+  return {from: isoDate(from), to: isoDate(now)};
+}
+
+// vsHistoryHash builds the History hash a vendor-strip cell links to: the
+// period, the vendor and exactly the dates the number counts.
 function vsHistoryHash(agent, period){
-  var range = period === 'day' ? '7' : (period === 'week' ? '30' : '90');
-  var parts = ['period='+encodeURIComponent(period), 'range='+encodeURIComponent(range)];
+  var dates = vsDates(period);
+  var parts = ['period='+encodeURIComponent(period), 'range=custom', 'from='+dates.from, 'to='+dates.to];
   if(agent) parts.push('vendor='+encodeURIComponent(agent));
   return '#history?'+parts.join('&');
 }
@@ -2100,13 +2151,21 @@ function vsHistoryHash(agent, period){
 // leaving it at whatever History last showed.
 function openVendorStripCell(agent, period){
   UI_HIST.period = period;
-  UI_HIST.range = period === 'day' ? '7' : (period === 'week' ? '30' : '90');
+  var dates = vsDates(period);
+  UI_HIST.range = 'custom';
+  UI_HIST.from = dates.from;
+  UI_HIST.to = dates.to;
   UI_HIST.vendor = agent || '';
+  // The number counts every owner and client, so History does too.
+  UI_HIST.owner = UI_HIST.client = '';
+  // The controls follow, so they show what History asks for.
+  applyHistControlsFromState();
+  ['vendor','owner','client'].forEach(function(k){ document.getElementById('h_'+k).value = UI_HIST[k]; });
   goToTab('history');
 }
 
-// N4 (v0.2.2, SESSION_LOG.md): the link keeps working (href plus its own
-// click handler, unchanged) but no longer looks like one; #t_vendorstrip
+// N4 (v0.2.2, SESSION_LOG.md): the link keeps working (href plus the table's
+// click listener) but no longer looks like one; #t_vendorstrip
 // td a's own CSS rule strips the colour/underline, title carries the
 // "Open in History" hover tooltip natively rather than a custom widget.
 function vsCell(tok_, agent, period, note, cloudTip){
@@ -2115,9 +2174,18 @@ function vsCell(tok_, agent, period, note, cloudTip){
   // keeps the number and adds a +; both say how far the data goes.
   var text = note === 'not_measured' ? 'not measured' : tok(tok_) + (note === 'partial' ? '+' : '');
   var tip = note ? cloudTip : 'Open in History';
-  return '<td><a href="'+vsHistoryHash(agent, period)+'" title="'+esc(tip)+'" onclick="openVendorStripCell(\''
-    +String(agent).replace(/'/g,"\\'")+'\',\''+period+'\');return false;">'+text+'</a></td>';
+  return '<td><a href="'+vsHistoryHash(agent, period)+'" title="'+esc(tip)+'" data-agent="'+esc(agent)
+    +'" data-period="'+period+'">'+text+'</a></td>';
 }
+
+// One listener on the table: the rows are drawn again every minute, and an
+// onclick attribute cannot reach a function inside this script's closure.
+document.getElementById('t_vendorstrip').addEventListener('click', function(e){
+  var a = e.target.closest('a[data-period]');
+  if(!a) return;
+  e.preventDefault();
+  openVendorStripCell(a.getAttribute('data-agent'), a.getAttribute('data-period'));
+});
 
 function renderVendorStrip(payload){
   var empty = document.getElementById('vs_empty');
@@ -2323,10 +2391,16 @@ function histPeriodStartDate(period, key){
   return key; // day: key is already yyyy-mm-dd
 }
 
+// histAmount is one History row's money cell: the money of the priced tokens
+// and the tokens without a price, or the row's note when it has neither.
+function histAmount(r){
+  if(r.cost_usd != null) return amount(r.cost_usd, r.unpriced_tokens, r.tokens);
+  return '<span class="small">' + (r.unpriced_tokens
+    ? tok(r.unpriced_tokens) + ' tokens without a price' : esc(r.cost_note||'tokens only')) + '</span>';
+}
+
 function renderHistTotals(totals){
-  var costHtml = totals.cost_usd != null
-    ? money(totals.cost_usd)
-    : '<span class="small">'+esc(totals.cost_note || 'tokens only')+'</span>';
+  var costHtml = histAmount(totals);
   document.getElementById('h_totals').innerHTML =
     '<div class="card pine"><div class="k">Tokens</div><div class="v">'+tok(totals.tokens)+'</div>'
       + '<div class="sub">fresh '+tok(totals.fresh)+' &middot; cache write '+tok(totals.cache_w)
@@ -2396,7 +2470,7 @@ function renderHistTable(rows, period, showCost){
   var tb = document.querySelector('#t_history tbody');
   if(!rows.length){ tb.innerHTML = '<tr><td colspan="5" class="small">'+t('nothing_in_period')+'</td></tr>'; return; }
   tb.innerHTML = rows.slice().reverse().map(function(r){
-    var cost = showCost ? money(r.cost_usd||0) : '<span class="small">'+esc(r.cost_note||'tokens only')+'</span>';
+    var cost = histAmount(r);
     return '<tr><td>'+esc(histPeriodLabel(period, r.key))+'</td><td>'+n(r.sessions)+'</td>'
       + '<td>'+n(r.turns)+'</td><td>'+tok(r.tokens)+'</td><td>'+cost+'</td></tr>';
   }).join('');
@@ -2427,7 +2501,7 @@ function renderHistUnattended(payload){
   }
   tb.innerHTML = rows.map(function(r){
     var exact = new Date(r.ended).toLocaleString('en-GB');
-    var price = r.no_price ? '<span class="small" title="This model has no rate in the price book">no price</span>' : money(r.cost_usd||0);
+    var price = priceText(r.cost_usd, r.no_price);
     return '<tr><td title="'+esc(exact)+'">'+histAge(r.ended)+'</td>'
       + '<td class="cut" title="'+esc(r.project)+'">'+esc(r.project)+'</td>'
       + '<td class="cut" title="'+esc(r.model)+'">'+esc(r.model)+'</td>'
@@ -2460,7 +2534,7 @@ function renderHistClients(payload){
     return;
   }
   tb.innerHTML = rows.map(function(r){
-    var cost = r.cost_usd != null ? money(r.cost_usd) : '<span class="small">'+esc(r.cost_note||'tokens only')+'</span>';
+    var cost = histAmount(r);
     return '<tr><td>'+esc(r.client)+'</td><td>'+tok(r.tokens)+'</td><td>'+cost+'</td>'
       + '<td>'+Math.round(r.active_minutes||0)+' min</td><td>'+n(r.sessions)+'</td></tr>';
   }).join('');
@@ -2502,6 +2576,9 @@ function renderHistory(){
     HIST_PENDING[reqID] = {resolve: resolve};
     window.bmHistory(reqID, filter);
   }).then(function(payload){
+    if(payload.error) throw new Error(payload.error);
+    // Before the chart is drawn: a canvas in a hidden block sizes to zero.
+    document.getElementById('h_body').classList.remove('hidden');
     buildHistFilterOptions(payload);
     var showCost = payload.totals.cost_usd != null;
     renderHistTotals(payload.totals);
@@ -2512,7 +2589,8 @@ function renderHistory(){
     writeHistHash();
   }).catch(function(e){
     empty.classList.remove('hidden');
-    empty.textContent = 'Could not read history: ' + (e && e.message ? e.message : String(e));
+    empty.textContent = 'Could not read history (' + (e && e.message ? e.message : String(e)) + '), change a filter to try again.';
+    document.getElementById('h_body').classList.add('hidden');
   });
 }
 
@@ -2520,11 +2598,9 @@ function renderHistory(){
   var el = document.getElementById(id);
   if(!el) return;
   el.addEventListener('change', function(){
-    UI_HIST.period = document.getElementById('h_period').value;
-    UI_HIST.range = document.getElementById('h_range').value;
-    UI_HIST.vendor = document.getElementById('h_vendor').value;
-    UI_HIST.owner = document.getElementById('h_owner').value;
-    UI_HIST.client = document.getElementById('h_client').value;
+    // Only the box that changed is read: before the first good read the vendor,
+    // owner and client lists are still empty and would drop the filter.
+    UI_HIST[id.slice(2)] = el.value;
     document.getElementById('h_custom_wrap').classList.toggle('hidden', UI_HIST.range !== 'custom');
     renderHistory();
   });
@@ -2540,6 +2616,21 @@ function renderHistory(){
 });
 parseHistHash();
 
+// The app chrome reloads the page and keeps the tab and the session filter
+// through these; everything else in this script is inside its closure.
+window.currentTab = currentTab;
+window.showTab = showTab;
+window.sessionFilter = function(saved){
+  if(saved){
+    Object.keys(UI.f).forEach(function(k){
+      var el = document.getElementById('f_'+k);
+      if(el && saved[k]){ el.value = saved[k]; UI.f[k] = el.value; }
+    });
+    renderSessions();
+  }
+  return UI.f;
+};
+
 // ---------- wiring ----------
 function renderAll(){
   // Each stage runs independently: one broken stage (e.g. a chart library that
@@ -2548,7 +2639,7 @@ function renderAll(){
     try { fn(); } catch(e){ console.error('claude-cost-user render stage failed:', fn.name, e); }
   });
 }
-document.getElementById('basis').addEventListener('change', function(){
+if(HAS_SUB) document.getElementById('basis').addEventListener('change', function(){
   UI.basis = this.value; persist(); renderAll(); });
 document.getElementById('cur').addEventListener('change', function(){
   UI.cur = this.value; persist(); renderAll(); });
@@ -2645,7 +2736,7 @@ updateTabBackBtn();
 })();
 
 document.getElementById('cur').value = UI.cur;
-document.getElementById('basis').value = UI.basis;
+if(HAS_SUB) document.getElementById('basis').value = UI.basis;
 document.getElementById('fx').value = UI.fx;
 applyTheme();
 document.getElementById('btn_theme').addEventListener('click', function(){

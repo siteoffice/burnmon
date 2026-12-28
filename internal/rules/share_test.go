@@ -3,6 +3,7 @@ package rules
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -51,14 +52,52 @@ func TestWallTermsReadsWallRulesOnly(t *testing.T) {
 {"id":"w1","sentence":"A wall.","kind":"wall","wall":"one","terms":["Zebracorp","Yak"]},
 {"id":"plain","sentence":"No wall."},
 {"id":"w2","sentence":"Empty wall.","kind":"wall","wall":"two"}]}`), 0o644)
-	walls := WallTerms(Env{DataDir: data})
-	if len(walls) != 1 || walls[0].Name != "one" || len(walls[0].Terms) != 2 {
+	walls, err := WallTerms(Env{DataDir: data})
+	if err != nil || len(walls) != 1 || walls[0].Name != "one" || len(walls[0].Terms) != 2 {
 		t.Fatalf("walls %+v", walls)
 	}
 }
 
 func TestWallTermsWithoutFileIsEmpty(t *testing.T) {
-	if walls := WallTerms(Env{DataDir: t.TempDir()}); len(walls) != 0 {
+	if walls, err := WallTerms(Env{DataDir: t.TempDir()}); err != nil || len(walls) != 0 {
 		t.Errorf("walls %+v", walls)
+	}
+}
+
+// A value of the wrong kind names the line and the column, and never the value.
+func TestWallTermsWrongValueNamesThePlace(t *testing.T) {
+	data := t.TempDir()
+	body := "{\"rules\":[\n{\"wall\":\"client\",\"terms\":\"fixtureterm\"}\n]}"
+	if err := os.WriteFile(filepath.Join(data, "rules.json"), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, err := WallTerms(Env{DataDir: data})
+	if err == nil || !strings.Contains(err.Error(), "(line 2, column ") {
+		t.Fatalf("error does not name the place: %v", err)
+	}
+	if strings.Contains(err.Error(), "fixtureterm") {
+		t.Errorf("error shows the value: %v", err)
+	}
+}
+
+// A file that is there but holds no rules list says nothing about the walls, so
+// they are unknown and the caller hides every name. An empty list is a list.
+func TestWallTermsFileWithoutRulesListIsAnError(t *testing.T) {
+	for _, body := range []string{"", " \r\n\t ", "{}", `{"rule":[]}`, `{"rules":null}`} {
+		data := t.TempDir()
+		if err := os.WriteFile(filepath.Join(data, "rules.json"), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		_, err := WallTerms(Env{DataDir: data})
+		if err == nil || !strings.Contains(err.Error(), "rules.json") {
+			t.Errorf("%q: error %v, want one that names the file", body, err)
+		}
+	}
+	data := t.TempDir()
+	if err := os.WriteFile(filepath.Join(data, "rules.json"), []byte(`{"rules":[]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := WallTerms(Env{DataDir: data}); err != nil {
+		t.Errorf("an empty list: %v", err)
 	}
 }

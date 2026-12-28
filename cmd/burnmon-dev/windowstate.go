@@ -34,6 +34,7 @@ var (
 	procSetWindowLongPtrW   = user32.NewProc("SetWindowLongPtrW")
 	procShowWindowWS        = user32.NewProc("ShowWindow")
 	procRegisterHotKey      = user32.NewProc("RegisterHotKey")
+	procUnregisterHotKey    = user32.NewProc("UnregisterHotKey")
 	procSetWindowsHookExW   = user32.NewProc("SetWindowsHookExW")
 	procCallNextHookEx      = user32.NewProc("CallNextHookEx")
 	procGetForegroundWindow = user32.NewProc("GetForegroundWindow")
@@ -432,17 +433,48 @@ type msgT struct {
 	Pt      point32
 }
 
-// installF11Hotkey registers VK_F11 as a global hotkey and installs the
-// thread-local hook that reacts to it, both against hwnd's own owning
-// thread (go-webview2's LockOSThread'd main goroutine, the same thread
-// callers of this function run on). Must be called before w.Run() starts
-// pumping that thread's message loop.
+// installF11Hotkey installs the thread-local hooks for VK_F11, a global hotkey
+// that is held only while hwnd is in front (f11Key): one hook follows the
+// window's activation and size, the other reacts to the key. Both are against
+// hwnd's own owning thread (go-webview2's LockOSThread'd main goroutine, the
+// same thread callers of this function run on). Must be called before w.Run()
+// starts pumping that thread's message loop.
 func installF11Hotkey(hwnd uintptr, fs *fullscreenState) {
-	if ret, _, err := procRegisterHotKey.Call(hwnd, uintptr(f11HotkeyID), modNoRepeat, vkF11); ret == 0 {
-		log.Println("could not register the F11 hotkey:", err)
-		return
+	key := &f11Key{
+		register: func() bool {
+			ret, _, err := procRegisterHotKey.Call(hwnd, uintptr(f11HotkeyID), modNoRepeat, vkF11)
+			if ret == 0 {
+				log.Println("could not register the F11 hotkey:", err)
+			}
+			return ret != 0
+		},
+		unregister: func() { procUnregisterHotKey.Call(hwnd, uintptr(f11HotkeyID)) },
+		front: func() bool {
+			fg, _, _ := procGetForegroundWindow.Call()
+			return fg == hwnd
+		},
 	}
 	threadID, _, _ := procGetCurrentThreadID.Call()
+
+	// WM_ACTIVATE and WM_SIZE are sent, not posted, so WH_GETMESSAGE below never
+	// sees them; a WH_CALLWNDPROC hook does.
+	sent := windows.NewCallback(func(nCode int32, wParam uintptr, lParam unsafe.Pointer) uintptr {
+		if nCode >= 0 {
+			if m := (*lampCwpStruct)(lParam); m.hwnd == hwnd {
+				key.message(m.message, m.wParam)
+			}
+		}
+		ret, _, _ := procCallNextHookEx.Call(0, uintptr(nCode), wParam, uintptr(lParam))
+		return ret
+	})
+	if ret, _, err := procSetWindowsHookExW.Call(lampWhCallWndProc, sent, 0, threadID); ret == 0 {
+		log.Println("could not install the F11 window hook:", err)
+		return
+	}
+	// A window that starts in front may have had its first activate already.
+	if fg, _, _ := procGetForegroundWindow.Call(); fg == hwnd {
+		key.message(wmActivate, 1)
+	}
 
 	// The callback's lParam parameter is typed unsafe.Pointer, not uintptr,
 	// specifically so reading the MSG it points to is an ordinary (*T)(Pointer)
@@ -458,10 +490,8 @@ func installF11Hotkey(hwnd uintptr, fs *fullscreenState) {
 	hookProc := windows.NewCallback(func(nCode int32, wParam uintptr, lParam unsafe.Pointer) uintptr {
 		if nCode == hcAction {
 			m := (*msgT)(lParam)
-			// RegisterHotKey is system-wide: without this check, F11 would
-			// toggle this window's fullscreen even while some other app has
-			// focus, and would steal F11 from every other program for as
-			// long as BurnMon Dev runs (found by review, 2026-09-25). Only
+			// RegisterHotKey is system-wide: a key press that was queued just
+			// before the window lost the front must not toggle it. Only
 			// act when this window is the foreground one, or when there is
 			// no foreground window at all (fg==0: no other app to protect
 			// -  observed for real in a disconnected/non-interactive

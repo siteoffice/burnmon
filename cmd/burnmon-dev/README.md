@@ -122,7 +122,8 @@ Other behaviour:
   bundle to `DIR\burnmon-dev_<yyyy-mm-dd_hhmm>\`: `summary.md` (machine profile, totals per harness and model,
   top expensive turns with the system state at that moment, advisor findings, and a ready prompt asking a model
   for concrete improvements), `data.json` (full timeline, schema-versioned) and `daily.csv`. `--redact` replaces
-  project, client and owner names with stable hashes. Neither mode exports prompt or response text.
+  project, client and owner names with stable hashes. Neither mode exports prompt or response text. When a row has
+  an owner or a client and no owner rule is found, nothing is written, also with `--redact`.
 - **Burn Report.** The gear dialog's Export history card has a Burn Report button (binding `bdevBurnReport`) and
   a "show project names" checkbox, unticked, so project names are redacted by default. It covers the last 14 days
   and writes one zip, `burn-report-<YYYY-MM-DD>.zip`, into the folder typed in that card (it starts as the

@@ -31,6 +31,8 @@ type Env struct {
 	// ExeDir and DataDir are the two folders searched for burnmon.json. Empty
 	// means the folder of the running exe and the BurnMon data folder.
 	ExeDir, DataDir string
+	// CurrentFolder also looks there for burnmon.json, last.
+	CurrentFolder bool
 }
 
 func (e Env) now() time.Time {
@@ -96,6 +98,7 @@ func Run(w io.Writer, args []string, env Env) int {
 	}
 	exeDir, dataDir := env.dirs()
 	cfgFile, note := pricing.ResolveConfig(*cfgPath, exeDir, dataDir)
+	cfgFile, note = pricing.OrCurrentFolder(cfgFile, note, env.CurrentFolder)
 	// The note comes last, so the first line of stderr stays the error.
 	defer fmt.Fprintln(warn, note)
 	cfg, err := pricing.Load(cfgFile)

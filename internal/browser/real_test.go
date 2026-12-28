@@ -53,6 +53,9 @@ func lateTempDir(t *testing.T) string {
 
 func realMgr(t *testing.T, chrome **watchProc) *Manager {
 	t.Helper()
+	if os.Getenv("BURNMON_NO_BROWSER") != "" {
+		t.Skip("BURNMON_NO_BROWSER is set: a test with a real browser needs a desktop computer")
+	}
 	env := RealEnv(lateTempDir(t), true)
 	if FindChrome(env.ChromeCandidates, env.Exists) == "" {
 		t.Skip("Chrome not found")
@@ -72,32 +75,77 @@ func realMgr(t *testing.T, chrome **watchProc) *Manager {
 	return &Manager{E: env}
 }
 
+// noPortReason starts the reason of a supervisor whose Chrome gave no port.
+const noPortReason = "Chrome did not report its port"
+
+// secondTry runs start, and once more when Chrome gave no port: a busy runner can miss the 30 seconds once. Any
+// other failure, and a second miss, stand.
+func secondTry(start func() Status) Status {
+	st := start()
+	if st.State == "failed" && strings.HasPrefix(st.Reason, noPortReason) {
+		st = start()
+	}
+	return st
+}
+
+func TestSecondTryOnlyAfterNoPort(t *testing.T) {
+	miss := Status{State: "failed", Reason: noPortReason + " within 30 seconds"}
+	live := Status{State: "live", Port: 1}
+	other := Status{State: "failed", Reason: "Chrome did not start: x"}
+	for name, c := range map[string]struct {
+		give  []Status
+		want  Status
+		tries int
+	}{
+		"live at once":  {[]Status{live}, live, 1},
+		"miss, live":    {[]Status{miss, live}, live, 2},
+		"two misses":    {[]Status{miss, miss, live}, miss, 2},
+		"other failure": {[]Status{other, live}, other, 1},
+	} {
+		n := 0
+		got := secondTry(func() Status { n++; return c.give[n-1] })
+		if got.State != c.want.State || got.Reason != c.want.Reason || n != c.tries {
+			t.Errorf("%s: %+v after %d tries", name, got, n)
+		}
+	}
+}
+
 func TestRealChromeStartsOnLoopbackAndStops(t *testing.T) {
 	var chrome *watchProc
-	m := realMgr(t, &chrome)
-	p := m.E.paths()
-	done := make(chan error, 1)
-	go func() { done <- m.Serve() }()
-	t.Cleanup(func() {
-		// end the browser even when the test failed
-		os.WriteFile(filepath.Join(p.Requests(), "cleanup.json"), []byte(`{"op":"stop"}`), 0o644)
-		select {
-		case <-done:
-		case <-time.After(20 * time.Second):
+	var m *Manager
+	var p Paths
+	var done chan error
+	st := secondTry(func() Status {
+		// a new Manager has a new profile folder
+		chrome = nil
+		mgr := realMgr(t, &chrome)
+		paths := mgr.E.paths()
+		ended := make(chan error, 1)
+		go func() { ended <- mgr.Serve() }()
+		t.Cleanup(func() {
+			// end the browser even when the test failed
+			os.WriteFile(filepath.Join(paths.Requests(), "cleanup.json"), []byte(`{"op":"stop"}`), 0o644)
+			select {
+			case <-ended:
+			case <-time.After(20 * time.Second):
+			}
+			// the helper processes close slowly and hold files of the profile; t.TempDir removes it after this
+			for i := 0; i < 90 && profileProcs(paths.Profile()) > 0; i++ {
+				time.Sleep(time.Second)
+			}
+		})
+		m, p, done = mgr, paths, ended
+		var st Status
+		// longer than the 30 s of the supervisor, so its own reason is seen
+		for i := 0; i < 400; i++ {
+			st = mgr.Status()
+			if st.State == "live" || st.State == "failed" {
+				break
+			}
+			time.Sleep(100 * time.Millisecond)
 		}
-		// the helper processes close slowly and hold files of the profile; t.TempDir removes it after this
-		for i := 0; i < 90 && profileProcs(p.Profile()) > 0; i++ {
-			time.Sleep(time.Second)
-		}
+		return st
 	})
-	var st Status
-	for i := 0; i < 300; i++ {
-		st = m.Status()
-		if st.State == "live" || st.State == "failed" {
-			break
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
 	// the supervisor of this test is the test process: its pid is alive
 	if st.State != "live" || st.Port == 0 {
 		t.Fatalf("state %+v", st)
@@ -169,6 +217,31 @@ func profileProcs(profile string) int {
 	return n
 }
 
+// waitPolling waits for done and calls poll every interval. inTime is false when limit passes first; the limit
+// counts from the start, not from the last poll.
+func waitPolling(done <-chan error, every, limit time.Duration, poll func()) (err error, inTime bool) {
+	stop := time.After(limit)
+	for {
+		select {
+		case err = <-done:
+			return err, true
+		case <-stop:
+			return nil, false
+		case <-time.After(every):
+			poll()
+		}
+	}
+}
+
+func TestWaitPollingEndsAtItsLimit(t *testing.T) {
+	polls := 0
+	start := time.Now()
+	_, inTime := waitPolling(make(chan error), 10*time.Millisecond, 200*time.Millisecond, func() { polls++ })
+	if inTime || polls == 0 || time.Since(start) > 5*time.Second {
+		t.Errorf("inTime %v after %d polls and %v", inTime, polls, time.Since(start))
+	}
+}
+
 // The install of the control server must start no cmd.exe (contract section 6, open until this turn).
 func TestRealMCPInstallStartsNoCmdExe(t *testing.T) {
 	if runtime.GOOS != "windows" {
@@ -191,35 +264,29 @@ func TestRealMCPInstallStartsNoCmdExe(t *testing.T) {
 	waited := make(chan error, 1)
 	go func() { waited <- c.Wait() }()
 	cmdSeen := 0
-	var runErr error
-loop:
-	for {
-		select {
-		case runErr = <-waited:
-			break loop
-		case <-time.After(50 * time.Millisecond):
-			root, err := process.NewProcess(int32(c.Process.Pid))
-			if err != nil {
-				continue
-			}
-			kids, _ := root.Children()
-			var walk func(ps []*process.Process, depth int)
-			walk = func(ps []*process.Process, depth int) {
-				for _, k := range ps {
-					if n, err := k.Name(); err == nil && strings.EqualFold(n, "cmd.exe") {
-						cmdSeen++
-					}
-					if depth < 4 {
-						sub, _ := k.Children()
-						walk(sub, depth+1)
-					}
+	runErr, inTime := waitPolling(waited, 50*time.Millisecond, 3*time.Minute, func() {
+		root, err := process.NewProcess(int32(c.Process.Pid))
+		if err != nil {
+			return
+		}
+		kids, _ := root.Children()
+		var walk func(ps []*process.Process, depth int)
+		walk = func(ps []*process.Process, depth int) {
+			for _, k := range ps {
+				if n, err := k.Name(); err == nil && strings.EqualFold(n, "cmd.exe") {
+					cmdSeen++
+				}
+				if depth < 4 {
+					sub, _ := k.Children()
+					walk(sub, depth+1)
 				}
 			}
-			walk(kids, 0)
-		case <-time.After(3 * time.Minute):
-			c.Process.Kill()
-			t.Fatal("npm install took longer than 3 minutes")
 		}
+		walk(kids, 0)
+	})
+	if !inTime {
+		c.Process.Kill()
+		t.Fatal("npm install took longer than 3 minutes")
 	}
 	if runErr != nil {
 		t.Skipf("npm install did not finish (offline?): %v", runErr)
@@ -241,6 +308,9 @@ loop:
 // a socket that listens on more than loopback (blind check R6).
 func chromeNetwork(t *testing.T, args func(profile string) []string, wait time.Duration) []string {
 	t.Helper()
+	if os.Getenv("BURNMON_NO_BROWSER") != "" {
+		t.Skip("BURNMON_NO_BROWSER is set: a test with a real browser needs a desktop computer")
+	}
 	env := RealEnv(lateTempDir(t), true)
 	chrome := FindChrome(env.ChromeCandidates, env.Exists)
 	if chrome == "" {

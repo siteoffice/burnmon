@@ -235,16 +235,19 @@ var gearBodies = map[string]string{
   var p2 = calls.filter(function(c){ return c[0] === 'bdevPreviewLamp'; });
   ck(Object.keys(p2[p2.length - 1][1]).length === 0, 'Save lamp did not clear the preview');
 `,
-	// D-G14: the acts of the History tab are not changes; the fields are.
+	// D-G14: the History tab stores nothing, so nothing on it is a change and it
+	// has no Save. A bad date is still refused, at Export.
 	"g12": `
   tab('history');
   typeIn($('#hist_days'), '30');
   typeIn($('#hist_session'), 'abc');
-  ck(state('history') === 'No changes', 'an act counted as a change: ' + state('history'));
   typeIn($('#hist_dir'), 'C:\\scratch');
-  ck(/^1 change not saved$/.test(state('history')), 'a field did not count: ' + state('history'));
   typeIn($('#hist_since'), '2026-13');
-  ck(/YYYY-MM-DD/.test(state('history')) && off('[data-gear-save="history"]'), 'a bad date did not turn Save off: ' + state('history'));
+  ck(!$('[data-gear-save="history"]') && !$('[data-gear-discard="history"]') && !$('[data-gear-state="history"]'), 'the History tab has a Save, a Discard or a state line');
+  $('#hist_export').click();
+  ck(/YYYY-MM-DD/.test($('#hist_export_result').textContent), 'a bad date was not refused: ' + $('#hist_export_result').textContent);
+  $('#gearClose').click();
+  ck(!$('#secSettings').classList.contains('open'), 'the History tab held the gear open');
 `,
 	// D-P7: a list pane that cannot show its head and two rows turns Save layout off, with a sentence that names the pane.
 	"g14": `

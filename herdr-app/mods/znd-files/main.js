@@ -91,23 +91,24 @@ function ageSec(iso, nowMs) {
 }
 
 // outputRow: one Outputs row. A private row has its word, its time and the words "private file", and no path.
-function outputRow(rules, o, nowMs) {
+// It has no id either, so its key holds its place in the list (index).
+function outputRow(rules, o, nowMs, index) {
   const base = {
     word: kindWord(rules, o.kind, o.exists), mark: kindMark(rules, o.kind, o.exists), token: kindToken(rules, o.kind, o.exists),
     agent: o.agent || "", age: fmtAge(rules, ageSec(o.at, nowMs)), ageTitle: fmtExact(Date.parse(o.at)),
     exists: o.exists, calls: o.calls, private: !!o.private,
   };
-  if (o.private) return Object.assign(base, { key: ["out", "private", o.at, o.agent].join("|"), name: rules.words.private, folder: "", path: "", secret: false });
+  if (o.private) return Object.assign(base, { key: ["out", "private", o.at, o.agent, index].join("|"), name: o.hidden ? rules.words.name_hidden : rules.words.private, folder: "", path: "", secret: false });
   return Object.assign(base, { key: ["out", o.path].join("|"), name: o.name, folder: lastPart(o.dir), path: o.path, secret: !!o.secret, size: o.size });
 }
 
 // entryRow: one Files row. A folder has no size; a private row has its time and the words "private file".
-function entryRow(rules, e, nowMs) {
+function entryRow(rules, e, nowMs, index) {
   const m = rules.marks;
   const mark = String.fromCodePoint(e.link ? m.link : e.type === "dir" ? m.dir : m.file);
   const hasAge = !!e.mtime;
   return {
-    key: ["ent", e.path || "private|" + e.mtime].join("|"), type: e.type, name: e.private ? rules.words.private : e.name, path: e.path || "",
+    key: ["ent", e.path || "private|" + e.mtime + "|" + index].join("|"), type: e.type, name: e.private ? (e.hidden ? rules.words.name_hidden : rules.words.private) : e.name, path: e.path || "",
     size: e.type === "dir" || e.private || e.link ? "" : fmtSize(e.size), age: hasAge ? fmtAge(rules, ageSec(e.mtime, nowMs)) : "",
     ageTitle: hasAge ? fmtExact(Date.parse(e.mtime)) : "", secret: !!e.secret, private: !!e.private, link: !!e.link, mark: mark,
   };
@@ -130,6 +131,8 @@ function parseDoc(rules, key, text) {
     return { doc: null, err: rules.words.bad_output };
   }
   if (!doc || !Array.isArray(doc[key])) return { doc: null, err: rules.words.bad_output };
+  // znd could not read the rules: a private row reads "name hidden".
+  if (doc.walls_error) doc[key].forEach((row) => { if (row && typeof row === "object") row.hidden = true; });
   return { doc: doc, err: "" };
 }
 
@@ -337,7 +340,7 @@ function overviewRows(rules, sel, nowMs) {
   const w = rules.words;
   const out = [];
   if (sel.private) {
-    out.push([w.label_name, w.private, "text"]);
+    out.push([w.label_name, sel.hidden ? w.name_hidden : w.private, "text"]);
   } else {
     out.push([w.label_name, sel.name, "text"]);
     out.push([w.label_path, sel.path, "text_muted"]);
@@ -410,18 +413,18 @@ function compactCounts(rules, doc) {
 
 // compactLine: one output in the compact card: the word, the name, the age.
 function compactLine(rules, o, nowMs) {
-  return fill(rules.words.compact_line, { word: kindWord(rules, o.kind, o.exists), name: o.private ? rules.words.private : o.name, age: fmtAge(rules, ageSec(o.at, nowMs)) });
+  return fill(rules.words.compact_line, { word: kindWord(rules, o.kind, o.exists), name: o.private ? (o.hidden ? rules.words.name_hidden : rules.words.private) : o.name, age: fmtAge(rules, ageSec(o.at, nowMs)) });
 }
 
 // selOfOutput and selOfEntry: the one selection shape the overview, the Open button and the peek read.
 function selOfOutput(row, o) {
   return { key: row.key, kind: "output", name: o.name, path: o.path || "", type: "file", size: o.size, at: o.at, agent: o.agent, calls: o.calls,
-    folder: o.dir ? lastPart(o.dir) : "", exists: o.exists, secret: !!o.secret, private: !!o.private, link: false, root: "" };
+    folder: o.dir ? lastPart(o.dir) : "", exists: o.exists, secret: !!o.secret, private: !!o.private, hidden: !!o.hidden, link: false, root: "" };
 }
 
 function selOfEntry(row, e, root) {
   return { key: row.key, kind: "entry", name: e.name, path: e.path || "", type: e.type, size: e.size, at: e.mtime, agent: "", calls: 0,
-    exists: true, secret: !!e.secret, private: !!e.private, link: !!e.link, root: root };
+    exists: true, secret: !!e.secret, private: !!e.private, hidden: !!e.hidden, link: !!e.link, root: root };
 }
 
 // firstSelection: the id kept when it is still listed, else the first id, else "" (run B39: a view with rows
@@ -436,12 +439,12 @@ function firstSelection(ids, current) {
 // else the first entry of the open project folder while the project files show, else null.
 function firstListedSelection(rules, outs, listDoc, root, showFiles, nowMs) {
   if (outs.length > 0) {
-    const rows = outs.map((o) => outputRow(rules, o, nowMs));
+    const rows = outs.map((o, i) => outputRow(rules, o, nowMs, i));
     const at = rows.findIndex((x) => x.key === firstSelection(rows.map((y) => y.key), ""));
     return at >= 0 ? selOfOutput(rows[at], outs[at]) : null;
   }
   if (!showFiles || !listDoc || !Array.isArray(listDoc.entries) || listDoc.entries.length === 0) return null;
-  const rows = listDoc.entries.map((e) => entryRow(rules, e, nowMs));
+  const rows = listDoc.entries.map((e, i) => entryRow(rules, e, nowMs, i));
   const at = rows.findIndex((x) => x.key === firstSelection(rows.map((y) => y.key), ""));
   return at >= 0 ? selOfEntry(rows[at], listDoc.entries[at], root) : null;
 }
@@ -1007,6 +1010,7 @@ export default class ZndFiles extends View {
       });
     }
     return v_flex().id("files-panel").size_full().on_scroll_wheel(zoomWheelHandler(settings, this.base.zoom, run)).p(12).gap(r.grid.gap).child(head).child(card)
+      .when(!!doc && !!doc.walls_error, (el) => el.child(this.ui(div().tooltip(doc.walls_error), 11, "warn").child(fill(w.names_hidden, { why: doc.walls_error }))))
       .child(fitRow(plan[2].height, this.ui(div().flex_1().min_w(0).truncate().tooltip(w.foot_compact), 11, "text_muted").child(w.foot_compact)));
   }
 
@@ -1066,6 +1070,9 @@ export default class ZndFiles extends View {
     const doc = st && st.doc;
     const list = v_flex().flex_1().overflow_y_scrollbar();
     const outs = doc && Array.isArray(doc.outputs) ? doc.outputs.slice(0, MAX_ROWS) : [];
+    if (doc && doc.walls_error) {
+      list.child(this.ui(div().px(8).pt(4).tooltip(doc.walls_error), 12, "warn").child(fill(w.names_hidden, { why: doc.walls_error })));
+    }
     if (!doc && st && st.err) {
       list.child(this.ui(div().px(8).pt(4).tooltip(st.err), 13, "warn").child(r.view_words.error));
       list.child(this.ui(div().px(8).tooltip(r.view_words.error_todo), 11, "text_muted").child(r.view_words.error_todo));
@@ -1074,10 +1081,10 @@ export default class ZndFiles extends View {
       list.child(this.ui(div().px(8).pt(4).tooltip(r.view_words.empty), 13, "text_muted").child(r.view_words.empty));
       list.child(this.ui(div().px(8).tooltip(w.empty_help), 11, "text_muted").child(w.empty_help));
     }
-    outs.forEach((o) => {
-      const row = outputRow(r, o, now);
+    outs.forEach((o, i) => {
+      const row = outputRow(r, o, now, i);
       const selected = this.sel && this.sel.key === row.key;
-      const tip = row.private ? w.private : row.path;
+      const tip = row.private ? row.name : row.path;
       list.child(h_flex().id("files-out-" + row.key).h(r.row_px).px(8).gap(8).items_center().track_focus(this.fh("row-" + row.key))
         .bg(selected ? this.tok("surface_selected") : this.tok("surface"))
         .hover((s) => s.bg(this.tok("surface_hover")))
@@ -1162,10 +1169,10 @@ export default class ZndFiles extends View {
       list.child(this.ui(div().p(10), 13, "text_muted").child(w.reading));
     } else {
       const entries = this.list.doc.entries.slice(0, MAX_ROWS);
-      entries.forEach((ent) => {
-        const row = entryRow(r, ent, now);
+      entries.forEach((ent, i) => {
+        const row = entryRow(r, ent, now, i);
         const selected = this.sel && this.sel.key === row.key;
-        const tip = row.private ? w.private : row.link ? row.path + " (" + w.link_mark + ")" : row.path;
+        const tip = row.private ? row.name : row.link ? row.path + " (" + w.link_mark + ")" : row.path;
         list.child(h_flex().id("files-ent-" + row.key).h(r.row_px).px(8).gap(8).items_center().track_focus(this.fh("row-" + row.key))
           .bg(selected ? this.tok("surface_selected") : this.tok("surface"))
           .hover((s) => s.bg(this.tok("surface_hover")))

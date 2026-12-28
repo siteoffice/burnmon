@@ -41,6 +41,9 @@ type Row struct {
 	Reasoning  int64 `json:"reasoning"`
 
 	Costs []pricing.BasisCost `json:"costs,omitempty"`
+	// UnpricedTokens counts the tokens of calls whose model has no price. A
+	// row with only such tokens has no Costs, never a cost of 0.
+	UnpricedTokens int64 `json:"unpriced_tokens,omitempty"`
 
 	ActiveMinutes float64 `json:"active_minutes"`
 }
@@ -149,6 +152,10 @@ func Build(events []schema.Event, cfg *pricing.Config, label string, exportedAt 
 			}
 		}
 		for _, vc := range cfg.CostForEvents(group) {
+			row.UnpricedTokens += vc.UnpricedTokens
+			if vc.Headline == nil && vc.UnpricedTokens > 0 {
+				continue
+			}
 			row.Costs = append(row.Costs, vc.Bases...)
 		}
 		row.ActiveMinutes = dataset.ActiveTimeMinutes(group, cfg)
@@ -205,6 +212,24 @@ var ErrOwnerRequired = errors.New("owner rules are configured; at least one owne
 func Validate(cfg *pricing.Config, f Filter) error {
 	if len(cfg.Owners) > 0 && len(f.Owners) == 0 {
 		return ErrOwnerRequired
+	}
+	return nil
+}
+
+// ErrRulesMissing refuses rows that carry an owner or a client when no owner
+// rule is configured: the wall rule cannot ask which owner may leave.
+var ErrRulesMissing = errors.New("no owner rule found, but the rows carry an owner or a client; nothing written")
+
+// ValidateRows checks the selected rows before they are built into a file.
+func ValidateRows(cfg *pricing.Config, selected []schema.Event) error {
+	if len(cfg.Owners) > 0 {
+		return nil
+	}
+	for _, e := range selected {
+		// A rule may set a client and no owner.
+		if e.Owner != "" || (e.Client != "" && e.Client != "unassigned") {
+			return ErrRulesMissing
+		}
 	}
 	return nil
 }
