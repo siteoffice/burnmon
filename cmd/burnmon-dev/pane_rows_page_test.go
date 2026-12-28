@@ -33,15 +33,28 @@ import (
 	"burnmon/internal/waits"
 )
 
-// paneRowsData returns the two answers the page asks for, with four vendors and
-// data for every pane of the default layout.
-func paneRowsData(t *testing.T) (sectionsJSON, snapJSON []byte) {
+// paneRowsOpts changes the made-up data: the number of vendors (0 is four) and
+// whether the To Do section is switched on.
+type paneRowsOpts struct {
+	vendors   int
+	todoOn    bool
+	scrollbar bool
+}
+
+// paneRowsData returns the two answers the page asks for, with data for every
+// pane of the default layout.
+func paneRowsData(t *testing.T, o paneRowsOpts) (sectionsJSON, snapJSON []byte) {
 	t.Helper()
 	now := time.Now()
 	iso := func(d time.Duration) string { return now.Add(-d).UTC().Format(time.RFC3339) }
 	vendors := []struct{ agent, label string }{
 		{"claude-code", "Claude Code"}, {"cowork", "Cowork"}, {"codex", "Codex"}, {"copilot-cli", "Copilot CLI"},
+		{"copilot-vscode", "Copilot VS Code"}, {"hermes", "Hermes"}, {"other", "Other"},
 	}
+	if o.vendors == 0 {
+		o.vendors = 4
+	}
+	vendors = vendors[:o.vendors]
 
 	strip := vendorstrip.Payload{GeneratedAt: iso(0), Total: vendorstrip.Row{AgentLabel: "Total"}}
 	for i, v := range vendors {
@@ -106,6 +119,14 @@ func paneRowsData(t *testing.T) (sectionsJSON, snapJSON []byte) {
 	}
 	p := sectionsPayloadWith(dir, snapPath, now, func() controls.Availability { return controls.Availability{} },
 		func() snapshotwriter.StatusView { return snapshotwriter.StatusView{} })
+	if o.todoOn {
+		p.Standard["todo"], p.Parts["todo"] = true, true
+	}
+	p.Scrollbar = o.scrollbar
+	if o.scrollbar {
+		// Over 100 percent, which only the scrollbar allows: the page scrolls.
+		p.SectionsPct = map[string]map[string]int{"standard": {"status": 40, "sessions_30min": 60, "processes_30min": 60}}
+	}
 	if sectionsJSON, err = json.Marshal(p); err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +149,12 @@ func paneRowsData(t *testing.T) (sectionsJSON, snapJSON []byte) {
 // paneRowsPage is the page with its two reading bindings answered by the made-up data.
 func paneRowsPage(t *testing.T) string {
 	t.Helper()
-	sec, snap := paneRowsData(t)
+	return paneRowsPageWith(t, paneRowsOpts{})
+}
+
+func paneRowsPageWith(t *testing.T, o paneRowsOpts) string {
+	t.Helper()
+	sec, snap := paneRowsData(t, o)
 	stub := "<script>window.bdevSections=function(){return Promise.resolve(" + string(sec) +
 		")};window.__fixtureSnap=" + string(snap) +
 		";window.bdevSnapshotNow=function(){return Promise.resolve(window.__fixtureSnap)};</script>\n"
@@ -191,7 +217,7 @@ func TestPaneRowsShots(t *testing.T) {
 		t.Fatal(err)
 	}
 	page := paneRowsPage(t)
-	for _, size := range [][2]int{{1280, 860}, {1264, 700}, {1904, 1000}} {
+	for _, size := range [][2]int{{1280, 860}, {1024, 480}, {1264, 700}, {1904, 1000}} {
 		name := fmt.Sprintf("%s_%dx%d.png", os.Getenv("BURNMON_SHOT_NAME"), size[0], size[1])
 		headlessChrome(t, page, fmt.Sprintf("--window-size=%d,%d", size[0], size[1]),
 			"--virtual-time-budget=5000", "--screenshot="+filepath.Join(out, name))
@@ -199,13 +225,14 @@ func TestPaneRowsShots(t *testing.T) {
 }
 
 // paneRowsMeasure runs in the outer page: one frame per window size, one after
-// the other. It reads which rows each pane shows.
+// the other. It reads which rows each pane shows, what is folded and whether
+// the page scrolls or two panes overlap.
 const paneRowsMeasure = `
 var out = [], i = 0;
 function box(el){ return el.getBoundingClientRect(); }
+function shownEl(el){ return !!el && el.getClientRects().length > 0; }
 // onScreen: the whole element lies inside its pane and every box that clips it,
-// and inside the window, or the page scrolls to it.
-function pageScrolls(w){ return w.getComputedStyle(w.document.getElementById('pageScroll')).overflowY === 'auto'; }
+// and inside the window.
 function onScreen(el, pane, w){
   var r = box(el);
   if(r.height < 1) return false;
@@ -214,7 +241,7 @@ function onScreen(el, pane, w){
     if(a === pane || o !== 'visible'){ if(r.bottom > box(a).bottom + 1) return false; }
     if(a === pane) break;
   }
-  return pageScrolls(w) || r.bottom <= w.innerHeight + 1;
+  return r.bottom <= w.innerHeight + 1 && r.right <= w.innerWidth + 1;
 }
 function scrolled(el, pane, w){
   for(var a = el.parentElement; a && a !== pane; a = a.parentElement){
@@ -223,26 +250,58 @@ function scrolled(el, pane, w){
   }
   return false;
 }
+// name, pane, rows, never folded, part, label on the fold line, rows the label counts.
 var PANES = [
-  ['waits', '#secRow1 > [data-sec="waits"]', '.secitem'],
-  ['vendor_strip', '#vendorStripPanel', 'tbody tr:not(.pct-more)'],
-  ['sessions_list', '#sessionsList', 'tbody tr:not(.pct-more)'],
-  ['turn_ticker', '#turnTickerPanel', '#turnTicker > :not(.pct-more)'],
-  ['process_groups', '#processGroupsPanel', 'tbody tr:not(.pct-more)'],
-  ['processes', '#processesHost', 'tbody tr:not(.pct-more)'],
-  ['harness_heatmap', '#harnessHeatmapPanel', '.heatrow'],
-  ['cpu_cores', '.cpubox', '.coreitem:not(.pct-more)'],
-  ['memory', '#boxMemory', '.line'],
-  ['todo', '#todoPanel', '.todorow']
+  ['waits', '#secRow1 > [data-sec="waits"]', '.secitem', true],
+  ['vendor_strip', '#vendorStripPanel', 'tbody tr:not(.pct-more)', true],
+  ['sessions_list', '#sessionsList', 'tbody tr:not(.pct-more)', true],
+  ['turn_ticker', '#turnTickerPanel', '#turnTicker > :not(.pct-more)', false, 'turn_ticker', 'Turn ticker', '#turnTicker > :not(.pct-more)'],
+  ['process_groups', '#processGroupsPanel', 'tbody tr:not(.pct-more)', false, 'process_groups', 'Process groups', '#processGroups > tr:not(.pct-more)'],
+  ['processes', '#processesHost', 'tbody tr:not(.pct-more)', false, 'processes', 'Processes', '#processesHost tbody tr:not(.pct-more)'],
+  ['harness_heatmap', '#harnessHeatmapPanel', '.heatrow', false, 'heatmap', 'Heatmap', '#harnessHeatmap .heatrow'],
+  ['cpu_cores', '.cpubox', '.coreitem:not(.pct-more)', false, 'system', 'CPU', '#coreGrid .coreitem:not(.pct-more)'],
+  ['memory', '#boxMemory', '.line', false, 'process_groups', 'Memory', '#boxMemory .line'],
+  ['todo', '#todoPanel', '.todorow', false, 'todo', 'To Do', '#todoBody .todorow']
 ];
+// The boxes no two of which may overlap.
+var BOXES = '#secRow1 > .secpanel, .burnchart, #burnLegend, #sessionsList, #vendorStripPanel, #activityPanel, ' +
+  '#harnessHeatmapPanel, #turnTickerPanel, .cpubox, .histwrap, #processGroupsPanel, .sysbottom > *, #processesHost, #todoPanel, .pct-fold';
 function measure(w){
   var d = w.document, bad = [];
+  var ps = d.getElementById('pageScroll');
+  if(w.getComputedStyle(ps).overflowY !== 'hidden') bad.push('the page can scroll');
+  if(ps.scrollHeight > ps.clientHeight + 1) bad.push('the page is ' + (ps.scrollHeight - ps.clientHeight) + ' px too tall');
+  if(d.documentElement.scrollHeight > w.innerHeight + 1) bad.push('the document is taller than the window');
   var total = d.querySelector('#vendorStripPanel tr.totalrow'), strip = d.getElementById('vendorStripPanel');
   if(!total || !onScreen(total, strip, w)) bad.push('no Total row');
+  // A row of Waits on you still says what waits: its text has room.
+  var what = d.querySelector('#secRow1 > [data-sec="waits"] .secitem .secwhat');
+  if(what && box(what).width < 60) bad.push('the waits text is ' + Math.round(box(what).width) + ' px wide');
+  var chart = d.querySelector('.burnchart');
+  if(!shownEl(chart) || box(chart).height < 30 || !onScreen(chart, chart.parentElement, w)) bad.push('no burn chart');
+  var labels = {};
+  Array.prototype.forEach.call(d.querySelectorAll('.pct-fold [data-part]'), function(l){
+    if(!shownEl(l)) return;
+    if(!onScreen(l, l.parentElement, w) || box(l).right > box(l.parentElement).right + 1) bad.push('fold label cut: ' + l.textContent);
+    labels[l.getAttribute('data-name')] = l;
+  });
+  // To Do is not a system pane: with height enough it stays whole.
+  if(TODO && w.innerHeight >= 860 && !shownEl(d.getElementById('todoPanel'))) bad.push('To Do folded at a height that holds it');
   PANES.forEach(function(p){
     var pane = d.querySelector(p[1]);
+    if(p[0] === 'todo' && !TODO) return;
     if(!pane){ bad.push(p[0] + ': no pane'); return; }
-    if(!pane.getClientRects().length) return; // switched off in the default layout
+    // A part the layout has switched off draws nothing at all.
+    if(!shownEl(pane) && (pane.classList.contains('sec-off') || !pane.children.length)) return;
+    if(!shownEl(pane)){
+      var l = labels[p[5]];
+      if(p[3]){ bad.push(p[0] + ': gone'); return; }
+      if(!l || l.getAttribute('data-part') !== p[4]){ bad.push(p[0] + ': gone without a fold label'); return; }
+      var n = d.querySelectorAll(p[6]).length, want = p[5] + ' ' + n;
+      if(!n || l.textContent !== want) bad.push(p[0] + ': fold label "' + l.textContent + '", want "' + want + '"');
+      return;
+    }
+    if(labels[p[5]]) bad.push(p[0] + ': shown and on the fold line');
     var rows = Array.prototype.slice.call(pane.querySelectorAll(p[2]));
     if(!rows.length){ bad.push(p[0] + ': no data'); return; }
     var shown = 0, hidden = 0;
@@ -255,6 +314,19 @@ function measure(w){
     if(!shown) bad.push(p[0] + ': no row');
     if(hidden !== said) bad.push(p[0] + ': ' + hidden + ' hidden, "+' + said + ' more"');
   });
+  // The CPU box and the three boxes under the process groups are whole or folded.
+  Array.prototype.forEach.call(d.querySelectorAll('.cpubox, .sysbox'), function(e){
+    if(shownEl(e) && (e.scrollHeight > e.clientHeight + 1 || !onScreen(e, e.parentElement, w) || e.querySelector('.pct-cut'))) bad.push((e.id || 'cpubox') + ' is cut');
+  });
+  var all = Array.prototype.filter.call(d.querySelectorAll(BOXES), function(e){ return shownEl(e) && box(e).height >= 1; });
+  for(var a = 0; a < all.length; a++){
+    for(var b = a + 1; b < all.length; b++){
+      if(all[a].contains(all[b]) || all[b].contains(all[a])) continue;
+      var x = box(all[a]), y = box(all[b]);
+      var wOver = Math.min(x.right, y.right) - Math.max(x.left, y.left), hOver = Math.min(x.bottom, y.bottom) - Math.max(x.top, y.top);
+      if(wOver > 1 && hOver > 1) bad.push('overlap ' + (all[a].id || all[a].className) + ' / ' + (all[b].id || all[b].className) + ' by ' + Math.round(hOver) + ' px');
+    }
+  }
   return bad;
 }
 function next(){
@@ -270,7 +342,7 @@ function next(){
       setTimeout(function(){
         var bad;
         try { bad = measure(w); } catch(e){ bad = ['measure: ' + e.message]; }
-        out.push({ w: s[0], h: s[1], bad: bad, scroll: pageScrolls(w) });
+        out.push({ w: s[0], h: s[1], bad: bad });
         f.remove();
         next();
       }, 2500);
@@ -281,8 +353,9 @@ function next(){
 next();
 `
 
-// A page scrolled down stays there while the ticks paint it again: the layout
-// pass measures the same room whether the page is scrolled or not.
+// With Overall scrollbar switched on, a page scrolled down stays there while
+// the ticks paint it again: the layout pass measures the same room whether
+// the page is scrolled or not.
 func TestPageKeepsItsScrollAcrossTicks(t *testing.T) {
 	const probe = `<script>
 setTimeout(function(){ window.__bdevEnterFakeMode(); window.__bdevPaintFake(window.__fixtureSnap); }, 1500);
@@ -304,7 +377,7 @@ setTimeout(function(){
 </script></body>`
 	for _, size := range [][2]int{{1290, 960}, {1500, 800}} {
 		for _, frac := range []string{"0.75", "1"} {
-			page := paneRowsPage(t)
+			page := paneRowsPageWith(t, paneRowsOpts{scrollbar: true})
 			at := strings.LastIndex(page, "</body>")
 			page = page[:at] + strings.Replace(probe, "FRAC", frac, 1) + page[at+len("</body>"):]
 			dom := headlessChrome(t, page, fmt.Sprintf("--window-size=%d,%d", size[0], size[1]), "--virtual-time-budget=60000", "--dump-dom")
@@ -335,55 +408,63 @@ setTimeout(function(){
 	}
 }
 
-// Run 4, scope 1: every pane with data shows at least one row, the vendor strip
-// its Total row, and every hidden row is counted in "+N more". 50 window sizes.
-func TestPaneRowsAtFiftySizes(t *testing.T) {
+// The page never scrolls: at 60 window sizes and with four data sets the vendor
+// strip shows its Total row, every pane with data shows a row or stands on the
+// fold line with its row count, no row is cut and no two panes overlap.
+func TestPaneRowsAtSixtySizes(t *testing.T) {
 	var sizes [][2]int
-	for _, w := range []int{1264, 1904} {
-		for h := 700; h <= 1300; h += 25 {
+	for _, w := range []int{1024, 1152, 1264, 1280, 1599, 1600, 1904} {
+		for _, h := range []int{480, 560, 700, 860, 1000, 1150, 1300} {
 			sizes = append(sizes, [2]int{w, h})
 		}
 	}
-	pageJSON, err := json.Marshal(paneRowsPage(t))
-	if err != nil {
-		t.Fatal(err)
+	sizes = append(sizes, [2]int{1151, 600}, [2]int{1279, 600}, [2]int{1024, 520}, [2]int{1024, 600}, [2]int{1264, 540},
+		[2]int{1599, 530}, [2]int{1600, 520}, [2]int{1904, 540}, [2]int{1904, 600}, [2]int{1500, 650}, [2]int{1280, 800})
+	if len(sizes) != 60 {
+		t.Fatalf("%d sizes, want 60", len(sizes))
 	}
-	sizesJSON, _ := json.Marshal(sizes)
-	outer := "<!doctype html><meta charset=\"utf-8\"><body><pre id=\"out\"></pre><script>var PAGE=" + string(pageJSON) +
-		", SIZES=" + string(sizesJSON) + ";" + paneRowsMeasure + "</script>"
-	dom := headlessChrome(t, outer, "--window-size=1920,1400", "--virtual-time-budget=400000", "--dump-dom")
-	m := regexp.MustCompile(`(?s)<pre id="out">(.*?)</pre>`).FindSubmatch(dom)
-	if m == nil || len(m[1]) == 0 {
-		t.Fatal("the page gave no result")
-	}
-	var res []struct {
-		W, H   int
-		Bad    []string
-		Scroll bool
-	}
-	if err := json.Unmarshal([]byte(html.UnescapeString(string(m[1]))), &res); err != nil {
-		t.Fatal(err)
-	}
-	if len(res) != len(sizes) {
-		t.Fatalf("%d of %d sizes measured", len(res), len(sizes))
-	}
-	failed, scrolls := 0, 0
-	for _, r := range res {
-		if r.Scroll {
-			scrolls++
-			t.Logf("%dx%d: the page scrolls", r.W, r.H)
-			// Side by side the rows always fit; only a low narrow window may scroll.
-			if r.W >= 1600 || r.H > 1100 {
-				t.Errorf("%dx%d must not scroll", r.W, r.H)
+	for _, c := range []struct {
+		name string
+		o    paneRowsOpts
+	}{
+		{"four vendors", paneRowsOpts{}},
+		{"seven vendors", paneRowsOpts{vendors: 7}},
+		{"one vendor", paneRowsOpts{vendors: 1}},
+		{"To Do on", paneRowsOpts{todoOn: true}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			pageJSON, err := json.Marshal(paneRowsPageWith(t, c.o))
+			if err != nil {
+				t.Fatal(err)
 			}
-		}
-		if len(r.Bad) > 0 {
-			failed++
-			t.Logf("%dx%d: %s", r.W, r.H, strings.Join(r.Bad, "; "))
-		}
-	}
-	t.Logf("%d of %d sizes scroll", scrolls, len(res))
-	if failed > 0 {
-		t.Errorf("%d of %d sizes fail", failed, len(res))
+			sizesJSON, _ := json.Marshal(sizes)
+			outer := "<!doctype html><meta charset=\"utf-8\"><body><pre id=\"out\"></pre><script>var PAGE=" + string(pageJSON) +
+				", SIZES=" + string(sizesJSON) + ", TODO=" + fmt.Sprint(c.o.todoOn) + ";" + paneRowsMeasure + "</script>"
+			dom := headlessChrome(t, outer, "--window-size=1920,1400", "--virtual-time-budget=400000", "--dump-dom")
+			m := regexp.MustCompile(`(?s)<pre id="out">(.*?)</pre>`).FindSubmatch(dom)
+			if m == nil || len(m[1]) == 0 {
+				t.Fatal("the page gave no result")
+			}
+			var res []struct {
+				W, H int
+				Bad  []string
+			}
+			if err := json.Unmarshal([]byte(html.UnescapeString(string(m[1]))), &res); err != nil {
+				t.Fatal(err)
+			}
+			if len(res) != len(sizes) {
+				t.Fatalf("%d of %d sizes measured", len(res), len(sizes))
+			}
+			failed := 0
+			for _, r := range res {
+				if len(r.Bad) > 0 {
+					failed++
+					t.Logf("%dx%d: %s", r.W, r.H, strings.Join(r.Bad, "; "))
+				}
+			}
+			if failed > 0 {
+				t.Errorf("%d of %d sizes fail", failed, len(res))
+			}
+		})
 	}
 }
