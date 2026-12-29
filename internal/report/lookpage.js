@@ -22,6 +22,7 @@ function apply(){
   var kit = $('kit');
   kit.setAttribute('data-t', eff);
   kit.style.setProperty('--ga', String(look.glass / 100));
+  kit.style.setProperty('--glass', String(look.glass / 100));
   kit.style.setProperty('--pw', look.width + 'vw');
   B.movement = look.movement; B.theme = eff;
   if(window.bmPage && bmPage.theme() !== eff) bmPage.setTheme(eff);
@@ -29,10 +30,18 @@ function apply(){
   B.listeners.forEach(function(f){ f(); });
 }
 
+function say(text){ if($('look_msg')) $('look_msg').textContent = text; }
+
 function save(){
+  var before = saved;
   saved = Object.assign({}, look);
+  say('');
   if(typeof window.bmSaveLook !== 'function') return Promise.resolve();
-  return Promise.resolve(window.bmSaveLook(saved)).catch(function(e){ console.error('bmSaveLook', e); });
+  return Promise.resolve(window.bmSaveLook(saved)).catch(function(e){
+    saved = before;
+    say('Not saved: ' + (e && e.message ? e.message : e));
+    $('btn_theme').textContent = NAMES[themeName()] + ', not saved';
+  });
 }
 
 $('btn_theme').addEventListener('click', function(){
@@ -64,7 +73,8 @@ function lookTab(){
     '<label>Width<select id="look_width"><option value="60">60 percent</option><option value="80">80 percent</option><option value="100">100 percent</option></select></label>' +
     '<label>Movement<select id="look_movement"><option value="on">On</option><option value="off">Off</option></select></label>' +
     '<button type="button" id="look_save">Save</button> <button type="button" id="look_discard">Discard</button>' +
-    '<div class="small" style="margin-top:8px">Saved to look.json in the BurnMon data folder.</div>';
+    '<div id="look_msg" class="small" role="status" style="margin-top:8px"></div>' +
+    '<div class="small" style="margin-top:8px">Saved to look.json in the BurnMon data folder. Street keeps a glass of 62 or more, so its text stays readable.</div>';
   box.insertBefore(tabs, $('cc_settings_error') || box.firstChild);
   box.appendChild(panel);
   function pick(tab){

@@ -19,6 +19,9 @@
 #kit #pages:not(.new) .pg{display:none}
 #kit .pg>.col,#kit .pg>.g{pointer-events:auto}
 #kit #street{grid-template:minmax(0,1fr) 96px/clamp(16rem,26.5%,22rem) minmax(0,1fr) clamp(15rem,25%,21rem)}
+/* Text over the 3D street reads from a glass of 62 percent up (chosen by
+   lane A, for the gate), so a more see-through setting stops there. */
+#kit #street{--ga:max(var(--glass,.62),.62)}
 #kit #last{grid-template:minmax(0,1fr)/minmax(0,1fr) clamp(16rem,32%,25rem)}
 #kit #street.hidden,#kit #last.hidden{display:none}
 #kit .col{overflow:hidden}
@@ -42,6 +45,9 @@
 #st_days i{flex:1;display:block;min-height:2px;background:var(--mut);opacity:.55;border-radius:2px 2px 0 0}
 #st_days i.today{background:var(--work);opacity:1}
 #st_days i.on{background:var(--acc);opacity:1}
+/* A day before the first stored turn: a dotted mark, not a low bar. */
+#st_days i.nm{background:none;border-bottom:2px dotted var(--mut);border-radius:0}
+#st_days i.nm.on{border-bottom-color:var(--acc)}
 #lw_graph{width:100%;flex:1 1 0;min-height:80px}
 #lw_fc{flex:1 1 0;min-height:0;overflow:auto}
 #lw_fc .chartbox{height:180px}

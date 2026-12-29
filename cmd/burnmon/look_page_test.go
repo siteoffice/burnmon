@@ -78,13 +78,19 @@ func madeUp(t *testing.T, days int, theme string) (string, *app, *store.Store) {
 			t.Fatal(err)
 		}
 	}
+	return pageOf(t, a, st, theme, days > 1, len(events)), a, st
+}
+
+// pageOf is the app page over what the store holds now.
+func pageOf(t *testing.T, a *app, st *store.Store, theme string, timed bool, turns int) string {
+	t.Helper()
 	start := time.Now()
 	p, err := a.streetPayload(st)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if days > 1 {
-		t.Logf("streetPayload over %d turns: %v", len(events), time.Since(start))
+	if timed {
+		t.Logf("streetPayload over %d turns: %v", turns, time.Since(start))
 	}
 	js := func(v any) string {
 		b, err := json.Marshal(v)
@@ -102,7 +108,7 @@ func madeUp(t *testing.T, days int, theme string) (string, *app, *store.Store) {
 		"window.bmLimits=function(){return Promise.resolve(" + js(a.limitsPayload(st, time.Now())) + ");};" +
 		"window.bmLook=function(){return Promise.resolve({theme:'" + theme + "',glass:62,width:80,movement:false});};" +
 		"window.bmSaveLook=function(){return Promise.resolve();};</script>"
-	return strings.Replace(page, "<head>", "<head>"+stubs, 1), a, st
+	return strings.Replace(page, "<head>", "<head>"+stubs, 1)
 }
 
 // chrome opens page at size w x h and returns the document, or writes a shot.

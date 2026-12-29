@@ -231,12 +231,11 @@ code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px
 
   <h2>Live burn, last 30 minutes</h2>
   <div class="chartbox"><div class="chart-loading" id="ch_now_loading">Loading&hellip;</div><canvas id="ch_now"></canvas></div>
-  <!-- U1 (v0.3): the "no running sessions" notice lives here, one small
-       line under the chart, not a panel above it. -->
-  <div id="now_no_sessions" class="small hidden" style="margin:6px 0 0;color:var(--muted)"></div>
   </div>
 
   <div class="pane n-cards">
+  <!-- The "no running sessions" notice stands where the cards would be. -->
+  <div id="now_no_sessions" class="small hidden" style="color:var(--muted)"></div>
   <div class="grid now-cards" id="now_cards"><div class="skeleton-card">Loading sessions&hellip;</div></div>
   </div>
 
@@ -560,7 +559,7 @@ code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px
 <div id="street" class="pg hidden">
   <div class="col">
     <section class="g p col grow">
-      <div class="row nw"><span class="st work" id="st_sofar"></span></div>
+      <div class="row nw"><span class="st work hidden" id="st_sofar"></span></div>
       <h1 id="st_name">Loading&hellip;</h1>
       <div class="row nw" style="align-items:baseline"><span class="num" id="st_total"></span><span class="m" id="st_unit"></span></div>
       <p class="s m" id="st_price"></p>
@@ -666,7 +665,7 @@ var charts = {};
 // to live outside the function to survive from one 2-second poll to the
 // next, unlike every other chart on this page, which is still destroyed
 // and rebuilt on each renderAll().
-var nowChart = {datasetById:{}, colorBySession:{}, nextColorIdx:0, tokenMax:0, costMax:0, costDataset:null};
+var nowChart = {datasetById:{}, nextColorIdx:0, tokenMax:0, costMax:0, costDataset:null};
 
 // ---------- theme ----------
 function chartPalette(){
@@ -1744,56 +1743,12 @@ function sessionChartLabel(s){
 // (nowChartOnClick below), so nothing about a finding is lost, only its
 // separate marker layer on this chart.
 
-// VENDOR_COLOR_FAMILIES: one hue family per vendor, one shade per client
-// type inside it (the CLI/native surface darkest, a GUI surface lighter),
-// dark- and light-mode pairs so contrast holds in both. Claude reuses the
-// template's own warm token (--warn); Codex is green, Copilot blue, Hermes
-// violet, none of which had an existing token to reuse. Ruling (N2,
-// SESSION_LOG.md): 'codex-desktop' and 'copilot-vscode' are defined here
-// for when those surfaces ship. Copilot in VS Code has shipped (adapter
-// internal\adapter\copilotvsc sets agent 'copilot-vscode'); no adapter sets
-// 'codex-desktop' yet (Codex Desktop is scoped, not built), so that one
-// lighter shade stays unreachable until one does, not dead code left over
-// from a rewrite.
-var VENDOR_COLOR_FAMILIES = {
-  dark: {
-    'claude-code': '#E8A16B', 'cowork': '#F2C29B', 'cowork-cloud': '#F8DCC2',
-    'codex': '#3EDCB0', 'codex-desktop': '#82E8C8',
-    'copilot-cli': '#4DA3FF', 'copilot-vscode': '#8AC4FF',
-    'hermes': '#B18CFF'
-  },
-  light: {
-    'claude-code': '#B5651D', 'cowork': '#D98A3D', 'cowork-cloud': '#9A5518',
-    'codex': '#0E5C4E', 'codex-desktop': '#2F8F79',
-    'copilot-cli': '#1F5FAF', 'copilot-vscode': '#4A85D0',
-    'hermes': '#6647C2'
-  }
-};
-var DEFAULT_SESSION_COLOR = {dark:'#8A9CB5', light:'#4A5A70'};
-
-// shadeHex lightens (positive pct) or darkens (negative pct) a #rrggbb
-// colour by mixing it toward white or black, used to step two further
-// sessions of the same vendor/type apart from each other.
-function shadeHex(hex, pct){
-  var m = /^#([0-9a-f]{6})$/i.exec(hex);
-  if(!m) return hex;
-  var num = parseInt(m[1], 16);
-  var r = (num>>16)&255, g = (num>>8)&255, b = num&255;
-  var target = pct < 0 ? 0 : 255;
-  var p = Math.min(Math.abs(pct), 100)/100;
-  r = Math.round(r + (target-r)*p); g = Math.round(g + (target-g)*p); b = Math.round(b + (target-b)*p);
-  return '#' + [r,g,b].map(function(v){ return ('0'+v.toString(16)).slice(-2); }).join('');
-}
-
-// sessionSeriesColor picks agent's family shade for the current theme,
-// stepped lighter (dark mode) or darker (light mode) for the 2nd, 3rd, ...
-// concurrent session sharing that same agent value (occurrenceIndex,
-// 0-based).
-function sessionSeriesColor(agent, occurrenceIndex){
-  var mode = UI.theme === 'light' ? 'light' : 'dark';
-  var base = VENDOR_COLOR_FAMILIES[mode][agent] || DEFAULT_SESSION_COLOR[mode];
-  if(!occurrenceIndex) return base;
-  return shadeHex(base, mode === 'light' ? -occurrenceIndex*10 : occurrenceIndex*12);
+// stateColour is the chart colour of a state: work (runs now), done (past)
+// or idle. Colour means state only; a tool is told apart by its place in the
+// chart and its name in the legend and the tooltip.
+function stateColour(state){
+  var light = UI.theme === 'light';
+  return {work: light ? '#7A5200' : '#F5BC55', done: light ? '#1D55B8' : '#79AEFF', idle: light ? '#40516A' : '#A3B4CB'}[state];
 }
 
 // nowChartOnClick opens the I3 drawer for the largest turn (by total
@@ -1877,23 +1832,6 @@ function drawNowChart(chart, sessions, turns){
     var costPeak = 0;
     chart.forEach(function(b){ var c = (b.cost||0)*rate(); if(c > costPeak) costPeak = c; });
 
-    // A session that fell out of the window frees its colour slot first,
-    // so a newly-appearing session counts only currently-visible siblings
-    // of the same agent when picking its shade step.
-    Object.keys(nowChart.colorBySession).forEach(function(id){
-      if(sessionIds.indexOf(id) === -1) delete nowChart.colorBySession[id];
-    });
-    sessionIds.forEach(function(id){
-      if(!(id in nowChart.colorBySession)){
-        var s = byId[id];
-        var agent = s ? s.agent : '';
-        var used = Object.keys(nowChart.colorBySession).filter(function(oid){
-          return nowChart.colorBySession[oid].agent === agent;
-        }).length;
-        nowChart.colorBySession[id] = {agent: agent, color: sessionSeriesColor(agent, used)};
-      }
-    });
-
     // Decided (grill, question 12): grows instantly to a new peak, decays
     // 5% per poll once that peak has left the window, so the scale itself
     // never jumps, only the bars move (by the chart's own animation).
@@ -1917,7 +1855,7 @@ function drawNowChart(chart, sessions, turns){
       // fixed literal "recent session", still tells two such sessions
       // apart in the legend instead of showing as identical duplicates.
       var label = s ? sessionChartLabel(s) : id.slice(0, 8);
-      var color = nowChart.colorBySession[id].color;
+      var color = stateColour(s ? 'work' : 'idle');
       var ds = nowChart.datasetById[id];
       if(ds){
         ds.data = data; ds.classBreakdown = classBreakdown; ds.label = label;
@@ -2036,8 +1974,7 @@ function renderNow(snap){
   // note) always clears here.
   empty.classList.add('hidden');
   if(!snap || !snap.sessions || !snap.sessions.length){
-    // U1: the "no running sessions" notice is one small line under the
-    // chart, not a panel above it.
+    // The "no running sessions" notice fills the empty cards section.
     if(noSessions){
       noSessions.classList.remove('hidden');
       noSessions.textContent = 'No running sessions. Start Claude Code or Codex and this page fills within two seconds. Source: the live session trails on this computer.';
@@ -2498,14 +2435,6 @@ function renderHistTotals(totals){
     + '<div class="card sun"><div class="k">'+t('th_cost')+'</div><div class="v">'+costHtml+'</div></div>';
 }
 
-// historyVendorColor picks agent's fixed colour for the current theme, the
-// same VENDOR_COLOR_FAMILIES map the Now page's per-session chart uses, so a
-// vendor reads as the same colour everywhere in the app.
-function historyVendorColor(agent){
-  var mode = UI.theme === 'light' ? 'light' : 'dark';
-  return VENDOR_COLOR_FAMILIES[mode][agent] || DEFAULT_SESSION_COLOR[mode];
-}
-
 // drawHistoryChart stacks one bar segment per vendor (Task 2: "Burn per
 // period" used to draw a single bar with no vendor breakdown at all). Both
 // the token and cost toggles stack the same way, each row's ByVendor tokens/
@@ -2523,7 +2452,6 @@ function drawHistoryChart(rows, period, showCost){
     });
     agents.sort();
     var datasets = agents.map(function(agent){
-      var color = historyVendorColor(agent);
       return {
         label: AL[agent] || agent,
         data: rows.map(function(r){
@@ -2531,7 +2459,8 @@ function drawHistoryChart(rows, period, showCost){
           if(!va) return 0;
           return showCost ? +(((va.cost_usd||0))*rate()).toFixed(2) : va.tokens;
         }),
-        backgroundColor: color, borderRadius:2, stack:'burn'
+        // One colour, a line between the tools: the legend keeps their order.
+        backgroundColor: stateColour('done'), borderColor: P.card, borderWidth:{top:1}, stack:'burn'
       };
     });
     if(charts.history) charts.history.destroy();

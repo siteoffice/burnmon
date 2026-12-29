@@ -32,6 +32,11 @@ const (
 	standOutDays = 3
 )
 
+const (
+	noTurnsText  = "BurnMon has no turns of it."
+	cloudOffText = "The cloud pull is off, so later cloud sessions are not read."
+)
+
 // Lanes are the fixed tool lanes, in order.
 var Lanes = []string{"Claude Code", "Cowork", "Cowork (Cloud)", "Codex", "Copilot CLI", "Copilot (VS Code)", "Hermes"}
 
@@ -48,6 +53,8 @@ type Day struct {
 	Sessions       int                          `json:"sessions"`
 	Rule           int                          `json:"rule"`
 	Why            string                       `json:"why"`
+	// NotRead names the lanes BurnMon did not read on this day, with why.
+	NotRead map[string]string `json:"not_read,omitempty"`
 }
 
 // Payload is bmStreet's return value. Days is oldest first.
@@ -55,6 +62,9 @@ type Payload struct {
 	Days []Day `json:"days"`
 	// StandOut names the days where rule 2, 3 or 4 fits, highest total first.
 	StandOut []string `json:"stand_out"`
+	// Missing names the lanes without any stored turn, with why: their zeros
+	// have no source.
+	Missing map[string]string `json:"missing,omitempty"`
 }
 
 // facts is what the rules read about one day. A helper counts in the session
@@ -98,12 +108,18 @@ func Build(events []schema.Event, cfg *pricing.Config, now time.Time) Payload {
 	var first time.Time
 	byDay := map[string]*facts{}
 	titles := map[string]string{} // by the session's own id, over all days
+	stored := map[string]bool{}   // lanes with a turn
+	lastCloud := ""               // day of the newest cloud turn
 	for _, e := range events {
 		if e.Model == "" && e.Input == 0 && e.Output == 0 {
 			continue // a tool-only event is not a turn
 		}
 		if first.IsZero() || e.At.Before(first) {
 			first = e.At
+		}
+		stored[history.AgentLabel[e.Agent]] = true
+		if e.Agent == "cowork-cloud" {
+			lastCloud = max(lastCloud, dayKey(e.At))
 		}
 		if e.ParentID == "" && e.Title != "" && titles[sessionKey(e)] == "" {
 			titles[sessionKey(e)] = e.Title
@@ -141,13 +157,22 @@ func Build(events []schema.Event, cfg *pricing.Config, now time.Time) Payload {
 		rows[r.Key] = r
 	}
 
-	p := Payload{Days: make([]Day, 0, DayCount), StandOut: []string{}}
+	p := Payload{Days: make([]Day, 0, DayCount), StandOut: []string{}, Missing: map[string]string{}}
+	for _, l := range Lanes {
+		if !stored[l] {
+			p.Missing[l] = noTurnsText
+		}
+	}
 	for d := from; !d.After(today); d = d.AddDate(0, 0, 1) {
 		key := dayKey(d)
 		day := Day{Day: key, Today: d.Equal(today), Measured: !first.IsZero() && key >= dayKey(first)}
 		if r, ok := rows[key]; ok {
 			day.Tokens, day.CostUSD, day.UnpricedTokens = r.Tokens, r.CostUSD, r.UnpricedTokens
 			day.Tools = lanes(r)
+		}
+		// With the cloud pull off, nothing after the newest cloud turn is read.
+		if (cfg == nil || !cfg.CloudPull) && lastCloud != "" && key > lastCloud {
+			day.NotRead = map[string]string{history.AgentLabel["cowork-cloud"]: cloudOffText}
 		}
 		f := byDay[key]
 		if f != nil {

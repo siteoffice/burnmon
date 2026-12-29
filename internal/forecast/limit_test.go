@@ -48,3 +48,11 @@ func TestLimitEndAfterTheWindowIsUnknown(t *testing.T) {
 		t.Errorf("reset passed: %+v", got)
 	}
 }
+
+func TestLimitEndMomentThatIsOver(t *testing.T) {
+	// 90 percent after 100 hours: empty after 111 hours. Asked at hour 120.
+	got := LimitEnd(reading(90, 100*time.Hour), WeekWindow, limitStart.Add(120*time.Hour))
+	if got.State != "passed" || got.EmptyAt >= limitStart.Add(120*time.Hour).Unix() {
+		t.Errorf("an old reading: %+v", got)
+	}
+}

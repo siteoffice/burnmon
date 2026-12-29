@@ -33,6 +33,13 @@ function lanes(){
   return other ? LANES.concat('Other') : LANES;
 }
 function tokensOf(d, lane){ return d.tools && d.tools[lane] ? d.tools[lane].tokens : 0; }
+// Why a lane of day d has no number, or '' when its number is measured.
+function notRead(d, lane){
+  if(data.missing && data.missing[lane]) return data.missing[lane];
+  return (d.not_read && d.not_read[lane]) || '';
+}
+// Rule 1: the store holds no turn of this day.
+function empty(d){ return d.measured && d.rule === 1; }
 
 // ---------- the chosen day ----------
 function select(i, keep){
@@ -49,11 +56,13 @@ function renderDay(){
   var d = data.days[sel];
   $('st_name').textContent = dayName(d);
   $('st_sofar').textContent = d.today ? 'so far' : '';
-  $('st_total').textContent = d.measured ? tok(d.tokens) : 'Not measured';
-  $('st_total').title = d.measured ? d.tokens.toLocaleString('en-US') + ' tokens' : '';
-  $('st_unit').textContent = d.measured ? 'tokens' : '';
+  $('st_sofar').classList.toggle('hidden', !d.today);
+  var counted = d.measured && !empty(d);
+  $('st_total').textContent = counted ? tok(d.tokens) : d.measured ? 'No turns stored' : 'Not measured';
+  $('st_total').title = counted ? d.tokens.toLocaleString('en-US') + ' tokens' : '';
+  $('st_unit').textContent = counted ? 'tokens' : '';
   var price = '';
-  if(d.measured && d.tokens){
+  if(counted && d.tokens){
     price = d.cost_usd == null ? 'Tokens only: no price for this day.'
       : bmPage.money(d.cost_usd) + ' at the API list price, not your bill.';
     if(d.unpriced_tokens) price += ' ' + tok(d.unpriced_tokens) + ' tokens have no price.';
@@ -62,11 +71,16 @@ function renderDay(){
   $('st_price').title = bmPage.rateText();
   var max = 1;
   lanes().forEach(function(l){ max = Math.max(max, tokensOf(d, l)); });
-  $('st_tools').innerHTML = !d.measured ? '' : lanes().map(function(l){
-    var n = tokensOf(d, l);
+  var reasons = [];
+  $('st_tools').innerHTML = !counted ? '' : lanes().map(function(l){
+    var n = tokensOf(d, l), why = n ? '' : notRead(d, l);
+    if(why){
+      if(reasons.indexOf(why) < 0) reasons.push(why);
+      return '<div class="tr s"><span class="cut" title="'+esc(l)+'">'+esc(l)+'</span><span class="m r" title="'+esc(why)+'">not measured</span></div>';
+    }
     return '<div class="tr s"><span class="cut" title="'+esc(l)+'">'+esc(l)+'</span><span class="mono r" title="'+n.toLocaleString('en-US')+' tokens">'+tok(n)+'</span>' +
       '<span class="bar"><i class="'+(d.today ? 'work' : 'done')+'" style="width:'+(n/max*100).toFixed(1)+'%"></i></span></div>';
-  }).join('');
+  }).join('') + reasons.map(function(r){ return '<p class="xs m">Not measured: '+esc(r)+'</p>'; }).join('');
   $('st_why').textContent = d.why;
   $('st_why').title = d.why;
   var old = (Date.now() - date(d.day)) > 30*864e5;
@@ -76,6 +90,7 @@ function renderDay(){
 // The hover text of one day in the strip.
 function amount(d){
   if(!d.measured) return 'not measured';
+  if(empty(d)) return 'no turns stored';
   return tok(d.tokens) + ' tokens';
 }
 
@@ -83,7 +98,7 @@ function renderStrip(){
   var max = 1;
   data.days.forEach(function(d){ max = Math.max(max, d.tokens); });
   $('st_days').innerHTML = data.days.map(function(d, i){
-    return '<i class="'+(i === sel ? 'on' : d.today ? 'today' : '')+'" style="height:'+(d.tokens/max*100).toFixed(1)+'%" title="' +
+    return '<i class="'+(i === sel ? 'on' : d.today ? 'today' : '')+(d.measured ? '' : ' nm')+'" style="height:'+(d.tokens/max*100).toFixed(1)+'%" title="' +
       esc(dayName(d) + ', ' + amount(d)) + '"></i>';
   }).join('');
   var s = $('st_days'), d = data.days[sel];
@@ -126,8 +141,15 @@ function headline(r){
   if(e.state === 'unused') return {head:'Nothing used yet', sub:'It resets ' + when(r.resets_at) + '.'};
   return {head:'Not measured', sub:'The last reading is too old to use.'};
 }
+// A moment that is over is not told as one that still comes.
+function over(r){
+  var e = r.end;
+  if(e.state === 'passed') return {head:'May be empty now', sub:'At the pace of the last reading it ran out ' + when(e.empty_at) + '. Use Claude Code for a new reading.'};
+  if(e.state === 'empty' && e.empty_at*1000 <= Date.now()) return {head:'Empty', sub:'It was full at the last reading. It resets ' + when(r.resets_at) + '.'};
+  return null;
+}
 function card(prefix, r, reason, pace){
-  var h = r ? headline(r) : {head:'Not measured', sub:reason.replace(/^Not measured\. /, '')};
+  var h = r ? over(r) || headline(r) : {head:'Not measured', sub:reason.replace(/^Not measured\. /, '')};
   $(prefix+'_head').textContent = h.head;
   $(prefix+'_sub').textContent = h.sub;
   $(prefix+'_bar').classList.toggle('hidden', !r);
@@ -148,7 +170,7 @@ function graph(r){
   var out = [0,50,100].map(function(p){ return line(40, y(p), W-12, y(p), 'stroke="var(--line)"') + text(34, y(p)+4, (100-p)+'%', 'end'); });
   out.push(line(x(t0), y(0), x(t1), y(100), 'stroke="var(--mut)" stroke-dasharray="2 5"'));
   out.push(line(x(t0), y(0), x(read), y(r.pct), 'stroke="var(--work)" stroke-width="3"'));
-  if(r.end.state === 'empty') out.push(line(x(read), y(r.pct), x(r.end.empty_at), y(100), 'stroke="var(--need)" stroke-width="3" stroke-dasharray="8 6"'));
+  if(r.end.state === 'empty' || r.end.state === 'passed') out.push(line(x(read), y(r.pct), x(r.end.empty_at), y(100), 'stroke="var(--need)" stroke-width="3" stroke-dasharray="8 6"'));
   if(r.end.state === 'lasts') out.push(line(x(read), y(r.pct), x(t1), y(100 - r.end.left_pct), 'stroke="var(--acc)" stroke-width="3" stroke-dasharray="8 6"'));
   out.push(text(x(t0), H-6, when(t0).split(',')[0], 'start') + text(x(t1), H-6, 'reset', 'end'));
   svg.innerHTML = out.join('');
@@ -216,11 +238,19 @@ function make3D(){
     }).filter(Boolean);
     o.dirty = 60;
   }
+  var half = function(){ return (lanes().length - 1) / 2 * WIDE + .45; };
   o.frame = function(){
     var z = o.C.position.z + (camZ + 19 - o.C.position.z) * .12;
-    // The open middle lies right of the window centre: move the camera left by that much.
-    var mid = $('st_mid').getBoundingClientRect();
-    var shift = ((mid.left + mid.right) / 2 - innerWidth / 2) / (innerWidth || 1) * 15 * o.C.aspect;
+    // The lanes fit in the open middle: zoom out when it is narrow, and move
+    // the camera so the middle of the street is the middle of that room.
+    var mid = $('st_mid').getBoundingClientRect(), shift = 0;
+    if(data && mid.width){
+      var depth = (121 + 31 * (z - camZ - .4)) / Math.hypot(11, 31);
+      var px = (cv.clientHeight || 1) / 2 / Math.tan(o.C.fov * Math.PI / 360);
+      o.C.zoom = Math.min(1, (mid.width - 16) * depth / (2 * half() * px));
+      o.C.updateProjectionMatrix();
+      shift = ((mid.left + mid.right) / 2 - (cv.clientWidth || 1) / 2) * depth / (px * o.C.zoom);
+    }
     o.C.position.set(-shift, 11, z);
     o.C.lookAt(-shift, 0, z - 31);
   };
@@ -228,10 +258,23 @@ function make3D(){
     var top = 1;
     if(!data || sel < 0) return;
     lanes().forEach(function(l){ data.days.forEach(function(d){ top = Math.max(top, tokensOf(d, l)); }); });
+    var mid = $('st_mid').getBoundingClientRect(), placed = [];
+    $('st_lbs').setAttribute('data-span', [-half(), half()].map(function(x){ return Math.round(o.proj(x, 0, camZ + .4)[0]); }).join(','));
+    // A name stays in the open middle and moves up past a name it would cover.
+    // With no room left it is hidden; the list on the left has every tool.
     labels.forEach(function(b){
       var p = o.proj(b.x, Math.max(.08, b.n/top*7) + .6, camZ);
-      b.el.style.visibility = p[2] ? 'visible' : 'hidden';
-      b.el.style.transform = 'translate(-50%,-100%) translate('+p[0]+'px,'+p[1]+'px)';
+      var w = b.el.offsetWidth, h = b.el.offsetHeight;
+      var x = Math.max(mid.left + w/2, Math.min(mid.right - w/2, p[0]));
+      var y = Math.max(mid.top + h, Math.min(mid.bottom, p[1])), hit;
+      do{
+        hit = placed.filter(function(q){ return Math.abs(q.x - x) < (q.w + w)/2 + 2 && y - h < q.y + 2 && q.y - q.h < y + 2; })[0];
+        if(hit) y = hit.y - hit.h - 3;
+      } while(hit);
+      var fits = p[2] && w <= mid.width && y - h >= mid.top;
+      if(fits) placed.push({x:x, y:y, w:w, h:h});
+      b.el.style.visibility = fits ? 'visible' : 'hidden';
+      b.el.style.transform = 'translate(-50%,-100%) translate('+x+'px,'+y+'px)';
     });
   };
   o.C.position.set(0, 11, 19);
@@ -267,7 +310,14 @@ window.__bmStreetResolve = function(id, payload){
   if(!pending[id]) return;
   delete pending[id];
   if(!payload || payload.error){
-    $('st_why').textContent = 'BurnMon could not read its store: ' + (payload ? payload.error : 'no answer');
+    var fault = 'BurnMon could not read its store: ' + (payload ? payload.error : 'no answer');
+    $('st_why').textContent = fault;
+    if(!data){
+      $('st_name').textContent = 'No data';
+      $('st_total').textContent = 'Not measured';
+      $('st_sofar').classList.add('hidden');
+      $('st_stand').innerHTML = '<p class="s m">'+esc(fault)+'</p>';
+    }
     return;
   }
   data = payload;
@@ -283,7 +333,11 @@ function ask(){
   window.bmStreet(id);
   if(typeof window.bmLimits === 'function') Promise.resolve(window.bmLimits()).then(function(l){
     limits = l; renderLimits();
-  }).catch(function(e){ console.error('bmLimits', e); });
+  }).catch(function(e){
+    var fault = 'Not measured. BurnMon could not read the limits: ' + (e && e.message ? e.message : e);
+    limits = {week_reason:fault, five_hour_reason:fault, tools:[{tool:'Other tools', text:fault}]};
+    renderLimits();
+  });
 }
 
 window.onShowPage = function(id){

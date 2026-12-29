@@ -26,13 +26,14 @@ const (
 	LimitUnused  = "unused"  // nothing used yet
 	LimitEmpty   = "empty"   // empty before the reset
 	LimitLasts   = "lasts"   // lasts until the reset
+	LimitPassed  = "passed"  // at the pace of the reading it is empty by now
 )
 
 // LimitResult is what LimitEnd says about one window.
 type LimitResult struct {
 	State   string  `json:"state"`
 	Start   int64   `json:"start,omitempty"`    // unix, reset minus the window
-	EmptyAt int64   `json:"empty_at,omitempty"` // unix, set for LimitEmpty
+	EmptyAt int64   `json:"empty_at,omitempty"` // unix, set for LimitEmpty and LimitPassed
 	LeftPct float64 `json:"left_pct,omitempty"` // left at the reset, set for LimitLasts
 }
 
@@ -58,6 +59,9 @@ func LimitEnd(l meter.Limit, w Window, now time.Time) LimitResult {
 			r.State, r.EmptyAt = LimitEmpty, read.Unix()
 		case full < w.Len:
 			r.State, r.EmptyAt = LimitEmpty, start.Add(full).Unix()
+			if r.EmptyAt <= now.Unix() {
+				r.State = LimitPassed
+			}
 		default:
 			r.State, r.LeftPct = LimitLasts, 100-l.Pct*float64(w.Len)/float64(elapsed)
 		}

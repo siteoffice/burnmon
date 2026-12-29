@@ -184,3 +184,20 @@ func FullDays(days, sessions, turns int) []schema.Event {
 	}
 	return out
 }
+
+// A lane without a source is named with why, so the page shows no zero for it.
+func TestBuildNamesLanesWithoutASource(t *testing.T) {
+	now := time.Date(2026, 6, 30, 15, 0, 0, 0, time.Local)
+	at := func(agent string, days int) schema.Event {
+		return schema.Event{Vendor: "anthropic", Agent: agent, SessionID: agent, RequestID: "1",
+			At: now.AddDate(0, 0, -days), Model: "claude-sonnet-4-5", Input: 10}
+	}
+	p := Build([]schema.Event{at("claude-code", 0), at("cowork-cloud", 3)}, &pricing.Config{}, now)
+	if p.Missing["Codex"] == "" || p.Missing["Claude Code"] != "" || p.Missing["Cowork (Cloud)"] != "" {
+		t.Errorf("missing: %v", p.Missing)
+	}
+	today, old := p.Days[DayCount-1], p.Days[DayCount-4]
+	if today.NotRead["Cowork (Cloud)"] == "" || old.NotRead != nil {
+		t.Errorf("cloud pull off: today %v, the day of its newest turn %v", today.NotRead, old.NotRead)
+	}
+}
