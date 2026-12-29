@@ -157,8 +157,7 @@ func glassTestPage(t *testing.T, o glassOpts) string {
 		t.Fatal(err)
 	}
 	stub := "window.bdevSections=function(){return Promise.resolve(" + string(sec) + ")};" +
-		"window.__fixtureSnap=" + string(snap) + ";window.bdevSnapshotNow=function(){return Promise.resolve(window.__fixtureSnap)};" +
-		"window.bdevApps=function(){return {'90days':{ok:true},terminals:{ok:false,reason:'made-up reason'}}};"
+		"window.__fixtureSnap=" + string(snap) + ";window.bdevSnapshotNow=function(){return Promise.resolve(window.__fixtureSnap)};"
 	// The control bindings only count: a press must show the preview and run nothing.
 	stub += "window.__runs=0;window.bdevControlPreview=function(){return Promise.resolve({token:'t',command:'made-up stop command',label:'demo',expires_in_ms:5000})};" +
 		"window.bdevControlRun=function(){window.__runs++;return Promise.resolve({exit_code:0})};"

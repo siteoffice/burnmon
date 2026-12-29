@@ -506,11 +506,11 @@ const cliRebuildNotice = `<b>This page is rebuilt every time you run the burnmon
 // current than the WSL half of the numbers actually is.
 func appRebuildNotice(interval, wslInterval time.Duration, wslDistros []string) string {
 	if len(wslDistros) == 0 {
-		return fmt.Sprintf(`<b>This window keeps itself current.</b> It opens straight to your last snapshot and quietly catches up in the background within moments. It also re-reads your session transcripts every %d minutes while open, whenever you press Refresh now (top right), and right after you save changes in Settings (the gear icon).`,
+		return fmt.Sprintf(`<b>This window keeps itself current.</b> It opens straight to your last snapshot and quietly catches up in the background within moments. It also re-reads your session transcripts every %d minutes while open, whenever you press Refresh now (bottom line), and right after you save changes in Settings (last in the menu).`,
 			int(interval/time.Minute))
 	}
 	names := strings.Join(wslDistros, ", ")
-	return fmt.Sprintf(`<b>This window keeps itself current.</b> It opens straight to your last snapshot and quietly catches up in the background within moments. Windows transcripts are re-read every %d minutes while open. WSL transcripts (%s) are re-read every %s, because reading Linux files from Windows is slow. Refresh now (top right) and saving Settings re-read everything, WSL included.`,
+	return fmt.Sprintf(`<b>This window keeps itself current.</b> It opens straight to your last snapshot and quietly catches up in the background within moments. Windows transcripts are re-read every %d minutes while open. WSL transcripts (%s) are re-read every %s, because reading Linux files from Windows is slow. Refresh now (bottom line) and saving Settings re-read everything, WSL included.`,
 		int(interval/time.Minute), names, formatHours(wslInterval))
 }
 
@@ -548,7 +548,6 @@ func (a *app) stampAreaHTML() string {
 	return `<div style="display:flex;align-items:center;gap:12px">
  <span style="color:var(--sun);font-size:.8rem;white-space:nowrap">v` + version + `</span><span id="cc_wsl">` + a.wslStampHTML() + `</span>
  <span id="cc_progress" style="display:none;color:var(--muted);font-size:.8rem;white-space:nowrap"></span>
- <button id="cc_settings_btn" class="act ghost" type="button" title="Subscription settings" style="padding:6px 10px;white-space:nowrap">&#9881;</button>
  <button id="cc_btn" class="act" type="button" style="padding:6px 12px;white-space:nowrap">Refresh now</button>
  ` + stampAnchor + `
 </div>`
@@ -625,8 +624,7 @@ const appChromeScript = `
       }
       btn.disabled = false;
       btn.textContent = 'Refresh now';
-      var save = document.getElementById('cc_s_save');
-      if(save){ save.disabled = false; save.textContent = 'Save'; }
+      if(window.bmFrame){ bmFrame.say(''); bmFrame.refresh(); }
       document.body.style.opacity = '';
     }).catch(function(e){ window.ccRefreshFailed(e && e.message ? e.message : e); });
   };
@@ -699,18 +697,11 @@ func (a *app) settingsModalHTML() string {
 	f := func(v float64) string { return fmt.Sprintf("%v", v) }
 	n := func(v int) string { return fmt.Sprintf("%d", v) }
 
+	saved := `<p class="small">Saved to ` + escapeAttr(a.cfgPath) + `.</p>`
+	// The page moves these tabs into the settings panel of the shared frame.
 	return `
-<div id="cc_settings_overlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:1000;align-items:center;justify-content:center;font-family:'Inter','Segoe UI',sans-serif">
- <div style="background:#1f2733;color:#eee;border-radius:10px;padding:22px 26px;width:480px;max-height:86vh;overflow:auto;box-shadow:0 12px 40px rgba(0,0,0,.5)">
-  <h3 style="margin:0 0 4px;font-size:16px">Settings</h3>
-  <p style="margin:0 0 16px;color:#9fb4bd;font-size:12px">Saved to ` + escapeAttr(a.cfgPath) + `.</p>
-  <div id="cc_settings_error" style="display:none;margin-bottom:12px;color:#ff8a65;font-size:12px"></div>
-  <style>
-   #cc_settings_overlay label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#c8d4d9}
-   #cc_settings_overlay input,#cc_settings_overlay select{background:#111a24;border:1px solid var(--pine-40);border-radius:6px;color:#fff;padding:6px 8px;font-size:13px}
-   #cc_settings_overlay .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px}
-  </style>
-  <div data-tab="sub">
+<div id="bm_settings_src" style="display:none">
+  <div data-tab="sub">` + saved + `
   <div class="grid">
    <label>Your seat
     <select id="cc_s_yourSeat">
@@ -740,21 +731,13 @@ func (a *app) settingsModalHTML() string {
    </div>
   </details>
   </div>
-  <div data-tab="src">` + a.cloudPullBlockHTML() + claudeLoginsBlockHTML + `</div>
+  <div data-tab="src">` + saved + a.cloudPullBlockHTML() + claudeLoginsBlockHTML + `</div>
   <div data-tab="hist">` + a.historyBlockHTML() + `</div>
-  <div id="cc_s_foot" style="display:flex;justify-content:flex-end;gap:10px;margin-top:20px">
-   <button id="cc_s_cancel" style="padding:6px 14px;border:1px solid var(--pine-40);border-radius:6px;background:transparent;color:#fff;font:13px 'Inter','Segoe UI',sans-serif;cursor:pointer">Discard</button>
-   <button id="cc_s_save" style="padding:6px 14px;border:1px solid #FFDD32;border-radius:6px;background:transparent;color:#FFDD32;font:13px 'Inter','Segoe UI',sans-serif;cursor:pointer">Save</button>
-  </div>
- </div>
 </div>
 <script>
 (function(){
-  var btn = document.getElementById('cc_settings_btn');
-  var overlay = document.getElementById('cc_settings_overlay');
-  if(!btn || !overlay) return;
-  var errEl = document.getElementById('cc_settings_error');
-  var saveBtn = document.getElementById('cc_s_save');
+  if(!document.getElementById('bm_settings_src')) return;
+  function say(text, bad){ if(window.bmFrame) bmFrame.say(text, bad); }
 
   // Further Claude logins. Add and Remove save at once, apart from Save below.
   var logins = document.getElementById('cc_logins');
@@ -782,27 +765,15 @@ func (a *app) settingsModalHTML() string {
   }
   var loginAdd = document.getElementById('cc_login_add');
   if(loginAdd) loginAdd.onclick = function(){ loginCall('add', loginBox.value); };
-  btn.onclick = function(){ if(errEl) errEl.style.display='none'; overlay.style.display='flex'; loginCall('list', ''); };
-  var cancelBtn = document.getElementById('cc_s_cancel');
-  // Cancel puts every field back, or a cancelled value would still be shown and
-  // go along with the next Save.
-  var fields = function(){ return Array.prototype.slice.call(overlay.querySelectorAll('input, select option')); };
-  if(cancelBtn) cancelBtn.onclick = function(){
-    fields().forEach(function(f){
-      if(f.tagName === 'OPTION') f.selected = f.defaultSelected;
-      else if(f.type === 'checkbox') f.checked = f.defaultChecked;
-      else f.value = f.defaultValue;
-    });
-    overlay.style.display='none';
-  };
+  // The settings that Save writes; the logins and the history act at once.
+  var fields = function(){ return Array.prototype.slice.call(document.querySelectorAll('[data-tab="sub"] input, [data-tab="sub"] select option, #cc_s_cloudPull')); };
 
   window.ccSettingsRebuildFailed = function(msg){
     document.body.style.opacity = '';
-    if(saveBtn){ saveBtn.disabled = false; saveBtn.textContent = 'Save'; }
-    if(errEl){ errEl.textContent = msg || 'Rebuild failed after saving; your numbers were kept, try Refresh now.'; errEl.style.display = 'block'; }
+    say(msg || 'Rebuild failed after saving; your numbers were kept, try Refresh now.', true);
   };
 
-  if(saveBtn) saveBtn.onclick = function(){
+  function save(){
     var num = function(id){ var v = parseFloat(document.getElementById(id).value); return isNaN(v) ? 0 : v; };
     var int = function(id){ var v = parseInt(document.getElementById(id).value, 10); return isNaN(v) ? 0 : v; };
     var cloudBox = document.getElementById('cc_s_cloudPull');
@@ -824,23 +795,30 @@ func (a *app) settingsModalHTML() string {
       window: document.getElementById('cc_s_window').value,
       cloudPull: cloudBox.checked !== cloudBox.defaultChecked ? cloudBox.checked : null
     };
-    saveBtn.disabled = true;
-    saveBtn.textContent = 'Saving…';
-    if(errEl) errEl.style.display = 'none';
-    window.ccSaveSettings(payload).then(function(){
+    return window.ccSaveSettings(payload).then(function(){
       // The page stays when the rebuild fails: the saved values are the new defaults.
       fields().forEach(function(f){
         if(f.tagName === 'OPTION') f.defaultSelected = f.selected;
         else if(f.type === 'checkbox') f.defaultChecked = f.checked;
         else f.defaultValue = f.value;
       });
-      saveBtn.textContent = 'Rebuilding…';
+      say('Saved. Rebuilding…');
       document.body.style.opacity = '.6';
-    }).catch(function(err){
-      saveBtn.disabled = false;
-      saveBtn.textContent = 'Save';
-      if(errEl){ errEl.textContent = String(err); errEl.style.display = 'block'; }
     });
+  }
+
+  // What the settings panel of the frame asks of these tabs.
+  window.bmSettings = {
+    open: function(){ loginCall('list', ''); },
+    draft: function(){ return fields().some(function(f){
+      if(f.tagName === 'OPTION') return f.selected !== f.defaultSelected;
+      return f.type === 'checkbox' ? f.checked !== f.defaultChecked : f.value !== f.defaultValue; }); },
+    save: save,
+    discard: function(){ fields().forEach(function(f){
+      if(f.tagName === 'OPTION') f.selected = f.defaultSelected;
+      else if(f.type === 'checkbox') f.checked = f.defaultChecked;
+      else f.value = f.defaultValue;
+    }); }
   };
 })();
 </script>`

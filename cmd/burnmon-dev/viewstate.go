@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 
 	"burnmon/internal/fsutil"
 )
@@ -22,6 +23,42 @@ type viewState struct {
 	UITheme   string `json:"ui_theme"`
 	Look      string `json:"look"`
 	SceneView string `json:"scene_view"`
+	Tabs      string `json:"tabs"`
+}
+
+// glassTabs are the panel tabs of Glass that the settings can hide and order.
+var glassTabs = []string{"now", "waits", "burn", "tools", "activity", "turns", "programs", "todo"}
+
+// tabsOK reports whether v is a list like "waits,-now": the order of the tabs,
+// with "-" before a tab that is off, each tab once at most.
+func tabsOK(v string) bool {
+	seen := map[string]bool{}
+	for _, part := range strings.Split(v, ",") {
+		id := strings.TrimPrefix(part, "-")
+		if !slices.Contains(glassTabs, id) || seen[id] {
+			return false
+		}
+		seen[id] = true
+	}
+	return true
+}
+
+// loadTabs returns the saved list, or "" for the default.
+func loadTabs(dataDir string) string {
+	if v := loadView(dataDir).Tabs; tabsOK(v) {
+		return v
+	}
+	return ""
+}
+
+func saveTabs(dataDir, v string) error {
+	if !tabsOK(v) {
+		return fmt.Errorf("tabs %q is not a list of %v", v, glassTabs)
+	}
+	return fsutil.UpdateJSON(viewStatePath(dataDir), fsutil.Options{}, func(m map[string]json.RawMessage, _ bool) error {
+		m["tabs"] = json.RawMessage(strconv.Quote(v))
+		return nil
+	})
 }
 
 // The words each key takes; the first is the default.

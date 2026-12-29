@@ -3,12 +3,24 @@
 package main
 
 import (
+	"log"
+
 	webview "github.com/webview/webview_go"
 
 	"burnmon/internal/winbind"
 )
 
 var _ winbind.Window = webview.WebView(nil)
+
+// bindFullscreen: the macOS window has no full screen call. A false answer
+// makes the page use the browser's own.
+func bindFullscreen(w winbind.Window) {
+	for _, name := range []string{"bmToggleFullscreen", "bmExitFullscreen"} {
+		if err := w.Bind(name, func() bool { return false }); err != nil {
+			log.Println("could not bind "+name+":", err)
+		}
+	}
+}
 
 // newAppWindow opens the native WKWebView window. dataDir is unused on macOS.
 func newAppWindow(dataDir string) winbind.Window {

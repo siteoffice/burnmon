@@ -10,7 +10,7 @@ import (
 
 func TestAppBindingNamesCoverPage(t *testing.T) {
 	var all strings.Builder
-	for _, f := range []string{"../../internal/report/template.html", "app.go", "history_admin.go"} {
+	for _, f := range []string{"../../internal/report/template.html", "../../internal/report/frameboot.js", "app.go", "history_admin.go"} {
 		b, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)
@@ -25,8 +25,8 @@ func TestAppBindingNamesCoverPage(t *testing.T) {
 		}
 		known[n] = true
 	}
-	if len(appBindingNames) != 16 {
-		t.Errorf("len(appBindingNames) = %d, want 15", len(appBindingNames))
+	if len(appBindingNames) != 18 {
+		t.Errorf("len(appBindingNames) = %d, want 18", len(appBindingNames))
 	}
 	for _, c := range winbind.PageCalls(all.String(), "cc", "bm") {
 		if !known[c] {

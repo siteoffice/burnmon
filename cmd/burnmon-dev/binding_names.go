@@ -40,8 +40,7 @@ var devBindingNames = []string{
 	"bdevSetLook",
 	"bdevSetSceneView",
 	"bdevLookAssets",
-	"bdevApps",
-	"bdevOpenApp",
+	"bdevSetTabs",
 	"bdevLook",
 	"bdevSaveLook",
 }

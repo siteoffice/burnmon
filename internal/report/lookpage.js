@@ -24,18 +24,16 @@ function apply(){
   kit.style.setProperty('--ga', String(ZLook.alpha(look.glass)));
   kit.style.setProperty('--glass', String(ZLook.alpha(look.glass)));
   kit.style.setProperty('--pw', look.width + 'vw');
-  menu();
+  // The width can change the menu to icons only.
+  window.dispatchEvent(new Event('zf-size'));
   B.movement = look.movement; B.theme = eff;
   if(window.bmPage && bmPage.theme() !== eff) bmPage.setTheme(eff);
   $('btn_theme').textContent = NAMES[name];
   B.listeners.forEach(function(f){ f(); });
 }
 
-// A frame of 1000 px or less has a menu of icons only.
-function menu(){ $('rail').classList.toggle('sm', innerWidth <= 1000 || innerWidth * look.width / 100 <= 1000); }
-window.addEventListener('resize', menu);
-
-function say(text){ if($('look_msg')) $('look_msg').textContent = text; }
+// The state line of the settings panel says why a save failed.
+function say(text){ if(window.bmFrame) bmFrame.say(text, !!text); }
 
 var saving = 0;
 function save(){
@@ -79,69 +77,47 @@ $('btn_theme').addEventListener('click', function(){
 });
 light.addEventListener('change', apply);
 
-function lookTab(){
-  var overlay = $('cc_settings_overlay');
-  if(!overlay) return;
-  var box = overlay.firstElementChild;
-  var TABS = {sub:'Subscription', src:'Sources', hist:'History', look:'Look'};
-  var tabs = document.createElement('div');
-  tabs.id = 'cc_looktabs';
-  tabs.innerHTML = Object.keys(TABS).map(function(k){
-    return '<button type="button" id="cc_tab_'+k+'">'+TABS[k]+'</button>'; }).join('');
+// The tabs of the settings panel, Look first. The app's own tabs come from the
+// page part that the app adds (bm_settings_src); the CLI report has none.
+function settingsTabs(){
+  var src = $('bm_settings_src');
+  if(!src || !window.bmFrame) return;
+  var app = window.bmSettings || {};
   var panel = document.createElement('div');
   panel.id = 'cc_look';
-  panel.style.display = 'none';
   panel.innerHTML =
     '<label>Theme<select id="look_theme">' + THEMES.map(function(t){ return '<option value="'+t+'">'+NAMES[t]+'</option>'; }).join('') + '</select></label>' +
     '<label>Glass, 100 is solid<input id="look_glass" type="range" min="52" max="100" step="1"></label>' +
     '<label>Width<select id="look_width"><option value="60">60 percent</option><option value="80">80 percent</option><option value="100">100 percent</option></select></label>' +
     '<label>Movement<select id="look_movement"><option value="on">On</option><option value="off">Off</option></select></label>' +
-    '<button type="button" id="look_save">Save</button> <button type="button" id="look_discard">Discard</button>' +
-    '<div id="look_msg" class="small" role="status" style="margin-top:8px"></div>' +
     '<div class="small" style="margin-top:8px">Saved to look.json in the BurnMon data folder. Street keeps a glass of 62 or more, so its text stays readable.</div>';
-  box.insertBefore(tabs, $('cc_settings_error') || box.firstChild);
-  box.appendChild(panel);
-  function pick(tab){
-    var isLook = tab === 'look';
-    box.querySelectorAll('[data-tab]').forEach(function(el){ el.style.display = el.getAttribute('data-tab') === tab ? '' : 'none'; });
-    var foot = $('cc_s_foot');
-    if(foot) foot.style.display = isLook ? 'none' : 'flex';
-    panel.style.display = isLook ? 'block' : 'none';
-    // The path under the title is that of burnmon.json; Look has its own file.
-    var path = box.querySelector('h3 + p');
-    if(path) path.style.display = isLook ? 'none' : '';
-    Object.keys(TABS).forEach(function(k){ $('cc_tab_'+k).setAttribute('aria-pressed', String(k === tab)); });
-    if(isLook) fill(); else discard();
-  }
-  function discard(){ look = Object.assign({}, saved); apply(); }
-  panel.addEventListener('input', function(){
+  function read(){
     look = {theme:$('look_theme').value, glass:+$('look_glass').value, width:+$('look_width').value,
       movement:$('look_movement').value === 'on'};
     apply();
+  }
+  panel.addEventListener('input', read);
+  panel.addEventListener('change', read);
+  var appFoot = {saveId:'cc_s_save', discardId:'cc_s_cancel'};
+  var tabs = [{id:'look', label:'Look', tabId:'cc_tab_look', el:panel, show:fill,
+    foot:{saveId:'look_save', discardId:'look_discard'},
+    draft:function(){ return JSON.stringify(look) !== JSON.stringify(saved); },
+    save:save,
+    discard:function(){ look = Object.assign({}, saved); apply(); fill(); }}];
+  [['sub','Subscription'], ['src','Sources'], ['hist','History']].forEach(function(t){
+    var el = src.querySelector('[data-tab="' + t[0] + '"]');
+    if(!el) return;
+    // History acts at once, so it holds nothing to save.
+    tabs.push({id:t[0], label:t[1], tabId:'cc_tab_' + t[0], el:el, foot:appFoot,
+      draft:t[0] === 'hist' ? null : app.draft, save:app.save, discard:app.discard});
   });
-  Object.keys(TABS).forEach(function(k){ $('cc_tab_'+k).addEventListener('click', function(){ pick(k); }); });
-  pick('sub');
-  $('look_save').addEventListener('click', save);
-  $('look_discard').addEventListener('click', function(){ discard(); fill(); });
-  // A closed dialog holds nothing that was not saved.
-  new MutationObserver(function(){ if(overlay.style.display === 'none' && panel.style.display !== 'none') pick('sub'); })
-    .observe(overlay, {attributes:true, attributeFilter:['style']});
-  // Inside the kit, so the dialog takes the colours of the theme.
-  $('kit').appendChild(overlay);
+  bmFrame.setTabs(tabs);
+  fill();
 }
 
 function place(){
-  var foot = $('foot'), stamp = $('stamp');
-  if(stamp){
-    stamp.title = 'When BurnMon read your files, and the period it read';
-    foot.appendChild(stamp);
-  }
-  var cog = $('cc_settings_btn');
-  if(cog){
-    cog.innerHTML = '<span aria-hidden="true">&#9881;</span><span>Settings</span>';
-    cog.className = ''; cog.removeAttribute('style'); cog.title = 'Settings';
-    $('rail').appendChild(cog);
-  }
+  var stamp = $('stamp');
+  if(stamp) stamp.title = 'When BurnMon read your files, and the period it read';
   var sub = $('subtitle');
   if(sub) $('bmName').title = sub.textContent;
   // A lede of a section is one line; the whole text shows on hover.
@@ -149,7 +125,7 @@ function place(){
 }
 
 function start(){
-  place(); lookTab(); apply();
+  place(); settingsTabs(); apply();
   read();
   setInterval(read, 2000);
   // "updated 2 s ago, source: ...": the age of the live numbers, counted every second.

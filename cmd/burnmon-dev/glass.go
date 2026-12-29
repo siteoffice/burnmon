@@ -41,7 +41,7 @@ const (
 // look.css has loose names (.num, .row, .logo), so it sits in a scope that
 // starts at the glass root and stops before the old panels.
 func withGlass(page string) string {
-	css := "<style id=\"bm-glass\">\n@scope (#glassScope) to (#pageScroll){\n" + look.CSS + "\n}\n" + glassCSS + "</style>"
+	css := "<style id=\"bm-glass\">\n@scope (#glassScope) to (#pageScroll){\n" + look.CSS + "\n}\n" + look.FrameCSS + glassCSS + "</style>"
 	page = strings.Replace(page, glassStyleMarker, css, 1)
 	page = strings.Replace(page, glassMarkupMarker, glassHTML, 1)
 	return strings.Replace(page, glassScriptMarker, ";"+look.FrameJS+glassJS, 1)

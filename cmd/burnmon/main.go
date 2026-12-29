@@ -483,6 +483,7 @@ func bindApp(w winbind.Window, a *app, st *store.Store, resetWSLTicker func()) {
 	if err := w.Bind("bmPageData", func() (*pageData, error) { return a.pageDataNow(), nil }); err != nil {
 		log.Println("could not bind bmPageData:", err)
 	}
+	bindFullscreen(w)
 
 	if err := w.Bind("ccSaveSettings", func(p settingsPayload) error {
 		if err := a.applySettings(p); err != nil {

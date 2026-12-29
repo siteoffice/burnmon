@@ -145,6 +145,7 @@
     glText(gl$('#glExportStatus'), t('exportStatus'));
     var choice = GL.look ? GL.look.theme : document.documentElement.getAttribute('data-uitheme') || 'dark';
     glText(gl$('#glTheme'), 'Theme: ' + choice);
+    glFrame.back.disabled = !glBefore.length && !mapOpen;
   }
 
   // ---- card ---------------------------------------------------------------
@@ -416,8 +417,9 @@
       glHTML(still, '');
     }
   }
-  function glSetView(v){
+  function glSetView(v, back){
     if(!glViewOn(v)) return;
+    if(!back && v !== GL.view){ glBefore.push(GL.view); if(glBefore.length > 20) glBefore.shift(); }
     if(v === 'station' && GL.view !== 'station') GL.prev = GL.view;
     GL.view = v;
     document.documentElement.setAttribute('data-scene', v);
@@ -443,6 +445,14 @@
     var root = gl$(''), shown = GL_TABS.filter(function(t){
       return glTabOn(t[0]) || (t[0] === 'sessions' && GL.size === 'narrow' && glPartOn('sessions_list'));
     });
+    // The order and the choice of the settings; the two size tabs stay in front.
+    var saved = (document.documentElement.getAttribute('data-tabs') || '').split(',').filter(Boolean);
+    var rank = function(id){
+      if(id === 'sessions' || id === 'card') return -1;
+      var i = saved.map(function(p){ return p.replace('-', ''); }).indexOf(id);
+      return i < 0 ? saved.length : i;
+    };
+    shown = shown.filter(function(t){ return saved.indexOf('-' + t[0]) < 0; }).sort(function(a, b){ return rank(a[0]) - rank(b[0]); });
     var cur = root.getAttribute('data-tab');
     if(!shown.some(function(t){ return t[0] === cur; })){
       cur = shown.length ? shown[0][0] : 'now';
@@ -469,13 +479,13 @@
     if(size === GL.size) return;
     GL.size = size;
     var root = gl$(''), body = gl$('.gl-benchbody'), list = document.querySelector('.gl-list'), card = document.querySelector('.gl-card');
-    var nums = document.querySelector('.gl-nums'), top = gl$('.gl-top');
+    var nums = document.querySelector('.gl-nums');
     root.setAttribute('data-size', size);
     root.insertBefore(card, gl$('.gl-bench'));
     root.insertBefore(list, gl$('.gl-bench'));
     root.insertBefore(nums, card);
     list.hidden = card.hidden = false;
-    if(size === 'low'){ top.insertBefore(nums, top.firstChild); body.appendChild(list); root.setAttribute('data-tab', 'sessions'); }
+    if(size === 'low'){ glFrame.mid.appendChild(nums); body.appendChild(list); root.setAttribute('data-tab', 'sessions'); }
     if(size === 'narrow'){ body.appendChild(card); body.appendChild(list); root.setAttribute('data-tab', 'sessions'); }
   }
   // ---- the laptop, on the minutes of the lanes -----------------------------
@@ -598,6 +608,7 @@
       if(!s || asked !== (GL.saves || 0) || JSON.stringify(s) === JSON.stringify(GL.look)) return;
       GL.look = s;
       glLookApply();
+      glGearSync();
     }, function(e){ console.log('bdevLook:', e); });
   }
   setInterval(glLookRead, 2000);
@@ -624,21 +635,130 @@
     if(glOn() && GL.look) glLookApply();
     else if(!skinOn && document.documentElement.getAttribute('data-uitheme') === 'system') applyTheme(e.matches, false);
   });
-  function glApps(){
-    if(!window.bdevApps) return;
-    Promise.resolve(window.bdevApps()).then(function(apps){
-      Array.prototype.forEach.call(document.querySelectorAll('#glass [data-app]'), function(b){
-        var s = (apps || {})[b.getAttribute('data-app')];
-        b.disabled = !(s && s.ok);
-        b.title = s && s.ok ? '' : ((s && s.reason) || 'not measured');
-      });
-    }, function(e){ console.log('bdevApps:', e); });
+  // ---- the shared top bar and foot line of internal/look --------------------
+  var glFrame = ZFrame(document.getElementById('glass'), {
+    name: 'BurnMon Dev', top: gl$('.gl-top'), foot: gl$('.gl-foot'), ids: { back: 'glBack', theme: 'glTheme' },
+    buttons: [gl$('.gl-total'), gl$('#glSettings')],
+    // The window does full screen; without it the frame uses the browser's.
+    fullscreen: function(){ return window.bdevToggleFullscreen ? window.bdevToggleFullscreen() : false; }
+  });
+  glFrame.end.appendChild(gl$('#glMore'));
+  glFrame.end.appendChild(gl$('#glMenu'));
+  // Back closes the Station over the window, then the full map, then goes to the
+  // view before.
+  var glBefore = [];
+  glFrame.back.addEventListener('click', function(){
+    if(stationMode === 'full'){ closeStation(); glDraw(); }
+    else if(mapOpen) mapCloseView();
+    else if(glBefore.length) glSetView(glBefore.pop(), true);
+  });
+
+  // ---- the settings of Glass: the look and the tabs ------------------------
+  // The gear gets the look fields and the tab Tabs from here, so the markup of
+  // Classic stays as it is; glass.css hides both there.
+  (function(){
+    var make = function(html){ var t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstChild; };
+    var opts = function(list){ return list.map(function(o){ return '<option value="' + o[0] + '">' + o[1] + '</option>'; }).join(''); };
+    var row = function(label, id, list){ return '<div class="setrow">' + label + ' <select id="' + id + '" class="setin">' + opts(list) + '</select></div>'; };
+    var sizes = document.getElementById('secSizes');
+    sizes.parentNode.insertBefore(make('<div id="secGlLook">' +
+      row('Theme', 'secGlTheme', [['system','System'],['light','Light'],['dark','Dark']]) +
+      '<div class="setrow">Glass, 100 is solid <input type="range" id="secGlGlass" class="setin" min="52" max="100" step="1" aria-label="Glass"></div>' +
+      row('Width', 'secGlWidth', [['60','60 percent'],['80','80 percent'],['100','100 percent']]) +
+      row('Movement', 'secGlMove', [['on','On'],['off','Off']]) +
+      '<div class="sechint">Saved to look.json in the BurnMon data folder, for every app.</div></div>'), sizes);
+    var tab = make('<button type="button" role="tab" id="gtab_tabs" data-gear-tab="tabs" aria-selected="false" aria-controls="gpanel_tabs">Tabs<i class="gdot"></i></button>');
+    document.querySelector('#secSettings .geartabs').appendChild(tab);
+    var panel = make('<div class="gearpanel" role="tabpanel" id="gpanel_tabs" data-gear-panel="tabs">' +
+      '<div class="sechint">Which tabs show under the scene, and their order.</div><input type="hidden" id="secGlTabs"><ul id="secGlTabList"></ul>' +
+      '<div class="gearsave"><span class="gstate sechint" data-gear-state="tabs">No changes</span><button type="button" class="setbtn" data-gear-discard="tabs" aria-disabled="true">Discard</button><button type="button" class="setbtn primary" data-gear-save="tabs" aria-disabled="true">Save tabs</button></div></div>');
+    document.getElementById('secSettings').insertBefore(panel, gearCheckEl());
+    // The page bound the other tabs before these were here.
+    tab.addEventListener('click', function(){ gearSelectTab('tabs'); });
+    panel.querySelector('[data-gear-save]').addEventListener('click', function(){ gearSave('tabs'); });
+    panel.querySelector('[data-gear-discard]').addEventListener('click', function(){ gearDiscard('tabs'); });
+  })();
+  var GL_PANELS = GL_TABS.filter(function(t){ return t[0] !== 'sessions' && t[0] !== 'card'; });
+  // "waits,-now": the order of the tabs, with "-" before one that is off.
+  function glTabList(){
+    var at = function(id){ return document.getElementById(id); };
+    var saved = (at('secGlTabs').value || '').split(',').filter(Boolean);
+    var order = saved.map(function(p){ return p.replace('-', ''); });
+    GL_PANELS.forEach(function(t){ if(order.indexOf(t[0]) < 0){ order.push(t[0]); saved.push(t[0]); } });
+    var ul = at('secGlTabList');
+    ul.textContent = '';
+    saved.forEach(function(part, i){
+      var id = part.replace('-', ''), name = (GL_PANELS.filter(function(t){ return t[0] === id; })[0] || [id, id])[1];
+      var li = document.createElement('li');
+      li.innerHTML = '<label><input type="checkbox" data-gear-act data-gl-tab="' + id + '"' + (part.charAt(0) === '-' ? '' : ' checked') + '> ' + esc(name) + '</label>' +
+        '<button type="button" class="setbtn" data-gear-act data-gl-up="' + i + '"' + (i ? '' : ' disabled') + ' aria-label="Move ' + esc(name) + ' up">Up</button>' +
+        '<button type="button" class="setbtn" data-gear-act data-gl-down="' + i + '"' + (i < saved.length - 1 ? '' : ' disabled') + ' aria-label="Move ' + esc(name) + ' down">Down</button>';
+      ul.appendChild(li);
+    });
+    at('secGlTabs').value = saved.join(',');
+  }
+  function glTabChange(parts){
+    document.getElementById('secGlTabs').value = parts.join(',');
+    glTabList();
+    gearFail.tabs = ''; gearFlash.tabs = false;
+    gearRender('tabs');
+  }
+  function glTabParts(){ return document.getElementById('secGlTabs').value.split(','); }
+  document.getElementById('secGlTabList').addEventListener('click', function(e){
+    var up = e.target.getAttribute('data-gl-up'), down = e.target.getAttribute('data-gl-down');
+    if(up === null && down === null) return;
+    var parts = glTabParts(), i = +(up === null ? down : up), j = up === null ? i + 1 : i - 1, x = parts[i];
+    parts[i] = parts[j]; parts[j] = x;
+    glTabChange(parts);
+  });
+  document.getElementById('secGlTabList').addEventListener('change', function(e){
+    var id = e.target.getAttribute('data-gl-tab');
+    if(id === null) return;
+    glTabChange(glTabParts().map(function(p){ return p.replace('-', '') === id ? (e.target.checked ? id : '-' + id) : p; }));
+  });
+  // Puts the saved look and tabs in the settings; a field with a change keeps it.
+  function glGearSync(){
+    if(!GL.on) return;
+    var at = function(id){ return document.getElementById(id); };
+    if(GL.look){
+      gearSync(at('secGlTheme'), GL.look.theme);
+      gearSync(at('secGlGlass'), String(GL.look.glass));
+      gearSync(at('secGlWidth'), String(GL.look.width));
+      gearSync(at('secGlMove'), GL.look.movement ? 'on' : 'off');
+    }
+    var tabs = at('secGlTabs'), changed = tabs.__gs !== undefined && tabs.value !== tabs.__gs;
+    if(!changed){
+      tabs.value = document.documentElement.getAttribute('data-tabs') || '';
+      glTabList();
+      tabs.__gs = tabs.value;
+    }
+    gearRender('layout'); gearRender('tabs');
+  }
+  function glSaveLook(){
+    var at = function(id){ return document.getElementById(id); };
+    var changed = ['secGlTheme', 'secGlGlass', 'secGlWidth', 'secGlMove'].some(function(id){ return at(id).__gs !== undefined && gearVal(at(id)) !== at(id).__gs; });
+    if(!changed || !window.bdevSaveLook) return Promise.resolve();
+    var next = { theme: at('secGlTheme').value, glass: +at('secGlGlass').value, width: +at('secGlWidth').value, movement: at('secGlMove').value === 'on' };
+    GL.saves = (GL.saves || 0) + 1;
+    return Promise.resolve(window.bdevSaveLook(next)).then(function(){ GL.look = next; glLookApply(); });
+  }
+  function glSaveTabs(){
+    var v = document.getElementById('secGlTabs').value;
+    return gearCall('bdevSetTabs', v).then(function(){
+      document.documentElement.setAttribute('data-tabs', v);
+      glDraw();
+    });
   }
   window.__bdevLookReady = function(){ GL.ready = true; glassRender(); };
   function glLook(look){
     var on = look === 'glass', page = document.getElementById('pageScroll');
     document.documentElement.classList.toggle('look-glass', on);
     Array.prototype.forEach.call(document.querySelectorAll('[data-look]'), function(b){ b.setAttribute('aria-pressed', b.getAttribute('data-look') === look); });
+    // Glass calls the first settings tab Look; its percent sizes are of Classic.
+    GEAR_TAB_NAME.layout = on ? 'Look' : 'Layout';
+    document.getElementById('gtab_layout').firstChild.textContent = GEAR_TAB_NAME.layout;
+    document.getElementById('secSizeSave').textContent = on ? 'Save Look' : 'Save layout';
+    if(!on && gearTab === 'tabs') gearSelectTab('layout');
     if(on === GL.on) return;
     closeStation();
     GL.on = on;
@@ -651,7 +771,6 @@
       glThemeNow();
       // three.js, the shared base, the scenes and the fonts load after the first paint.
       if(!GL.asked && window.bdevLookAssets){ GL.asked = true; window.bdevLookAssets(); }
-      glApps();
       glLookApply();
       glLookRead();
     } else {
@@ -687,9 +806,6 @@
     if((el = at('[data-row]'))) glSelect(el.getAttribute('data-row'));
     else if((el = at('[data-view]'))) glSetView(el.getAttribute('data-view'));
     else if((el = at('[data-tab-id]'))) glTab(el.getAttribute('data-tab-id'));
-    else if((el = at('[data-app]'))){
-      if(window.bdevOpenApp) Promise.resolve(window.bdevOpenApp(el.getAttribute('data-app'))).then(glApps, function(err){ el.title = String(err && err.message ? err.message : err); el.disabled = true; });
-    }
     else if(at('#glMap')) mapOpenView(secAgentMap ? 'live' : '24');
     // The old handlers close the gear on a click outside it, so this one stops here.
     else if(at('#glSettings')){ e.stopPropagation(); document.getElementById('secGear').click(); }

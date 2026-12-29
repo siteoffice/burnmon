@@ -5110,7 +5110,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
       var r = secGearEl.getBoundingClientRect();
       secSettingsEl.style.top = Math.round(r.bottom + 6) + 'px';
     }
-    if(open){ histLoadInfo(); loginCall('list', ''); gearSelectTab(gearTab); gearCheckEl().hidden = true; }
+    if(open){ histLoadInfo(); loginCall('list', ''); gearSelectTab(gearTab); gearCheckEl().hidden = true; glGearSync(); }
     secSettingsEl.classList.toggle('open', open);
     secGearEl.classList.toggle('on', open);
     secGearEl.setAttribute('aria-expanded', open ? 'true' : 'false');
@@ -5128,8 +5128,8 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
   // control that nobody changed and leaves one that was changed. Save writes the changes of
   // its tab, Discard puts every control of the tab back. The History tab stores nothing: it has
   // no Save, and its acts and fields carry data-gear-act, so none of them is a change.
-  var GEAR_TABS = ['layout', 'controls', 'lamp', 'history'];
-  var GEAR_TAB_NAME = { layout:'Layout', controls:'Controls', lamp:'Lamp', history:'History' };
+  var GEAR_TABS = ['layout', 'controls', 'lamp', 'history', 'tabs'];
+  var GEAR_TAB_NAME = { layout:'Layout', controls:'Controls', lamp:'Lamp', history:'History', tabs:'Tabs' };
   var gearTab = 'layout', gearFlash = {}, gearFlashTimer = {}, gearBusy = {}, gearFail = {}, gearCloseTab = '';
   try{ var gearT0 = window.localStorage.getItem('bdev_gear_tab'); if(GEAR_TABS.indexOf(gearT0) >= 0) gearTab = gearT0; }catch(e0){}
   function gearVal(el){ return (el.type === 'checkbox' || el.type === 'radio') ? (el.checked ? '1' : '0') : String(el.value); }
@@ -5297,10 +5297,14 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     secRender();
   }
   var GEAR_SAVE = {
+    tabs: function(){ return glSaveTabs(); },
     layout: function(){
+      // The percent sizes are written when one of them changed; the look of Glass has its own file.
+      var sizes = gearChanges('layout').some(function(el){ return el.closest('#secSizes'); });
+      if(!sizes) return glSaveLook();
       var c = gearCollectLayout();
       if(c.why) return Promise.reject(new Error(c.why));
-      return gearCall('bdevSetSections', { layout: { parts: c.parts, pct: c.pct } });
+      return gearCall('bdevSetSections', { layout: { parts: c.parts, pct: c.pct } }).then(glSaveLook);
     },
     controls: function(){
       var chain = Promise.resolve();
@@ -5361,6 +5365,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     if(!btn || gearIsOff(btn)) return;
     gearControls(tab).forEach(function(el){ if(el.__gs !== undefined) gearSetVal(el, el.__gs); });
     if(tab === 'layout') pctSyncSectionTicks();
+    if(tab === 'tabs') glTabList();
     if(tab === 'lamp'){ gearLampLabels(); gearCall('bdevPreviewLamp', {}).catch(function(e5){ console.log('bdevPreviewLamp:', e5); }); }
     gearFail[tab] = '';
     gearFlash[tab] = false;
@@ -6043,12 +6048,16 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
   setInterval(secPoll, 5000);
   setInterval(secStampPoll, 1000);
   setupExportButton();
-  // The page without the new look: glass.js replaces these five when it is put in below.
+  // The page without the new look: glass.js replaces these nine when it is put in below.
   function isGlass(){ return false; }
   function glassInk(){ return ''; }
   function glassTick(){}
   function glassRender(){}
   function glassTitlesFor(){ return []; }
+  function glGearSync(){}
+  function glTabList(){}
+  function glSaveLook(){ return Promise.resolve(); }
+  function glSaveTabs(){ return Promise.resolve(); }
 /*BM_GLASS_JS*/
 })();
 </script>

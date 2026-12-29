@@ -19,7 +19,7 @@ import (
 
 func TestAppRebuildNoticeNoWSL(t *testing.T) {
 	got := appRebuildNotice(15*time.Minute, 4*time.Hour, nil)
-	want := `<b>This window keeps itself current.</b> It opens straight to your last snapshot and quietly catches up in the background within moments. It also re-reads your session transcripts every 15 minutes while open, whenever you press Refresh now (top right), and right after you save changes in Settings (the gear icon).`
+	want := `<b>This window keeps itself current.</b> It opens straight to your last snapshot and quietly catches up in the background within moments. It also re-reads your session transcripts every 15 minutes while open, whenever you press Refresh now (bottom line), and right after you save changes in Settings (last in the menu).`
 	if got != want {
 		t.Errorf("appRebuildNotice with no WSL distros changed the byte-for-byte text.\ngot:  %s\nwant: %s", got, want)
 	}

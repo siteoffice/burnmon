@@ -203,26 +203,10 @@ code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px
 <div id="tip" class="tip hidden"></div>
 <div id="lookScope"><div class="kit" id="kit" data-t="dark">
 <div class="sky hidden"><canvas id="st_cv" aria-hidden="true"></canvas></div>
-<div class="app">
-<header class="top g">
-  <button id="tab_back" class="ib" type="button" title="Back to previous tab" aria-label="Back to previous tab">&lsaquo;</button>
-  <div class="logo" id="bmName">BurnMon</div>
-  <p id="subtitle" class="hidden">What your coding agents burn, live and by month</p>
-  <div class="sp"></div>
-  <button id="btn_theme" class="btn" type="button" title="Theme">Dark</button>
-  <div class="topright"><div class="stamp" id="stamp"></div></div>
-</header>
-<nav class="rail g" id="rail" aria-label="Pages">
-  <button type="button" class="tab" data-t="street" title="Street"><span aria-hidden="true">&#9638;</span><span>Street</span></button>
-  <button type="button" class="tab" data-t="last" title="Will it last"><span aria-hidden="true">&#9711;</span><span>Will it last</span></button>
-  <button type="button" class="tab" data-t="sessions" title="Sessions"><span aria-hidden="true">&#9636;</span><span>Sessions</span></button>
-  <button type="button" class="tab" data-t="history" title="History"><span aria-hidden="true">&#9776;</span><span>History</span></button>
-  <button type="button" class="tab on" data-t="now" title="Now"><span aria-hidden="true">&#9679;</span><span>Now</span></button>
-  <button type="button" class="tab" data-t="tools" title="Tools"><span aria-hidden="true">&#9874;</span><span>Tools</span></button>
-  <button type="button" class="tab" data-t="about" title="About"><span aria-hidden="true">&#8505;</span><span>About</span></button>
-  <div class="sp"></div>
-</nav>
-<main id="pages">
+<!-- frameboot.js puts these in the shared frame of internal/look. -->
+<p id="subtitle" class="hidden">What your coding agents burn, live and by month</p>
+<div id="bm_footsrc" class="hidden"><div class="stamp" id="stamp"></div></div>
+<div id="pages">
 <div class="wrap">
 
 <section id="now">
@@ -622,9 +606,8 @@ code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px
     </section>
   </div>
 </div>
-</main>
-<footer class="foot" id="foot"></footer>
-</div></div></div>
+</div>
+</div></div>
 
 <!--BM_LOOK_LIBS-->
 <script id="usage-data" type="application/json">__USAGE_DATA__</script>

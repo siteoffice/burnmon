@@ -7,5 +7,5 @@ var appBindingNames = []string{
 	"ccRefresh", "bmLive", "bmTurn", "bmSessionInsight", "bmHistory",
 	"bmVendorStrip", "bmForecast", "ccSaveSettings", "bmDeleteHistory", "bmExportHistory",
 	"bmClaudeLogin", "bmStreet", "bmLimits", "bmLook", "bmSaveLook",
-	"bmPageData",
+	"bmPageData", "bmToggleFullscreen", "bmExitFullscreen",
 }

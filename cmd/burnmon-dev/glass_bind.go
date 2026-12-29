@@ -10,7 +10,7 @@ import (
 	"burnmon/internal/look"
 )
 
-// bindGlass registers the seven bindings of the new look, last in the order of
+// bindGlass registers the six bindings of the new look, last in the order of
 // devBindingNames.
 func bindGlass(e devBindEnv) {
 	w, setDir := e.w, e.setDir
@@ -36,9 +36,7 @@ func bindGlass(e devBindEnv) {
 			}
 		}()
 	})
-	env := newAppEnv()
-	bind("bdevApps", func() map[string]appState { return env.status() })
-	bind("bdevOpenApp", func(id string) error { return logged("bdevOpenApp", env.open(id)) })
+	bind("bdevSetTabs", func(v string) error { return logged("bdevSetTabs", saveTabs(setDir, v)) })
 	// look.json is the one file of the look of every app, in the BurnMon data folder.
 	lookFile := filepath.Join(e.dataDir, look.SettingsFile)
 	bind("bdevLook", func() look.Settings { return look.LoadSettings(lookFile) })
@@ -49,7 +47,7 @@ func bindGlass(e devBindEnv) {
 // are in the html tag, so they hold before the first paint.
 func startPage(setDir, stationTheme string) string {
 	page := assemblePage(stationTheme, loadUITheme(setDir))
-	attrs := ` data-scene="` + loadSceneView(setDir) + `" data-uitheme="` + loadThemeChoice(setDir) + `"`
+	attrs := ` data-scene="` + loadSceneView(setDir) + `" data-uitheme="` + loadThemeChoice(setDir) + `" data-tabs="` + loadTabs(setDir) + `"`
 	if loadLook(setDir) == "glass" {
 		attrs += ` class="look-glass"`
 	}

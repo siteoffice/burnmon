@@ -237,7 +237,7 @@ func TestLookSaveErrorSaysSo(t *testing.T) {
 		"window.bmSaveLook=function(){return Promise.reject(new Error('made-up fault'));};", 1)
 	page = strings.Replace(page, "</body>", `<script>setTimeout(function(){document.getElementById('cc_settings_btn').click();
 	document.getElementById('cc_tab_look').click();document.getElementById('look_save').click();document.getElementById('btn_theme').click();},500);</script></body>`, 1)
-	got := probe(t, page, 1600, 900, `var m=document.getElementById('look_msg');
+	got := probe(t, page, 1600, 900, `var m=document.getElementById('cc_settings_error');
 	return (m&&m.getClientRects().length?m.textContent:'')+'|'+document.getElementById('btn_theme').textContent;`)
 	p := strings.Split(got, "|")
 	if len(p) != 2 || !strings.HasPrefix(p[0], "Not saved") || !strings.HasSuffix(p[1], "not saved") {

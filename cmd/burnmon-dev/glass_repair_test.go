@@ -18,7 +18,7 @@ import (
 // pressable lists the controls of the glass root that a click would miss.
 const pressableJS = `(function(){
   var out=[];
-  ['[data-view="lanes"]','[data-view="crew"]','[data-view="station"]','#glSettings','#glTheme','#glMore','.gl-apps [data-app="90days"]'].forEach(function(s){
+  ['[data-view="lanes"]','[data-view="crew"]','[data-view="station"]','#glSettings','#glTheme','#glMore','#glBack','.zf-full'].forEach(function(s){
     var e=document.querySelector('#glass '+s), b=e.getBoundingClientRect(), x=b.left+b.width/2, y=b.top+b.height/2, top=document.elementFromPoint(x,y);
     if(!(top&&(top===e||e.contains(top)))) out.push(s+' is under '+(top?top.id||top.className||top.tagName:'nothing'));
   });

@@ -3,21 +3,16 @@
 /* The root size of every app. look.css has the same rule, but its scope keeps
    it off the html element. */
 html{font-size:clamp(13px,13px + (100vw - 1280px)*.0036,24px)}
+/* The frame is the shared one of internal/look/frame.css. */
 #kit{height:100vh;--pw:80vw}
-/* The width setting moves the whole frame: top bar, menu, page and foot line. */
-#kit .app{left:calc((100% - var(--pw))/2);right:calc((100% - var(--pw))/2)}
 #kit .hidden{display:none}
-#kit .top{padding:0 16px;flex-wrap:nowrap;white-space:nowrap}
-#kit .foot .stamp{text-align:left;white-space:nowrap}
-#kit .foot .stamp br{display:none}
-#kit .foot .stamp b{margin:0 8px}
+#kit .zf-foot .stamp{text-align:left;white-space:nowrap}
+#kit .zf-foot .stamp br{display:none}
+#kit .zf-foot .stamp b{margin:0 8px}
+#kit .zf-foot button{padding:0 8px!important;font-size:.8rem}
 #kit button.act{color:var(--accent-ink)}
 #kit button.act.ghost{color:var(--pine-l)}
-#kit .rail{overflow-y:auto}
-#kit .rail button{font:inherit;font-weight:500;margin:0;flex:none}
-#kit .rail button svg{flex:none}
-#kit .rail #cc_settings_btn{padding:0 16px!important;border:0;color:var(--mut)}
-#kit #pages{min-height:0;pointer-events:none;display:flex;justify-content:center}
+#kit .zf-main>#pages{height:100%;min-height:0;pointer-events:none;display:flex;justify-content:center}
 #kit .wrap{pointer-events:auto;width:100%;max-width:none;margin:0;padding:0 16px 16px;height:100%;overflow:auto;background:rgb(var(--gl)/var(--ga));border:1px solid var(--line);border-radius:1.15rem;font:1rem/1.45 "IBM Plex Sans","Segoe UI",system-ui,sans-serif}
 #kit .pg{width:100%;height:100%;min-height:0;display:grid;gap:16px}
 #kit #pages.new .wrap{display:none}
@@ -57,9 +52,7 @@ html{font-size:clamp(13px,13px + (100vw - 1280px)*.0036,24px)}
 #lw_fc{flex:1 1 0;min-height:0;overflow:auto}
 #lw_fc .chartbox{height:180px}
 #cc_look label{display:flex;flex-direction:column;gap:4px;margin-bottom:12px}
-#cc_looktabs{display:flex;gap:8px;margin-bottom:12px}
-#kit #cc_looktabs button,#kit #look_save,#kit #look_discard{background:var(--in2);border:1px solid var(--line2);border-radius:6px;padding:6px 12px;cursor:pointer}
-#kit #cc_looktabs button[aria-pressed=true]{border-color:var(--acc)}
+#kit .zf-tabs button[aria-pressed=true]{border-color:var(--acc)}
 /* The old pages: the frame holds still, each section scrolls by itself. */
 #kit #pages:not(.new) .wrap{background:none;border:0;border-radius:0;overflow:hidden}
 #kit .wrap>section{height:100%;min-height:0;padding:0;gap:16px}
@@ -101,7 +94,6 @@ html{font-size:clamp(13px,13px + (100vw - 1280px)*.0036,24px)}
 @container (max-width:760px){#kit #t_sessions th:nth-child(5),#kit #t_sessions td:nth-child(5){display:none}}
 /* A frame of 60 percent on a small screen: tokens and findings go too. */
 @container (max-width:600px){#kit #t_sessions :is(thead,tbody,tfoot) tr:not(.finding-row)>:is(:nth-child(6),:last-child){display:none}}
-@media(max-width:1000px){#kit .app{left:0;right:0}}
 /* One text in the old pages and the settings dialog: IBM Plex Sans, JetBrains
    Mono for numbers, and the sizes of the scale. */
 html body{font-family:"IBM Plex Sans","Segoe UI",system-ui,sans-serif;font-size:1rem;line-height:1.45}
@@ -124,8 +116,6 @@ html body{font-family:"IBM Plex Sans","Segoe UI",system-ui,sans-serif;font-size:
 #kit .wrap :is(.sub,.small,.pill,label,.ticker-line,.k,thead th,h4,.masttile){font-size:.8rem}
 #kit .stamp{font-size:.8rem}
 #kit .pg :is(.note,.chart-loading){font-size:.86rem}
-#kit .logo{font-size:1.12rem}
-#kit .rail.sm #cc_settings_btn{padding:0!important}
 #kit .wrap .v{font-size:1.75rem}
 #kit .wrap .v.sm{font-size:1.12rem}
 #kit #turn_drawer_close{font-size:1.12rem}
@@ -138,9 +128,10 @@ html body{font-family:"IBM Plex Sans","Segoe UI",system-ui,sans-serif;font-size:
 #kit #tools .t-chart>*{flex:none}
 #kit #tools .chartbox{flex:1 1 0;height:auto!important;min-height:200px;margin:0!important}
 #kit #turn_drawer{background:rgb(var(--gl)/.98);color:var(--ink);border:1px solid var(--line2);border-radius:1.15rem}
-#kit #cc_settings_overlay>div{background:rgb(var(--gl)/.98)!important;color:var(--ink)!important;border:1px solid var(--line2);border-radius:1.15rem!important}
 #kit #cc_settings_overlay :is(h3,h4,label,div,span,li,summary,input,select,button){color:var(--ink)!important}
 #kit #cc_settings_overlay p{color:var(--mut)!important}
 #kit #cc_settings_overlay :is(input,select){background:var(--in)!important}
-#kit #cc_settings_overlay :is(#cc_settings_error,#cc_login_note){color:var(--need)!important}
-@media(max-width:1000px){#kit .rail{width:4rem}#kit .rail button span{display:none}#kit .rail button{justify-content:center;padding:0}}
+#kit #cc_settings_overlay :is(#cc_login_note,.zf-bad){color:var(--need)!important}
+#kit #cc_settings_overlay [data-tab] label{display:flex;flex-direction:column;gap:4px}
+#kit #cc_settings_overlay [data-tab] .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px 16px}
+#kit #cc_settings_overlay [data-tab] input,#kit #cc_settings_overlay [data-tab] select{border:1px solid var(--line2);border-radius:6px;padding:6px 8px}

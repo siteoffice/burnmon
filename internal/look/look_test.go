@@ -26,7 +26,7 @@ var fontNames = []string{
 }
 
 func TestLookFilesPresent(t *testing.T) {
-	for name, s := range map[string]string{"look.css": CSS, "base.js": BaseJS, "three.min.js": ThreeJS} {
+	for name, s := range map[string]string{"look.css": CSS, "frame.css": FrameCSS, "frame.js": FrameJS, "base.js": BaseJS, "three.min.js": ThreeJS} {
 		if strings.TrimSpace(s) == "" {
 			t.Errorf("%s is empty", name)
 		}
@@ -87,7 +87,7 @@ var spacing = regexp.MustCompile(`(?:^|[;{\s])((?:row-|column-)?gap|(?:padding|m
 
 func TestSpacingScale(t *testing.T) {
 	ok := map[string]bool{"0": true, "4px": true, "8px": true, "16px": true, "24px": true, "32px": true, "auto": true}
-	found := spacing.FindAllStringSubmatch(CSS, -1)
+	found := spacing.FindAllStringSubmatch(CSS+FrameCSS, -1)
 	if len(found) < 20 {
 		t.Fatalf("found only %d spacing rules: the pattern is wrong", len(found))
 	}
@@ -103,7 +103,7 @@ func TestSpacingScale(t *testing.T) {
 var remote = regexp.MustCompile(`(?i)(url\(\s*['"]?|\bsrc\s*[=:]\s*['"]|\bimport\s*\(?\s*['"]|\bfrom\s+['"])\s*(https?:)?//`)
 
 func TestNothingFromTheInternet(t *testing.T) {
-	for name, s := range map[string]string{"look.css": CSS, "font CSS": FontCSS(), "base.js": BaseJS, "three.min.js": ThreeJS} {
+	for name, s := range map[string]string{"look.css": CSS, "frame.css": FrameCSS, "frame.js": FrameJS, "font CSS": FontCSS(), "base.js": BaseJS, "three.min.js": ThreeJS} {
 		if m := remote.FindString(s); m != "" {
 			t.Errorf("%s loads from the internet: %q", name, m)
 		}

@@ -9,7 +9,18 @@ html.look-glass body > header{display:none}
 html.look-glass #cfgNotes{display:none}
 html.look-glass #secSettings{background:#0e192b}
 html.look-glass[data-theme="light"] #secSettings{background:#fafcff}
-#glass{position:fixed;inset:0;z-index:10;display:grid;gap:16px;padding:16px 16px 8px}
+#glass{position:fixed;inset:0;z-index:10;display:grid;gap:16px;padding:16px 16px 4px}
+/* The settings of Glass take the size of the shared settings panel (frame.css). */
+html.look-glass #secSettings{top:calc(3.9rem + 32px)!important;right:16px;width:44rem;max-width:92%;height:70vh;max-height:calc(100% - 3.9rem - 48px)}
+html.look-glass #secSettings.open{display:flex;flex-direction:column;overflow:hidden}
+html.look-glass #secSettings .gearpanel.on{flex:1;min-height:0;overflow:auto}
+/* Percent sizes are of Classic only; the look fields and the tabs are of Glass only. */
+html.look-glass #secSizes{display:none}
+#secGlLook,#gtab_tabs{display:none}
+html.look-glass #secGlLook{display:block}
+html.look-glass #gtab_tabs{display:inline-block}
+#secGlTabList li{display:flex;gap:8px;align-items:center;margin:4px 0}
+#secGlTabList label{flex:1}
 #glass [hidden]{display:none!important}
 /* The width setting of look.json moves the whole frame. */
 #glass{left:calc((100% - var(--pw,100%))/2);right:calc((100% - var(--pw,100%))/2)}
@@ -107,23 +118,23 @@ html.look-glass[data-theme="light"] #secSettings{background:#fafcff}
 #glass:not([data-tab="now"]) .gl-laptop{display:none}
 
 /* Four layouts, chosen by the window size (data-size). */
-#glass[data-size="tall"]{grid-template:56px minmax(0,528fr) 88px 200px minmax(0,304fr) minmax(0,592fr) 24px / minmax(0,1fr);grid-template-areas:"top" "scene" "nums" "card" "list" "bench" "foot"}
-#glass[data-size="mid1"]{grid-template:56px 480px 88px 200px minmax(0,1fr) 24px / minmax(0,835fr) minmax(0,557fr);grid-template-areas:"top top" "scene scene" "nums nums" "card bench" "list bench" "foot foot"}
-#glass[data-size="mid2"]{grid-template:56px 200px minmax(0,224fr) 72px minmax(0,218fr) 24px / minmax(0,835fr) minmax(0,557fr);grid-template-areas:"top top" "scene card" "scene bench" "nums bench" "list bench" "foot foot"}
+#glass[data-size="tall"]{grid-template:3.9rem minmax(0,528fr) 88px 200px minmax(0,304fr) minmax(0,592fr) 1.9rem / minmax(0,1fr);grid-template-areas:"top" "scene" "nums" "card" "list" "bench" "foot"}
+#glass[data-size="mid1"]{grid-template:3.9rem 480px 88px 200px minmax(0,1fr) 1.9rem / minmax(0,835fr) minmax(0,557fr);grid-template-areas:"top top" "scene scene" "nums nums" "card bench" "list bench" "foot foot"}
+#glass[data-size="mid2"]{grid-template:3.9rem 200px minmax(0,224fr) 72px minmax(0,218fr) 1.9rem / minmax(0,835fr) minmax(0,557fr);grid-template-areas:"top top" "scene card" "scene bench" "nums bench" "list bench" "foot foot"}
 #glass[data-size="low"]{grid-template:48px 160px minmax(0,1fr) 16px / minmax(0,604fr) minmax(0,396fr);grid-template-areas:"top top" "scene card" "scene bench" "foot foot";gap:8px;padding:8px}
 #glass[data-size="narrow"]{grid-template:auto auto minmax(0,1fr) minmax(0,1fr) auto / minmax(0,1fr);grid-template-areas:"top" "nums" "scene" "bench" "foot";gap:8px;padding:8px}
-#glass[data-size="low"] .logo{display:none}
+#glass[data-size="low"] .zf-name{display:none}
 #glass:is([data-size="low"],[data-size="narrow"]) .gl-foot{gap:4px 16px;font-size:.8rem}
 #glass[data-size="narrow"] .gl-foot{flex-wrap:wrap}
 #glass[data-size="narrow"] .gl-nums{padding:4px 0}
 #glass[data-size="narrow"] .gl-nums>div{padding:0 8px}
 #glass[data-size="narrow"] .gl-nums .num{font-size:1.12rem}
 #glass[data-size="narrow"] .gl-top{flex-wrap:wrap}
-#glass[data-size="low"] .gl-top .gl-nums{display:flex;background:none;border:0;box-shadow:none;padding:0;order:-1}
+#glass[data-size="low"] .gl-top .gl-nums{display:flex;background:none;border:0;box-shadow:none;padding:0}
 #glass[data-size="low"] .gl-nums>div{padding:0 8px}
 #glass[data-size="low"] .gl-nums .num{font-size:1.12rem}
 #glass[data-size="low"] .gl-nums .s{font-size:.8rem;max-width:6rem}
-#glass[data-size="low"] :is(.gl-apps button,.gl-top .btn){padding:4px 8px}
+#glass[data-size="low"] .gl-top .btn{padding:4px 8px}
 #glass[data-size="low"] .gl-total{font-size:1rem}
 #glass[data-size="low"] .gl-card h1{font-size:1.12rem}
 #glass .gl-benchbody :is(.gl-card,.gl-list){background:none;border:0;box-shadow:none}

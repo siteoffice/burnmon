@@ -17,8 +17,8 @@
     });
   });
   // Every function of today has a control or a place that can be seen and used.
-  var need = ['.gl-total', '.gl-foot', '#glTok', '#glNeed', '#glWork', '#glLimit', '#glSettings', '#glTheme', '#glMore', '.gl-apps [data-app="90days"]',
-    '.gl-apps [data-app="terminals"]', '[data-view="lanes"]', '[data-view="crew"]', '[data-view="station"]'];
+  var need = ['.gl-total', '.gl-foot', '#glTok', '#glNeed', '#glWork', '#glLimit', '#glSettings', '#glTheme', '#glMore', '#glBack', '.zf-full',
+    '[data-view="lanes"]', '[data-view="crew"]', '[data-view="station"]'];
   // A tab whose parts are all off is not shown.
   var on = window.__bdevSections.state().parts || {};
   var tabs = { now: ['system'], waits: ['waits', 'outcomes', 'git'], burn: ['burn', 'burn_30min'], tools: ['vendor_strip'], activity: ['activity', 'heatmap'],

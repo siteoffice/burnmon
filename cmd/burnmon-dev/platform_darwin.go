@@ -45,8 +45,8 @@ func powerState() string { return "not on macOS" }
 // windowHooks has nothing to hold: webview_go has no fullscreen call.
 type windowHooks struct{}
 
-func (windowHooks) toggleFullscreen() {}
-func (windowHooks) exitFullscreen()   {}
+func (windowHooks) toggleFullscreen() bool { return false }
+func (windowHooks) exitFullscreen()        {}
 
 // startToasts starts the notifier lazily, on the first banner.
 func startToasts(snapPath, setDir string, backfilled <-chan struct{}, h windowHooks) (stop func()) {

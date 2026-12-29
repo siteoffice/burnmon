@@ -281,8 +281,9 @@ func bindDev(e devBindEnv) {
 	w, a, st, sys := e.w, e.a, e.st, e.sys
 	setDir, snapPath := e.setDir, e.snapPath
 	ctlSvc, devCfg, hooks := e.ctlSvc, e.devCfg, e.hooks
-	if err := w.Bind("bdevToggleFullscreen", func() {
-		hooks.toggleFullscreen()
+	// True tells the page that the window did it; false makes it use the browser's.
+	if err := w.Bind("bdevToggleFullscreen", func() bool {
+		return hooks.toggleFullscreen()
 	}); err != nil {
 		log.Println("could not bind bdevToggleFullscreen:", err)
 	}
