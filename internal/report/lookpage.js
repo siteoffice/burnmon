@@ -65,7 +65,7 @@ function lookTab(){
     '<label>Movement<select id="look_movement"><option value="on">On</option><option value="off">Off</option></select></label>' +
     '<button type="button" id="look_save">Save</button> <button type="button" id="look_discard">Discard</button>' +
     '<div class="small" style="margin-top:8px">Saved to look.json in the BurnMon data folder.</div>';
-  box.insertBefore(tabs, box.firstChild);
+  box.insertBefore(tabs, $('cc_settings_error') || box.firstChild);
   box.appendChild(panel);
   function pick(tab){
     var isLook = tab === 'look';
@@ -73,6 +73,9 @@ function lookTab(){
     var foot = $('cc_s_foot');
     if(foot) foot.style.display = isLook ? 'none' : 'flex';
     panel.style.display = isLook ? 'block' : 'none';
+    // The path under the title is that of burnmon.json; Look has its own file.
+    var path = box.querySelector('h3 + p');
+    if(path) path.style.display = isLook ? 'none' : '';
     Object.keys(TABS).forEach(function(k){ $('cc_tab_'+k).setAttribute('aria-pressed', String(k === tab)); });
     if(isLook) fill(); else discard();
   }

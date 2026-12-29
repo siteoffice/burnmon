@@ -56,3 +56,22 @@ func TestSettingsHasFourTabs(t *testing.T) {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
+
+// The menu takes room from the Sessions table. At every width the title keeps
+// 200 px or more, and no header is cut.
+func TestSessionsTitleKeepsRoom(t *testing.T) {
+	const script = `var bad=[];var k=document.getElementById('kit');bmPage.go('sessions');
+	window.__bmSetSessions(__shotSessions,{});
+	document.querySelectorAll('#t_sessions .col-owner,#t_sessions .col-client').forEach(function(c){c.classList.remove('hidden');});
+	[60,80,100].forEach(function(w){k.style.setProperty('--pw',w+'vw');
+	var th=document.querySelector('#t_sessions th:nth-child(2)').getBoundingClientRect().width;
+	if(th<200)bad.push(innerWidth+' at '+w+': title '+Math.round(th));
+	document.querySelectorAll('#t_sessions th').forEach(function(h){if(h.clientWidth&&h.scrollWidth>h.clientWidth+1)bad.push(innerWidth+' at '+w+': cut '+h.textContent);});});
+	return bad.join('; ')||'ok';`
+	page := liveMadeUpPage(t, 1, "dark")
+	for _, size := range [][2]int{{960, 611}, {1280, 720}, {1600, 900}, {2560, 1440}} {
+		if got := probe(t, page, size[0], size[1], script); got != "ok" {
+			t.Errorf("%v: %s", size, got)
+		}
+	}
+}

@@ -19,6 +19,7 @@ import (
 	"burnmon/internal/meter"
 	"burnmon/internal/report"
 	"burnmon/internal/schema"
+	"burnmon/internal/store"
 	"burnmon/internal/testexec"
 )
 
@@ -40,6 +41,18 @@ func chromePath(t *testing.T) string {
 // madeUpPage is the app page over days made-up days (0 is an empty store).
 func madeUpPage(t *testing.T, days int, theme string) string {
 	t.Helper()
+	page, _, _ := madeUp(t, days, theme)
+	return page
+}
+
+// madeUp is madeUpPage with the app and the store behind it. The home and data
+// folders are empty temp folders: no test reads the files of this computer.
+func madeUp(t *testing.T, days int, theme string) (string, *app, *store.Store) {
+	t.Helper()
+	home := t.TempDir()
+	for _, env := range []string{"HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA"} {
+		t.Setenv(env, home)
+	}
 	a, st := limitsApp(t)
 	now := time.Now()
 	agents := []string{"claude-code", "cowork", "codex", "copilot-cli", "copilot-vscode", "hermes"}
@@ -89,7 +102,7 @@ func madeUpPage(t *testing.T, days int, theme string) string {
 		"window.bmLimits=function(){return Promise.resolve(" + js(a.limitsPayload(st, time.Now())) + ");};" +
 		"window.bmLook=function(){return Promise.resolve({theme:'" + theme + "',glass:62,width:80,movement:false});};" +
 		"window.bmSaveLook=function(){return Promise.resolve();};</script>"
-	return strings.Replace(page, "<head>", "<head>"+stubs, 1)
+	return strings.Replace(page, "<head>", "<head>"+stubs, 1), a, st
 }
 
 // chrome opens page at size w x h and returns the document, or writes a shot.
@@ -190,22 +203,6 @@ func TestStreetWithoutWebGL(t *testing.T) {
 		"--disable-3d-apis")
 	if got != "false,90,88" {
 		t.Errorf("got %q", got)
-	}
-}
-
-// TestStreetShots writes the shots of the two pages, dark and light, into the
-// folder of BURNMON_SHOTS.
-func TestStreetShots(t *testing.T) {
-	dir := os.Getenv("BURNMON_SHOTS")
-	if dir == "" {
-		t.Skip("BURNMON_SHOTS names no folder")
-	}
-	for _, theme := range []string{"dark", "light"} {
-		page := madeUpPage(t, 90, theme)
-		for _, name := range []string{"street", "last", "sessions"} {
-			p := strings.Replace(page, "</body>", `<script>setTimeout(function(){bmPage.go('`+name+`');},500);</script></body>`, 1)
-			chrome(t, p, 1600, 900, filepath.Join(dir, fmt.Sprintf("s2_%s_%s.png", name, theme)))
-		}
 	}
 }
 

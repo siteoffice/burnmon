@@ -47,7 +47,8 @@
 #lw_fc .chartbox{height:180px}
 #cc_look label{display:flex;flex-direction:column;gap:4px;margin-bottom:12px}
 #cc_looktabs{display:flex;gap:8px;margin-bottom:12px}
-#cc_looktabs button[aria-pressed=true]{border-color:#3EDCB0}
+#kit #cc_looktabs button,#kit #look_save,#kit #look_discard{background:var(--in2);border:1px solid var(--line2);border-radius:6px;padding:6px 12px;cursor:pointer}
+#kit #cc_looktabs button[aria-pressed=true]{border-color:var(--acc)}
 /* The old pages: the frame holds still, each section scrolls by itself. */
 #kit #pages:not(.new) .wrap{background:none;border:0;border-radius:0;overflow:hidden}
 #kit .wrap>section{height:100%;min-height:0;padding:0;gap:16px}
@@ -80,6 +81,14 @@
 #kit #sessions .pane{display:flex;flex-direction:column;overflow:hidden}
 #kit #sessions .pane>*{flex:none}
 #kit #sessions .scroll.tall{flex:1 1 0;min-height:0;max-height:none}
+/* By the room the table has, not the window: the title keeps 200 px. The values
+   of a hidden column show on hover over the tool. */
+#kit #sessions .pane{container-type:inline-size}
+@container (max-width:1080px){#kit #t_sessions:has(th.col-client:not(.hidden),th.col-owner:not(.hidden)) :is(th,td):is(:nth-child(4),:nth-child(7)){display:none}}
+@container (max-width:920px){#kit #t_sessions .col-owner,#kit #t_sessions .col-client{display:none}
+#kit #t_sessions th:nth-child(4),#kit #t_sessions td:nth-child(4),#kit #t_sessions th:nth-child(7),#kit #t_sessions td:nth-child(7){display:none}}
+@container (max-width:760px){#kit #t_sessions th:nth-child(5),#kit #t_sessions td:nth-child(5){display:none}}
+@media(max-width:1000px){#kit .wrap,#kit .pg{width:100%}}
 #kit .wrap #tools{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
 #kit #tools .t-chart{display:flex;flex-direction:column}
 #kit #tools .t-chart>*{flex:none}
