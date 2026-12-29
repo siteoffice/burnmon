@@ -22,7 +22,7 @@ func TestOldPagesScrollInTheirSections(t *testing.T) {
 	Array.prototype.forEach.call(panes,function(p){var r=p.getBoundingClientRect();
 	if(r.height<60||r.width<100||r.bottom>innerHeight+1||r.right>innerWidth+1)bad.push(id+' '+w+' section '+p.className+' '+Math.round(r.width)+'x'+Math.round(r.height));});});});
 	return bad.join('; ')||'ok';`
-	for _, days := range []int{0, 90} {
+	for _, days := range []int{0, 1, 90} {
 		page := madeUpPage(t, days, "dark")
 		for _, size := range [][2]int{{1600, 900}, {1440, 890}, {1280, 720}, {2560, 1440}} {
 			if got := probe(t, page, size[0], size[1], script); got != "ok" {
