@@ -6,5 +6,5 @@ package main
 var appBindingNames = []string{
 	"ccRefresh", "bmLive", "bmTurn", "bmSessionInsight", "bmHistory",
 	"bmVendorStrip", "bmForecast", "ccSaveSettings", "bmDeleteHistory", "bmExportHistory",
-	"bmClaudeLogin",
+	"bmClaudeLogin", "bmStreet", "bmLimits", "bmLook", "bmSaveLook",
 }

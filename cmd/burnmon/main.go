@@ -24,6 +24,7 @@ import (
 	"burnmon/internal/history"
 	"burnmon/internal/historyadmin"
 	"burnmon/internal/live"
+	"burnmon/internal/look"
 	"burnmon/internal/pricing"
 	"burnmon/internal/store"
 	"burnmon/internal/vendorstrip"
@@ -449,6 +450,37 @@ func bindApp(w winbind.Window, a *app, st *store.Store, resetWSLTicker func()) {
 		return a.forecastPayload(st)
 	}); err != nil {
 		log.Println("could not bind bmForecast:", err)
+	}
+
+	// bmStreet reads the whole store, so like bmHistory it resolves later.
+	if err := w.Bind("bmStreet", func(reqID string) {
+		go func() {
+			var data any
+			p, err := a.streetPayload(st)
+			if data = p; err != nil {
+				log.Println("bmStreet:", err)
+				data = map[string]string{"error": err.Error()}
+			}
+			js, err := asyncResolveJS("__bmStreetResolve", reqID, data)
+			if err != nil {
+				log.Println("bmStreet: encode result:", err)
+				return
+			}
+			w.Dispatch(func() { w.Eval(js) })
+		}()
+	}); err != nil {
+		log.Println("could not bind bmStreet:", err)
+	}
+	if err := w.Bind("bmLimits", func() (limitsPayload, error) {
+		return a.limitsPayload(st, time.Now()), nil
+	}); err != nil {
+		log.Println("could not bind bmLimits:", err)
+	}
+	if err := w.Bind("bmLook", func() (look.Settings, error) { return a.lookSettings(), nil }); err != nil {
+		log.Println("could not bind bmLook:", err)
+	}
+	if err := w.Bind("bmSaveLook", func(s look.Settings) error { return a.saveLook(s) }); err != nil {
+		log.Println("could not bind bmSaveLook:", err)
 	}
 
 	if err := w.Bind("ccSaveSettings", func(p settingsPayload) error {

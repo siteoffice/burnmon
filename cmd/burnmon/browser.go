@@ -22,6 +22,7 @@ import (
 
 	"burnmon/internal/history"
 	"burnmon/internal/historyadmin"
+	"burnmon/internal/look"
 	"burnmon/internal/store"
 )
 
@@ -292,6 +293,17 @@ func (b *browserBridge) serveAPI(w http.ResponseWriter, r *http.Request) {
 		result, err = b.a.vendorStrip(b.st)
 	case "bmForecast":
 		result, err = b.a.forecastPayload(b.st)
+	case "bmStreet":
+		result, err = b.a.streetPayload(b.st)
+	case "bmLimits":
+		result = b.a.limitsPayload(b.st, time.Now())
+	case "bmLook":
+		result = b.a.lookSettings()
+	case "bmSaveLook":
+		var s look.Settings
+		if err = arg(0, &s); err == nil {
+			err = b.a.saveLook(s)
+		}
 	case "ccRefresh":
 		_, err = b.a.rebuild(true, nil)
 		if err != nil {
@@ -372,6 +384,16 @@ const bridgeScript = `<script>
   window.bmLive = function(){ return call('bmLive', Array.prototype.slice.call(arguments)); };
   window.bmVendorStrip = function(){ return call('bmVendorStrip'); };
   window.bmForecast = function(){ return call('bmForecast'); };
+  window.bmLimits = function(){ return call('bmLimits'); };
+  window.bmLook = function(){ return call('bmLook'); };
+  window.bmSaveLook = function(s){ return call('bmSaveLook', [s]); };
+  window.bmStreet = function(reqID){
+    call('bmStreet', [reqID]).then(function(d){
+      window.__bmStreetResolve && window.__bmStreetResolve(reqID, d);
+    }).catch(function(e){
+      window.__bmStreetResolve && window.__bmStreetResolve(reqID, {error: String(e.message || e)});
+    });
+  };
   window.bmTurn = function(sessionID, turn){
     call('bmTurn', [sessionID, turn]).then(function(d){
       window.__bmTurnResolve && window.__bmTurnResolve(sessionID + ':' + turn, d);
