@@ -17,6 +17,7 @@ import (
 	"burnmon/internal/sections"
 	"burnmon/internal/snapshot"
 	"burnmon/internal/snapshotwriter"
+	"burnmon/internal/waitlist"
 )
 
 // sectionsPayload is bdevSections' return value. The embedded state carries
@@ -50,6 +51,9 @@ type sectionsPayload struct {
 	// bdevSections binding.
 	Lamp lampGearPayload `json:"lamp"`
 	Reading      snapshot.Reading `json:"reading"`
+	// Waiting is the red number and the small things of Glass (waiting.go),
+	// filled by the bdevSections binding.
+	Waiting *waitlist.Count `json:"waiting,omitempty"`
 	// AgentMap is the live map for the Agents map section, nil unless the
 	// snapshot is current. History is a separate call (agentmap_view.go).
 	AgentMap *agentmap.View `json:"agent_map"`

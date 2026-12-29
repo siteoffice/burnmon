@@ -115,18 +115,30 @@
     s.className = 's ' + (cls || 'm');
     s.title = sub; v.title = missing ? sub : '';
   }
+  // The red number counts decisions (internal/waitlist, the count of the
+  // Control Centre). Hand steps and briefs stand after it in grey. A list that
+  // is missing or old is named, and a count without it never reads as 0.
+  function glNeed(snap, why){
+    var w = snap && secState.waiting;
+    if(!w) return glNumber('glNeed', null, 'needs you: ' + (why || 'no wait count in this snapshot'));
+    var oldest = Math.max.apply(null, [0].concat((snap.wait_items || []).filter(function(it){ return secTier(it) === 'blocked'; })
+      .map(function(it){ return (it.age_seconds || 0) + (secReading.age_seconds || 0); })));
+    var n = w.decisions, sub = 'needs you' + (w.note ? '. ' + w.note : n && oldest ? ', ' + secDur(oldest) : '');
+    glNumber('glNeed', w.note && !n ? null : String(n), sub, n ? 'need' : '');
+    if(w.small === null || w.small === undefined) return;
+    var el = gl$('#glNeedSub'), more = document.createElement('span');
+    more.className = 'm';
+    more.textContent = ', ' + w.small + ' small things';
+    el.appendChild(more);
+    el.title = el.textContent;
+  }
   function glNumbers(){
     var snap = glSnap(), burn = GL.tick && GL.tick.burn, why = snap ? '' : 'no current snapshot';
     if(burn){
       var rate = burnRate(burn), per = function(v){ return rate.minutes > 0 ? v / rate.minutes : 0; };
       glNumber('glTok', fmtTokens(per(rate.tokens)), 'tokens a minute, ' + fmtCost(per(rate.cost)));
     } else glNumber('glTok', null, 'tokens a minute: no tick yet');
-    var wc = snap && snap.wait_counts;
-    if(wc){
-      var oldest = Math.max.apply(null, [0].concat((snap.wait_items || []).filter(function(it){ return secTier(it) === 'blocked'; })
-        .map(function(it){ return (it.age_seconds || 0) + (secReading.age_seconds || 0); })));
-      glNumber('glNeed', String(wc.blocked || 0), 'needs you' + (wc.blocked && oldest ? ', ' + secDur(oldest) : ''), wc.blocked ? 'need' : '');
-    } else glNumber('glNeed', null, 'needs you: ' + (why || 'no wait count in this snapshot'));
+    glNeed(snap, why);
     var c = secCounts(snap);
     if(c) glNumber('glWork', String(c.working), 'working', c.working ? 'work' : '');
     else glNumber('glWork', null, 'working: ' + (why || 'needs a newer BurnMon'));
@@ -785,6 +797,10 @@
       glGearSync();
     }, function(e){ console.log('bdevLook:', e); });
   }
+  // A window without focus stands still: the links of the map too (base.js
+  // stops the 3D scenes).
+  addEventListener('blur', function(){ document.documentElement.classList.add('gl-away'); });
+  addEventListener('focus', function(){ document.documentElement.classList.remove('gl-away'); });
   setInterval(glLookRead, 2000);
   // The foot line counts every second.
   setInterval(function(){ if(glOn() && !document.hidden) glChrome(); }, 1000);

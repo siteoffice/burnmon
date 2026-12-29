@@ -455,6 +455,7 @@ func bindDev(e devBindEnv) {
 		p.CloudLine = cloudLine(time.Now(), p.CloudPull)
 		p.ConfigNotes = a.configNotes(setDir)
 		p.Lamp = lampGear(setDir)
+		p.Waiting = waitingFor(a.cfgSnapshot().ForemanRoot, p.Reading, time.Now())
 		return p
 	}); err != nil {
 		log.Println("could not bind bdevSections:", err)

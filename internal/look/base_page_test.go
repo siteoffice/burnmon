@@ -188,6 +188,48 @@ func TestSceneFollowsTheMouse(t *testing.T) {
 	}
 }
 
+// focusProbe takes the focus from the window, changes the scene, and gives the
+// focus back.
+const focusProbe = `
+var r = {}, queue = [], now = 1000, front = true, drawn = 0, seen = {};
+window.requestAnimationFrame = function(f){ queue.push(f); return queue.length; };
+document.hasFocus = function(){ return front; };
+function run(n){ var before = drawn; for(var i = 0; i < n; i++){ now += 40; var q = queue; queue = []; q.forEach(function(f){ f(now); }); } return drawn - before; }
+try {
+  var o = ZBase(document.getElementById('cv'), 40);
+  o.C.position.set(0, 6, 12); o.C.lookAt(0, 0, 0);
+  o.frame = function(t){ seen[t] = 1; };
+  o.onframe = function(){ drawn++; };
+  o.theme('dark'); o.start(); r.front = run(20);
+  front = false; window.dispatchEvent(new Event('blur'));
+  seen = {}; r.blur = run(20); r.times = Object.keys(seen).length; r.after = run(20);
+  o.dirty = 60; r.change = run(20);
+  front = true; window.dispatchEvent(new Event('focus')); r.back = run(20);
+  // A window that opens behind another one draws its one still picture.
+  front = false; var p = ZBase(document.createElement('canvas'), 40), n = 0;
+  p.onframe = function(){ n++; }; p.theme('dark'); p.start(); run(20); r.born = n;
+} catch(e) { r.error = String(e && e.stack || e); }
+document.getElementById('out').textContent = JSON.stringify(r);
+`
+
+// A window without focus stands still: one picture, and one more after a change.
+func TestStillWithoutFocus(t *testing.T) {
+	var r struct {
+		Front, Blur, Times, After, Change, Back, Born int
+		Error                                         string
+	}
+	runProbe(t, true, focusProbe, &r, softwareGL...)
+	if r.Error != "" {
+		t.Fatalf("page error: %s", r.Error)
+	}
+	if r.Front < 10 || r.Back < 10 {
+		t.Errorf("with focus %d and %d frames, want movement", r.Front, r.Back)
+	}
+	if r.Blur != 1 || r.Times != 1 || r.After != 0 || r.Change != 1 || r.Born != 1 {
+		t.Errorf("without focus: %d pictures with %d time values, then %d, after a change %d, born behind %d; want 1, 1, 0, 1, 1", r.Blur, r.Times, r.After, r.Change, r.Born)
+	}
+}
+
 var softwareGL = []string{"--use-angle=swiftshader", "--enable-unsafe-swiftshader"}
 
 func TestBaseDrawsAtMostThirtyFrames(t *testing.T) {

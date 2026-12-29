@@ -12,6 +12,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -705,6 +706,8 @@ func (a *app) startRetentionPrune(retentionDays int) {
 func (a *app) refreshVendorStrip(st *store.Store) {
 	a.stripMu.Lock()
 	defer a.stripMu.Unlock()
+	// It reads every row: give the peak back to Windows, not keep it.
+	defer debug.FreeOSMemory()
 	a.mu.Lock()
 	cfg := a.cfg
 	a.mu.Unlock()
@@ -735,6 +738,7 @@ func (a *app) awaitFirstRead(st *store.Store) {
 
 // refreshHeatmap rebuilds the activity heatmap cache now.
 func (a *app) refreshHeatmap(st *store.Store) {
+	defer debug.FreeOSMemory()
 	a.mu.Lock()
 	cfg := a.cfg
 	a.mu.Unlock()

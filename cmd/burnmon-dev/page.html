@@ -4728,7 +4728,11 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     if(secAgentViewLine) html = '<div class="dim secagentview">' + esc(secAgentViewLine) + '</div>' + html;
     html = secSourceFaults(snap) + html;
     if(!ctlState.foreman) html = '<div class="dim secforeman">' + esc('Foreman gates are not read: set "foreman_root" in burnmon.json to your Foreman folder.') + '</div>' + html;
-    if(!w.length) html += '<div>' + esc(secState.plain ? 'Nothing is waiting for you.' : 'Nothing waits on you.') + '</div>';
+    // Glass counts the waiting list too, so it never says "nothing" over a
+    // list it did not read or over decisions that stand in it.
+    var wl = document.documentElement.classList.contains('look-glass') ? secState.waiting : null;
+    var none = wl && wl.note ? wl.note : wl && wl.decisions ? wl.decisions + ' decisions wait in your waiting list.' : secState.plain ? 'Nothing is waiting for you.' : 'Nothing waits on you.';
+    if(!w.length) html += '<div>' + esc(none) + '</div>';
     var rows = '';
     SEC_TIERS.forEach(function(t){
       var part = '', n = 0, head = t[secState.plain ? 2 : 1], co = 0;
@@ -5065,7 +5069,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     secDrawNotes(notes);
     secState = { plain:!!p.plain_mode, scrollbar:p.overall_scrollbar !== false, parts:p.parts || {}, standard:p.parts_standard || {},
       plainSet:p.parts_plain || {}, groups:p.groups || [], stationTheme:p.station_theme === 'site' ? 'site' : 'space',
-      toast:p.toast_enabled !== false, cloudPull:!!p.cloud_pull, cloudLine:p.cloud_line || '',lamp:p.lamp || { enabled:false, position:'top-center', language:'en', lines:true, foreman_items:true, ticker_rows:1, size:150, monitor:'' }, sectionsPct:p.sections_pct || pctDefaults(PCT_DEFAULT_SECTIONS), panesPct:p.panes_pct || pctDefaults(PCT_DEFAULT_PANES), defaults:p.defaults || null, notes:notes.length };
+      toast:p.toast_enabled !== false, cloudPull:!!p.cloud_pull, cloudLine:p.cloud_line || '', waiting:p.waiting || null, lamp:p.lamp || { enabled:false, position:'top-center', language:'en', lines:true, foreman_items:true, ticker_rows:1, size:150, monitor:'' }, sectionsPct:p.sections_pct || pctDefaults(PCT_DEFAULT_SECTIONS), panesPct:p.panes_pct || pctDefaults(PCT_DEFAULT_PANES), defaults:p.defaults || null, notes:notes.length };
     if(p.panes && p.panes.length) PCT_PANES = p.panes;
     secReading = p.reading || { status:'missing', age_seconds:0 };
     secLine = p.snapshot_line || null;

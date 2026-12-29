@@ -47,6 +47,7 @@ type glassOpts struct {
 	still bool                 // look.json says movement off
 
 	untitled []string // session ids without a stored title
+	tree     string   // a folder with the waiting list, "" for none
 }
 
 func glassTestPage(t *testing.T, o glassOpts) string {
@@ -134,6 +135,7 @@ func glassTestPage(t *testing.T, o glassOpts) string {
 	p := sectionsPayloadWith(dir, snapPath, now, func() controls.Availability { return controls.Availability{Ready: controlsReady} },
 		func() snapshotwriter.StatusView { return snapshotwriter.StatusView{} })
 	p.ConfigNotes = append(p.ConfigNotes, o.notes...)
+	p.Waiting = waitingFor(o.tree, p.Reading, now)
 	for _, id := range o.off {
 		p.Parts[id] = false
 	}

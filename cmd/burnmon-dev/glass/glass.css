@@ -168,6 +168,7 @@ html.look-glass #mapStage{min-height:100%;display:flex;flex-direction:column}
 @keyframes gl-flow{to{stroke-dashoffset:-18}}
 #mapStage .gl-plane.still{transition:none}
 #mapStage .gl-plane.still .gl-run{animation:none}
+html.gl-away #mapStage .gl-links path.gl-run{animation-play-state:paused}
 @media(prefers-reduced-motion:reduce){#mapStage .gl-plane{transition:none}#mapStage .gl-links path.gl-run{animation:none}}
 
 /* The old panels inside the bench: plain blocks, one tab's group at a time. */

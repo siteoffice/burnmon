@@ -232,6 +232,9 @@ func (a *app) rebuild(refreshSlow bool, progress func(done, total int)) (time.Ti
 		return time.Time{}, errRebuildBusy
 	}
 	defer a.building.Store(false)
+	// A rebuild reads every row and renders the whole page: the peak goes back
+	// to Windows now and does not stay in the working set.
+	defer debug.FreeOSMemory()
 
 	// F2: copy the config and take everything else Collect needs under a
 	// brief lock, then run Collect (the long part: it lists, reads and

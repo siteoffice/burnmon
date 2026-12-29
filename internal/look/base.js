@@ -5,7 +5,8 @@
    Set frame(t) to move the scene, call theme('dark'|'light') once, then start().
    off=true stops the frames. move is false when the system asks for less
    movement: the scene then gets one time value and is drawn only after a change
-   (set dirty, or call theme or size). */
+   (set dirty, or call theme or size). A window without focus is drawn the same
+   way. */
 (()=>{
 const PAL={dark:{sky:'#060D18',floor:'#0A1626',grid:'#27456F',body:'#22395E',top:'#33527F',glass:'#8FC4FF',rail:'#5AA8FF',exp:1.15,amb:.55,sun:1.5,add:true},
  light:{sky:'#DCE6F0',floor:'#B2BCCC',grid:'#8FA8C6',body:'#4F76B0',top:'#7FA4DB',glass:'#3A74C8',rail:'#1A54BD',exp:1.0,amb:.62,sun:1.05,add:false}};
@@ -72,17 +73,22 @@ const base=(cv,fov)=>{
  const draw=()=>{R.render(S,C);o.onframe&&o.onframe()};
  // a still picture: let the scene settle on one time value, then draw it once
  const settle=()=>{untilt();tx=ty=0;for(let i=0;i<90;i++)o.frame(still);draw()};
+ // only the window in front moves: one without focus keeps one still picture
+ let front=document.hasFocus();
+ const blur=()=>{front=false;o.dirty=1},focus=()=>{front=true;o.dirty=60};
+ addEventListener('blur',blur);addEventListener('focus',focus);
+ if(!front)o.dirty=1;
  const loop=t=>{if(dead)return;requestAnimationFrame(loop);if(document.hidden||o.off||t<next-1)return;
   // the next frame is due one step after this one was due, so the rate holds on
   // any screen; after a pause the count starts again from now
   next=t-next<STEP?next+STEP:t+STEP;
-  if(!o.move){if(o.dirty>0){o.dirty=0;settle()}last=0;return}
+  if(!o.move||!front){if(o.dirty>0){o.dirty=0;settle()}last=0;return}
   if(o.dirty>0)o.dirty--;
   // a slow computer gets a coarser picture
   if(last&&t-last<900){ema+=(t-last-ema)*.06;if(++seen>50&&ema>70&&!low){low=1;o.size()}}last=t;still=t/1000;untilt();o.frame(still);tilt(t);draw()};
  const motion=()=>{o.move=!less.matches;o.dirty=60};less.addEventListener('change',motion);
  // sized before the first frame: a slow computer draws it before the observer reports
  o.start=()=>{if(!run){run=true;o.size();requestAnimationFrame(loop)}};o.once=t=>{o.size();for(let i=0;i<90;i++)o.frame(t);R.render(S,C)};
- o.dispose=()=>{dead=true;ro.disconnect();less.removeEventListener('change',motion);removeEventListener('pointermove',point);document.documentElement.removeEventListener('pointerleave',leave);R.dispose();R.forceContextLoss()};return o};
+ o.dispose=()=>{dead=true;removeEventListener('blur',blur);removeEventListener('focus',focus);ro.disconnect();less.removeEventListener('change',motion);removeEventListener('pointermove',point);document.documentElement.removeEventListener('pointerleave',leave);R.dispose();R.forceContextLoss()};return o};
 window.ZBase=base;
 })();
