@@ -18,11 +18,16 @@ html{font-size:clamp(13px,13px + (100vw - 1280px)*.0036,24px)}
 #kit #pages.new .wrap{display:none}
 #kit #pages:not(.new) .pg{display:none}
 #kit .pg>.col,#kit .pg>.g{pointer-events:auto}
-#kit #street{grid-template:minmax(0,1fr) 96px/clamp(16rem,26.5%,22rem) minmax(0,1fr) clamp(15rem,25%,21rem)}
+/* Every page stands on one grid of 12 columns with a gap of 16 px. */
+#kit #street{grid-template:minmax(0,1fr) 96px/repeat(12,minmax(0,1fr))}
+#kit #street>.col{grid-column:span 3}
+#kit #street>#st_mid{grid-column:span 6}
 /* Text over the 3D street reads from a glass of 62 percent up (chosen by
    lane A, for the gate), so a more see-through setting stops there. */
 #kit #street{--ga:max(var(--glass,.62),.62)}
-#kit #last{grid-template:minmax(0,1fr)/minmax(0,1fr) clamp(16rem,32%,25rem)}
+#kit #last{grid-template:minmax(0,1fr)/repeat(12,minmax(0,1fr))}
+#kit #last>.col{grid-column:span 8}
+#kit #last>.col~.col{grid-column:span 4}
 #kit #street.hidden,#kit #last.hidden{display:none}
 #kit .col{overflow:hidden}
 #kit .p{padding:16px;gap:8px}
@@ -69,24 +74,29 @@ html{font-size:clamp(13px,13px + (100vw - 1280px)*.0036,24px)}
 #kit .wrap .pane .note{margin:0 0 8px}
 #kit .wrap .pane .scroll{max-height:none}
 #kit .wrap .pane .lede{margin:0 0 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#kit .wrap #now{grid-template-columns:minmax(0,1fr) minmax(0,1fr) clamp(15rem,28%,26rem);grid-template-rows:minmax(0,45fr) minmax(0,55fr)}
-#kit #now .n-chart{grid-column:1/3;display:flex;flex-direction:column}
+/* The lower row is as high as what it holds, so little content gets less room. */
+#kit .wrap #now{grid-template-columns:repeat(12,minmax(0,1fr));grid-template-rows:minmax(0,1fr) fit-content(55%)}
+#kit #now .n-chart{grid-column:1/9;display:flex;flex-direction:column}
 #kit #now .n-chart>*{flex:none}
 #kit #now .n-chart .chartbox{flex:1 1 0;height:auto;min-height:100px}
-#kit #now .n-cards{grid-column:3;grid-row:1/3}
+#kit #now .n-cards{grid-column:9/13;grid-row:1/3}
 #kit #now .now-cards{margin:0;grid-template-columns:repeat(auto-fill,minmax(13rem,1fr))}
-#kit #now .n-strip{grid-column:1;grid-row:2}
-#kit #now .n-tick{grid-column:2;grid-row:2;display:flex;flex-direction:column}
+#kit #now .n-strip{grid-column:1/5;grid-row:2}
+#kit #now .n-tick{grid-column:5/9;grid-row:2;display:flex;flex-direction:column}
 #kit #now .n-tick>*{flex:none}
-#kit #now #now_ticker{flex:1 1 0;min-height:0;max-height:none}
+#kit #now #now_ticker{flex:1 1 auto;min-height:0;max-height:none}
 #kit #now th,#kit #now td{padding:6px 4px}
-#kit .wrap #history{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+#kit .wrap #history{grid-template-columns:repeat(12,minmax(0,1fr));grid-template-rows:auto minmax(0,1fr)}
+#kit #history>*{grid-column:1/-1}
 #kit #history .controls{margin:0}
-#kit #history #h_body:not(.hidden){display:grid;min-height:0;gap:16px;grid-template-columns:minmax(0,3fr) minmax(0,2fr);grid-template-rows:minmax(0,1fr)}
+#kit #history #h_body:not(.hidden){display:grid;min-height:0;gap:16px;grid-template-columns:repeat(12,minmax(0,1fr));grid-template-rows:minmax(0,1fr)}
+#kit #h_body>.pane{grid-column:span 7}
+#kit #h_body>.pane~.pane{grid-column:span 5}
 #kit #history .g4{grid-template-columns:repeat(auto-fit,minmax(8rem,1fr));gap:8px}
 #kit #history .g4 .v{font-size:1.12rem}
 #kit #history .chartbox{height:200px}
-#kit .wrap #sessions{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+#kit .wrap #sessions{grid-template-columns:repeat(12,minmax(0,1fr));grid-template-rows:minmax(0,1fr)}
+#kit #sessions>*{grid-column:1/-1}
 #kit #sessions .pane{display:flex;flex-direction:column;overflow:hidden}
 #kit #sessions .pane>*{flex:none}
 #kit #sessions .scroll.tall{flex:1 1 0;min-height:0;max-height:none}
@@ -104,16 +114,6 @@ html{font-size:clamp(13px,13px + (100vw - 1280px)*.0036,24px)}
 html body{font-family:"IBM Plex Sans","Segoe UI",system-ui,sans-serif;font-size:1rem;line-height:1.45}
 #kit .wrap :is(button,input,select,textarea){font-family:inherit}
 #kit :is(h1,h2,.mastword){font-family:"IBM Plex Sans","Segoe UI",system-ui,sans-serif}
-/* The Sessions columns grow with the text in them. */
-#kit #t_sessions :is(th,td):nth-child(1){width:8.3rem}
-#kit #t_sessions :is(th,td):nth-child(3){width:6.3rem}
-#kit #t_sessions :is(th,td):nth-child(4){width:7rem}
-#kit #t_sessions :is(th,td):nth-child(5){width:6rem}
-#kit #t_sessions :is(th,td):nth-child(6){width:4.6rem}
-#kit #t_sessions :is(th,td):nth-child(7){width:5.4rem}
-#kit #t_sessions :is(th,td):nth-child(8){width:5rem}
-#kit #t_sessions :is(th,td):is(:nth-child(9),:nth-child(10)){width:4rem}
-#kit #t_sessions :is(th,td):nth-child(11){width:6rem}
 #kit .wrap h1{font-size:1.75rem}
 #kit .wrap h2{font-size:1.12rem}
 #kit .wrap h3,#kit .wrap :is(#tab_back,.mastword){font-size:1rem}
@@ -128,7 +128,8 @@ html body{font-family:"IBM Plex Sans","Segoe UI",system-ui,sans-serif;font-size:
 #kit #cc_settings_overlay *{font-size:.86rem!important}
 #kit #cc_settings_overlay :is(h3,h4){font-size:1rem!important}
 #kit #cc_settings_overlay :is(p,.small){font-size:.8rem!important}
-#kit .wrap #tools{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+#kit .wrap #tools{grid-template-columns:repeat(12,minmax(0,1fr));grid-template-rows:minmax(0,1fr)}
+#kit #tools>.pane{grid-column:span 6}
 #kit #tools .t-chart{display:flex;flex-direction:column}
 #kit #tools .t-chart>*{flex:none}
 #kit #tools .chartbox{flex:1 1 0;height:auto!important;min-height:200px;margin:0!important}

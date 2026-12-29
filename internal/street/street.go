@@ -16,6 +16,7 @@ import (
 	"burnmon/internal/history"
 	"burnmon/internal/pricing"
 	"burnmon/internal/schema"
+	"burnmon/internal/sessionname"
 )
 
 const (
@@ -72,7 +73,8 @@ type Payload struct {
 type facts struct {
 	tokens    map[string]int64
 	titles    map[string]string
-	slots     map[int64]map[string]bool
+	heads     map[string]schema.Event // the first turn of each session
+	slots    map[int64]map[string]bool
 	peak      int
 	peakStart time.Time
 }
@@ -108,7 +110,8 @@ func Build(events []schema.Event, cfg *pricing.Config, now time.Time) Payload {
 	var first time.Time
 	byDay := map[string]*facts{}
 	titles := map[string]string{} // by the session's own id, over all days
-	stored := map[string]bool{}   // lanes with a turn
+	heads := map[string]schema.Event{}
+	stored := map[string]bool{} // lanes with a turn
 	lastCloud := ""               // day of the newest cloud turn
 	for _, e := range events {
 		if e.Model == "" && e.Input == 0 && e.Output == 0 {
@@ -123,6 +126,13 @@ func Build(events []schema.Event, cfg *pricing.Config, now time.Time) Payload {
 		}
 		if e.ParentID == "" && e.Title != "" && titles[sessionKey(e)] == "" {
 			titles[sessionKey(e)] = e.Title
+		}
+		if h, ok := heads[sessionKey(e)]; !ok || e.At.Before(h.At) {
+			head := e
+			if e.ParentID != "" {
+				head.SessionID = e.ParentID
+			}
+			heads[sessionKey(e)] = head
 		}
 		key := dayKey(e.At)
 		f := byDay[key]
@@ -139,7 +149,7 @@ func Build(events []schema.Event, cfg *pricing.Config, now time.Time) Payload {
 		f.slots[s][sk] = true
 	}
 	for _, f := range byDay {
-		f.titles = titles
+		f.titles, f.heads = titles, heads
 		starts := make([]int64, 0, len(f.slots))
 		for s := range f.slots {
 			starts = append(starts, s)
@@ -235,10 +245,8 @@ func why(d time.Time, f *facts, first time.Time, byDay map[string]*facts, rows m
 		}
 	}
 	if len(f.tokens) >= 2 && total > 0 && top*2 >= total {
-		title := f.titles[topKey]
-		if title == "" {
-			title = "(untitled session)"
-		}
+		s := f.heads[topKey]
+		title := sessionname.Name(f.titles[topKey], s.Agent, s.Surface, s.SessionID, s.At)
 		return 2, fmt.Sprintf("One session took %d percent: %s.", top*100/total, title)
 	}
 

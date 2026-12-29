@@ -16,6 +16,7 @@ import (
 	"burnmon/internal/live"
 	"burnmon/internal/look"
 	"burnmon/internal/schema"
+	"burnmon/internal/sessionname"
 	"burnmon/internal/store"
 )
 
@@ -140,7 +141,7 @@ func (c *titleCache) get(st *store.Store, refs []titleRef) map[string]string {
 			}
 			c.m[r] = t
 		}
-		out[r.Session] = t
+		out[r.Session] = sessionname.Name(t, "", "", r.Session, time.Time{})
 	}
 	return out
 }

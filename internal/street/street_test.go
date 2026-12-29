@@ -201,3 +201,14 @@ func TestBuildNamesLanesWithoutASource(t *testing.T) {
 		t.Errorf("cloud pull off: today %v, the day of its newest turn %v", today.NotRead, old.NotRead)
 	}
 }
+
+// A night turn whose stored title was cut before its card is still not called
+// "You run alone".
+func TestStreetWhyNamesANightTurn(t *testing.T) {
+	night := ev("a", at(1, 9, 0), 600)
+	night.Title = "You run alone. Run mode: Unattended."
+	d := day(t, build([]schema.Event{night, ev("b", at(1, 11, 0), 100)}), 1)
+	if d.Why != "One session took 85 percent: lane-a night turn 09:00." {
+		t.Errorf("why = %q", d.Why)
+	}
+}

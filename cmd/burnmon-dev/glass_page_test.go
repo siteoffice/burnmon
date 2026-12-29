@@ -45,6 +45,8 @@ type glassOpts struct {
 	notes []string             // lines of the settings file warning
 	today int64                // the total of today, 0 keeps the made-up one
 	still bool                 // look.json says movement off
+
+	untitled []string // session ids without a stored title
 }
 
 func glassTestPage(t *testing.T, o glassOpts) string {
@@ -96,6 +98,9 @@ func glassTestPage(t *testing.T, o glassOpts) string {
 				open = append(open, r)
 			}
 		}
+	}
+	for _, id := range o.untitled {
+		delete(titles, id)
 	}
 	burn := live.Snapshot{GeneratedAt: iso(0), WindowStart: iso(30 * time.Minute), BucketSeconds: 60, Sessions: sessions, Chart: []live.Bucket{chart}}
 
@@ -239,30 +244,39 @@ func TestGlassShots(t *testing.T) {
 	if out == "" {
 		t.Skip("set BURNMON_SHOTS to a folder to write screenshots")
 	}
-	shot := func(name string, w, h int, o glassOpts) {
-		o.full, o.assets = true, true
+	// after runs once the page stands: it opens a tab or the full map.
+	shot := func(name string, w, h int, o glassOpts, after string) {
+		o.full, o.assets = o.sessions > 1, true
 		if o.look == "" {
 			o.look = "glass"
 		}
 		if o.scene == "" {
 			o.scene = "lanes"
 		}
-		headlessChrome(t, glassTestPage(t, o), fmt.Sprintf("--window-size=%d,%d", w, h), "--use-angle=swiftshader",
+		page := glassTestPage(t, o)
+		if after != "" {
+			page = strings.Replace(page, "</body>", "<script>setTimeout(function(){"+after+"},2500)</script></body>", 1)
+		}
+		headlessChrome(t, page, fmt.Sprintf("--window-size=%d,%d", w, h), "--use-angle=swiftshader",
 			"--enable-unsafe-swiftshader", "--run-all-compositor-stages-before-draw", "--virtual-time-budget=9000", "--screenshot="+filepath.Join(out, name+".png"))
 	}
-	sizes := [][2]int{{1080, 1920}, {1440, 1580}, {1440, 890}, {1024, 480}}
 	for _, theme := range []string{"dark", "light"} {
-		for _, size := range sizes {
-			at := fmt.Sprintf("glass_%s_%dx%d", theme, size[0], size[1])
-			shot(at, size[0], size[1], glassOpts{sessions: 5, theme: theme})
-			shot(at+"_crew", size[0], size[1], glassOpts{sessions: 5, theme: theme, scene: "crew", helpers: 8})
-			shot(at+"_station", size[0], size[1], glassOpts{sessions: 5, theme: theme, scene: "station", station: true})
+		for _, size := range [][2]int{{960, 900}, {1440, 890}, {1536, 864}, {2576, 1400}} {
+			w, h := size[0], size[1]
+			at := fmt.Sprintf("glass_%s_%dx%d", theme, w, h)
+			five := glassOpts{sessions: 5, theme: theme}
+			shot(at+"_lanes", w, h, five, "")
+			shot(at+"_crew", w, h, glassOpts{sessions: 5, theme: theme, scene: "crew", helpers: 8}, "")
+			shot(at+"_station", w, h, glassOpts{sessions: 5, theme: theme, scene: "station", station: true}, "")
+			shot(at+"_map", w, h, glassOpts{sessions: 5, theme: theme, helpers: 8},
+				"document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'m',bubbles:true}))")
+			for _, tab := range []string{"now", "waits", "burn", "tools", "activity", "turns", "programs", "todo"} {
+				shot(at+"_tab_"+tab, w, h, five, `var b=document.querySelector('#glass [data-tab-id="`+tab+`"]');if(b)b.click()`)
+			}
+			shot(at+"_empty", w, h, glassOpts{sessions: 1, theme: theme}, "")
 		}
-		shot("glass_"+theme+"_1440x890_14_crew", 1440, 890, glassOpts{sessions: 14, theme: theme, scene: "crew", ended: 3})
 	}
-	shot("glass_dark_1440x1580_14", 1440, 1580, glassOpts{sessions: 14, theme: "dark", ended: 3})
-	shot("glass_dark_1440x890_empty", 1440, 890, glassOpts{sessions: 0, theme: "dark"})
-	shot("classic_dark_1440x890", 1440, 890, glassOpts{sessions: 5, theme: "dark", look: "classic"})
+	shot("classic_dark_1440x890", 1440, 890, glassOpts{sessions: 5, theme: "dark", look: "classic"}, "")
 }
 
 const glassClicks = `<script>window.__errs=[];window.onerror=function(m){window.__errs.push(String(m))};

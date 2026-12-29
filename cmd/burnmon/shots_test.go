@@ -144,8 +144,14 @@ func TestLookShots(t *testing.T) {
 	offline := "--host-resolver-rules=MAP * ~NOTFOUND"
 	for _, theme := range []string{"dark", "light"} {
 		page := liveMadeUpPage(t, 90, theme)
-		for _, size := range [][2]int{{1600, 900}, {1440, 890}, {1280, 720}, {2560, 1440}} {
+		// The almost empty example: a store without turns.
+		empty := liveMadeUpPage(t, 0, theme)
+		for _, size := range [][2]int{{960, 800}, {1440, 890}, {1536, 864}, {2576, 1400}} {
 			w, h := size[0], size[1]
+			for _, name := range []string{"street", "last", "sessions", "history", "now", "tools"} {
+				p := strings.Replace(empty, "</body>", `<script>setTimeout(function(){bmPage.go('`+name+`');},500);</script></body>`, 1)
+				chrome(t, p, w, h, filepath.Join(out, fmt.Sprintf("s3_%s_%s_%dx%d_empty.png", name, theme, w, h)), offline)
+			}
 			for _, name := range []string{"street", "last", "sessions", "history", "now", "tools", "about", "look"} {
 				open := "bmPage.go('" + name + "');window.__bmSetSessions(__shotSessions,{});"
 				if name == "look" {

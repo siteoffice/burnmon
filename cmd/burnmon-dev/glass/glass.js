@@ -74,14 +74,21 @@
       if(wait && st === 'need') age = (wait.age_seconds || 0) + (secReading.age_seconds || 0);
       else if(x.last_turn) age = (now - new Date(x.last_turn).getTime()) / 1000;
       return { last: x.last_turn ? Date.parse(x.last_turn) : 0, key: key, id: x.session_id, vendor: x.vendor, st: st, ended: state === 'ended', wait: wait, live: s, ctx: ctx, age: age,
-        agent: x.agent, tool: GL_TOOL[x.agent] || x.agent || x.vendor, project: secBase(x.project), model: x.model || '', kind: x.kind || '',
+        agent: x.agent, tool: GL_TOOL[x.agent] || x.agent || x.vendor, project: x.project ? secBase(x.project) : 'no project', model: x.model || '', kind: x.kind || '',
         turns: x.turns || 0, tokens: x.tokens || 0, cost: x.no_price ? (x.cost_usd ? fmtCost(x.cost_usd) + ' + no price' : 'no price') : fmtCost(x.cost_usd),
         cloud: x.cloud_age || '', est: !!x.estimated, subagents: x.subagents || 0 };
     });
     var rank = { need: 0, done: 1, work: 2, idle: 3 };
     return rows.map(function(r, i){ return [r, i]; }).sort(function(a, b){ return rank[a[0].st] - rank[b[0].st] || a[1] - b[1]; }).map(function(p){ return p[0]; });
   }
-  function glTitle(r){ return GL.titles[r.id] || (r.project + ' ' + r.id.slice(0, 8)); }
+  // Without a title: a cloud session by its time, else tool and short id
+  // (internal/sessionname is the Go twin).
+  function glTitle(r){
+    if(GL.titles[r.id]) return GL.titles[r.id];
+    if(r.agent !== 'cowork-cloud') return r.tool + ' ' + r.id.slice(0, 8);
+    var at = r.last ? new Date(r.last) : null, two = function(n){ return (n < 10 ? '0' : '') + n; };
+    return 'Cloud session' + (at ? ' ' + two(at.getHours()) + ':' + two(at.getMinutes()) : '');
+  }
   // No lanes at all means no tick has given them: that is "not measured", not 0.
   function glLane(r){ return (GL.lanes && GL.lanes[r.id]) || []; }
   function glSum(a){ return a.reduce(function(s, v){ return s + v; }, 0); }
@@ -263,7 +270,7 @@
     }).join('');
   }
   // Who a lane is for, under its title.
-  function glWho2(r){ return r.tool + ' · ' + (r.project || 'no project'); }
+  function glWho2(r){ return r.tool + ' · ' + r.project; }
   // Which tools keep no record of the helpers they start (docs\relation_graph.md).
   var GL_NO_HELPERS = { codex: 1, 'copilot-cli': 1, 'copilot-vscode': 1 };
   // The helpers of each session: the subagent cards under its card in the agent map.

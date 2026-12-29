@@ -118,7 +118,7 @@ button.act.ghost{background:var(--merc-l);color:var(--pine-l);border:1px solid v
 .scroll.tall.with-filters{max-height:calc(100vh - 420px)}
 ul.tight{margin:8px 0 0;padding-left:20px} ul.tight li{margin-bottom:5px}
 .small{font-size:12px;color:var(--muted)}
-#t_history_unattended td.cut{max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#t_history_unattended td.cut{width:40%;max-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px}
 .bar{height:6px;background:var(--merc);border-radius:3px;overflow:hidden;margin-top:5px}
 .bar i{display:block;height:100%;background:var(--pine-l)}
@@ -155,29 +155,23 @@ code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px
   padding:9px 12px;border-radius:8px;font-size:12.5px;line-height:1.45;
   white-space:normal;overflow-wrap:anywhere;box-shadow:0 4px 14px rgba(0,0,0,.55);
   pointer-events:none}
-/* Sessions table: one row per line. Only the title truncates; hover shows it all. */
-#t_sessions{table-layout:fixed}
-#t_sessions th,#t_sessions td{white-space:nowrap;overflow:hidden;text-overflow:clip}
+/* Sessions table: one row per line. A column is as wide as its data and the
+   title takes what is left, so only the title truncates; hover shows it all. */
+#t_sessions{table-layout:auto}
+#t_sessions th,#t_sessions td{white-space:nowrap;width:1%}
 #t_sessions th,#t_sessions td{padding:7px 6px}
-#t_sessions th:nth-child(1),#t_sessions td:nth-child(1){width:116px;text-align:left}
-#t_sessions th:nth-child(2),#t_sessions td:nth-child(2){width:auto;text-align:left;
+#t_sessions th:nth-child(1),#t_sessions td:nth-child(1){text-align:left}
+#t_sessions th:nth-child(2),#t_sessions td:nth-child(2){width:100%;min-width:200px;max-width:0;text-align:left;
   overflow:hidden;text-overflow:ellipsis;cursor:help}
 #t_sessions td:nth-child(2){position:relative}
-#t_sessions th:nth-child(3),#t_sessions td:nth-child(3){width:88px;text-align:left}
-#t_sessions th:nth-child(4),#t_sessions td:nth-child(4){width:108px;text-align:left}
-#t_sessions th:nth-child(5),#t_sessions td:nth-child(5){width:84px;text-align:right}
-#t_sessions th:nth-child(6),#t_sessions td:nth-child(6){width:62px}
-#t_sessions th:nth-child(7),#t_sessions td:nth-child(7){width:74px}
-#t_sessions th:nth-child(8),#t_sessions td:nth-child(8){width:70px}
-#t_sessions th:nth-child(9),#t_sessions td:nth-child(9){width:70px}
-#t_sessions th:nth-child(10),#t_sessions td:nth-child(10){width:70px}
+#t_sessions th:nth-child(3),#t_sessions td:nth-child(3){text-align:left}
+#t_sessions th:nth-child(4),#t_sessions td:nth-child(4){text-align:left}
+#t_sessions th:nth-child(5),#t_sessions td:nth-child(5){text-align:right}
 /* D10: with Owner and Client shown the fixed columns leave "What it was" too little below this
    window width, so both hide; their values stay in the Harness cell's title. */
 @media(max-width:1100px){#t_sessions .col-owner,#t_sessions .col-client{display:none}}
-/* the 11th column is Findings: Owner and Client (9, 10) are hidden unless used */
-#t_sessions th:nth-child(11),#t_sessions td:nth-child(11){width:96px}
 #t_sessions td:nth-child(5) .pill{margin-left:5px}
-#t_sessions td:nth-child(4) .pill{margin-right:3px;display:inline-block;max-width:64px;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
+#t_sessions td:nth-child(4) .pill{margin-right:3px;display:inline-block;max-width:11rem;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
 #t_sessions td.col-findings{cursor:pointer}
 #t_sessions tr.finding-row td{white-space:normal}
 /* Limits table in About's How it works section: everything right-aligned to match the headers */
@@ -1198,7 +1192,7 @@ function renderSessions(){
     if(s.long) tr.className = 'flag';
     var noPrice = !(s.cost||0) && (s.unpriced_tokens||0) > 0;
     tr.innerHTML = '<td title="UTC '+esc(s.start.slice(0,16).replace('T',' '))+'">'+esc(localStamp(s.start))+'</td>'
-      + '<td data-full="'+esc((s.project ? s.project+': ' : '')+s.title)+'">'+(s.project ? '<span class="small">'+esc(s.project)+'</span> ' : '')+esc(s.title)+'</td>'
+      + '<td data-full="'+esc((s.project || 'no project')+': '+s.title)+'"><span class="small">'+esc(s.project || 'no project')+'</span> '+esc(s.title)+'</td>'
       + '<td title="Surface: '+esc(SL[s.surface]||s.surface)+(s.owner ? ' / Owner: '+esc(s.owner) : '')+(s.client ? ' / Client: '+esc(s.client) : '')+' / Models: '+esc(mkeys.join(', '))+' / Calls: '+n(s.calls)+' / Total tokens '+n(s.tokens)+(noPrice ? '': ' / Per call: '+money(pickCall(s),3))+'">'+esc(AL[s.agent]||s.agent||'Unknown')+'</td>'
       + '<td title="'+esc(mkeys.join(', '))+'">'+models+'</td>'
       + '<td title="'+n(s.calls)+'">'+n(s.calls)+(s.long?' <span class="pill sun">'+t('long_pill')+'</span>':'')+'</td>'
@@ -1599,7 +1593,7 @@ function sessionCardHTML(s, isSub){
   return '<div class="card plain now-card"'+(isSub?' style="padding:10px 12px"':'')+'>'
     + '<div class="k">'+esc(s.agent||'')+' &middot; '+esc(s.surface||'')+'</div>'
     + '<div class="v" style="font-size:1rem">'+esc(s.model||'')+'</div>'
-    + '<div class="small">'+esc(baseName(s.project))+'</div>'
+    + '<div class="small">'+esc(baseName(s.project) || 'no project')+'</div>'
     + body
     + subHtml
     + '</div>';
@@ -1736,7 +1730,7 @@ function flattenSessions(list){
 // sessionChartLabel is "agent · model · project basename", never the raw
 // session id (F3): the id itself only ever appears in the tooltip.
 function sessionChartLabel(s){
-  return esc(s.agent||'') + ' · ' + esc(s.model || '(model unknown)') + ' · ' + esc(baseName(s.project));
+  return esc(s.agent||'') + ' · ' + esc(s.model || '(model unknown)') + ' · ' + esc(baseName(s.project) || 'no project');
 }
 
 // drawNowChart renders the Now page's fixed 30-minute, whole-minute-bucket,
