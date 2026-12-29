@@ -145,7 +145,7 @@ window.ZGlassCrew = function(cv){
   if(!o.ok) return o;
   var T = o.T, S = o.S, C = o.C, M = o.M, mesh = o.mesh, SLOT = 2.3, D = 6.2, H = 3.0;
   var k = kit(o), geo = k.geo, wide = {};
-  var root = new T.Group(), robots = [], places = [], fronts = [], data = [], sig = '', width = 6, cols = 1;
+  var root = new T.Group(), robots = [], places = [], fronts = [], data = [], sig = '', width = 6, cols = 1, spread = 0, solved = '';
   S.add(root);
   // One set of box shapes per width, kept for the life of the scene.
   function shapes(n){
@@ -165,7 +165,7 @@ window.ZGlassCrew = function(cv){
     var sh = shapes(most), rows = Math.ceil(data.length / cols) || 1;
     width = sh.W;
     data.forEach(function(box, i){
-      var g = new T.Group(), gx = (i % cols - (Math.min(cols, data.length) - 1) / 2) * (width + .8), gz = (Math.floor(i / cols) - (rows - 1) / 2) * (D + 1.6);
+      var g = new T.Group(), gx = (i % cols - (Math.min(cols, data.length) - 1) / 2) * (width + .8), gz = (Math.floor(i / cols) - (rows - 1) / 2) * (D + gap(rows));
       g.position.set(gx, 0, gz);
       var need = box.robots.some(function(r){ return r.st === 'need'; });
       var walls = mesh(sh.walls, M.glass, 0, .4 + H / 2, 0), edges = new T.LineSegments(sh.edges, need ? k.stateMats('need').line : M.edge);
@@ -184,39 +184,89 @@ window.ZGlassCrew = function(cv){
           g.add(p.b); robots.push(p);
         });
         var hit = mesh(sh.hit, k.hidden, x, .4 + H / 2, 0); hit.userData.i = idx; hit.userData.flat = true; g.add(hit);
-        places.push({x: gx + x, z: gz - .95, hit: hit});
+        places.push({x: gx + x, z: gz - .95, hit: hit, r: Math.floor(i / cols)});
       });
       fronts.push({x: gx, z: gz + D / 2});
       root.add(g);
     });
     if(o.themed) o.theme(o.themed);
   }
+  // Room between the boxes, front to back. More rows need more than one does.
+  function gap(rows){ return rows > 1 ? spread || 6.2 : 1.6; }
   // How far the camera must be for n boxes in c columns.
   function fit(as, c, n, w){
-    var across = c * (w + .8), deep = Math.ceil(n / c) * (D + 1.6) * .62 + H;
+    var rows = Math.ceil(n / c), across = c * (w + .8), deep = rows * (D + gap(rows)) * .62 + H;
     return Math.max(across / (.536 * as), deep / .536);
   }
   o.set = function(list){
     data = list;
-    // 2 to 5 columns: the number that lets the camera come closest.
+    // 2 to 7 columns: the number that lets the camera come closest.
     var as = (cv.clientWidth || 800) / (cv.clientHeight || 500), most = 2;
     list.forEach(function(b){ most = Math.max(most, b.robots.length); });
     cols = 1;
     var best = Infinity;
-    for(var c = Math.min(2, list.length); c <= Math.min(5, list.length); c++){
+    for(var c = Math.min(2, list.length); c <= Math.min(7, list.length); c++){
       var f = fit(as, c, list.length, most * SLOT + .6);
       if(f < best){ best = f; cols = c; }
     }
     var next = JSON.stringify([cols, list]);
-    if(next !== sig){ sig = next; build(); }
+    if(next !== sig){ sig = next; spread = 0; build(); }
     o.dirty = 60;
   };
-  o.frame = function(t){
-    var rows = Math.ceil(data.length / cols) || 1, far = fit(C.aspect, cols, data.length || 1, width) * (rows > 1 ? 1.2 : 1.05);
+  function aim(rows){
+    var far = fit(C.aspect, cols, data.length || 1, width) * (rows > 1 ? 1.2 : 1.05);
+    // The front of a box is nearer than its middle and looks wider: step back
+    // until every corner and every name is inside the picture.
+    for(var n = 0; n < 40; n++){
+      C.position.set(0, far * .62, far * .785); C.lookAt(0, .3, rows > 1 ? 1.5 : .5); C.updateMatrixWorld();
+      if(!outside(4, 28, 36)) break;
+      far *= 1.05;
+    }
     if(S.fog){ S.fog.near = far * .9; S.fog.far = far * 2.2; }
-    C.position.set(0, far * .62, far * .785); C.lookAt(0, .3, rows > 1 ? 1.5 : .5);
+  }
+  // True when each row's box names end above the robot names of the row in front.
+  function clear(){
+    var low = {}, high = {};
+    fronts.forEach(function(f, i){ var r = Math.floor(i / cols); low[r] = Math.max(low[r] || 0, o.proj(f.x, .2, f.z)[1] + 26); });
+    places.forEach(function(p){ var r = p.r, y = o.proj(p.x, 3.3, p.z)[1] - 28; if(high[r] === undefined || y < high[r]) high[r] = y; });
+    return Object.keys(high).every(function(r){ return +r === 0 || low[r - 1] <= high[r]; });
+  }
+  // True when two boxes side by side are closer than a box name is wide (48 px).
+  function cramped(){
+    return cols > 1 && fronts.length > 1 && Math.abs(o.proj(fronts[1].x, .2, fronts[1].z)[0] - o.proj(fronts[0].x, .2, fronts[0].z)[0]) < 50;
+  }
+  // Moves the rows apart until no name lies over another. A picture too small
+  // for that is "crowded": the page then shows the flat crew.
+  function solve(){
+    var rows = Math.ceil(data.length / cols) || 1;
+    spread = 0;
+    for(var n = 0; n < 8; n++){
+      build(); aim(rows);
+      o.crowded = cramped() || rows > 1 && !clear();
+      if(!o.crowded) break;
+      spread = gap(rows) * 1.2;
+    }
+  }
+  o.frame = function(t){
+    var key = sig + cv.clientWidth + 'x' + cv.clientHeight;
+    if(key !== solved){ solved = key; solve(); }
+    else aim(Math.ceil(data.length / cols) || 1);
     robots.forEach(function(r, i){ k.pose(r, t + i * 1.37); });
   };
+  // How many box corners and name places are nearer to an edge than the room given.
+  function outside(side, top, bottom){
+    var w = cv.clientWidth || 1, h = cv.clientHeight || 1, count = 0;
+    function test(x, y, z, t, b){ var p = o.proj(x, y, z); if(p[0] < side || p[0] > w - side || p[1] < t || p[1] > h - b) count++; }
+    fronts.forEach(function(f){
+      [-width / 2, width / 2].forEach(function(dx){
+        [0, .4 + H].forEach(function(y){ test(f.x + dx, y, f.z, side, side); test(f.x + dx, y, f.z - D, side, side); });
+      });
+      test(f.x, .2, f.z, side, bottom);
+    });
+    places.forEach(function(p){ test(p.x, 3.3, p.z, top, side); });
+    return count;
+  }
+  o.outside = function(){ return outside(0, 0, 0); };
   o.at = function(i){ var p = places[i]; return p ? o.proj(p.x, 3.3, p.z) : [0, 0, false]; };
   o.boxAt = function(i){ var p = fronts[i]; return p ? o.proj(p.x, .2, p.z) : [0, 0, false]; };
   o.slots = function(){ return Math.round((width - .6) / SLOT); };

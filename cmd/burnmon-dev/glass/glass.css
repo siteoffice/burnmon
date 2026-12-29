@@ -5,7 +5,8 @@ html.look-glass #glassScope{display:block}
 html.look-glass{font-size:clamp(13px,13px + (100vw - 1280px)*.0036,24px);--amber:#cfd8e3;--amber2:#dfe7f0;--blu:#8fa6c4;--cyn:#8fa6c4;--mag:#8fa6c4;--mag-dim:#6f86a4;--grn:#8fa6c4;--red:#ff7e78;--yel:#f5bc55;--panel:transparent;--panel2:rgba(150,180,225,.075);--panel3:transparent;--bd:rgba(160,185,220,.16);--bd2:rgba(160,185,220,.45);--txt:#eaf1f8;--strong:#eaf1f8;--dim:#a3b4cb;--mono:"JetBrains Mono",Consolas,monospace}
 html.look-glass[data-theme="light"]{--amber:#1f2a37;--amber2:#1f2a37;--blu:#4f6788;--cyn:#4f6788;--mag:#4f6788;--mag-dim:#6f86a4;--grn:#4f6788;--red:#b3261e;--yel:#7a5200;--panel:transparent;--panel2:rgba(20,50,95,.055);--panel3:transparent;--bd:rgba(20,45,80,.14);--bd2:rgba(20,45,80,.5);--txt:#0a1422;--strong:#0a1422;--dim:#40516a}
 html.look-glass body > header{display:none}
-html.look-glass #cfgNotes{position:fixed;left:16px;right:16px;top:80px;z-index:20}
+/* Glass shows these lines in its own notice, which takes its own room. */
+html.look-glass #cfgNotes{display:none}
 html.look-glass #secSettings{background:#0e192b}
 html.look-glass[data-theme="light"] #secSettings{background:#fafcff}
 #glass{position:fixed;inset:0;z-index:10;display:grid;gap:16px;padding:16px 16px 8px}
@@ -14,7 +15,7 @@ html.look-glass[data-theme="light"] #secSettings{background:#fafcff}
 #glass .gl-top{grid-area:top;display:flex;align-items:center;gap:8px;padding:0 16px;position:relative;z-index:5}
 #glass .gl-menu{position:absolute;right:8px;top:100%;display:flex;flex-direction:column;gap:8px;padding:8px;--ga:.97;z-index:6;max-width:20rem}
 #glass .gl-total{font-size:1.4rem;white-space:nowrap}
-#glass .gl-notice{position:fixed;left:16px;right:16px;top:74px;z-index:19;padding:4px 16px;border-radius:.65rem;background:rgb(var(--gl)/.96);border:1px solid var(--work)}
+#glass .gl-notice{position:fixed;left:16px;right:16px;top:8px;z-index:19;max-height:6rem;overflow:auto;padding:4px 16px;border-radius:.65rem;background:rgb(var(--gl)/.96);border:1px solid var(--work)}
 #glass .gl-scene{grid-area:scene;display:flex;flex-direction:column;gap:8px;padding:8px;overflow:hidden}
 #glass .gl-views{display:flex;gap:8px;align-items:center}
 #glass .gl-stage{position:relative;flex:1;min-height:0}
@@ -25,7 +26,7 @@ html.look-glass[data-theme="light"] #secSettings{background:#fafcff}
 #glass .gl-labels{pointer-events:none;overflow:hidden}
 #glass .gl-labels .lb{font-size:.8rem;max-width:11rem;overflow:hidden;text-overflow:ellipsis;pointer-events:auto;padding:4px}
 #glass .gl-labels .lb>*{display:block;overflow:hidden;text-overflow:ellipsis}
-#glass .gl-labels .lb.box{pointer-events:none;font-weight:600}
+#glass .gl-labels .lb.box{font-weight:600}
 #glass .gl-scene.has3d .gl-still{visibility:hidden}
 #glass .gl-lane{display:grid;grid-template-columns:minmax(0,12rem) 6rem minmax(0,1fr);gap:8px;align-items:center;width:100%;border:0;background:none;text-align:left;padding:4px 8px;min-height:28px;border-radius:.5rem}
 #glass .gl-lane[aria-pressed=true]{background:var(--acct)}
@@ -68,6 +69,9 @@ html.look-glass[data-theme="light"] #secSettings{background:#fafcff}
 #glass .gl-tabs{flex-wrap:wrap;flex:none}
 #glass .gl-benchbody{flex:1;min-height:0}
 #glass .gl-foot{grid-area:foot;display:flex;gap:24px;white-space:nowrap;overflow:hidden;align-items:center}
+#glass[data-size="narrow"] .gl-foot{min-height:16px}
+#glass .gl-foot span{overflow:hidden;text-overflow:ellipsis}
+#glass .gl-foot span:not(:last-child){flex:none}
 #glass .ctlprev,#glass .ctlres{display:block}
 #glass code.ctlcmd{display:block;overflow-wrap:anywhere}
 
@@ -97,16 +101,21 @@ html.look-glass[data-theme="light"] #secSettings{background:#fafcff}
 #glass[data-size="tall"]{grid-template:56px minmax(0,528fr) 88px 200px minmax(0,304fr) minmax(0,592fr) 24px / minmax(0,1fr);grid-template-areas:"top" "scene" "nums" "card" "list" "bench" "foot"}
 #glass[data-size="mid1"]{grid-template:56px 480px 88px 200px minmax(0,1fr) 24px / minmax(0,835fr) minmax(0,557fr);grid-template-areas:"top top" "scene scene" "nums nums" "card bench" "list bench" "foot foot"}
 #glass[data-size="mid2"]{grid-template:56px 200px minmax(0,224fr) 72px minmax(0,218fr) 24px / minmax(0,835fr) minmax(0,557fr);grid-template-areas:"top top" "scene card" "scene bench" "nums bench" "list bench" "foot foot"}
-#glass[data-size="low"]{grid-template:48px 160px minmax(0,1fr) / minmax(0,604fr) minmax(0,396fr);grid-template-areas:"top top" "scene card" "scene bench";gap:8px;padding:8px}
-#glass[data-size="narrow"]{grid-template:auto minmax(0,1fr) minmax(0,1fr) / minmax(0,1fr);grid-template-areas:"top" "scene" "bench";gap:8px;padding:8px}
-#glass[data-size="low"] :is(.gl-foot,.logo),#glass[data-size="narrow"] :is(.gl-foot,.gl-nums){display:none}
+#glass[data-size="low"]{grid-template:48px 160px minmax(0,1fr) 16px / minmax(0,604fr) minmax(0,396fr);grid-template-areas:"top top" "scene card" "scene bench" "foot foot";gap:8px;padding:8px}
+#glass[data-size="narrow"]{grid-template:auto auto minmax(0,1fr) minmax(0,1fr) auto / minmax(0,1fr);grid-template-areas:"top" "nums" "scene" "bench" "foot";gap:8px;padding:8px}
+#glass[data-size="low"] .logo{display:none}
+#glass:is([data-size="low"],[data-size="narrow"]) .gl-foot{gap:4px 16px;font-size:.72rem}
+#glass[data-size="narrow"] .gl-foot{flex-wrap:wrap}
+#glass[data-size="narrow"] .gl-nums{padding:4px 0}
+#glass[data-size="narrow"] .gl-nums>div{padding:0 8px}
+#glass[data-size="narrow"] .gl-nums .num{font-size:1.1rem}
 #glass[data-size="narrow"] .gl-top{flex-wrap:wrap}
 #glass[data-size="low"] .gl-top .gl-nums{display:flex;background:none;border:0;box-shadow:none;padding:0;order:-1}
 #glass[data-size="low"] .gl-nums>div{padding:0 8px}
 #glass[data-size="low"] .gl-nums .num{font-size:1.1rem}
 #glass[data-size="low"] .gl-nums .s{font-size:.72rem;max-width:6rem}
 #glass[data-size="low"] :is(.gl-apps button,.gl-top .btn){padding:4px 8px}
-#glass[data-size="low"] .gl-total{display:none}
+#glass[data-size="low"] .gl-total{font-size:1rem}
 #glass[data-size="low"] .gl-card h1{font-size:1.1rem}
 #glass .gl-benchbody :is(.gl-card,.gl-list){background:none;border:0;box-shadow:none}
 #glass:is([data-size="low"],[data-size="narrow"]) .gl-row{grid-template-columns:6rem minmax(0,1fr) 4rem}

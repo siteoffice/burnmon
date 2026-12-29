@@ -40,6 +40,9 @@ type glassOpts struct {
 	station  bool // the Station's own script is in the page
 	off      []string // sections switched off
 	frames   bool     // screen frames come from a timer: headless Chrome hardly fires them
+
+	rows  func([]live.ListRow) // changes the made-up rows
+	notes []string             // lines of the settings file warning
 }
 
 func glassTestPage(t *testing.T, o glassOpts) string {
@@ -83,6 +86,15 @@ func glassTestPage(t *testing.T, o glassOpts) string {
 			open = append(open, r)
 		}
 	}
+	if o.rows != nil {
+		o.rows(rows)
+		open = open[:0]
+		for _, r := range rows {
+			if r.Open {
+				open = append(open, r)
+			}
+		}
+	}
 	burn := live.Snapshot{GeneratedAt: iso(0), WindowStart: iso(30 * time.Minute), BucketSeconds: 60, Sessions: sessions, Chart: []live.Bucket{chart}}
 
 	file := snapshot.Snapshot{SchemaVersion: snapshot.SchemaVersion, WrittenAt: iso(0), TickSeconds: 3600,
@@ -114,6 +126,7 @@ func glassTestPage(t *testing.T, o glassOpts) string {
 	}
 	p := sectionsPayloadWith(dir, snapPath, now, func() controls.Availability { return controls.Availability{Ready: controlsReady} },
 		func() snapshotwriter.StatusView { return snapshotwriter.StatusView{} })
+	p.ConfigNotes = append(p.ConfigNotes, o.notes...)
 	for _, id := range o.off {
 		p.Parts[id] = false
 	}

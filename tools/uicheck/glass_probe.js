@@ -17,7 +17,7 @@
     });
   });
   // Every function of today has a control or a place that can be seen and used.
-  var need = ['.gl-total', '#glTok', '#glNeed', '#glWork', '#glLimit', '#glSettings', '#glTheme', '#glMore', '.gl-apps [data-app="90days"]',
+  var need = ['.gl-total', '.gl-foot', '#glTok', '#glNeed', '#glWork', '#glLimit', '#glSettings', '#glTheme', '#glMore', '.gl-apps [data-app="90days"]',
     '.gl-apps [data-app="terminals"]', '[data-view="lanes"]', '[data-view="crew"]', '[data-view="station"]'];
   // A tab whose parts are all off is not shown.
   var on = window.__bdevSections.state().parts || {};
@@ -26,14 +26,17 @@
   Object.keys(tabs).forEach(function(t){
     if(tabs[t].some(function(p){ return on[p] !== false; })) need.push('[data-tab-id="' + t + '"]');
   });
-  var low = q('#glass').getAttribute('data-size') === 'low';
   need.forEach(function(s){
-    if(low && (s === '.gl-total')) return;
     if(!shown(q('#glass ' + s))) faults.push('not reachable: ' + s);
   });
   if(!shown(q('#glass .gl-list')) && !shown(q('#glass [data-tab-id="sessions"]'))) faults.push('not reachable: the session list');
   if(!shown(q('#glass .gl-card')) && !shown(q('#glass [data-tab-id="card"]'))) faults.push('not reachable: the card');
   ['#glPlain', '#glExport', '#exportBtn', '#secGear'].forEach(function(s){ if(!q(s)) faults.push('missing: ' + s); });
+  // A number or the total that does not fit its place is cut off.
+  Array.prototype.forEach.call(d.querySelectorAll('#glass .gl-nums>div, #glass .gl-total'), function(e){
+    var n = e.querySelector('.num') || e;
+    if(shown(e) && n.scrollWidth > e.clientWidth + 1) faults.push('cut off: ' + (n.id || 'total'));
+  });
   // A control that sticks out of its bar is cut off.
   Array.prototype.forEach.call(d.querySelectorAll('#glass .gl-top button, #glass .gl-views button'), function(b){
     if(!shown(b)) return;

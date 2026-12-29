@@ -592,7 +592,7 @@ func bindDev(e devBindEnv) {
 		// own 60s refresh to move.
 		HeadlineToday int64 `json:"headline_today"`
 		// Lanes and Titles are for the new look only and never leave the page.
-		Lanes  map[string][]int64 `json:"lanes,omitempty"`
+		Lanes  map[string][]int64 `json:"lanes"`
 		Titles map[string]string  `json:"titles,omitempty"`
 	}
 	var titles titleCache
