@@ -22,10 +22,18 @@ var glassProbeJS string
 //go:embed glass_fixture.js
 var glassFixtureJS string
 
+// startup only starts and stops the app: the log then holds its "first full
+// render" line. It sets no starting state, which needs the Classic header.
+func init() {
+	checks["startup"] = func(uintptr, []string) error { return nil }
+	devNames["startup"] = true
+}
+
 var glassSizes = [][2]int32{{1080, 1920}, {1440, 1580}, {1440, 890}, {1024, 480}}
 
 func glassCases() []devCase {
-	return []devCase{{"glass-sizes", inGlass(caseGlassSizes)}, {"glass-keys", inGlass(caseGlassKeys)}, {"glass-contrast", inGlass(caseGlassContrast)},
+	// classic-memory runs first, before anything has loaded Glass.
+	return []devCase{{"classic-memory", caseClassicMemory}, {"glass-sizes", inGlass(caseGlassSizes)}, {"glass-keys", inGlass(caseGlassKeys)}, {"glass-contrast", inGlass(caseGlassContrast)},
 		{"glass-memory", inGlass(caseGlassMemory)}}
 }
 

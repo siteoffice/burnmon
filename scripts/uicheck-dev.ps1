@@ -61,8 +61,10 @@ $hashesBefore = Get-SettingsHashes
 $tempSettingsDir = Join-Path $env:TEMP ("burnmon-uicheck\" + [guid]::NewGuid().ToString())
 New-Item -ItemType Directory -Force -Path $tempSettingsDir | Out-Null
 $env:BURNMON_DEV_SETTINGS_DIR = $tempSettingsDir
-# The checks drive the Classic look; Glass has its own group.
-Set-Content -Path (Join-Path $tempSettingsDir "burnmon-dev-view.json") -Value '{"look":"classic"}' -Encoding ascii
+# The checks drive the Classic look; Glass has its own group. UICHECK_LOOK=glass
+# starts in Glass, to read its start time from the log with the check "startup".
+$look = if ($env:UICHECK_LOOK -eq "glass") { "glass" } else { "classic" }
+Set-Content -Path (Join-Path $tempSettingsDir "burnmon-dev-view.json") -Value "{`"look`":`"$look`"}" -Encoding ascii
 Write-Host "uicheck: settings folder $tempSettingsDir"
 
 $env:BURNMON_DEV_UICHECK = "1"

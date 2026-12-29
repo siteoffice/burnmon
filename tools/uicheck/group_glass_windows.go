@@ -62,6 +62,24 @@ func treeMemory(hwnd uintptr) (workingMB, privateMB float64, processes int, err 
 	return workingMB, privateMB, processes, nil
 }
 
+// caseClassicMemory is the same measure for Classic, the number Glass stands beside.
+func caseClassicMemory(hwnd uintptr, _ []string) error {
+	const swMinimize, swRestore = 6, 9
+	for _, state := range []string{"open", "minimised"} {
+		if state == "minimised" {
+			procShowWindow.Call(hwnd, swMinimize)
+			defer procShowWindow.Call(hwnd, swRestore)
+		}
+		time.Sleep(20 * time.Second)
+		working, private, n, err := treeMemory(hwnd)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("uicheck: classic memory %s: working set %.0f MB, private %.0f MB, %d processes (target 250 MB)\n", state, working, private, n)
+	}
+	return nil
+}
+
 // caseGlassMemory writes down the memory of the window open and minimised,
 // beside the target of 250 MB, and that no 3D frame is drawn while minimised.
 func caseGlassMemory(hwnd uintptr, _ []string) error {
