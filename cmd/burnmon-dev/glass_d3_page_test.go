@@ -131,11 +131,12 @@ func TestNoFramesInClassicOrHidden(t *testing.T) {
 
 func TestGlassLaptopAxis(t *testing.T) {
 	probe := `click('#glass [data-tab-id="now"]');r.lap=text('#glass .gl-laptop');r.slots=String(qa('#glass .gl-axis .slot').length);
-r.gap=text('#glass .gl-axis .slot:first-of-type');r.line=String(qa('#glass .gl-axis .cpu').length);r.bars=String(qa('#glass .gl-axis .tok').length>0);`
+r.gap=text('#glass .gl-strip[data-m="processor"] .slot:first-of-type');r.line=String(qa('#glass .gl-axis path').length);r.bars=String(qa('#glass .gl-strip[data-m="tokens"] rect.gl-v').length>0);`
 	r := glassRun(t, glassOpts{sessions: 3, full: true, look: "glass", theme: "dark", scene: "lanes"}, 1440, 890, probe)
 	has(t, r, "lap", "Laptop", "Memory", "25%", "Disks", "not measured", "Network", "16 threads", "Who uses it", "Claude Code", "Processor")
 	has(t, r, "gap", "processor not measured")
-	for k, want := range map[string]string{"slots": "30", "line": "1", "bars": "true"} {
+	// Five strips of 30 minutes each, and no line over another.
+	for k, want := range map[string]string{"slots": "150", "line": "0", "bars": "true"} {
 		if r[k] != want {
 			t.Errorf("%s = %v, want %s", k, r[k], want)
 		}
@@ -165,11 +166,12 @@ func TestGlassEnded(t *testing.T) {
 func TestGlassStationInScene(t *testing.T) {
 	r := glassRun(t, glassOpts{sessions: 3, full: true, station: true, look: "glass", theme: "dark", scene: "station"}, 1440, 890, `
   function at(){return String(qa('#glass .gl-station canvas').length)+' '+window.__bdevStationView()}
-  r.start=at(); key('o'); r.flat=at(); key('i'); r.iso=at();
+  r.start=at(); key('3'); r.flat=at(); key('3'); r.iso=at();
   key('p'); r.full=String(qa('#stationOverlay canvas').length);
-  key('Escape'); r.back=at();
-  key('Escape'); r.left=d.documentElement.getAttribute('data-scene')+' '+qa('#glass .gl-station canvas').length;`)
-	for k, want := range map[string]string{"start": "1 iso", "flat": "1 top", "iso": "1 iso", "full": "1", "back": "1 iso", "left": "lanes 0"} {
+  key('Escape'); r.stays=at();
+  click('#glass #glBack'); r.left=d.documentElement.getAttribute('data-scene')+' '+qa('#glass .gl-station canvas').length;`)
+	// Esc does not leave the Station in the scene, Back does.
+	for k, want := range map[string]string{"start": "1 iso", "flat": "1 top", "iso": "1 iso", "full": "0", "stays": "1 iso", "left": "lanes 0"} {
 		if r[k] != want {
 			t.Errorf("%s = %v, want %s", k, r[k], want)
 		}

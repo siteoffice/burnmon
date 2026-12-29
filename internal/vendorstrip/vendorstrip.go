@@ -292,11 +292,12 @@ func Build(st *store.Store, cfg *pricing.Config, now time.Time) (Payload, error)
 		p.CloudTip = "Cowork (Cloud) not measured: " + reason
 	case pull == CloudPullOff && modMeasured:
 		p.CloudTip = "counted by the burnmon-cloud plugin, newest request " + p.CloudMeasuredUntil +
-			". Cloud sessions of an account without the plugin are not counted. The switch " + cloudpull.SwitchLabel +
+			". Cloud sessions of an account without the plugin are not counted. The copy in Settings" +
 			" is another way and is off."
 	case pull == CloudPullOff && haveLast:
+		// The two apps name the switch differently, so the tip names neither.
 		p.CloudTip = "measured until " + p.CloudMeasuredUntil + ", later cloud sessions are not measured. Turn on " +
-			cloudpull.SwitchLabel + " in Settings to read them."
+			"the copy of cloud sessions in Settings to read them."
 	}
 	if cl, ok := creditsLeftForMonth(st, cfg, now); ok {
 		p.CopilotCreditsLeft = &cl

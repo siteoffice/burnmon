@@ -43,6 +43,7 @@ type glassOpts struct {
 
 	rows  func([]live.ListRow) // changes the made-up rows
 	notes []string             // lines of the settings file warning
+	today int64                // the total of today, 0 keeps the made-up one
 }
 
 func glassTestPage(t *testing.T, o glassOpts) string {
@@ -141,7 +142,10 @@ func glassTestPage(t *testing.T, o glassOpts) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tick := map[string]any{"now": now.UnixMilli(), "refresh_ms": 3600000, "hist_gap_ms": 25000, "burn": burn, "headline_today": 1234567,
+	if o.today == 0 {
+		o.today = 1234567
+	}
+	tick := map[string]any{"now": now.UnixMilli(), "refresh_ms": 3600000, "hist_gap_ms": 25000, "burn": burn, "headline_today": o.today,
 		"lanes": lanes, "titles": titles, "activity_heatmap": heatmapPayload{}}
 	if o.full {
 		sample := sysmon.Sample{Ts: now.Add(-time.Minute), CPUPct: 34, Cores: make([]float64, 16), MemUsedMB: 8000, MemTotalMB: 32000, GPUPct: -1}
@@ -266,7 +270,7 @@ setTimeout(function(){
   function place(){return q('#pageScroll').closest('#glass')?'bench':'page'}
   try{
     window.__bdevEnterFakeMode(); window.__bdevPaintFake(window.__fixtureSnap);
-    key('m'); r.crew=q('html').getAttribute('data-scene'); r.boxes=d.querySelectorAll('#glass .gl-box').length;
+    key('c'); r.crew=q('html').getAttribute('data-scene'); r.boxes=d.querySelectorAll('#glass .gl-box').length;
     key('m'); r.map=getComputedStyle(q('#mapOverlay')).display; key('Escape');
     key('l'); r.lanes=q('html').getAttribute('data-scene');
     click('#glass [data-tab-id="waits"]'); r.tab=q('#glass').getAttribute('data-tab');

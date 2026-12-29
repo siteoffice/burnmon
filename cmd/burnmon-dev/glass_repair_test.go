@@ -131,32 +131,24 @@ func TestGlassLoadPanels(t *testing.T) {
 	body := `click('#glass [data-tab-id="now"]');
 var s=JSON.parse(JSON.stringify(window.__fixtureSnap));s.sysmon.Cores=[10,60,90];s.sysmon.Disks=[{Mount:'C:',UsedPercent:91,FreeGB:5,ReadBps:1,WriteBps:1}];
 window.__bdevPaintFake(s);
-r.legend=text('#histLegend');
-var dots=qa('#histLegend > span:not(.note) .dot');r.looks=Array.prototype.map.call(dots,function(e){var c=getComputedStyle(e);return c.borderTopStyle+' '+c.borderTopColor+' '+c.backgroundColor});
+r.graphics=text('#glass .gl-strip[data-m="graphics"] .gl-val');
 var bars=qa('#coreGrid .corebar i, #disksBody .sysbar i');r.bars=Array.prototype.map.call(bars,function(e){return getComputedStyle(e).backgroundColor});`
 	for _, theme := range []string{"dark", "light"} {
 		t.Run(theme, func(t *testing.T) {
 			r := glassRun(t, glassOpts{sessions: 2, full: true, look: "glass", theme: theme, scene: "lanes"}, 1440, 890, body)
-			has(t, r, "legend", "gpu not measured")
-			lacks(t, r, "legend", "gpu 0%")
-			looks, _ := r["looks"].([]any)
-			seen := map[any]bool{}
-			for _, l := range looks {
-				seen[l] = true
-			}
-			if len(looks) != 5 || len(seen) != 5 {
-				t.Errorf("five lines must look different: %v", looks)
-			}
+			has(t, r, "graphics", "not measured")
+			lacks(t, r, "graphics", "0%")
 			bars, _ := r["bars"].([]any)
 			one := map[any]bool{}
 			for _, b := range bars {
 				one[b] = true
 			}
-			if len(bars) != 4 || len(one) != 1 {
-				t.Errorf("a load bar takes a state colour: %v", bars)
+			// The three core bars have the colour of the processor, the drive that of the disk.
+			if len(bars) != 4 || len(one) != 2 {
+				t.Errorf("the load bars do not take the colour of their measure: %v", bars)
 			}
 			state := regexp.MustCompile(`rgba?\((255, 126, 120|245, 188, 85|179, 38, 30|122, 82, 0)`)
-			for _, l := range append(looks, bars...) {
+			for _, l := range bars {
 				if state.MatchString(fmt.Sprint(l)) {
 					t.Errorf("red or amber in the load panels: %v", l)
 				}

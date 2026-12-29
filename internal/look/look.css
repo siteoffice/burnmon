@@ -5,11 +5,14 @@
  --gl:14 25 43;--ga:.62;--blur:22px;--in:rgba(150,180,225,.075);--in2:rgba(150,180,225,.14);--hi:rgba(255,255,255,.20);
  --acc:#3EDCB0;--acct:rgba(62,220,176,.16);--need:#FF7E78;--needt:rgba(255,110,103,.16);--work:#F5BC55;--workt:rgba(245,188,85,.15);--done:#79AEFF;--donet:rgba(121,174,255,.16);--idle:#A3B4CB;
  --sh:0 1.1rem 3rem rgba(0,0,0,.42);--term:#050A12;
+ /* chart colours, never a state: processor, memory, graphics, disk, tokens; --tok is tokens as text */
+ --c1:#18A6BC;--c2:#73912B;--c3:#C2408A;--c4:#A8623A;--c5:#7C5CE0;--tok:#A892FF;
  position:relative;background:var(--sky);color:var(--ink);font:400 1rem/1.45 "IBM Plex Sans","Segoe UI",system-ui,sans-serif;overflow:hidden}
 .kit[data-t=light]{color-scheme:light;--sky:#DCE6F0;--ink:#0A1422;--mut:#40516A;--line:rgba(20,45,80,.14);--line2:rgba(20,45,80,.28);
  --gl:250 252 255;--in:rgba(20,50,95,.055);--in2:rgba(20,50,95,.11);--hi:rgba(255,255,255,.95);
  --acc:#0B6B56;--acct:rgba(11,107,86,.13);--need:#B3261E;--needt:rgba(179,38,30,.10);--work:#7A5200;--workt:rgba(160,110,0,.14);--done:#1D55B8;--donet:rgba(29,85,184,.11);--idle:#40516A;
- --sh:0 1rem 2.6rem rgba(40,65,100,.20);--term:#0B1626}
+ --sh:0 1rem 2.6rem rgba(40,65,100,.20);--term:#0B1626;
+ --c1:#0089A3;--c2:#5F7A1C;--c3:#B0307A;--c4:#8F4E28;--c5:#6B46C9;--tok:#6B46C9}
 html{font-size:clamp(13px,13px + (100vw - 1280px)*.0036,24px)}
 .kit *{box-sizing:border-box;min-width:0}
 .kit :is(h1,h2,h3,p,ul,ol,dl,dd,figure){margin:0;padding:0}.kit :is(ul,ol){list-style:none}

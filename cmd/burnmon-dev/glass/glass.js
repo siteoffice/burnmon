@@ -26,10 +26,16 @@
     ['activity', 'Activity'], ['turns', 'Turns'], ['programs', 'Programs'], ['todo', 'To Do']];
   var GL_WORD = { need: 'needs you', work: 'working', done: 'your turn', idle: 'ended' };
   var GL_TOOL = { 'claude-code': 'Claude Code', cowork: 'Cowork', 'cowork-cloud': 'Cowork cloud', codex: 'Codex', 'copilot-cli': 'Copilot CLI', 'copilot-vscode': 'Copilot in VS Code', hermes: 'Hermes' };
-  var GL = { angle: 'iso', prev: 'lanes', on: false, tick: null, rows: [], lanes: null, titles: {}, sel: null, view: 'lanes', size: '', scene: null, ready: false, asked: false, apps: null, home: null };
+  // The label of the cloud switch in each look: cloudpull.SwitchLabel and CopyLabel.
+  var GL_SWITCH = 'Read Cowork (Cloud) sessions', GL_COPY = 'Copy cloud sessions with Claude Code (only when the plugin is missing)';
+  // The key of each view stands in the hover text of its button.
+  var GL_KEY = { lanes: 'Lanes (L). Flat or 3D: 3', crew: 'Crew (C). Flat or 3D: 3', station: 'Station (S, T for site). Flat or 3D: 3' };
+  var GL = { angle: 'iso', flat: false, on: false,tick: null, rows: [], lanes: null, titles: {}, sel: null, view: 'lanes', size: '', scene: null, ready: false, asked: false, apps: null, home: null };
 
   function isGlass(){ return document.documentElement.classList.contains('look-glass'); }
   function glassInk(){ return isLightTheme() ? '#4f6788' : '#8fa6c4'; }
+  // The colour of a measure (--c1 to --c5 of look.css), the same on every tab.
+  function glMeasure(name){ return getComputedStyle(document.getElementById('glass')).getPropertyValue(name).trim() || glassInk(); }
   function glOn(){ return !!(GL && GL.on); }
   function gl$(s){ return document.querySelector('#glass ' + s); }
   function glText(el, t){ if(el && el.textContent !== t) el.textContent = t; }
@@ -132,9 +138,28 @@
     var top = lines.length ? (box.offsetHeight + 8) + 'px' : '';
     if(root.style.top !== top) root.style.top = top;
   }
+  // The total of today stands in the middle of the top bar. In a narrow or low
+  // window, or a bar without room for it, it goes to the numbers: never cut.
+  function glTotal(){
+    var el = document.querySelector('.gl-total'), bar = gl$('.gl-top'), nums = document.querySelector('.gl-nums');
+    el.style.marginLeft = '';
+    var strip = GL.size === 'narrow' || GL.size === 'low';
+    if(!strip){
+      if(el.parentNode !== glFrame.mid) glFrame.mid.appendChild(el);
+      var free = bar.querySelector('.zf-sp').getBoundingClientRect().width;
+      strip = bar.scrollWidth > bar.clientWidth + 1 || free <= 0;
+      if(!strip){
+        var b = bar.getBoundingClientRect(), r = el.getBoundingClientRect();
+        el.style.marginLeft = Math.max(0, Math.min((b.left + b.right) / 2 - r.width / 2 - r.left, free)) + 'px';
+      }
+    }
+    if(strip && el.parentNode !== nums) nums.appendChild(el);
+  }
   function glChrome(){
     var t = function(id){ var e = document.getElementById(id); return e && e.style.display !== 'none' ? e.textContent : ''; };
-    glText(gl$('.gl-total'), t('hlToday'));
+    glText(document.querySelector('.gl-totn'), t('hlToday'));
+    glText(document.getElementById('secGlCloudLine'), secState.cloudLine || 'Cowork (Cloud): not measured yet');
+    glTotal();
     // The open count and the load stand here too, so a section that is off takes neither away.
     var snap = glSnap(), open = snap ? agentWords(snap).open : 'open sessions not measured: no current snapshot';
     var age = GL.at ? ZLook.updated(GL.at, 'session files on this computer') : '';
@@ -145,7 +170,7 @@
     glText(gl$('#glExportStatus'), t('exportStatus'));
     var choice = GL.look ? GL.look.theme : document.documentElement.getAttribute('data-uitheme') || 'dark';
     glText(gl$('#glTheme'), 'Theme: ' + choice);
-    glFrame.back.disabled = !glBefore.length && !mapOpen;
+    glFrame.back.disabled = !glBefore.length && !mapOpen && GL.view !== 'station';
   }
 
   // ---- card ---------------------------------------------------------------
@@ -316,7 +341,7 @@
   function glScene3d(kind){
     if(GL.scene && GL.scene.kind !== kind) glDropScene();
     var make = kind === 'crew' ? window.ZGlassCrew : window.ZGlassLanes;
-    if(!GL.ready || !GL.rows.length || typeof make !== 'function'){ glDropScene(); return null; }
+    if(GL.flat || !GL.ready || !GL.rows.length || typeof make !== 'function'){ glDropScene(); return null; }
     if(!GL.scene){
       var cv = document.createElement('canvas');
       cv.setAttribute('aria-hidden', 'true');
@@ -399,9 +424,10 @@
       var v = b.getAttribute('data-view'), on = glViewOn(v);
       b.setAttribute('aria-pressed', v === view);
       b.disabled = !on;
-      b.title = on ? '' : 'Off in Settings';
+      b.title = on ? GL_KEY[v] : 'Off in Settings';
     });
     gl$('#glMap').hidden = view !== 'crew';
+    gl$('.gl-scene').classList.toggle('flat', GL.flat && view !== 'station');
     var note = view === 'lanes' && GL.rows.length > 14 ? (GL.rows.length - 14) + ' more in the list' : view === 'crew' ? glCrewNote() : '';
     glText(gl$('.gl-more'), note);
     gl$('.gl-more').title = note;
@@ -420,7 +446,6 @@
   function glSetView(v, back){
     if(!glViewOn(v)) return;
     if(!back && v !== GL.view){ glBefore.push(GL.view); if(glBefore.length > 20) glBefore.shift(); }
-    if(v === 'station' && GL.view !== 'station') GL.prev = GL.view;
     GL.view = v;
     document.documentElement.setAttribute('data-scene', v);
     if(window.bdevSetSceneView) window.bdevSetSceneView(v);
@@ -489,43 +514,59 @@
     if(size === 'narrow'){ body.appendChild(card); body.appendChild(list); root.setAttribute('data-tab', 'sessions'); }
   }
   // ---- the laptop, on the minutes of the lanes -----------------------------
-  // Tokens a minute as bars and the processor as a line. A minute with no
-  // sample is a gap in the line, never 0.
-  function glAxis(sys, burn){
-    var noTick = burn && !GL.lanes;
-    burn = burn && !noTick;
+  // One strip per measure on the same 30 minutes, always in this order and each
+  // in its own colour. A minute with no sample has no bar, never a 0.
+  function glStrip(id, name, vals, tips, top, fmt){
+    var peak = null, last = null;
+    vals.forEach(function(v){ if(v === null) return; last = v; if(peak === null || v > peak) peak = v; });
+    var max = top || peak || 1, slots = vals.map(function(v, i){
+      var h = v ? Math.max(1, 30 * Math.min(1, v / max)) : 0;
+      return '<g class="slot"><title>' + esc(tips[i]) + '</title><rect class="hit" x="' + i * 10 + '" y="0" width="10" height="30"></rect>' +
+        (h ? '<rect class="gl-v" x="' + (i * 10 + 1) + '" y="' + (30 - h) + '" width="8" height="' + h + '"></rect>' : '') + '</g>';
+    }).join('');
+    var value = last === null ? 'not measured' : fmt(last) + ', peak ' + fmt(peak);
+    return '<div class="gl-strip" data-m="' + id + '"><p class="row nw"><b>' + name + '</b><span class="sp"></span><span class="gl-val mono">' + esc(value) + '</span></p>' +
+      '<svg viewBox="0 0 300 30" preserveAspectRatio="none" role="img" aria-label="' + esc(name + ', last 30 minutes: ' + value) + '">' + slots + '</svg></div>';
+  }
+  function glAxis(sys, burn, procs){
     var from = GL.tick && GL.tick.burn && Date.parse(GL.tick.burn.window_start) || Date.now() - 30 * 60000;
-    var tokens = [], top = [], cpu = [], n = [], i;
-    for(i = 0; i < 30; i++){ tokens.push(0); top.push(null); cpu.push(0); n.push(0); }
-    Object.keys(GL.lanes || {}).forEach(function(id){
-      GL.lanes[id].forEach(function(v, k){ tokens[k] += v; if(v && (!top[k] || v > GL.lanes[top[k]][k])) top[k] = id; });
-    });
+    var at = [], by = [], out = '', notes = [], i;
+    for(i = 0; i < 30; i++){ at.push(new Date(from + i * 60000).toTimeString().slice(0, 5)); by.push([]); }
     sysRing.forEach(function(s){
       var k = Math.floor((Date.parse(s.Ts) - from) / 60000);
-      if(k >= 0 && k <= 30){ k = Math.min(29, k); cpu[k] += s.CPUPct; n[k]++; }
+      if(k >= 0 && k <= 30) by[Math.min(29, k)].push(s);
     });
-    var max = Math.max.apply(null, [1].concat(tokens)), slots = '', line = '', open = false;
-    for(i = 0; i < 30; i++){
-      var tip = [new Date(from + i * 60000).toTimeString().slice(0, 5)];
-      if(burn){
-        tip.push(fmtTokens(tokens[i]) + ' tokens');
+    if(burn){
+      var tokens = [], top = [], tips = [];
+      for(i = 0; i < 30; i++){ tokens.push(GL.lanes ? 0 : null); top.push(null); }
+      Object.keys(GL.lanes || {}).forEach(function(id){
+        GL.lanes[id].forEach(function(v, k){ tokens[k] += v; if(v && (!top[k] || v > GL.lanes[top[k]][k])) top[k] = id; });
+      });
+      for(i = 0; i < 30; i++){
         var r = GL.rows.filter(function(x){ return x.id === top[i]; })[0];
-        if(top[i]) tip.push('most from ' + (r ? glTitle(r) : top[i].slice(0, 8)));
+        tips.push(at[i] + ', ' + (tokens[i] === null ? 'tokens not measured' : fmtTokens(tokens[i]) + ' tokens') +
+          (top[i] ? ', most from ' + (r ? glTitle(r) : top[i].slice(0, 8)) : ''));
       }
-      if(sys) tip.push(n[i] ? 'processor ' + Math.round(cpu[i] / n[i]) + '%' : 'processor not measured');
-      var h = burn && tokens[i] ? Math.max(1, 56 * tokens[i] / max) : 0;
-      slots += '<g class="slot"><title>' + esc(tip.join(', ')) + '</title><rect class="hit" x="' + i * 10 + '" y="0" width="10" height="60"></rect>' +
-        (h ? '<rect class="tok" x="' + (i * 10 + 1) + '" y="' + (60 - h) + '" width="8" height="' + h + '"></rect>' : '') + '</g>';
-      if(sys && n[i]){
-        var y = 58 - 56 * Math.min(100, cpu[i] / n[i]) / 100;
-        line += (open ? 'L' : 'M') + (i * 10 + 1) + ' ' + y + 'L' + (i * 10 + 9) + ' ' + y;
-        open = true;
-      } else open = false;
+      out += glStrip('tokens', 'Tokens', tokens, tips, 0, fmtTokens);
+      if(!GL.lanes) notes.push('Tokens: not measured, there is no tick yet.');
     }
-    var legend = [burn ? 'Bars: tokens a minute, peak ' + fmtTokens(max > 1 ? max : 0) + '.' : noTick ? 'Tokens: not measured, there is no tick yet.' : '',
-      !sys ? '' : line ? 'Processor line, 0 to 100%. A gap is not measured.' : 'Processor: not measured, no system sample yet.'].filter(Boolean).join(' ');
-    return '<div class="gl-axis"><p><b>The same 30 minutes</b></p><svg viewBox="0 0 300 60" preserveAspectRatio="none" role="img" aria-label="' + esc(legend) + '">' +
-      slots + (line ? '<path class="cpu" d="' + line + '"></path>' : '') + '</svg><p class="s m">' + esc(legend) + '</p></div>';
+    // The average of each minute; a reading that is missing or below 0 is not measured.
+    var measure = function(id, name, read, top, fmt){
+      var vals = by.map(function(list){
+        var got = list.map(read).filter(function(v){ return typeof v === 'number' && v >= 0; });
+        return got.length ? glSum(got) / got.length : null;
+      });
+      out += glStrip(id, name, vals, vals.map(function(v, k){ return at[k] + ', ' + name.toLowerCase() + ' ' + (v === null ? 'not measured' : fmt(v)); }), top, fmt);
+    };
+    var pct = function(v){ return Math.round(v) + '%'; };
+    if(sys){
+      measure('processor', 'Processor', function(s){ return s.CPUPct; }, 100, pct);
+      if(procs) measure('memory', 'Memory', function(s){ return s.MemTotalMB > 0 ? 100 * s.MemUsedMB / s.MemTotalMB : null; }, 100, pct);
+      measure('graphics', 'Graphics', function(s){ return s.GPUPct; }, 100, pct);
+      if(procs) measure('disk', 'Disk', function(s){ return s.DiskReadBps >= 0 && s.DiskWriteBps >= 0 ? s.DiskReadBps + s.DiskWriteBps : null; }, 0, fmtBytes);
+      if(!by.some(function(list){ return list.length; })) notes.push('Processor: not measured, no system sample yet.');
+    }
+    return '<div class="gl-axis"><p><b>The same 30 minutes</b></p>' + out + (notes.length ? '<p class="s m">' + esc(notes.join(' ')) + '</p>' : '') + '</div>';
   }
   function glFigures(procs){
     var sm = GL.tick && GL.tick.sysmon || {}, gb = function(mb){ return (mb / 1024).toFixed(1); };
@@ -550,7 +591,7 @@
     var sys = glPartOn('system'), burn = glPartOn('burn_30min'), procs = glPartOn('process_groups');
     var sm = t('hdrCPU') === '-' ? 'not measured: no system sample yet' : 'CPU ' + t('hdrCPU') + ', RAM ' + t('hdrRAM');
     glHTML(gl$('.gl-laptop'), (sys ? '<p><b>Laptop</b> <span class="m">' + esc(sm) + '. ' + esc(t('pressureChip')) + '</span></p>' : '') +
-      (sys || burn ? glAxis(sys, burn) : '') + (sys ? glFigures(procs) : '') + (procs ? glWho() : ''));
+      (sys || burn ? glAxis(sys, burn, procs) : '') + (sys ? glFigures(procs) : '') + (procs ? glWho() : ''));
   }
 
   function glDraw(){
@@ -644,6 +685,7 @@
   });
   glFrame.end.appendChild(gl$('#glMore'));
   glFrame.end.appendChild(gl$('#glMenu'));
+  glFrame.back.title = 'Back (Esc)';
   // Back closes the Station over the window, then the full map, then goes to the
   // view before.
   var glBefore = [];
@@ -651,6 +693,7 @@
     if(stationMode === 'full'){ closeStation(); glDraw(); }
     else if(mapOpen) mapCloseView();
     else if(glBefore.length) glSetView(glBefore.pop(), true);
+    else if(GL.view === 'station') glSetView('lanes', true); // it started there
   });
 
   // ---- the settings of Glass: the look and the tabs ------------------------
@@ -673,6 +716,14 @@
       '<div class="sechint">Which tabs show under the scene, and their order.</div><input type="hidden" id="secGlTabs"><ul id="secGlTabList"></ul>' +
       '<div class="gearsave"><span class="gstate sechint" data-gear-state="tabs">No changes</span><button type="button" class="setbtn" data-gear-discard="tabs" aria-disabled="true">Discard</button><button type="button" class="setbtn primary" data-gear-save="tabs" aria-disabled="true">Save tabs</button></div></div>');
     document.getElementById('secSettings').insertBefore(panel, gearCheckEl());
+    // Cowork (Cloud): one line, and the copy switch behind Advanced. glass.css
+    // hides both from Classic, which keeps its switch as it was.
+    var cloud = document.querySelector('#secSettings .setcloud');
+    var line = make('<div id="secGlCloudLine">Cowork (Cloud): not measured yet</div>');
+    var adv = make('<button type="button" class="setbtn" id="secGlCloudAdv" data-gear-act aria-expanded="false">Advanced</button>');
+    cloud.insertBefore(line, cloud.firstChild);
+    cloud.insertBefore(adv, line.nextSibling);
+    adv.addEventListener('click', function(){ adv.setAttribute('aria-expanded', String(cloud.classList.toggle('adv'))); });
     // The page bound the other tabs before these were here.
     tab.addEventListener('click', function(){ gearSelectTab('tabs'); });
     panel.querySelector('[data-gear-save]').addEventListener('click', function(){ gearSave('tabs'); });
@@ -758,6 +809,7 @@
     GEAR_TAB_NAME.layout = on ? 'Look' : 'Layout';
     document.getElementById('gtab_layout').firstChild.textContent = GEAR_TAB_NAME.layout;
     document.getElementById('secSizeSave').textContent = on ? 'Save Look' : 'Save layout';
+    document.getElementById('secCloudPull').parentNode.lastChild.textContent = ' ' + (on ? GL_COPY : GL_SWITCH);
     if(!on && gearTab === 'tabs') gearSelectTab('layout');
     if(on === GL.on) return;
     closeStation();
@@ -817,40 +869,45 @@
     else if(!at('#glMenu')) menu.hidden = true;
     gl$('#glMore').setAttribute('aria-expanded', !menu.hidden);
   });
-  // Glass keys run before the page's own: L Lanes, M Crew (again: the full map), P Station.
+  function glGo(view){ closeStation(); mapCloseView(); glSetView(view); }
+  // Glass keys run before the page's own: L Lanes, C Crew, S Station, T station
+  // or site, 3 flat or 3D, M the full map. P, O and I do nothing here; they are
+  // taken too, or they would open the Station of Classic over the page.
   window.addEventListener('keydown', function(e){
     if(!glOn() || e.ctrlKey || e.altKey || e.metaKey) return;
     var t = e.target, tag = t && t.tagName;
     if(tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (t && t.isContentEditable)) return;
     var k = (e.key || '').toLowerCase(), menu = gl$('#glMenu');
     if(k === 'escape' && !menu.hidden){ menu.hidden = true; e.stopPropagation(); return; }
-    // One step back from the Station: the full window to the scene, the scene to
-    // the view before. A turn card or the gear on top closes first.
+    // Esc closes a Station over the window, else leaves full screen. It does not
+    // leave the Station in the scene: Back does. A turn card or the gear on top
+    // closes first, in the page's own handlers.
     if(k === 'escape' && stationMode && !mapOpen && document.getElementById('turnPopupOverlay').classList.contains('hidden') &&
         !document.getElementById('secSettings').classList.contains('open')){
       e.preventDefault(); e.stopPropagation();
       if(stationMode === 'full'){ closeStation(); glDraw(); }
-      else glSetView(GL.prev === 'station' ? 'lanes' : GL.prev);
+      else if(window.bdevExitFullscreen) window.bdevExitFullscreen();
       return;
     }
-    if(k !== 'l' && k !== 'm' && k !== 'p' && k !== 'o' && k !== 'i') return;
+    if(['l', 'c', 's', 't', '3', 'm', 'p', 'o', 'i'].indexOf(k) < 0) return;
     e.preventDefault(); e.stopPropagation();
     if(e.repeat) return;
-    if(k === 'l'){ closeStation(); mapCloseView(); glSetView('lanes'); }
-    else if(k === 'm'){
+    if(k === 'l') glGo('lanes');
+    else if(k === 'c') glGo('crew');
+    else if(k === 's') glGo('station');
+    else if(k === 't'){
+      if(glShownView() !== 'station') glGo('station'); else toggleStationTheme();
+    } else if(k === '3'){
+      if(glShownView() === 'station'){ GL.angle = GL.angle === 'panel' ? 'iso' : 'panel'; closeStation(); }
+      else GL.flat = !GL.flat;
+      glDraw();
+    } else if(k === 'm'){
       if(mapOpen) mapCloseView();
-      else if(glShownView() === 'crew' && !stationMode) mapOpenView(secAgentMap ? 'live' : '24');
-      else { closeStation(); glSetView('crew'); }
+      else { closeStation(); mapOpenView(secAgentMap ? 'live' : '24'); }
     }
-    else if(k === 'p'){
-      if(stationMode === 'full'){ closeStation(); glDraw(); }
-      else if(glShownView() === 'station') openStation('full');
-      else { mapCloseView(); glSetView('station'); }
-    }
-    else { GL.angle = k === 'o' ? 'panel' : 'iso'; mapCloseView(); closeStation(); glSetView('station'); }
   }, true);
   window.addEventListener('resize', function(){
     if(!glOn()) return;
-    if(glSizeName() !== GL.size) glDraw(); else glNotice();
+    if(glSizeName() !== GL.size) glDraw(); else { glNotice(); glTotal(); }
   });
   glLook(isGlass() ? 'glass' : 'classic');

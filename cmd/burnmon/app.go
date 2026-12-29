@@ -389,8 +389,13 @@ func (a *app) applySettings(p settingsPayload) error {
 	return nil
 }
 
-// cloudPullBlockHTML is the switch "Read Cowork (Cloud) sessions" in the
-// settings overlay, saved with the rest by Save (cloud_pull in burnmon.json).
+// cloudDelivered is the newest request the burnmon-cloud plugin delivered. A
+// var so tests can fix it without drop folders.
+var cloudDelivered = func() (time.Time, bool) { return scan.CloudLastMeasured(scan.CloudDropDirs()) }
+
+// cloudPullBlockHTML is the Cowork (Cloud) block of the settings overlay: one
+// line that says how the numbers arrive, and under Advanced the copy switch,
+// saved with the rest by Save (cloud_pull in burnmon.json).
 func (a *app) cloudPullBlockHTML() string {
 	checked := ""
 	if a.cfg.CloudPull {
@@ -400,11 +405,16 @@ func (a *app) cloudPullBlockHTML() string {
 	for _, l := range cloudpull.SwitchLines {
 		lines.WriteString(`<p style="margin:4px 0 0 26px;color:#9fb4bd;font-size:12px">` + escapeAttr(l) + `</p>`)
 	}
-	state := `<p style="margin:4px 0 0 26px;color:#9fb4bd;font-size:12px">` + escapeAttr(cloudPullStateWords(a.cfg.CloudPull, cloudpull.ReadStatus(cloudpull.StatePath()))) + `</p>`
+	plugin, _ := cloudDelivered() // zero when the plugin delivered nothing
+	line := cloudpull.Line(time.Now(), plugin, a.cfg.CloudPull, cloudpull.ReadStatus(cloudpull.StatePath()))
 	return `
   <div style="margin-top:16px;border-top:1px solid var(--pine-40);padding-top:12px">
-   <label style="flex-direction:row;align-items:center;gap:8px;font-size:13px;color:#fff"><input id="cc_s_cloudPull" type="checkbox"` + checked + `> ` + cloudpull.SwitchLabel + `</label>
-   ` + lines.String() + state + `
+   <p id="cc_cloud_line" style="margin:0;font-size:13px">` + escapeAttr(line) + `</p>
+   <details id="cc_cloud_adv" style="margin-top:8px">
+    <summary style="cursor:pointer;color:#9fb4bd;font-size:12px">Advanced</summary>
+    <label style="flex-direction:row;align-items:center;gap:8px;font-size:13px;margin-top:8px"><input id="cc_s_cloudPull" type="checkbox"` + checked + `> ` + cloudpull.CopyLabel + `</label>
+    ` + lines.String() + `
+   </details>
   </div>`
 }
 
@@ -422,31 +432,6 @@ const claudeLoginsBlockHTML = `
    </div>
    <div id="cc_login_note" role="status" style="color:#ff8a65;font-size:12px"></div>
   </div>`
-
-// cloudPullStateWords is the one-line state of the cloud pull for the
-// settings dialog (rule 20, row BM11): off, on with its last copy, partly
-// read, or failed with what to check.
-func cloudPullStateWords(on bool, s cloudpull.Status) string {
-	switch {
-	case !on:
-		return "Status: off. Nothing is pulled from Anthropic's cloud."
-	case !s.OK:
-		reason := s.Reason
-		if reason == "" {
-			reason = "no reason was recorded"
-		}
-		return "Status: failed. " + reason + ". Check that Claude Code is installed and signed in on this laptop."
-	case s.Unread > 0:
-		noun := "sessions are"
-		if s.Unread == 1 {
-			noun = "session is"
-		}
-		return fmt.Sprintf("Status: on, but %d %s not read: %s.", s.Unread, noun, s.UnreadReason)
-	case s.LastPulledAt.IsZero():
-		return "Status: on, no copy made yet. The first pull runs soon."
-	}
-	return "Status: on. Last copy: " + s.LastPulledAt.In(time.Local).Format("2006-01-02 15:04") + "."
-}
 
 // escapeAttr is a minimal HTML attribute escape for the couple of text
 // fields (CalibratedOn, Window) that land inside a value="..." attribute.

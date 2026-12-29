@@ -1111,7 +1111,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     'burnmon-dev-webview2': HARNESS_HUE.burnmonDev,
     'node': HARNESS_HUE.other
   };
-  function harnessColor(h){ if(isGlass()) return glassInk(); return themed(HARNESS_COLOR[h] || HARNESS_HUE.other); }
+  function harnessColor(h){ if(isGlass()) return glMeasure('--c1');return themed(HARNESS_COLOR[h] || HARNESS_HUE.other); }
 
   // sessionColor (WS2 follow-up, 2026-09-28, supersedes the 2026-09-24
   // "distinct colours per session" decision): a session's colour is now its
@@ -1226,7 +1226,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
   // (same vendor hue and shade slot, darkened) in the light one. The Station
   // keeps its own scene colours and is fed sessionColorDark.
   function sessionColor(sid, agent){
-    if(isGlass()) return glassInk();
+    if(isGlass()) return glMeasure('--c5');
     var dark = sessionColorDark(sid, agent);
     if(!isLightTheme()) return dark;
     var info = sessionShadeInfo[sid];
@@ -5065,7 +5065,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     secDrawNotes(notes);
     secState = { plain:!!p.plain_mode, scrollbar:p.overall_scrollbar !== false, parts:p.parts || {}, standard:p.parts_standard || {},
       plainSet:p.parts_plain || {}, groups:p.groups || [], stationTheme:p.station_theme === 'site' ? 'site' : 'space',
-      toast:p.toast_enabled !== false, cloudPull:!!p.cloud_pull, lamp:p.lamp || { enabled:false, position:'top-center', language:'en', lines:true, foreman_items:true, ticker_rows:1, size:150, monitor:'' }, sectionsPct:p.sections_pct || pctDefaults(PCT_DEFAULT_SECTIONS), panesPct:p.panes_pct || pctDefaults(PCT_DEFAULT_PANES), defaults:p.defaults || null, notes:notes.length };
+      toast:p.toast_enabled !== false, cloudPull:!!p.cloud_pull, cloudLine:p.cloud_line || '',lamp:p.lamp || { enabled:false, position:'top-center', language:'en', lines:true, foreman_items:true, ticker_rows:1, size:150, monitor:'' }, sectionsPct:p.sections_pct || pctDefaults(PCT_DEFAULT_SECTIONS), panesPct:p.panes_pct || pctDefaults(PCT_DEFAULT_PANES), defaults:p.defaults || null, notes:notes.length };
     if(p.panes && p.panes.length) PCT_PANES = p.panes;
     secReading = p.reading || { status:'missing', age_seconds:0 };
     secLine = p.snapshot_line || null;

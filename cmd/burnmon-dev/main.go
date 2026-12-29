@@ -452,6 +452,7 @@ func bindDev(e devBindEnv) {
 	if err := w.Bind("bdevSections", func() sectionsPayload {
 		p := sectionsPayloadWith(setDir, snapPath, time.Now(), ctlSvc.Availability, a.snapStatus.View)
 		p.CloudPull = pricing.ReadCloudPull(a.cloudCfgPath)
+		p.CloudLine = cloudLine(time.Now(), p.CloudPull)
 		p.ConfigNotes = a.configNotes(setDir)
 		p.Lamp = lampGear(setDir)
 		return p

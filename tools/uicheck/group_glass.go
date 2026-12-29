@@ -135,15 +135,15 @@ func caseGlassKeys(hwnd uintptr, _ []string) error {
 		ok        func(glassState) bool
 	}{
 		{"l", "L draws the lanes in 3D", func(s glassState) bool { return s.View == "lanes" && s.Canvases == 1 && s.Frames > 0 }},
-		{"m", "M draws the crew in 3D", func(s glassState) bool { return s.View == "crew" && s.Canvases == 1 && s.Frames > 0 }},
-		{"p", "P draws the Station in the scene", func(s glassState) bool {
+		{"c", "C draws the crew in 3D", func(s glassState) bool { return s.View == "crew" && s.Canvases == 1 && s.Frames > 0 }},
+		{"s", "S draws the Station in the scene", func(s glassState) bool {
 			return s.View == "station" && s.Station == "iso" && s.Lit > 0 && s.Canvases == 0
 		}},
-		{"o", "O draws the flat Station", func(s glassState) bool { return s.Station == "top" && s.Lit > 0 }},
-		{"i", "I draws the 3D Station", func(s glassState) bool { return s.Station == "iso" && s.Lit > 0 }},
-		{"p", "P again opens the full window", func(s glassState) bool { return s.Full == 1 }},
-		{"Escape", "Esc goes back to the scene", func(s glassState) bool { return s.Full == 0 && s.Station == "iso" }},
-		{"Escape", "Esc again goes to the view before", func(s glassState) bool { return s.View != "station" && s.Station == "" }},
+		{"3", "3 draws the flat Station", func(s glassState) bool { return s.Station == "top" && s.Lit > 0 }},
+		{"3", "3 again draws the 3D Station", func(s glassState) bool { return s.Station == "iso" && s.Lit > 0 }},
+		{"t", "T turns between station and site", func(s glassState) bool { return s.View == "station" && s.Station == "iso" && s.Lit > 0 }},
+		{"Escape", "Esc stays in the scene", func(s glassState) bool { return s.Full == 0 && s.Station == "iso" }},
+		{"l", "L goes back to the lanes", func(s glassState) bool { return s.View == "lanes" && s.Station == "" }},
 	}
 	for _, st := range steps {
 		s, err := press(st.key, 2500*time.Millisecond)

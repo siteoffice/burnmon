@@ -22,6 +22,10 @@ html.look-glass #gtab_tabs{display:inline-block}
 #secGlTabList li{display:flex;gap:8px;align-items:center;margin:4px 0}
 #secGlTabList label{flex:1}
 #glass [hidden]{display:none!important}
+#secGlCloudLine,#secGlCloudAdv{display:none}
+html.look-glass #secGlCloudLine{display:block}
+html.look-glass #secGlCloudAdv{display:inline-block}
+html.look-glass #secSettings .setcloud:not(.adv)>:is(label,.sechint){display:none}
 /* The width setting of look.json moves the whole frame. */
 #glass{left:calc((100% - var(--pw,100%))/2);right:calc((100% - var(--pw,100%))/2)}
 @media(max-width:1000px){#glass{left:0;right:0}}
@@ -34,7 +38,13 @@ html.look-glass #gtab_tabs{display:inline-block}
 #glass .g{-webkit-backdrop-filter:none;backdrop-filter:none;min-height:0}
 #glass .gl-top{grid-area:top;display:flex;align-items:center;gap:8px;padding:0 16px;position:relative;z-index:5}
 #glass .gl-menu{position:absolute;right:8px;top:100%;display:flex;flex-direction:column;gap:8px;padding:8px;--ga:.97;z-index:6;max-width:20rem}
-#glass .gl-total{font-size:1.75rem;white-space:nowrap}
+/* The total of today, in the violet of tokens. Nothing in its bar shrinks, so
+   a bar without room shows as too wide and the total moves to the numbers. */
+#glass .gl-total{display:flex;align-items:baseline;gap:8px;flex:none;white-space:nowrap}
+#glass .gl-totn{font-size:2.1rem;font-weight:600;line-height:1;color:var(--tok)}
+#glass .gl-top :is(.zf-mid,.zf-own,.zf-end,.btn,.zf-name){flex:none}
+#glass .gl-nums .gl-total{display:grid;gap:0;padding:0 16px;border-left:1px solid var(--line)}
+#glass .gl-nums .gl-totn{font-size:1.12rem;line-height:1.3}
 #glass .gl-notice{position:fixed;left:16px;right:16px;top:8px;z-index:19;max-height:6rem;overflow:auto;padding:4px 16px;border-radius:.65rem;background:rgb(var(--gl)/.96);border:1px solid var(--work)}
 #glass .gl-scene{grid-area:scene;display:flex;flex-direction:column;gap:8px;padding:8px;overflow:hidden}
 #glass .gl-views{display:flex;gap:8px;align-items:center}
@@ -51,7 +61,7 @@ html.look-glass #gtab_tabs{display:inline-block}
 #glass .gl-lane{display:grid;grid-template-columns:minmax(0,12rem) 6rem minmax(0,1fr);gap:8px;align-items:center;width:100%;border:0;background:none;text-align:left;padding:4px 8px;min-height:28px;border-radius:.5rem}
 #glass .gl-lane[aria-pressed=true]{background:var(--acct)}
 #glass .gl-lane svg{width:100%;height:24px;display:block}
-#glass .gl-lane rect{fill:var(--mut)}
+#glass .gl-lane rect{fill:var(--c5)}
 #glass .gl-crew{display:grid;grid-template-columns:repeat(auto-fill,minmax(13rem,1fr));gap:8px;align-content:start}
 #glass .gl-box{border:1px solid var(--line2);border-radius:.75rem;padding:8px;display:grid;gap:4px;align-content:start}
 #glass .gl-box .st{flex:none}
@@ -62,14 +72,25 @@ html.look-glass #gtab_tabs{display:inline-block}
 #glass .gl-end>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #glass .gl-ended p{margin:4px 8px}
 #glass .gl-laptop p{margin:0 0 4px}
-#glass .gl-axis svg{width:100%;height:5rem;display:block}
-#glass .gl-axis .hit{fill:transparent}
-#glass .gl-axis .tok{fill:var(--mut);opacity:.7}
-#glass .gl-axis .cpu{fill:none;stroke:var(--txt);stroke-width:2;vector-effect:non-scaling-stroke}
+#glass .gl-strip{margin:0 0 8px}
+#glass .gl-strip svg{width:100%;height:2.2rem;display:block}
+#glass .gl-strip .hit{fill:transparent}
+/* A measure keeps its colour on every tab. */
+#glass .gl-strip[data-m="tokens"] .gl-v{fill:var(--c5)}
+#glass .gl-strip[data-m="processor"] .gl-v{fill:var(--c1)}
+#glass .gl-strip[data-m="memory"] .gl-v{fill:var(--c2)}
+#glass .gl-strip[data-m="graphics"] .gl-v{fill:var(--c3)}
+#glass .gl-strip[data-m="disk"] .gl-v{fill:var(--c4)}
+#glass #pageScroll :is(.cpubar,.corebar) i{background:var(--c1)!important}
+#glass #pageScroll #boxMemory .sysbar i{background:var(--c2)!important}
+#glass #pageScroll #disksBody .sysbar i{background:var(--c4)!important}
+#glass #pageScroll #activityPanel .heatcell.active{background:var(--c5)}
+/* The strips take the place of the chart with the crossing lines. */
+#glass #pageScroll .histwrap{display:none!important}
 #glass .gl-fig{display:grid;grid-template-columns:6.6rem minmax(0,1fr);gap:4px 8px;margin:8px 0}
 #glass .gl-fig dd{margin:0;overflow-wrap:anywhere}
 #glass .gl-empty{display:grid;place-content:center;gap:8px;height:100%;text-align:center}
-#glass .gl-nums{grid-area:nums;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:8px 0;align-items:center}
+#glass .gl-nums{grid-area:nums;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);padding:8px 0;align-items:center}
 #glass .gl-nums>div{display:grid;padding:0 16px;border-left:1px solid var(--line);overflow:hidden}
 #glass .gl-nums>div:first-child{border:0}
 #glass .gl-nums .s{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -135,7 +156,6 @@ html.look-glass #gtab_tabs{display:inline-block}
 #glass[data-size="low"] .gl-nums .num{font-size:1.12rem}
 #glass[data-size="low"] .gl-nums .s{font-size:.8rem;max-width:6rem}
 #glass[data-size="low"] .gl-top .btn{padding:4px 8px}
-#glass[data-size="low"] .gl-total{font-size:1rem}
 #glass[data-size="low"] .gl-card h1{font-size:1.12rem}
 #glass .gl-benchbody :is(.gl-card,.gl-list){background:none;border:0;box-shadow:none}
 #glass:is([data-size="low"],[data-size="narrow"]) .gl-row{grid-template-columns:6rem minmax(0,1fr) 4rem}

@@ -1963,7 +1963,10 @@ function drawNowChart(chart, sessions, turns){
             cost:{position:'right', display:'auto', beginAtZero:true, max: nowChart.costMax || undefined, grid:{display:false}}
           },
           plugins:{
-            legend:{position:'bottom', labels:{font:{size:fs(.8)}, boxWidth:10}},
+            // The bars share one colour per state, so no squares: the name shows
+            // on hover. The entry left switches the cost line.
+            legend:{position:'bottom', labels:{font:{size:fs(.8)}, boxWidth:10,
+              filter:function(item, data){ return data.datasets[item.datasetIndex].yAxisID === 'cost'; }}},
             tooltip:{callbacks:{label: tooltipLabel, afterLabel: afterLabel}}
           },
           onClick: nowChartOnClick}});
@@ -2482,7 +2485,7 @@ function drawHistoryChart(rows, period, showCost){
           if(!va) return 0;
           return showCost ? +(((va.cost_usd||0))*rate()).toFixed(2) : va.tokens;
         }),
-        // One colour, a line between the tools: the legend keeps their order.
+        // One colour, a line between the tools: the name shows on hover.
         backgroundColor: stateColour('done'), borderColor: P.card, borderWidth:{top:1}, stack:'burn'
       };
     });
@@ -2490,7 +2493,7 @@ function drawHistoryChart(rows, period, showCost){
     charts.history = new Chart(canvas, {type:'bar',
       data:{labels:labels, datasets:datasets},
       options:{responsive:true, maintainAspectRatio:false,
-        plugins:{legend:{display:true, position:'bottom', labels:{font:{size:fs(.8)}, boxWidth:10}},
+        plugins:{legend:{display:false},
           title:{display:true,
             text: (showCost ? 'Cost' : 'Tokens') + ' per ' + period, font:{size:fs(.86),weight:'600'}, color:P.text},
           tooltip:{callbacks:{title: function(items){

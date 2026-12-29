@@ -49,6 +49,7 @@ func TestSettingsHasFourTabs(t *testing.T) {
 	el('cc_settings_btn').click();
 	var seen=function(i){var e=el(i);return !!(e&&e.getClientRects().length);};
 	return ['sub','src','hist','look'].map(function(t){el('cc_tab_'+t).click();
+	if(t==='src') el('cc_cloud_adv').open=true; // the copy switch is under Advanced
 	var box=el('cc_settings_overlay').firstElementChild.getBoundingClientRect();
 	return t+':'+['cc_s_yourSeat','cc_s_cloudPull','cc_login_add','look_theme','cc_s_save','look_save'].filter(seen).join(',')+(box.bottom>innerHeight?' outside':'');}).join('|');`)
 	want := "sub:cc_s_yourSeat,cc_s_save|src:cc_s_cloudPull,cc_login_add,cc_s_save|hist:cc_s_save|look:look_theme,look_save"

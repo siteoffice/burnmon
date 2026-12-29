@@ -54,7 +54,7 @@ func TestCloudPullOff(t *testing.T) {
 	if c.TodayNote != NoteNotMeasured || c.MonthNote != NotePartial || p.CloudPull != CloudPullOff {
 		t.Fatalf("notes %q/%q, cloud_pull %q; want not_measured/partial, off", c.TodayNote, c.MonthNote, p.CloudPull)
 	}
-	if want := "measured until " + p.CloudMeasuredUntil + ", later cloud sessions are not measured. Turn on Read Cowork (Cloud) sessions in Settings to read them."; p.CloudTip != want {
+	if want := "measured until " + p.CloudMeasuredUntil + ", later cloud sessions are not measured. Turn on the copy of cloud sessions in Settings to read them."; p.CloudTip != want {
 		t.Fatalf("tip = %q, want %q", p.CloudTip, want)
 	}
 	if q := pullStripFixture(t, nil, cloudpull.Status{OK: true}); q.CloudPull != CloudPullOff {

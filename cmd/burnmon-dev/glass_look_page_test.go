@@ -71,7 +71,7 @@ func TestGlassFootSaysAge(t *testing.T) {
 func TestGlassTabsUseOneText(t *testing.T) {
 	o := glassOpts{sessions: 3, full: true, ended: 2, look: "glass", theme: "dark", scene: "lanes"}
 	got := glassProbe(t, o, "", `var root=parseFloat(getComputedStyle(document.documentElement).fontSize),bad={},n=0;
-var sizes=[.8,.86,1,1.12,1.75,2.2];
+var sizes=[.8,.86,1,1.12,1.75,2.1,2.2]; // 2.1 is the total of today
 var check=function(where){Array.prototype.forEach.call(g.querySelectorAll('*'),function(e){
 if(e.closest('svg')||/^(OPTION|SCRIPT|STYLE)$/.test(e.tagName)||!e.getClientRects().length)return;
 if(!Array.prototype.some.call(e.childNodes,function(c){return c.nodeType===3&&c.textContent.trim()}))return;

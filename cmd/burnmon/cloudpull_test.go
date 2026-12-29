@@ -20,7 +20,7 @@ func TestSettingsCloudPullSwitch(t *testing.T) {
 	html := a.settingsModalHTML()
 	for _, want := range append([]string{
 		`id="cc_s_cloudPull" type="checkbox">`,
-		cloudpull.SwitchLabel,
+		cloudpull.CopyLabel,
 		"cloudPull: cloudBox.checked !== cloudBox.defaultChecked ? cloudBox.checked : null",
 		"else if(f.type === 'checkbox') f.defaultChecked = f.checked;",
 	}, cloudpull.SwitchLines...) {

@@ -44,7 +44,7 @@ func TestCloudModTipWithTheSwitchOff(t *testing.T) {
 	defer func() { cloudLastMeasured = old }()
 	p := cloudModFixture(t, at, true)
 	want := "counted by the burnmon-cloud plugin, newest request " + at.In(time.Local).Format("2006-01-02 15:04") +
-		". Cloud sessions of an account without the plugin are not counted. The switch Read Cowork (Cloud) sessions" +
+		". Cloud sessions of an account without the plugin are not counted. The copy in Settings" +
 		" is another way and is off."
 	if p.CloudTip != want {
 		t.Fatalf("tip = %q\nwant  %q", p.CloudTip, want)

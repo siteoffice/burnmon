@@ -41,6 +41,9 @@ type sectionsPayload struct {
 	// CloudPull is the saved cloud_pull for the gear's "Read Cowork (Cloud)
 	// sessions" switch, read from burnmon.json by the bdevSections binding.
 	CloudPull bool `json:"cloud_pull"`
+	// CloudLine is the one line of the Cowork (Cloud) block in the settings of
+	// Glass, filled by the bdevSections binding.
+	CloudLine string `json:"cloud_line,omitempty"`
 	// ConfigNotes is one line per settings file with a mistake, never null.
 	ConfigNotes []string `json:"config_notes"`
 	// Lamp is the saved lamp keys for the gear's Lamp group, filled by the
