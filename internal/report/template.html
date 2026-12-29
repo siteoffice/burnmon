@@ -197,33 +197,32 @@ code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px
 :root{--bm-edge:var(--sun); --bm-hover-bg:var(--merc-l); --bm-press-bg:var(--merc); --bm-press-edge:var(--pine-l)}
 </style>
 <style id="bm-uistyle">/*BM_UISTYLE*/</style>
+<!--BM_LOOK_CSS-->
 </head>
 <body>
 <div id="tip" class="tip hidden"></div>
-<div id="topbar">
-<header><div class="inner">
-  <div>
-    <div class="mast"><span class="masttile"><span class="mz">0</span>N</span><span class="mastword">ZeroNonsense<span class="mastdev">.dev</span></span></div>
-    <h1>BurnMon</h1>
-    <p id="subtitle">What your coding agents burn, live and by month</p>
-  </div>
-  <div class="topright">
-    <div class="topctrls">
-      <button id="btn_theme" class="tglbtn" type="button" title="Theme">Dark</button>
-    </div>
-    <div class="stamp" id="stamp"></div>
-  </div>
-</div></header>
-<div class="tabsbar"><div class="tabs">
-  <button id="tab_back" class="tab-back" title="Back to previous tab" aria-label="Back to previous tab">&lsaquo;</button>
-  <button class="tab on" data-t="now">Now</button>
-  <button class="tab" data-t="history">History</button>
-  <button class="tab" data-t="sessions">Sessions</button>
-  <button class="tab" data-t="tools">Tools</button>
-  <button class="tab" data-t="about">About</button>
-</div></div>
-</div>
-
+<div id="lookScope"><div class="kit" id="kit" data-t="dark">
+<div class="sky hidden"><canvas id="st_cv" aria-hidden="true"></canvas></div>
+<div class="app">
+<header class="top g">
+  <button id="tab_back" class="ib" type="button" title="Back to previous tab" aria-label="Back to previous tab">&lsaquo;</button>
+  <div class="logo" id="bmName">BurnMon</div>
+  <p id="subtitle" class="hidden">What your coding agents burn, live and by month</p>
+  <div class="sp"></div>
+  <button id="btn_theme" class="btn" type="button" title="Theme">Dark</button>
+  <div class="topright"><div class="stamp" id="stamp"></div></div>
+</header>
+<nav class="rail g" id="rail" aria-label="Pages">
+  <button type="button" class="tab" data-t="street" title="Street"><span aria-hidden="true">&#9638;</span><span>Street</span></button>
+  <button type="button" class="tab" data-t="last" title="Will it last"><span aria-hidden="true">&#9711;</span><span>Will it last</span></button>
+  <button type="button" class="tab" data-t="sessions" title="Sessions"><span aria-hidden="true">&#9636;</span><span>Sessions</span></button>
+  <button type="button" class="tab" data-t="history" title="History"><span aria-hidden="true">&#9776;</span><span>History</span></button>
+  <button type="button" class="tab on" data-t="now" title="Now"><span aria-hidden="true">&#9679;</span><span>Now</span></button>
+  <button type="button" class="tab" data-t="tools" title="Tools"><span aria-hidden="true">&#9874;</span><span>Tools</span></button>
+  <button type="button" class="tab" data-t="about" title="About"><span aria-hidden="true">&#8505;</span><span>About</span></button>
+  <div class="sp"></div>
+</nav>
+<main id="pages">
 <div class="wrap">
 
 <section id="now">
@@ -247,11 +246,6 @@ code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px
   <h2>Turn ticker</h2>
   <p class="lede" style="margin-top:-8px">Newest first, capped at 50 lines. Click a line, or a marker on the chart above, for the full turn detail.</p>
   <div id="now_ticker"></div>
-
-  <h2>Forecast</h2>
-  <div id="now_forecast_note" class="note">Loading&hellip;</div>
-  <div class="chartbox" id="now_forecast_chartbox"><div class="chart-loading" id="ch_forecast_loading">Loading&hellip;</div><canvas id="ch_forecast"></canvas></div>
-  <div class="card plain" id="now_forecast"></div>
 </section>
 
 <div id="turn_drawer_overlay" class="hidden">
@@ -543,6 +537,77 @@ code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px
 </section>
 </div>
 
+<div id="street" class="pg hidden">
+  <div class="col">
+    <section class="g p col grow">
+      <div class="row nw"><span class="st work" id="st_sofar"></span></div>
+      <h1 id="st_name">Loading&hellip;</h1>
+      <div class="row nw" style="align-items:baseline"><span class="num" id="st_total"></span><span class="m" id="st_unit"></span></div>
+      <p class="s m" id="st_price"></p>
+      <div class="scr" id="st_tools"></div>
+    </section>
+    <section class="g p col keep">
+      <h2>Why this day</h2>
+      <p class="s" id="st_why"></p>
+      <p class="xs m" id="st_old"></p>
+    </section>
+  </div>
+  <div id="st_mid"><div id="st_flat" class="hidden" aria-label="The last 90 days per tool"></div></div>
+  <div class="col">
+    <section class="g p col keep">
+      <h2>Will it last?</h2>
+      <span class="num" id="rw_head">Not measured</span>
+      <p class="s m" id="rw_sub"></p>
+      <span class="bar hidden" id="rw_bar"><i class="work"></i></span>
+      <p class="xs m" id="rw_used"></p>
+      <button type="button" class="btn" id="st_open">Open Will it last</button>
+    </section>
+    <section class="g p col grow">
+      <h2>What stands out</h2>
+      <div class="scr" id="st_stand"></div>
+    </section>
+  </div>
+  <section class="g" id="st_strip">
+    <div id="st_days" role="slider" tabindex="0" aria-label="Walk to a day" aria-valuemin="0" aria-valuemax="89" aria-valuenow="89"></div>
+    <div class="row nw xs m"><span id="st_first"></span><span class="sp"></span><span>today</span></div>
+  </section>
+  <div id="st_lbs"></div>
+</div>
+
+<div id="last" class="pg hidden">
+  <div class="col">
+    <section class="g p col grow">
+      <div class="keep"><h1 id="lw_head">Not measured</h1><p class="m" id="lw_sub"></p></div>
+      <span class="bar hidden" id="lw_bar"><i class="work"></i></span>
+      <p class="xs m" id="lw_used"></p>
+      <svg id="lw_graph" role="img" aria-label="Week limit: used so far, the forecast and an even pace"></svg>
+    </section>
+    <section class="g p col" id="lw_fc">
+      <h2>Forecast</h2>
+      <div id="now_forecast_note" class="note">Loading&hellip;</div>
+      <div class="chartbox" id="now_forecast_chartbox"><div class="chart-loading" id="ch_forecast_loading">Loading&hellip;</div><canvas id="ch_forecast"></canvas></div>
+      <div class="card plain" id="now_forecast"></div>
+    </section>
+  </div>
+  <div class="col">
+    <section class="g p col keep">
+      <h2>Your 5 hours</h2>
+      <span class="num" id="lf_head">Not measured</span>
+      <p class="s m" id="lf_sub"></p>
+      <span class="bar hidden" id="lf_bar"><i class="work"></i></span>
+      <p class="xs m" id="lf_used"></p>
+    </section>
+    <section class="g p col grow">
+      <h2>Other tools</h2>
+      <div class="scr" id="lw_tools"></div>
+    </section>
+  </div>
+</div>
+</main>
+<footer class="foot" id="foot"></footer>
+</div></div></div>
+
+<!--BM_LOOK_LIBS-->
 <script id="usage-data" type="application/json">__USAGE_DATA__</script>
 <script>
 (function(){
@@ -594,7 +659,7 @@ function applyChartDefaults(){
   if (typeof Chart !== 'undefined') { Chart.defaults.color = P.muted; Chart.defaults.borderColor = P.grid; }
 }
 function applyTopbarLabels(){
-  document.getElementById('btn_theme').textContent = UI.theme === 'light' ? t('theme_light') : t('theme_dark');
+  document.getElementById('btn_theme').textContent = window.bmThemeLabel || (UI.theme === 'light' ? t('theme_light') : t('theme_dark'));
 }
 function applyTheme(){
   document.documentElement.setAttribute('data-theme', UI.theme);
@@ -1601,6 +1666,9 @@ function pollForecast(){
 }
 
 var fcTimer = null;
+// The page "Will it last" draws the chart again when it comes into view: a
+// chart made while its canvas is hidden has no size.
+window.drawForecastNow = pollForecast;
 pollForecast();
 if(fcTimer) clearInterval(fcTimer);
 fcTimer = setInterval(pollForecast, 60000);
@@ -2654,13 +2722,18 @@ document.getElementById('fx').addEventListener('input', function(){
 // mirrors that proven pattern: "back" lives entirely in an in-memory stack,
 // with a visible Back button and direct handling of the mouse's physical
 // back button. Nothing here touches location.hash or window.history.
-var TAB_IDS = ['now','history','sessions','tools','about'];
+// street and last are the two new pages; street.js draws them. The app opens on
+// the street, a saved report on Sessions.
+var TAB_IDS = ['street','last','now','history','sessions','tools','about'];
+var HOME = typeof window.bmStreet === 'function' ? 'street' : 'sessions';
 var tabStack = [];
 
 function showTab(id){
-  if(TAB_IDS.indexOf(id) === -1) id = 'now';
+  if(TAB_IDS.indexOf(id) === -1) id = HOME;
   document.querySelectorAll('.tab').forEach(function(x){
-    x.classList.toggle('on', x.getAttribute('data-t') === id); });
+    var on = x.getAttribute('data-t') === id;
+    x.classList.toggle('on', on);
+    if(on) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current'); });
   TAB_IDS.forEach(function(tid){
     document.getElementById(tid).classList.toggle('hidden', tid !== id); });
   if(id === 'tools'){
@@ -2675,12 +2748,13 @@ function showTab(id){
   if(id === 'history'){
     try{ renderHistory(); }catch(e){}
   }
+  if(window.onShowPage) window.onShowPage(id);
   return id;
 }
 
 function currentTab(){
   var on = document.querySelector('.tab.on');
-  return on ? on.getAttribute('data-t') : 'now';
+  return on ? on.getAttribute('data-t') : HOME;
 }
 
 function updateTabBackBtn(){
@@ -2732,17 +2806,21 @@ updateTabBackBtn();
 (function(){
   var h = (window.location.hash || '').slice(1);
   var tabID = h.split('?')[0];
-  if(TAB_IDS.indexOf(tabID) !== -1 && tabID !== currentTab()) showTab(tabID);
+  showTab(TAB_IDS.indexOf(tabID) !== -1 ? tabID : HOME);
 })();
 
 document.getElementById('cur').value = UI.cur;
 if(HAS_SUB) document.getElementById('basis').value = UI.basis;
 document.getElementById('fx').value = UI.fx;
 applyTheme();
-document.getElementById('btn_theme').addEventListener('click', function(){
-  UI.theme = UI.theme === 'light' ? 'dark' : 'light'; persist();
-  applyTheme(); renderAll();
-});
+// What lookpage.js and street.js use of this script. lookpage.js owns btn_theme.
+window.bmPage = {
+  tok: tok, money: money,
+  rateText: function(){ return UI.cur === 'eur' ? 'US dollar list price times ' + rate() + ' euro, the rate of this page.' : 'US dollar.'; },
+  theme: function(){ return UI.theme; },
+  setTheme: function(v){ UI.theme = v; persist(); applyTheme(); renderAll(); },
+  current: currentTab, go: goToTab
+};
 
 buildFilters(); bindTitleTip(); bindRefresh(); renderPrices(); startNowPolling();
 try { renderAll(); } catch(e){
@@ -2750,5 +2828,6 @@ try { renderAll(); } catch(e){
 }
 })();
 </script>
+<script>/*BM_LOOK_JS*/</script>
 </body>
 </html>

@@ -276,7 +276,7 @@ func (a *app) rebuild(refreshSlow bool, progress func(done, total int)) (time.Ti
 	}
 	log.Printf("stage json.Marshal: %v, %d bytes", time.Since(marshalStart), len(blob))
 	renderStart := time.Now()
-	html, err := report.Render(blob)
+	html, err := report.RenderApp(blob)
 	if err != nil {
 		return time.Time{}, err
 	}

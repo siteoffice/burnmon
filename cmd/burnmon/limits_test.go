@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"burnmon/internal/meter"
+	"burnmon/internal/pricing"
 	"burnmon/internal/schema"
 	"burnmon/internal/store"
 )
@@ -20,7 +21,7 @@ func limitsApp(t *testing.T) (*app, *store.Store) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
-	return &app{htmlPath: filepath.Join(dir, "dashboard.html")}, st
+	return &app{cfg: pricing.Defaults(), htmlPath: filepath.Join(dir, "dashboard.html")}, st
 }
 
 func toolText(p limitsPayload, tool string) string {

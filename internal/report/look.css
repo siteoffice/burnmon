@@ -1,0 +1,51 @@
+/* The shell and the two new pages of BurnMon. The tokens and parts come from
+   internal/look/look.css, which sits in a scope that stops at the old pages. */
+#kit{height:100vh;--pw:80vw}
+#kit .hidden{display:none}
+#kit .top{padding:0 16px;flex-wrap:nowrap;white-space:nowrap}
+#kit .foot .stamp{text-align:left;white-space:nowrap}
+#kit .foot .stamp br{display:none}
+#kit .foot .stamp b{margin:0 8px}
+#kit button.act{color:var(--accent-ink)}
+#kit button.act.ghost{color:var(--pine-l)}
+#kit .rail{overflow-y:auto}
+#kit .rail button{font:inherit;font-weight:500;margin:0;flex:none}
+#kit .rail button svg{flex:none}
+#kit .rail #cc_settings_btn{padding:0 16px!important;border:0;color:var(--mut)}
+#kit #pages{min-height:0;pointer-events:none;display:flex;justify-content:center}
+#kit .wrap{pointer-events:auto;width:min(var(--pw),100%);max-width:none;margin:0;padding:0 16px 16px;height:100%;overflow:auto;background:rgb(var(--gl)/var(--ga));border:1px solid var(--line);border-radius:1.15rem;font:14px/1.5 "Inter","Segoe UI",system-ui,sans-serif}
+#kit .pg{width:min(var(--pw),100%);height:100%;min-height:0;display:grid;gap:16px}
+#kit #pages.new .wrap{display:none}
+#kit #pages:not(.new) .pg{display:none}
+#kit .pg>.col,#kit .pg>.g{pointer-events:auto}
+#kit #street{grid-template:minmax(0,1fr) 96px/clamp(16rem,26.5%,22rem) minmax(0,1fr) clamp(15rem,25%,21rem)}
+#kit #last{grid-template:minmax(0,1fr)/minmax(0,1fr) clamp(16rem,32%,25rem)}
+#kit #street.hidden,#kit #last.hidden{display:none}
+#kit .col{overflow:hidden}
+#kit .p{padding:16px;gap:8px}
+#kit .grow{flex:1 1 0;min-height:0;display:flex;flex-direction:column}
+#kit .scr{flex:1 1 0}
+#kit .keep{flex:none}
+.tr{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:8px;min-height:28px;align-content:center}
+.tr .bar{grid-column:1/-1;margin:0}
+@media(max-height:760px){.tr{min-height:24px}}
+#kit .li{color:inherit}
+#st_mid{position:relative;min-height:0}
+#st_flat{position:absolute;inset:0;overflow:auto;pointer-events:auto;background:rgb(var(--gl)/var(--ga));border-radius:1.15rem;padding:8px}
+#st_flat .fr{display:grid;grid-template-columns:5rem repeat(var(--n),minmax(0,1fr));gap:2px;margin-bottom:2px;width:100%;border:1px solid transparent;background:none;padding:0;font-size:.75rem;text-align:left}
+#st_flat .fr[aria-current=true]{border-color:var(--acc)}
+#st_flat .fr i{display:block;height:100%;min-height:8px;background:var(--done)}
+#st_flat .fr.today i{background:var(--work)}
+#st_lbs{position:fixed;inset:0;pointer-events:none}
+#st_strip{grid-column:1/-1;padding:8px 16px;display:flex;flex-direction:column;gap:4px;pointer-events:auto}
+#st_days{flex:1;display:flex;align-items:flex-end;gap:1px;cursor:pointer;touch-action:none}
+#st_days i{flex:1;display:block;min-height:2px;background:var(--mut);opacity:.55;border-radius:2px 2px 0 0}
+#st_days i.today{background:var(--work);opacity:1}
+#st_days i.on{background:var(--acc);opacity:1}
+#lw_graph{width:100%;flex:1 1 0;min-height:80px}
+#lw_fc{flex:1 1 0;min-height:0;overflow:auto}
+#lw_fc .chartbox{height:180px}
+#cc_look label{display:flex;flex-direction:column;gap:4px;margin-bottom:12px}
+#cc_looktabs{display:flex;gap:8px;margin-bottom:12px}
+#cc_looktabs button[aria-pressed=true]{border-color:#3EDCB0}
+@media(max-width:1000px){#kit .rail{width:4rem}#kit .rail button span{display:none}#kit .rail button{justify-content:center;padding:0}}
