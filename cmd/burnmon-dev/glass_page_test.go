@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"burnmon/internal/agentcount"
+	"burnmon/internal/agentmap"
 	"burnmon/internal/controls"
 	"burnmon/internal/live"
 	"burnmon/internal/meter"
@@ -34,6 +35,11 @@ type glassOpts struct {
 	scene    string
 	assets   bool // three.js, the base, the scenes and the fonts
 	stop     bool // the first session is a background one and Stop is on
+	helpers  int  // helpers of the first session in the agent map
+	ended    int  // items that ended in the last 24 hours
+	station  bool // the Station's own script is in the page
+	off      []string // sections switched off
+	frames   bool     // screen frames come from a timer: headless Chrome hardly fires them
 }
 
 func glassTestPage(t *testing.T, o glassOpts) string {
@@ -85,6 +91,9 @@ func glassTestPage(t *testing.T, o glassOpts) string {
 	if o.full {
 		file.Meter = &meter.Block{Files: 1, FiveHour: &meter.Limit{Pct: 62, WrittenAt: iso(2 * time.Minute)}, Sessions: []meter.SessionFill{}}
 	}
+	for i := 0; i < o.ended; i++ {
+		file.OutcomeItems = append(file.OutcomeItems, waits.Item{Kind: "finished", ID: fmt.Sprintf("done-%d", i), Title: fmt.Sprintf("Made-up finished job %d", i+1), Since: iso(3 * time.Hour), AgeSeconds: 10800, Source: "fixture", Group: "done"})
+	}
 	dir := t.TempDir()
 	snapPath := filepath.Join(dir, "snapshot.json")
 	controlsReady := map[string]bool{}
@@ -105,6 +114,16 @@ func glassTestPage(t *testing.T, o glassOpts) string {
 	}
 	p := sectionsPayloadWith(dir, snapPath, now, func() controls.Availability { return controls.Availability{Ready: controlsReady} },
 		func() snapshotwriter.StatusView { return snapshotwriter.StatusView{} })
+	for _, id := range o.off {
+		p.Parts[id] = false
+	}
+	if o.helpers > 0 {
+		card := agentmap.Card{ID: "session:v:fixture-00", Children: []agentmap.Card{}}
+		for i := 0; i < o.helpers; i++ {
+			card.Children = append(card.Children, agentmap.Card{ID: fmt.Sprintf("subagent:%d", i), Subagent: true, Running: i%2 == 0, Children: []agentmap.Card{}})
+		}
+		p.AgentMap = &agentmap.View{Groups: []agentmap.Group{{ID: "none", Kind: "none", Cards: []agentmap.Card{card}}}}
+	}
 	sec, err := json.Marshal(p)
 	if err != nil {
 		t.Fatal(err)
@@ -112,7 +131,8 @@ func glassTestPage(t *testing.T, o glassOpts) string {
 	tick := map[string]any{"now": now.UnixMilli(), "refresh_ms": 3600000, "hist_gap_ms": 25000, "burn": burn, "headline_today": 1234567,
 		"lanes": lanes, "titles": titles, "activity_heatmap": heatmapPayload{}}
 	if o.full {
-		sample := sysmon.Sample{Ts: now, CPUPct: 34, Cores: make([]float64, 16), MemUsedMB: 8000, MemTotalMB: 32000}
+		sample := sysmon.Sample{Ts: now.Add(-time.Minute), CPUPct: 34, Cores: make([]float64, 16), MemUsedMB: 8000, MemTotalMB: 32000, GPUPct: -1}
+		tick["process_groups_now"] = []sysmon.ProcessGroupSample{{Ts: now, Harness: "claude", CPUPct: 12, MemMB: 900}}
 		now := struct {
 			sysmon.Sample
 			PressureScore int `json:"pressure_score"`
@@ -137,7 +157,14 @@ func glassTestPage(t *testing.T, o glassOpts) string {
 		stub += "window.bdevLookAssets=function(){setTimeout(function(){" + string(js) +
 			".forEach(function(s){var e=document.createElement('script');e.text=s;document.head.appendChild(e)})},0)};"
 	}
+	if o.frames {
+		stub += "window.requestAnimationFrame=function(f){return setTimeout(function(){f(performance.now())},16)};"
+	}
 	page := withGlass(uistyle.Inject(idlePage()))
+	if o.station {
+		page = assemblePage("space", "dark")
+		page = strings.Replace(page, ` data-theme="light"`, "", 1)
+	}
 	attrs := ` data-scene="` + o.scene + `" data-uitheme="` + o.theme + `"`
 	if o.theme == "light" {
 		attrs += ` data-theme="light"`
@@ -201,16 +228,20 @@ func TestGlassShots(t *testing.T) {
 			o.scene = "lanes"
 		}
 		headlessChrome(t, glassTestPage(t, o), fmt.Sprintf("--window-size=%d,%d", w, h), "--use-angle=swiftshader",
-			"--enable-unsafe-swiftshader", "--virtual-time-budget=9000", "--screenshot="+filepath.Join(out, name+".png"))
+			"--enable-unsafe-swiftshader", "--run-all-compositor-stages-before-draw", "--virtual-time-budget=9000", "--screenshot="+filepath.Join(out, name+".png"))
 	}
+	sizes := [][2]int{{1080, 1920}, {1440, 1580}, {1440, 890}, {1024, 480}}
 	for _, theme := range []string{"dark", "light"} {
-		shot("glass_"+theme+"_1080x1920", 1080, 1920, glassOpts{sessions: 5, theme: theme})
-		shot("glass_"+theme+"_1440x890", 1440, 890, glassOpts{sessions: 5, theme: theme})
+		for _, size := range sizes {
+			at := fmt.Sprintf("glass_%s_%dx%d", theme, size[0], size[1])
+			shot(at, size[0], size[1], glassOpts{sessions: 5, theme: theme})
+			shot(at+"_crew", size[0], size[1], glassOpts{sessions: 5, theme: theme, scene: "crew", helpers: 8})
+			shot(at+"_station", size[0], size[1], glassOpts{sessions: 5, theme: theme, scene: "station", station: true})
+		}
+		shot("glass_"+theme+"_1440x890_14_crew", 1440, 890, glassOpts{sessions: 14, theme: theme, scene: "crew", ended: 3})
 	}
-	shot("glass_dark_1440x1580", 1440, 1580, glassOpts{sessions: 14, theme: "dark"})
-	shot("glass_dark_1024x480", 1024, 480, glassOpts{sessions: 5, theme: "dark"})
+	shot("glass_dark_1440x1580_14", 1440, 1580, glassOpts{sessions: 14, theme: "dark", ended: 3})
 	shot("glass_dark_1440x890_empty", 1440, 890, glassOpts{sessions: 0, theme: "dark"})
-	shot("glass_dark_1440x890_crew", 1440, 890, glassOpts{sessions: 5, theme: "dark", scene: "crew"})
 	shot("classic_dark_1440x890", 1440, 890, glassOpts{sessions: 5, theme: "dark", look: "classic"})
 }
 

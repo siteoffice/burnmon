@@ -37,11 +37,12 @@ const base=(cv,fov)=>{
  const floor=mesh(new T.PlaneGeometry(240,260),M.floor,0,-.06,-60);floor.rotation.x=-Math.PI/2;S.add(floor);
  const stars=(()=>{const n=420,a=new Float32Array(n*3);for(let i=0;i<n;i++){const t=i*2.399,r=60+((i*37)%60);a[i*3]=Math.cos(t)*r;a[i*3+1]=10+((i*53)%400)/8;a[i*3+2]=-Math.abs(Math.sin(t)*r)-40}const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(a,3));return new T.Points(g,new T.PointsMaterial({color:'#BFD6FF',size:.2,transparent:true,opacity:.6}))})();S.add(stars);
  const less=matchMedia('(prefers-reduced-motion: reduce)');
+ const envs={};
  let grid,run=false,dead=false,next=0,last=0,ema=STEP,low=0,seen=0,still=0;
  Object.assign(o,{ok:true,DC,LC,T,R,S,C,K,M,glow,slab,mesh,tint,sun,pal:PAL.dark,move:!less.matches,off:false,fogN:30,fogF:95,frame:()=>{}});
- o.theme=t=>{const pal=o.pal=PAL[t]||PAL.dark;S.background=pal.add?K(pal.sky):new T.Color(pal.sky);S.fog=new T.Fog(0,o.fogN,o.fogF);S.fog.color.copy(pal.add?K(pal.sky):new T.Color(pal.sky));S.environment=env(t);
+ o.theme=t=>{const pal=o.pal=PAL[t]||PAL.dark;S.background=pal.add?K(pal.sky):new T.Color(pal.sky);S.fog=new T.Fog(0,o.fogN,o.fogF);S.fog.color.copy(pal.add?K(pal.sky):new T.Color(pal.sky));S.environment=envs[t]||(envs[t]=env(t));
   M.floor.color.copy(K(pal.floor));M.body.color.copy(K(pal.body));M.top.color.copy(K(pal.top));M.glass.color.copy(K(pal.glass));M.glass.opacity=t==='dark'?.2:.3;M.edge.opacity=t==='dark'?.55:.95;M.shell.color.copy(K(t==='dark'?'#DCE7F5':'#FBFDFF'));M.dark.color.copy(K(t==='dark'?'#0B1626':'#10223C'));M.rail.color.copy(K(pal.rail));M.edge.color.copy(K(pal.rail));
-  if(grid)S.remove(grid);grid=new T.GridHelper(260,130,K(pal.grid),K(pal.grid));grid.material.transparent=true;grid.material.opacity=t==='dark'?.26:.5;grid.position.set(0,-.04,-60);S.add(grid);
+  if(grid){S.remove(grid);grid.geometry.dispose();grid.material.dispose()}grid=new T.GridHelper(260,130,K(pal.grid),K(pal.grid));grid.material.transparent=true;grid.material.opacity=t==='dark'?.26:.5;grid.position.set(0,-.04,-60);S.add(grid);
   amb.intensity=pal.amb;sun.intensity=pal.sun;R.toneMappingExposure=pal.exp;stars.visible=t==='dark';
   glows.forEach(m=>{m.blending=pal.add?T.AdditiveBlending:T.NormalBlending;m.opacity=m.userData.o*(pal.add?1:.7);m.needsUpdate=true});
   const lc=!pal.add,cs=lc?LC:DC;tints.forEach(([m,k])=>{m.color.copy(K(cs[k]));m.emissive&&m.emissive.copy(K(cs[k]))});

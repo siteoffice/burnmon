@@ -2198,6 +2198,9 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
       var ov = document.getElementById('stationOverlay');
       ov.classList.add('on');
       station.mount(ov, 'full');
+    } else if(typeof glOn === 'function' && glOn()){
+      // Glass: the flat or iso Station sits inside the scene.
+      station.mount(document.querySelector('#glass .gl-stationhost'), 'panel', stationMode === 'iso' ? 'iso' : 'top');
     } else {
       // B7.1: O swaps the parts, not the zone. The visible parts of the burn
       // zonebody (chart, vendor strip, activity row, turn ticker) are hidden

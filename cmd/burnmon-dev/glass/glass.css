@@ -18,12 +18,14 @@ html.look-glass[data-theme="light"] #secSettings{background:#fafcff}
 #glass .gl-scene{grid-area:scene;display:flex;flex-direction:column;gap:8px;padding:8px;overflow:hidden}
 #glass .gl-views{display:flex;gap:8px;align-items:center}
 #glass .gl-stage{position:relative;flex:1;min-height:0}
-#glass .gl-still,#glass .gl-3d,#glass .gl-labels{position:absolute;inset:0}
+#glass .gl-still,#glass .gl-3d,#glass .gl-labels,#glass .gl-station{position:absolute;inset:0}
+#glass .gl-stationhost{width:100%;height:100%;border-radius:.75rem}
 #glass .gl-3d{pointer-events:none}
 #glass .gl-3d canvas{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:auto}
 #glass .gl-labels{pointer-events:none;overflow:hidden}
 #glass .gl-labels .lb{font-size:.8rem;max-width:11rem;overflow:hidden;text-overflow:ellipsis;pointer-events:auto;padding:4px}
 #glass .gl-labels .lb>*{display:block;overflow:hidden;text-overflow:ellipsis}
+#glass .gl-labels .lb.box{pointer-events:none;font-weight:600}
 #glass .gl-scene.has3d .gl-still{visibility:hidden}
 #glass .gl-lane{display:grid;grid-template-columns:minmax(0,12rem) 6rem minmax(0,1fr);gap:8px;align-items:center;width:100%;border:0;background:none;text-align:left;padding:4px 8px;min-height:28px;border-radius:.5rem}
 #glass .gl-lane[aria-pressed=true]{background:var(--acct)}
@@ -33,6 +35,18 @@ html.look-glass[data-theme="light"] #secSettings{background:#fafcff}
 #glass .gl-box{border:1px solid var(--line2);border-radius:.75rem;padding:8px;display:grid;gap:4px;align-content:start}
 #glass .gl-box .st{flex:none}
 #glass .gl-box button{display:flex;gap:8px;align-items:center;border:0;background:none;text-align:left;padding:0;min-height:28px}
+#glass .gl-help{margin-left:auto;white-space:nowrap}
+#glass .gl-ended h3{margin:8px 8px 4px}
+#glass .gl-end{display:grid;grid-template-columns:6.6rem minmax(0,1fr) 6rem;gap:8px;align-items:center;min-height:28px;padding:0 8px}
+#glass .gl-end>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#glass .gl-ended p{margin:4px 8px}
+#glass .gl-laptop p{margin:0 0 4px}
+#glass .gl-axis svg{width:100%;height:5rem;display:block}
+#glass .gl-axis .hit{fill:transparent}
+#glass .gl-axis .tok{fill:var(--mut);opacity:.7}
+#glass .gl-axis .cpu{fill:none;stroke:var(--txt);stroke-width:2;vector-effect:non-scaling-stroke}
+#glass .gl-fig{display:grid;grid-template-columns:6.6rem minmax(0,1fr);gap:4px 8px;margin:8px 0}
+#glass .gl-fig dd{margin:0;overflow-wrap:anywhere}
 #glass .gl-empty{display:grid;place-content:center;gap:8px;height:100%;text-align:center}
 #glass .gl-nums{grid-area:nums;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:8px 0;align-items:center}
 #glass .gl-nums>div{display:grid;padding:0 16px;border-left:1px solid var(--line);overflow:hidden}
