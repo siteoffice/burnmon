@@ -90,8 +90,8 @@ html{font-size:clamp(13px,13px + (100vw - 1280px)*.0036,24px)}
 #kit #history>*{grid-column:1/-1}
 #kit #history .controls{margin:0}
 #kit #history #h_body:not(.hidden){display:grid;min-height:0;gap:16px;grid-template-columns:repeat(12,minmax(0,1fr));grid-template-rows:minmax(0,1fr)}
-#kit #h_body>.pane{grid-column:span 7}
-#kit #h_body>.pane~.pane{grid-column:span 5}
+/* Half each: the unattended runs have six columns to show. */
+#kit #h_body>.pane{grid-column:span 6}
 #kit #history .g4{grid-template-columns:repeat(auto-fit,minmax(8rem,1fr));gap:8px}
 #kit #history .g4 .v{font-size:1.12rem}
 #kit #history .chartbox{height:200px}
