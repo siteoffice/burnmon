@@ -98,7 +98,11 @@ r.bad=bad.join('; ');`
 // a session without a project says "no project".
 func TestGlassSessionNames(t *testing.T) {
 	o := glassOpts{sessions: 2, look: "glass", theme: "dark", scene: "lanes", untitled: []string{"fixture-00"},
-		rows: func(rows []live.ListRow) { rows[0].Agent, rows[0].Project = "cowork-cloud", "" }}
+		rows: func(rows []live.ListRow) {
+			rows[0].Agent, rows[0].Project = "cowork-cloud", ""
+			// A version 7 id: its head is a clock, so the short id is its tail.
+			rows[1].Agent, rows[1].SessionID = "codex", "01993abc-1111-7222-8333-444455556666"
+		}}
 	r := glassValues(t, o, 1440, 890,`r.list=document.querySelector('#glass .gl-list').textContent;
 r.lanes=document.querySelector('#glass .gl-still').textContent;`)
 	for _, part := range []string{"list", "lanes"} {
@@ -106,6 +110,9 @@ r.lanes=document.querySelector('#glass .gl-still').textContent;`)
 		if !regexp.MustCompile(`Cloud session \d\d:\d\d`).MatchString(text) {
 			t.Errorf("%s does not call the cloud session by its time: %q", part, text)
 		}
+	}
+	if !strings.Contains(r["list"].(string), "Codex 55556666") {
+		t.Errorf("the list does not name the untitled session by tool and short id: %q", r["list"])
 	}
 	if !strings.Contains(r["lanes"].(string), "no project") {
 		t.Errorf("the lanes do not say no project: %q", r["lanes"])

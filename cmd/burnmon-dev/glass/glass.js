@@ -81,11 +81,17 @@
     var rank = { need: 0, done: 1, work: 2, idle: 3 };
     return rows.map(function(r, i){ return [r, i]; }).sort(function(a, b){ return rank[a[0].st] - rank[b[0].st] || a[1] - b[1]; }).map(function(p){ return p[0]; });
   }
+  // The same 8 characters as waits.ShortID: a version 7 id starts with a clock.
+  function glShortId(id){
+    var u = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i.exec(id);
+    if(!u) return id.slice(-8);
+    return u[0].charAt(14) === '7' ? u[0].slice(-8) : u[0].slice(0, 8);
+  }
   // Without a title: a cloud session by its time, else tool and short id
   // (internal/sessionname is the Go twin).
   function glTitle(r){
     if(GL.titles[r.id]) return GL.titles[r.id];
-    if(r.agent !== 'cowork-cloud') return r.tool + ' ' + r.id.slice(0, 8);
+    if(r.agent !== 'cowork-cloud') return r.tool + ' ' + glShortId(r.id);
     var at = r.last ? new Date(r.last) : null, two = function(n){ return (n < 10 ? '0' : '') + n; };
     return 'Cloud session' + (at ? ' ' + two(at.getHours()) + ':' + two(at.getMinutes()) : '');
   }
