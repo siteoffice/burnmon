@@ -246,6 +246,10 @@ func TestGlassShots(t *testing.T) {
 	}
 	// after runs once the page stands: it opens a tab or the full map.
 	shot := func(name string, w, h int, o glassOpts, after string) {
+		// The whole set takes longer than one test run may last.
+		if !strings.Contains(name, os.Getenv("BURNMON_SHOTS_ONLY")) {
+			return
+		}
 		o.full, o.assets = o.sessions > 1, true
 		if o.look == "" {
 			o.look = "glass"

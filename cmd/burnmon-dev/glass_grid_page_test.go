@@ -80,7 +80,21 @@ r.bad=bad.join('; ');`
 	}
 }
 
-// TestGlassSessionNames: a cloud session without a title is called by its time,
+// TestGlassCardShowsWhole: the card gets the height its lines need.
+func TestGlassCardShowsWhole(t *testing.T) {
+	const body = `var c=document.querySelector('#glass .gl-card'),bad=[];
+if(c.scrollHeight>c.clientHeight+1)bad.push('card scrolls by '+(c.scrollHeight-c.clientHeight));
+Array.prototype.forEach.call(c.querySelectorAll('p'),function(p){if(p.scrollHeight>p.clientHeight+1)bad.push('cut line: '+p.textContent);});
+r.bad=bad.join('; ');`
+	for _, size := range [][2]int{{960, 900}, {1440, 890}, {1440, 1580}, {1536, 864}, {2576, 1400}} {
+		o := glassOpts{sessions: 5, full: true, look: "glass", theme: "dark", scene: "lanes"}
+		if r := glassValues(t, o, size[0], size[1], body); r["bad"] != "" {
+			t.Errorf("at %v: %v", size, r["bad"])
+		}
+	}
+}
+
+// TestGlassSessionNames:a cloud session without a title is called by its time,
 // a session without a project says "no project".
 func TestGlassSessionNames(t *testing.T) {
 	o := glassOpts{sessions: 2, look: "glass", theme: "dark", scene: "lanes", untitled: []string{"fixture-00"},
