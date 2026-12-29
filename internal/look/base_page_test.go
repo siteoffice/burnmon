@@ -74,6 +74,17 @@ document.getElementById('out').textContent = JSON.stringify(r);
 // runBase loads the base, with or without three.js, and returns what it did.
 func runBase(t *testing.T, three bool, flags ...string) baseResult {
 	t.Helper()
+	var r baseResult
+	runProbe(t, three, baseProbe, &r, flags...)
+	if r.Error != "" {
+		t.Fatalf("page error: %s", r.Error)
+	}
+	return r
+}
+
+// runProbe runs script in a page with the base and reads its answer into r.
+func runProbe(t *testing.T, three bool, script string, r any, flags ...string) {
+	t.Helper()
 	if runtime.GOOS != "windows" {
 		t.Skip("the Chrome page test runs on Windows")
 	}
@@ -96,7 +107,7 @@ func runBase(t *testing.T, three bool, flags ...string) baseResult {
 		lib = "<script>" + ThreeJS + "</script>"
 	}
 	page := `<!doctype html><meta charset="utf-8"><canvas id="cv" style="width:320px;height:200px"></canvas><pre id="out"></pre>` +
-		lib + "<script>" + BaseJS + "</script><script>" + baseProbe + "</script>"
+		lib + "<script>" + BaseJS + "</script><script>" + script + "</script>"
 
 	// Not t.TempDir: Chrome may hold a profile file for a moment after it exits.
 	dir, err := os.MkdirTemp("", "burnmon-chrome-")
@@ -121,14 +132,60 @@ func runBase(t *testing.T, three bool, flags ...string) baseResult {
 	if m == nil {
 		t.Fatalf("no result in the page")
 	}
-	var r baseResult
-	if err := json.Unmarshal([]byte(html.UnescapeString(string(m[1]))), &r); err != nil {
+	if err := json.Unmarshal([]byte(html.UnescapeString(string(m[1]))), r); err != nil {
 		t.Fatalf("result %q: %v", m[1], err)
 	}
-	if r.Error != "" {
-		t.Fatalf("page error: %s", r.Error)
+}
+
+// mouseProbe moves the mouse to the bottom right corner of the scene, takes it
+// away again, and does the same with movement off. Angles are in degrees,
+// measured from the camera as the scene placed it.
+const mouseProbe = `
+var r = {}, queue = [], now = 1000;
+window.requestAnimationFrame = function(f){ queue.push(f); return queue.length; };
+function run(n){ for(var i = 0; i < n; i++){ now += 40; var q = queue; queue = []; q.forEach(function(f){ f(now); }); } }
+try {
+  var cv = document.getElementById('cv'), o = ZBase(cv, 40), T = window.THREE;
+  o.frame = function(){ o.C.position.set(0, 6, 12); o.C.lookAt(0, 0, 0); };
+  o.theme('dark'); o.start(); run(5);
+  var home = o.C.position.clone();
+  function angles(){
+    var p = o.C.position, yaw = Math.atan2(p.x, p.z) - Math.atan2(home.x, home.z);
+    var pitch = Math.asin(p.y / p.length()) - Math.asin(home.y / home.length());
+    return [Math.abs(yaw) * 180 / Math.PI, Math.abs(pitch) * 180 / Math.PI];
+  }
+  var box = cv.getBoundingClientRect();
+  function move(){ window.dispatchEvent(new PointerEvent('pointermove', {clientX: box.right - 1, clientY: box.bottom - 1})); }
+  move(); run(1); r.first = angles(); run(8); r.eased = angles(); run(20); r.full = angles();
+  document.documentElement.dispatchEvent(new PointerEvent('pointerleave')); run(30); r.left = angles();
+  o.move = false; o.dirty = 60; move(); run(30); r.off = angles();
+} catch(e) { r.error = String(e && e.stack || e); }
+document.getElementById('out').textContent = JSON.stringify(r);
+`
+
+// The scene turns a little with the mouse, eases there, comes back when the
+// mouse leaves, and stands still when movement is off.
+func TestSceneFollowsTheMouse(t *testing.T) {
+	var r struct {
+		First, Eased, Full, Left, Off []float64
+		Error                         string
 	}
-	return r
+	runProbe(t, true, mouseProbe, &r, softwareGL...)
+	if r.Error != "" || len(r.Full) != 2 {
+		t.Fatalf("page error: %q, %+v", r.Error, r)
+	}
+	if r.Full[0] < 2 || r.Full[0] > 2.51 || r.Full[1] < 1.5 || r.Full[1] > 2.01 {
+		t.Errorf("turned %.2f sideways and %.2f up or down, want up to 2.5 and 2", r.Full[0], r.Full[1])
+	}
+	if r.First[0] <= 0 || r.First[0] > r.Full[0]/1.5 || r.Eased[0] < r.Full[0]*0.9 {
+		t.Errorf("no easing in 0.25 s: after 40 ms %.2f, after 360 ms %.2f of %.2f", r.First[0], r.Eased[0], r.Full[0])
+	}
+	if r.Left[0] > 0.01 || r.Left[1] > 0.01 {
+		t.Errorf("after the mouse left: %v", r.Left)
+	}
+	if r.Off[0] > 0.01 || r.Off[1] > 0.01 {
+		t.Errorf("movement off, but the camera turned: %v", r.Off)
+	}
 }
 
 var softwareGL = []string{"--use-angle=swiftshader", "--enable-unsafe-swiftshader"}

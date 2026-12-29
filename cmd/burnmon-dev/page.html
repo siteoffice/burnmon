@@ -5772,6 +5772,12 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     boxes.forEach(function(b){ if(b.id === mapSel) sel = b; });
     // The side panel changes the scroll area's width, so it is drawn first.
     mapRenderPanel(sel, L);
+    // Glass draws the same layout its own way (glass.js).
+    if(typeof glOn === 'function' && glOn()){
+      glMapDraw(stage, L);
+      document.getElementById('mapIdleBar').innerHTML = mapIdleHTML(L);
+      return;
+    }
     var scrollEl = document.getElementById('mapScroll');
     // The idle table widens the panel and narrows this area, so the map reflows
     // tight and then scales to the width left: every box stays fully visible and
@@ -5973,7 +5979,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     if(b) mapChoose(b.getAttribute('data-src'));
   });
   document.getElementById('mapStage').addEventListener('click', function(e){
-    var b = e.target.closest ? e.target.closest('.mapbox') : null;
+    var b = e.target.closest ? e.target.closest('.mapbox, .gl-node') : null;
     if(!b){ if(mapSel){ mapSel = ''; mapRender(); } return; }
     var id = b.getAttribute('data-box');
     if(id.indexOf('fold:') === 0){

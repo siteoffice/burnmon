@@ -229,13 +229,16 @@ function make3D(){
     $('st_lbs').innerHTML = '';
     labels = names.map(function(l, j){
       var n = tokensOf(d, l);
-      if(!n) return null;
+      // Every lane has its name: without tokens it says "0", or "not read".
+      var why = n ? '' : notRead(d, l) || (d.measured && !empty(d) ? '' : amount(d));
+      var v = n ? tok(n) : why ? 'not read' : '0';
       var el = document.createElement('div');
       el.className = 'lb xs';
-      el.innerHTML = '<b>'+esc(l)+'</b><span class="mono m">'+tok(n)+'</span>';
+      el.title = l + ': ' + (why ? 'not read. ' + why : v + ' tokens');
+      el.innerHTML = '<b>'+esc(l)+'</b><span class="mono m">'+v+'</span>';
       $('st_lbs').appendChild(el);
       return {el:el, x:xOf(j, names.length), n:n};
-    }).filter(Boolean);
+    });
     o.dirty = 60;
   }
   var half = function(){ return (lanes().length - 1) / 2 * WIDE + .45; };
@@ -261,8 +264,11 @@ function make3D(){
     var mid = $('st_mid').getBoundingClientRect(), placed = [];
     $('st_lbs').setAttribute('data-span', [-half(), half()].map(function(x){ return Math.round(o.proj(x, 0, camZ + .4)[0]); }).join(','));
     // A name stays in the open middle and moves up past a name it would cover.
-    // With no room left it is hidden; the list on the left has every tool.
-    labels.forEach(function(b){
+    // With no room for one of them above its lane, all names lie along the
+    // floor of their lanes. A name is never hidden.
+    var lying = !labels.every(function(b){
+      b.el.classList.remove('floor');
+      b.el.style.width = '';
       var p = o.proj(b.x, Math.max(.08, b.n/top*7) + .6, camZ);
       var w = b.el.offsetWidth, h = b.el.offsetHeight;
       var x = Math.max(mid.left + w/2, Math.min(mid.right - w/2, p[0]));
@@ -271,10 +277,26 @@ function make3D(){
         hit = placed.filter(function(q){ return Math.abs(q.x - x) < (q.w + w)/2 + 2 && y - h < q.y + 2 && q.y - q.h < y + 2; })[0];
         if(hit) y = hit.y - hit.h - 3;
       } while(hit);
-      var fits = p[2] && w <= mid.width && y - h >= mid.top;
-      if(fits) placed.push({x:x, y:y, w:w, h:h});
-      b.el.style.visibility = fits ? 'visible' : 'hidden';
+      if(w > mid.width || y - h < mid.top) return false;
+      placed.push({x:x, y:y, w:w, h:h});
+      b.el.style.visibility = 'visible';
       b.el.style.transform = 'translate(-50%,-100%) translate('+x+'px,'+y+'px)';
+      return true;
+    });
+    if(!lying) return;
+    labels.forEach(function(b){
+      b.el.classList.add('floor');
+      // From the front of the chosen day back over the lane, kept in the middle.
+      var a = o.proj(b.x, 0, camZ + .5), z = o.proj(b.x, 0, camZ - 12);
+      var half = b.el.offsetHeight / 2 + 1, dx = z[0] - a[0], dy = z[1] - a[1];
+      var from = dy ? Math.max(0, (mid.bottom - half - a[1]) / dy) : 0;
+      var to = dy ? Math.min(1, (mid.top + half - a[1]) / dy) : 1;
+      var x = a[0] + dx * from, y = a[1] + dy * from;
+      x = Math.max(mid.left + half, Math.min(mid.right - half, x));
+      b.el.style.width = Math.max(48, Math.hypot(dx, dy) * (to - from)) + 'px';
+      b.el.style.visibility = 'visible';
+      b.el.setAttribute('data-x', Math.round(x));
+      b.el.style.transform = 'translate('+x+'px,'+y+'px) rotate('+Math.atan2(dy, dx)+'rad) translate(0,-50%)';
     });
   };
   o.C.position.set(0, 11, 19);
@@ -297,6 +319,8 @@ function make3D(){
       $('st_lbs').classList.toggle('hidden', o.off);
     }
   };
+  // A still street is drawn again when its free middle changes size.
+  new ResizeObserver(function(){ o.dirty = 60; }).observe($('st_mid'));
   run.look();
   if(data) run.build();
   o.start();

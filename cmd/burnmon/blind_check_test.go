@@ -108,23 +108,66 @@ func readPNG(t *testing.T, file string) image.Image {
 	return img
 }
 
-// R2: the names on the street stay in the open middle and off each other, and
-// so do the lanes themselves.
-func TestStreetNamesStayApart(t *testing.T) {
-	const script = `var mid=document.getElementById('st_mid').getBoundingClientRect(),bad=[];
-	var l=[].filter.call(document.querySelectorAll('#st_lbs .lb'),function(e){return getComputedStyle(e).visibility==='visible';}).map(function(e){return {n:e.firstChild.textContent,r:e.getBoundingClientRect()};});
+// streetNames reads the names on the 3D street. A name stands above its lane,
+// or all of them lie along the floor of their lanes: there the start of each
+// name (data-x) tells whether two share a place.
+const streetNames = `var mid=document.getElementById('st_mid').getBoundingClientRect(),bad=[];
+	var all=[].slice.call(document.querySelectorAll('#st_lbs .lb'));
+	var l=all.filter(function(e){var s=getComputedStyle(e);return s.visibility==='visible'&&s.display!=='none';}).map(function(e){return {n:e.firstChild.textContent,v:e.lastChild.textContent,
+	r:e.getBoundingClientRect(),floor:e.classList.contains('floor'),x:+e.getAttribute('data-x'),h:e.offsetHeight,w:e.offsetWidth,title:e.title};});
+	if(l.length!==all.length)bad.push((all.length-l.length)+' hidden');
 	l.forEach(function(a,i){var r=a.r;if(r.left<mid.left-1||r.right>mid.right+1||r.top<mid.top-1||r.bottom>mid.bottom+1)bad.push(a.n+' is outside the middle');
-	l.slice(i+1).forEach(function(b){var q=b.r;if(r.left<q.right-1&&q.left<r.right-1&&r.top<q.bottom-1&&q.top<r.bottom-1)bad.push(a.n+' covers '+b.n);});});
+	if(a.w<40||a.title.indexOf(a.n)<0)bad.push(a.n+' is '+a.w+' px, hover: '+a.title);
+	l.slice(i+1).forEach(function(b){var q=b.r;
+	if(a.floor&&b.floor){if(Math.abs(a.x-b.x)<a.h*.8)bad.push(a.n+' lies on '+b.n);}
+	else if(r.left<q.right-1&&q.left<r.right-1&&r.top<q.bottom-1&&q.top<r.bottom-1)bad.push(a.n+' covers '+b.n);});});
 	var span=(document.getElementById('st_lbs').getAttribute('data-span')||'').split(',').map(Number);
 	if(span.length!==2||span[0]<mid.left-1||span[1]>mid.right+1)bad.push('lanes '+span.join('-')+' in middle '+Math.round(mid.left)+'-'+Math.round(mid.right));
-	return l.length+' names '+(bad.join('; ')||'ok');`
+	`
+
+// R2: the names on the street stay in the open middle and off each other, and
+// so do the lanes themselves. Every lane has its name.
+func TestStreetNamesStayApart(t *testing.T) {
+	const script = streetNames + `return l.length+' names '+(bad.join('; ')||'ok');`
 	for _, c := range [][3]int{{1600, 900, 80}, {1366, 768, 80}, {1366, 768, 60}, {1024, 640, 80}} {
 		page := strings.Replace(madeUpPage(t, 90, "dark"), "width:80", fmt.Sprintf("width:%d", c[2]), 1)
 		got := probe(t, page, c[0], c[1], script)
-		if !strings.HasSuffix(got, " ok") || strings.HasPrefix(got, "0 ") {
+		if !strings.HasSuffix(got, " ok") || !strings.HasPrefix(got, "7 ") {
 			t.Errorf("%dx%d width %d: %s", c[0], c[1], c[2], got)
 		} else {
 			t.Logf("%dx%d width %d: %s", c[0], c[1], c[2], got)
+		}
+	}
+}
+
+// On a day where three tools have no tokens, the street still names all seven,
+// with "0" or "not read" under the name.
+func TestStreetNamesEveryTool(t *testing.T) {
+	_, a, st := madeUp(t, 0, "dark")
+	var events []schema.Event
+	for i, agent := range []string{"claude-code", "cowork", "codex", "hermes"} {
+		events = append(events, schema.Event{Vendor: "anthropic", Agent: agent, SessionID: agent,
+			RequestID: "1", At: time.Now(), Model: "claude-sonnet-4-5", Input: int64(1000 * (i + 1))})
+	}
+	if err := st.UpsertEvents(events); err != nil {
+		t.Fatal(err)
+	}
+	page := pageOf(t, a, st, "dark", false, len(events))
+	const script = streetNames + `return l.length+' names '+(bad.join('; ')||'ok')+' | '+l.map(function(a){return a.n+'='+a.v}).join(';');`
+	for _, c := range [][3]int{{960, 900, 100}, {960, 900, 80}, {1440, 890, 80}, {1440, 890, 100}} {
+		sized := strings.Replace(page, "width:80", fmt.Sprintf("width:%d", c[2]), 1)
+		got := probe(t, sized, c[0], c[1], script)
+		if out := os.Getenv("BURNMON_SHOTS"); out != "" {
+			chrome(t, sized, c[0], c[1], filepath.Join(out, fmt.Sprintf("street_%d_%d.png", c[0], c[2])))
+		}
+		if !strings.HasPrefix(got, "7 names ok | ") {
+			t.Errorf("%dx%d width %d: %s", c[0], c[1], c[2], got)
+			continue
+		}
+		for _, want := range []string{"Claude Code=1K", "Cowork (Cloud)=not read", "Copilot CLI=not read", "Copilot (VS Code)=not read"} {
+			if !strings.Contains(got, want) {
+				t.Errorf("%dx%d width %d: want %q in %q", c[0], c[1], c[2], want, got)
+			}
 		}
 	}
 }

@@ -57,7 +57,13 @@ html.look-glass #secSettings .setcloud:not(.adv)>:is(label,.sechint){display:non
 #glass .gl-labels .lb{font-size:.8rem;max-width:11rem;overflow:hidden;text-overflow:ellipsis;pointer-events:auto;padding:4px}
 #glass .gl-labels .lb>*{display:block;overflow:hidden;text-overflow:ellipsis}
 #glass .gl-labels .lb.box{font-weight:600}
+/* A name with no room above its robot lies along the floor of its lane. */
+#glass .gl-labels .lb.floor{transform-origin:0 0;text-align:left;line-height:1.15;padding:0 4px;border-radius:.35rem}
+#glass .gl-labels .lb.floor>.state{display:none}
+#glass .gl-labels .lb .who{color:var(--mut)}
 #glass .gl-scene.has3d .gl-still{visibility:hidden}
+#glass .gl-name{display:grid;line-height:1.15}
+#glass .gl-name small{font-size:.8rem}
 #glass .gl-lane{display:grid;grid-template-columns:minmax(0,12rem) 6rem minmax(0,1fr);gap:8px;align-items:center;width:100%;border:0;background:none;text-align:left;padding:4px 8px;min-height:28px;border-radius:.5rem}
 #glass .gl-lane[aria-pressed=true]{background:var(--acct)}
 #glass .gl-lane svg{width:100%;height:24px;display:block}
@@ -115,6 +121,42 @@ html.look-glass #secSettings .setcloud:not(.adv)>:is(label,.sechint){display:non
 #glass .gl-foot span:not(:last-child){flex:none}
 #glass .ctlprev,#glass .ctlres{display:block}
 #glass code.ctlcmd{display:block;overflow-wrap:anywhere}
+
+/* The full map in Glass: columns of glass cards, links as SVG, no blur inside
+   the map. Classic keeps its own map. */
+html.look-glass #mapOverlay{background:radial-gradient(90% 80% at 40% 20%,#1c3358,#0a1626 60%,#060d18);font-family:"IBM Plex Sans","Segoe UI",system-ui,sans-serif}
+html.look-glass[data-theme="light"] #mapOverlay{background:radial-gradient(90% 80% at 40% 20%,#fff,#c9d8ea 60%,#dce6f0)}
+html.look-glass #mapScroll{perspective:1500px}
+html.look-glass #mapStage{min-height:100%;display:flex;flex-direction:column}
+#mapStage .gl-plane{flex:1;background:none;position:relative;display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));grid-template-rows:auto 1fr;gap:16px 48px;padding:16px 24px 24px;font-size:.86rem;color:var(--ink);transition:transform .25s ease-out}
+#mapStage .gl-plane h3{font-size:.86rem;font-weight:500;color:var(--mut)}
+#mapStage .gl-col{display:flex;flex-direction:column;justify-content:space-evenly;gap:16px;min-width:0}
+#mapStage .gl-node{position:relative;display:grid;gap:4px;padding:8px 16px;text-align:left;font:inherit;color:inherit;cursor:pointer;border-radius:.875rem;border-left:3px solid var(--line2);-webkit-backdrop-filter:none;backdrop-filter:none;--ga:1.06;min-width:0}
+#mapStage .gl-node.need{border-left-color:var(--need)}
+#mapStage .gl-node.work{border-left-color:var(--work)}
+#mapStage .gl-node.done{border-left-color:var(--done)}
+#mapStage .gl-node:is(:hover,.sel){border-color:var(--acc)}
+#mapStage .gl-node.dim,#mapStage .gl-links .dim{opacity:.3}
+#mapStage .gl-node .cut{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+#mapStage .gl-hd{display:flex;gap:8px;align-items:center;min-width:0}
+#mapStage .gl-bot{position:static;width:1.8rem;height:1.8rem;flex:none}
+#mapStage .gl-bot .shell{fill:#dce7f5}#mapStage .gl-bot .face{fill:#0b1626}#mapStage .gl-bot .eye{fill:#cff7ff}
+#mapStage .gl-node .bar{display:block;height:6px;border-radius:3px;background:var(--in2);overflow:hidden}
+#mapStage .gl-node .bar i{display:block;height:100%;background:var(--mut)}
+#mapStage .gl-links{position:absolute;inset:0;width:100%;height:100%;fill:none;pointer-events:none;overflow:visible}
+#mapStage .gl-links path{stroke:var(--line2);stroke-width:2;--k:var(--line2)}
+#mapStage .gl-links path:is(.need,.work,.done){stroke:var(--k)}
+#mapStage .gl-links .need{--k:var(--need)}#mapStage .gl-links .work{--k:var(--work)}#mapStage .gl-links .done{--k:var(--done)}
+#mapStage .gl-links path.gl-line{pointer-events:stroke}
+#mapStage .gl-links path.gl-line.work{opacity:.45}
+#mapStage .gl-links path.gl-line.dotted{stroke-dasharray:2 6}
+#mapStage .gl-links path.gl-glow{stroke-width:7;opacity:.2}
+#mapStage .gl-links path.gl-run{stroke-width:4;stroke-linecap:round;stroke-dasharray:3 15;animation:gl-flow 1s linear infinite}
+/* A working link moves 18 px a second. */
+@keyframes gl-flow{to{stroke-dashoffset:-18}}
+#mapStage .gl-plane.still{transition:none}
+#mapStage .gl-plane.still .gl-run{animation:none}
+@media(prefers-reduced-motion:reduce){#mapStage .gl-plane{transition:none}#mapStage .gl-links path.gl-run{animation:none}}
 
 /* The old panels inside the bench: plain blocks, one tab's group at a time. */
 #glass #pageScroll{display:block;height:auto;overflow:visible;flex:none}

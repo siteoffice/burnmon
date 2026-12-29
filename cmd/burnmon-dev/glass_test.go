@@ -145,7 +145,7 @@ func TestGlassNothingFromTheInternet(t *testing.T) {
 
 func TestLookCSSScoped(t *testing.T) {
 	page := assemblePage("space", "dark")
-	open := "@scope (#glassScope) to (#pageScroll){\n"
+	open := "@scope (#glassScope, html.look-glass #mapStage) to (#pageScroll){\n"
 	i := strings.Index(page, open)
 	if i < 0 || strings.Count(page, look.CSS) != 1 || !strings.Contains(page, open+look.CSS+"\n}") {
 		t.Fatal("look.css must sit once, inside the scope of the glass root")

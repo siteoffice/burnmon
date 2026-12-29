@@ -44,6 +44,7 @@ type glassOpts struct {
 	rows  func([]live.ListRow) // changes the made-up rows
 	notes []string             // lines of the settings file warning
 	today int64                // the total of today, 0 keeps the made-up one
+	still bool                 // look.json says movement off
 }
 
 func glassTestPage(t *testing.T, o glassOpts) string {
@@ -175,6 +176,9 @@ func glassTestPage(t *testing.T, o glassOpts) string {
 	}
 	if o.frames {
 		stub += "window.requestAnimationFrame=function(f){return setTimeout(function(){f(performance.now())},16)};"
+	}
+	if o.still {
+		stub += "window.bdevLook=function(){return Promise.resolve({theme:'" + o.theme + "',glass:62,width:100,movement:false})};"
 	}
 	page := withGlass(uistyle.Inject(idlePage()))
 	if o.station {

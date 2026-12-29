@@ -132,6 +132,10 @@ window.ZGlassLanes = function(cv){
     lanes.forEach(function(l, i){ k.pose(l.r, t + i * 1.37); });
   };
   o.at = function(i){ return o.proj(cx(i), data[i] && data[i].st === 'need' ? 4.35 : 3.15, .2); };
+  // The pixels between two lanes at the robots, and the floor of lane i from
+  // just behind its desk to far back: where a name lies when it has no room above.
+  o.spacing = function(){ return data.length > 1 ? Math.abs(o.proj(cx(1), .4, .35)[0] - o.proj(cx(0), .4, .35)[0]) : Infinity; };
+  o.floor = function(i){ return [o.proj(cx(i), .3, -1.6), o.proj(cx(i), .3, -26)]; };
   o.pick = function(x, y){ return k.pick(cv, x, y, lanes.map(function(l){ return l.hit; })); };
   k.ends();
   return o;

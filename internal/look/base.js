@@ -50,11 +50,28 @@ const base=(cv,fov)=>{
   R.toneMapping=lc?T.NoToneMapping:T.ACESFilmicToneMapping;sun.castShadow=lc;floor.receiveShadow=lc;S.traverse(q=>{if(!q.isMesh)return;const m=q.material;if(q!==floor){q.castShadow=lc&&!m.transparent&&m.visible!==false&&!q.userData.flat;q.receiveShadow=lc&&!!m.isMeshStandardMaterial}m.needsUpdate=true});
   o.paint&&o.paint();o.dirty=60};
  o.size=()=>{const w=cv.clientWidth||1,h=cv.clientHeight||1;R.setPixelRatio(low?.6:Math.min(devicePixelRatio||1,w*h>2.4e6?1:1.5));R.setSize(w,h,false);C.aspect=w/h;C.updateProjectionMatrix();o.dirty=60};
+ // The mouse over the canvas turns the picture a little around the point the
+ // camera looks at: at most 2.5 degrees sideways and 2 up or down. It is laid
+ // over the camera the scene placed and taken off before the next frame, so a
+ // scene never reads its own turn back.
+ const aim=new T.Vector3(),lookAt=C.lookAt.bind(C),kept={p:new T.Vector3(),q:new T.Quaternion()},ball=new T.Spherical(),DEG=Math.PI/180;
+ C.lookAt=(x,y,z)=>{x&&x.isVector3?aim.copy(x):aim.set(x,y,z);lookAt(aim.x,aim.y,aim.z)};
+ let mx=0,my=0,tx=0,ty=0,turned=false,then=0;
+ const untilt=()=>{if(turned){C.position.copy(kept.p);C.quaternion.copy(kept.q);C.updateMatrixWorld();turned=false}};
+ const tilt=t=>{const k=1-Math.exp(-Math.min(200,t-then)/85);then=t;tx+=(mx-tx)*k;ty+=(my-ty)*k;
+  if(Math.abs(mx-tx)<.002)tx=mx;if(Math.abs(my-ty)<.002)ty=my;
+  if(!tx&&!ty)return;
+  kept.p.copy(C.position);kept.q.copy(C.quaternion);turned=true;
+  ball.setFromVector3(C.position.sub(aim));ball.theta+=tx*5*DEG;ball.phi-=ty*4*DEG;C.position.setFromSpherical(ball).add(aim);lookAt(aim.x,aim.y,aim.z);C.updateMatrixWorld()};
+ const leave=()=>{mx=my=0};
+ const point=e=>{const b=cv.getBoundingClientRect(),x=(e.clientX-b.left)/(b.width||1)-.5,y=(e.clientY-b.top)/(b.height||1)-.5;
+  if(Math.abs(x)>.5||Math.abs(y)>.5)leave();else{mx=x;my=y}};
+ addEventListener('pointermove',point);document.documentElement.addEventListener('pointerleave',leave);
  const v=new T.Vector3();o.proj=(x,y,z)=>{v.set(x,y,z).project(C);return[(v.x+1)/2*(cv.clientWidth||1),(1-v.y)/2*(cv.clientHeight||1),v.z<1]};
  const ro=new ResizeObserver(o.size);ro.observe(cv);
  const draw=()=>{R.render(S,C);o.onframe&&o.onframe()};
  // a still picture: let the scene settle on one time value, then draw it once
- const settle=()=>{for(let i=0;i<90;i++)o.frame(still);draw()};
+ const settle=()=>{untilt();tx=ty=0;for(let i=0;i<90;i++)o.frame(still);draw()};
  const loop=t=>{if(dead)return;requestAnimationFrame(loop);if(document.hidden||o.off||t<next-1)return;
   // the next frame is due one step after this one was due, so the rate holds on
   // any screen; after a pause the count starts again from now
@@ -62,9 +79,10 @@ const base=(cv,fov)=>{
   if(!o.move){if(o.dirty>0){o.dirty=0;settle()}last=0;return}
   if(o.dirty>0)o.dirty--;
   // a slow computer gets a coarser picture
-  if(last&&t-last<900){ema+=(t-last-ema)*.06;if(++seen>50&&ema>70&&!low){low=1;o.size()}}last=t;still=t/1000;o.frame(still);draw()};
+  if(last&&t-last<900){ema+=(t-last-ema)*.06;if(++seen>50&&ema>70&&!low){low=1;o.size()}}last=t;still=t/1000;untilt();o.frame(still);tilt(t);draw()};
  const motion=()=>{o.move=!less.matches;o.dirty=60};less.addEventListener('change',motion);
- o.start=()=>{if(!run){run=true;requestAnimationFrame(loop)}};o.once=t=>{o.size();for(let i=0;i<90;i++)o.frame(t);R.render(S,C)};
- o.dispose=()=>{dead=true;ro.disconnect();less.removeEventListener('change',motion);R.dispose();R.forceContextLoss()};return o};
+ // sized before the first frame: a slow computer draws it before the observer reports
+ o.start=()=>{if(!run){run=true;o.size();requestAnimationFrame(loop)}};o.once=t=>{o.size();for(let i=0;i<90;i++)o.frame(t);R.render(S,C)};
+ o.dispose=()=>{dead=true;ro.disconnect();less.removeEventListener('change',motion);removeEventListener('pointermove',point);document.documentElement.removeEventListener('pointerleave',leave);R.dispose();R.forceContextLoss()};return o};
 window.ZBase=base;
 })();

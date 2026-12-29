@@ -40,6 +40,11 @@ html{font-size:clamp(13px,13px + (100vw - 1280px)*.0036,24px)}
 #st_flat .fr i{display:block;height:100%;min-height:8px;background:var(--done)}
 #st_flat .fr.today i{background:var(--work)}
 #st_lbs{position:fixed;inset:0;pointer-events:none}
+/* The names of the lanes show whole on hover. With no room above, a name lies
+   along the floor of its lane, on one line. */
+#st_lbs .lb{pointer-events:auto}
+#st_lbs .lb.floor{transform-origin:0 0;display:flex;gap:8px;text-align:left;line-height:1.15;padding:0 4px;border-radius:.35rem}
+#st_lbs .lb.floor b{overflow:hidden;text-overflow:ellipsis;min-width:0}
 #st_strip{grid-column:1/-1;padding:8px 16px;display:flex;flex-direction:column;gap:4px;pointer-events:auto}
 #st_days{flex:1;display:flex;align-items:flex-end;gap:1px;cursor:pointer;touch-action:none}
 #st_days i{flex:1;display:block;min-height:2px;background:var(--mut);opacity:.55;border-radius:2px 2px 0 0}

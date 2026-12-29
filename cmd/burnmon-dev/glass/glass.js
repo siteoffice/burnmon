@@ -255,13 +255,15 @@
         var h = v ? Math.max(1, 24 * v / max) : 0;
         return h ? '<rect x="' + (k * 10) + '" y="' + (24 - h) + '" width="8" height="' + h + '"></rect>' : '';
       }).join('');
-      var t = glTitle(r);
+      var t = glTitle(r), who = glWho2(r);
       return '<button type="button" class="gl-lane" data-row="' + esc(r.key) + '" aria-pressed="' + (sel && sel.key === r.key) + '">' +
-        '<span class="cut" title="' + esc(t) + '">' + (list.length > 6 ? (i + 1) + ' ' : '') + esc(t) + '</span>' +
+        '<span class="gl-name" title="' + esc(t + ' · ' + who) + '"><b class="cut">' + (list.length > 6 ? (i + 1) + ' ' : '') + esc(t) + '</b><small class="cut m">' + esc(who) + '</small></span>' +
         '<span class="st ' + (r.st === 'idle' ? '' : r.st) + '">' + GL_WORD[r.st] + '</span>' +
         '<svg viewBox="0 0 300 24" preserveAspectRatio="none" role="img" aria-label="tokens a minute, last 30 minutes' + (GL.lanes ? '' : ': not measured') + '">' + bars + '</svg></button>';
     }).join('');
   }
+  // Who a lane is for, under its title.
+  function glWho2(r){ return r.tool + ' · ' + (r.project || 'no project'); }
   // Which tools keep no record of the helpers they start (docs\relation_graph.md).
   var GL_NO_HELPERS = { codex: 1, 'copilot-cli': 1, 'copilot-vscode': 1 };
   // The helpers of each session: the subagent cards under its card in the agent map.
@@ -323,12 +325,42 @@
     labels.__gl = null; labels.innerHTML = '';
     gl$('.gl-scene').classList.remove('has3d');
   }
+  // The names of the lanes: above the robots when a lane is wide enough for a
+  // name, else all along the floor of their lanes. A name is never hidden.
+  function glPlaceLanes(o){
+    var els = gl$('.gl-labels').children, stage = gl$('.gl-stage');
+    var W = stage.clientWidth, H = stage.clientHeight, space = o.spacing(), lying = space < 100;
+    Array.prototype.forEach.call(els, function(el, i){
+      el.classList.toggle('floor', lying);
+      el.style.visibility = 'visible';
+      if(!lying){
+        el.style.width = '';
+        el.style.maxWidth = Math.min(260, space - 4) + 'px';
+        var p = o.at(i), w = el.offsetWidth, h = el.offsetHeight;
+        var x = Math.max(w / 2, Math.min(W - w / 2, p[0])), y = Math.max(h, Math.min(H, p[1]));
+        el.style.transform = 'translate(' + x + 'px,' + y + 'px) translate(-50%,-100%)';
+        return;
+      }
+      // The part of the lane floor that is inside the picture.
+      var f = o.floor(i), ax = f[0][0], ay = f[0][1], dx = f[1][0] - ax, dy = f[1][1] - ay;
+      el.style.maxWidth = 'none';
+      var half = el.offsetHeight / 2 + 1, from = 0, to = 1;
+      [[dx, ax, W], [dy, ay, H]].forEach(function(c){
+        if(!c[0]) return;
+        var a = (half - c[1]) / c[0], b = (c[2] - half - c[1]) / c[0];
+        from = Math.max(from, Math.min(a, b));
+        to = Math.min(to, Math.max(a, b));
+      });
+      var sx = ax + dx * from, sy = ay + dy * from, len = Math.max(48, Math.sqrt(dx * dx + dy * dy) * (to - from));
+      el.style.width = len + 'px';
+      el.setAttribute('data-x', Math.round(sx));
+      el.style.transform = 'translate(' + sx + 'px,' + sy + 'px) rotate(' + Math.atan2(dy, dx) + 'rad) translate(0,-50%)';
+    });
+  }
   // Puts each name at its place in the drawn picture.
   function glPlaceLabels(o){
-    var els = gl$('.gl-labels').children, room = 260, box = 0;
-    // A name is as wide as its lane or box, so two names never cover each other.
-    if(o.kind === 'lanes' && els.length > 1) room = Math.max(28, Math.abs(o.at(1)[0] - o.at(0)[0]) - 4);
-    if(o.kind === 'crew'){ box = Math.max(48, o.boxWidth() - 4); room = Math.max(28, box / o.slots()); }
+    if(o.kind === 'lanes'){ glPlaceLanes(o); return; }
+    var els = gl$('.gl-labels').children, box = Math.max(48, o.boxWidth() - 4), room = Math.max(28, box / o.slots());
     for(var i = 0; i < els.length; i++){
       var at = els[i].getAttribute('data-at'), n = +at.slice(1), isBox = at.charAt(0) === 'b', p = isBox ? o.boxAt(n) : o.at(n);
       els[i].style.maxWidth = (isBox ? box : room) + 'px';
@@ -379,8 +411,11 @@
     if(!o) return;
     var list = o.rows = GL.rows.slice(0, 14);
     o.set(list.map(function(r){ var m = glLane(r); return { st: r.st, m: m.length ? m : new Array(30).fill(0) }; }));
+    var sel = glSelected();
     glHTML(gl$('.gl-labels'), list.map(function(r, i){
-      return glRobotLabel(r, i, list.length <= 6 ? '<b class="cut">' + esc(glTitle(r)) + '</b><span>' + GL_WORD[r.st] + '</span>' : '<b>' + (i + 1) + '</b>');
+      var t = glTitle(r), who = glWho2(r);
+      return '<button type="button" class="lb ' + r.st + '" data-row="' + esc(r.key) + '" title="' + esc(t + ' · ' + who + ' · ' + GL_WORD[r.st]) + '" aria-pressed="' + (!!sel && sel.key === r.key) + '">' +
+        '<b class="cut">' + (list.length > 6 ? (i + 1) + ' ' : '') + esc(t) + '</b><span class="cut who">' + esc(who) + '</span><span class="state">' + GL_WORD[r.st] + '</span></button>';
     }).join(''));
   }
   // In 3D a box holds 4 robots and a robot 6 helpers; the rest is a number.
@@ -412,6 +447,90 @@
   new MutationObserver(glCover).observe(glMapEl, { attributes: true, attributeFilter: ['class'] });
   window.__bdevGlassOutside = function(){ return GL.scene && GL.scene.outside ? GL.scene.outside() : null; };
   window.__bdevGlassFrames = function(){ return GL.scene ? GL.scene.R.info.render.frame : null; };
+  window.__bdevGlassCamera = function(){ return GL.scene ? GL.scene.C.position.toArray() : null; };
+
+  // ---- the full map ------------------------------------------------------
+  // Glass draws the layout of Go in columns: an empty column folds away, the
+  // rows take the whole height, and a link moves only where work goes on.
+  // Classic keeps its own map (mapRender in page.html).
+  var GL_MAP_ST = { blocked: 'need', working: 'work', your_turn: 'done', done: 'done' };
+  function glMapState(b){ return !b ? '' : b.waits_on_you ? 'need' : GL_MAP_ST[b.wait] || ''; }
+  function glBot(st){
+    return '<svg class="gl-bot" viewBox="0 0 26 26" aria-hidden="true"><rect class="shell" x="6" y="14" width="14" height="10" rx="4"/><rect class="face" x="7" y="9" width="12" height="7" rx="3"/>' +
+      '<circle class="eye" cx="11" cy="12.5" r="1.2"/><circle class="eye" cx="15" cy="12.5" r="1.2"/><path d="M4 10a9 8 0 0 1 18 0z" fill="var(--' + (st || 'idle') + ')"/></svg>';
+  }
+  function glMapNode(b, L, sel){
+    var st = glMapState(b), frame = (L.frames || []).filter(function(f){ return f.id === b.group && f.kind !== 'none' && !f.folded; })[0];
+    var row = b.kind === 'session' ? GL.rows.filter(function(r){ return 'session:' + r.vendor + ':' + r.id === b.id; })[0] : null;
+    var line = [b.line, b.tool].filter(Boolean).join(' · '), ctx = row && row.ctx !== null ? row.ctx : null;
+    var tip = [b.title, b.pill, line, ctx === null ? '' : 'context ' + ctx + '%', frame ? frame.label : ''].filter(Boolean).join('. ');
+    return '<button type="button" class="g gl-node ' + st + (b.id === mapSel ? ' sel' : '') + (sel && !sel[b.id] ? ' dim' : '') + '" data-box="' + esc(b.id) + '" aria-pressed="' + (b.id === mapSel) + '" title="' + esc(tip) + '">' +
+      '<span class="gl-hd">' + (b.kind === 'session' || b.kind === 'sub' ? glBot(st) : '') + '<b class="cut">' + esc(b.title) + '</b></span>' +
+      (b.pill ? '<span class="st ' + st + '">' + esc(b.pill) + '</span>' : '') +
+      (line ? '<span class="cut m">' + esc(line) + '</span>' : '') +
+      (frame ? '<span class="cut m">' + esc(frame.label) + '</span>' : '') +
+      (ctx === null ? '' : '<span class="bar" title="context used ' + ctx + '%"><i style="width:' + ctx + '%"></i></span>') + '</button>';
+  }
+  function glMapLinks(plane, L, boxes){
+    var at = {}, first = {};
+    Array.prototype.forEach.call(plane.querySelectorAll('.gl-node'), function(e){ at[e.getAttribute('data-box')] = e; });
+    // A frame that waits has its line from the first box inside it.
+    (L.boxes || []).slice().sort(function(a, b){ return a.column - b.column || a.row - b.row; })
+      .forEach(function(b){ if(b.group && !first[b.group]) first[b.group] = b.id; });
+    var pos = function(e){
+      var x = 0, y = 0;
+      for(var n = e; n && n !== plane; n = n.offsetParent){ x += n.offsetLeft; y += n.offsetTop; }
+      return { x: x, y: y + e.offsetHeight / 2, w: e.offsetWidth };
+    };
+    var out = '';
+    (L.lines || []).forEach(function(ln){
+      var from = at[ln.from] ? ln.from : first[ln.from], a = at[from], b = at[ln.to];
+      if(!a || !b) return;
+      var p = pos(a), q = pos(b), x1 = p.x + p.w, x2 = q.x, bend;
+      if(q.x < p.x){ x1 = p.x; x2 = q.x + q.w; }
+      if(q.x === p.x){ x1 = p.x; bend = 'C' + (x1 - 32) + ' ' + p.y + ' ' + (x1 - 32) + ' ' + q.y; }
+      else { var m = (x2 - x1) / 2; bend = 'C' + (x1 + m) + ' ' + p.y + ' ' + (x2 - m) + ' ' + q.y; }
+      var st = ln.you ? glMapState(boxes[from]) || 'done' : glMapState(boxes[ln.to]) || glMapState(boxes[from]);
+      var d = 'M' + x1 + ' ' + p.y + ' ' + bend + ' ' + x2 + ' ' + q.y;
+      var dim = mapSel && from !== mapSel && ln.to !== mapSel ? ' dim' : '';
+      out += (st ? '<path class="gl-glow ' + st + dim + '" d="' + d + '"/>' : '') +
+        '<path class="gl-line ' + st + dim + (ln.style === 'dotted' ? ' dotted' : '') + '" d="' + d + '"><title>' + esc(ln.word) + '</title></path>' +
+        (st === 'work' ? '<path class="gl-run work' + dim + '" data-to="' + esc(ln.to) + '" d="' + d + '"/>' : '');
+    });
+    plane.querySelector('.gl-links').innerHTML = out;
+  }
+  function glMapMoves(){ return glMoves() && !matchMedia('(prefers-reduced-motion: reduce)').matches; }
+  function glMapDraw(stage, L){
+    var scroll = document.getElementById('mapScroll'), top = scroll.scrollTop, boxes = {}, related = null;
+    (L.boxes || []).forEach(function(b){ boxes[b.id] = b; });
+    if(mapSel && boxes[mapSel]){
+      related = {};
+      related[mapSel] = true;
+      (L.lines || []).forEach(function(ln){ if(ln.from === mapSel || ln.to === mapSel) related[ln.from] = related[ln.to] = true; });
+    }
+    var cols = (L.columns || []).map(function(name, i){
+      return { name: name, boxes: (L.boxes || []).filter(function(b){ return b.column === i; }).sort(function(a, b){ return a.row - b.row; }) };
+    }).filter(function(c){ return c.boxes.length; });
+    stage.style.width = stage.style.height = stage.style.zoom = '';
+    stage.innerHTML = '<div class="kit gl-plane' + (glMapMoves() ? '' : ' still') + '" data-t="' + gl$('').getAttribute('data-t') + '" style="--n:' + cols.length + '">' +
+      '<svg class="gl-links" aria-hidden="true"></svg>' +
+      cols.map(function(c){ return '<h3 class="cut" title="' + esc(c.name) + '">' + esc(c.name) + '</h3>'; }).join('') +
+      cols.map(function(c){ return '<div class="gl-col">' + c.boxes.map(function(b){ return glMapNode(b, L, related); }).join('') + '</div>'; }).join('') + '</div>';
+    glMapLinks(stage.firstChild, L, boxes);
+    scroll.scrollTop = top;
+  }
+  // The map tilts with the mouse by the same angles as the 3D scenes.
+  (function(){
+    var area = document.getElementById('mapScroll');
+    var tilt = function(t){ var p = area.querySelector('.gl-plane'); if(p) p.style.transform = t; };
+    area.addEventListener('pointermove', function(e){
+      var b = area.getBoundingClientRect(), clamp = function(v){ return Math.max(-.5, Math.min(.5, v)); };
+      var deg = function(v){ return Math.round(v * 10) / 10 + 'deg'; };
+      var x = clamp((e.clientX - b.left) / b.width - .5), y = clamp((e.clientY - b.top) / b.height - .5);
+      tilt(glOn() && glMapMoves() ? 'rotateY(' + deg(x * 5) + ') rotateX(' + deg(-y * 4) + ')' : '');
+    });
+    area.addEventListener('pointerleave', function(){ tilt(''); });
+  })();
   // The Station of today, inside the scene. The full window one covers it.
   function glStation(view){
     gl$('.gl-station').hidden = view !== 'station';
@@ -640,6 +759,7 @@
     glThemeNow();
     if(GL.scene){ GL.scene.move = glMoves() && !matchMedia('(prefers-reduced-motion: reduce)').matches; GL.scene.dirty = 60; }
     glDraw();
+    if(mapOpen) mapRender();
   }
   function glLookRead(){
     if(!glOn() || document.hidden || !window.bdevLook) return;
@@ -909,5 +1029,6 @@
   window.addEventListener('resize', function(){
     if(!glOn()) return;
     if(glSizeName() !== GL.size) glDraw(); else { glNotice(); glTotal(); }
+    if(mapOpen) mapRender();
   });
   glLook(isGlass() ? 'glass' : 'classic');
