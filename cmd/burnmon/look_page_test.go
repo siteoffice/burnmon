@@ -208,3 +208,33 @@ func TestStreetShots(t *testing.T) {
 		}
 	}
 }
+
+// TestLookTabChangesAndDiscards: a change shows at once, Discard puts the
+// saved look back.
+func TestLookTabChangesAndDiscards(t *testing.T) {
+	got := probe(t, madeUpPage(t, 1, "dark"), 1600, 900, `var k=document.getElementById('kit');
+	var v=function(){return k.style.getPropertyValue('--pw')+' '+k.style.getPropertyValue('--ga')+' '+k.getAttribute('data-t');};
+	var el=function(i){return document.getElementById(i);};
+	el('cc_settings_btn').click();el('cc_tab_look').click();
+	var shown=el('cc_look').style.display,before=v();
+	el('look_width').value='60';el('look_glass').value='100';el('look_theme').value='light';
+	el('look_width').dispatchEvent(new Event('input',{bubbles:true}));
+	var changed=v();el('look_discard').click();
+	return [shown,before,changed,v()].join('|');`)
+	if got != "block|80vw 0.62 dark|60vw 1 light|80vw 0.62 dark" {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestOldPagesOpenInTheShell(t *testing.T) {
+	page := strings.Replace(madeUpPage(t, 1, "dark"), "<head>",
+		`<head><script>window.__err='';window.addEventListener('error',function(e){window.__err+=e.message+';';});</script>`, 1)
+	got := probe(t, page, 1600, 900, `var bad=[];['now','history','sessions','tools','about'].forEach(function(id){
+	bmPage.go(id);var s=document.getElementById(id).getBoundingClientRect();
+	if(!s.width||!s.height)bad.push(id+' is not shown');
+	if(document.documentElement.scrollHeight>innerHeight)bad.push(id+' scrolls the page');});
+	return bad.join(';')+window.__err||'ok';`)
+	if got != "ok" {
+		t.Errorf("got %q", got)
+	}
+}
