@@ -224,7 +224,7 @@ func TestLookTabChangesAndDiscards(t *testing.T) {
 	el('look_width').dispatchEvent(new Event('input',{bubbles:true}));
 	var changed=v();el('look_discard').click();
 	return [shown,before,changed,v()].join('|');`)
-	if got != "block|80vw 0.62 dark|60vw 1 light|80vw 0.62 dark" {
+	if got != "block|80vw 0.62 dark|60vw 1.06 light|80vw 0.62 dark" {
 		t.Errorf("got %q", got)
 	}
 }

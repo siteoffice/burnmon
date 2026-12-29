@@ -4,10 +4,13 @@ package main
 
 import (
 	"log"
+	"path/filepath"
 	"strings"
+
+	"burnmon/internal/look"
 )
 
-// bindGlass registers the five bindings of the new look, last in the order of
+// bindGlass registers the seven bindings of the new look, last in the order of
 // devBindingNames.
 func bindGlass(e devBindEnv) {
 	w, setDir := e.w, e.setDir
@@ -36,6 +39,10 @@ func bindGlass(e devBindEnv) {
 	env := newAppEnv()
 	bind("bdevApps", func() map[string]appState { return env.status() })
 	bind("bdevOpenApp", func(id string) error { return logged("bdevOpenApp", env.open(id)) })
+	// look.json is the one file of the look of every app, in the BurnMon data folder.
+	lookFile := filepath.Join(e.dataDir, look.SettingsFile)
+	bind("bdevLook", func() look.Settings { return look.LoadSettings(lookFile) })
+	bind("bdevSaveLook", func(s look.Settings) error { return logged("bdevSaveLook", look.SaveSettings(lookFile, s)) })
 }
 
 // startPage is the page the window starts with: the saved look, view and theme

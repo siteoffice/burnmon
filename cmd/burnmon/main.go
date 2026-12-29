@@ -255,7 +255,7 @@ func main() {
 		// them to the watcher already running on native roots.
 		a.extendLiveWatchWSL(nativeClaudeRoots, nativeCodexRoots)
 		if hadDashboard {
-			w.Dispatch(func() { w.Eval("window.ccReloadTimed ? ccReloadTimed() : location.reload()") })
+			w.Dispatch(func() { w.Eval(updatePageJS) })
 			return
 		}
 		fileURL := toFileURL(a.htmlPath)
@@ -296,10 +296,8 @@ func main() {
 				log.Println("scheduled collection failed:", err)
 				continue
 			}
-			// Reload the page so the new snapshot shows without a click.
-			// ccReload (app chrome) stashes the active tab first so the
-			// reload lands back on the same tab, not on Overview.
-			w.Dispatch(func() { w.Eval("window.ccReloadTimed ? ccReloadTimed() : location.reload()") })
+			// The new snapshot shows without a click, in place.
+			w.Dispatch(func() { w.Eval(updatePageJS) })
 		}
 	}()
 
@@ -311,7 +309,7 @@ func main() {
 					log.Println("scheduled WSL collection failed:", err)
 					continue
 				}
-				w.Dispatch(func() { w.Eval("window.ccReloadTimed ? ccReloadTimed() : location.reload()") })
+				w.Dispatch(func() { w.Eval(updatePageJS) })
 			}
 		}()
 	}
@@ -330,7 +328,7 @@ func bindApp(w winbind.Window, a *app, st *store.Store, resetWSLTicker func()) {
 				return
 			}
 			resetWSLTicker()
-			w.Dispatch(func() { w.Eval("window.ccReload ? ccReload() : location.reload()") })
+			w.Dispatch(func() { w.Eval(updatePageJS) })
 		}()
 	}); err != nil {
 		log.Println("could not bind ccRefresh:", err)
@@ -482,6 +480,9 @@ func bindApp(w winbind.Window, a *app, st *store.Store, resetWSLTicker func()) {
 	if err := w.Bind("bmSaveLook", func(s look.Settings) error { return a.saveLook(s) }); err != nil {
 		log.Println("could not bind bmSaveLook:", err)
 	}
+	if err := w.Bind("bmPageData", func() (*pageData, error) { return a.pageDataNow(), nil }); err != nil {
+		log.Println("could not bind bmPageData:", err)
+	}
 
 	if err := w.Bind("ccSaveSettings", func(p settingsPayload) error {
 		if err := a.applySettings(p); err != nil {
@@ -494,7 +495,7 @@ func bindApp(w winbind.Window, a *app, st *store.Store, resetWSLTicker func()) {
 				return
 			}
 			resetWSLTicker()
-			w.Dispatch(func() { w.Eval("window.ccReload ? ccReload() : location.reload()") })
+			w.Dispatch(func() { w.Eval(updatePageJS) })
 		}()
 		return nil
 	}); err != nil {

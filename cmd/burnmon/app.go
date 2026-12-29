@@ -127,6 +127,7 @@ type app struct {
 
 	cache      dataset.Cache
 	wslDistros []string
+	pageBlob   []byte // the dataset of the last collection, for bmPageData
 	mu         sync.Mutex
 	building   atomic.Bool
 
@@ -285,6 +286,7 @@ func (a *app) rebuild(refreshSlow bool, progress func(done, total int)) (time.Ti
 
 	a.mu.Lock()
 	a.wslDistros = wslDistros
+	a.pageBlob = blob
 	built := time.Now()
 	html = a.applyAppChrome(html)
 	a.mu.Unlock()
@@ -532,17 +534,20 @@ func formatHours(d time.Duration) string {
 // own at the bottom.
 const stampAnchor = `<div class="stamp" id="stamp"></div>`
 
-func (a *app) stampAreaHTML() string {
-	wslStamp := ""
-	if len(a.wslDistros) > 0 && !a.cache.SlowScannedAt.IsZero() {
-		wslStamp = ` <span style="color:var(--muted);font-size:11px;white-space:nowrap" title="WSL transcripts are re-read on a slower, ` +
-			formatHours(a.wslInterval) +
-			` cycle because reading Linux files from Windows is slow; native Windows transcripts are current as of the main snapshot time.">WSL data as of ` +
-			a.cache.SlowScannedAt.Format("15:04") + `</span>`
+func (a *app) wslStampHTML() string {
+	if len(a.wslDistros) == 0 || a.cache.SlowScannedAt.IsZero() {
+		return ""
 	}
+	return ` <span style="color:var(--muted);font-size:.8rem;white-space:nowrap" title="WSL transcripts are re-read on a slower, ` +
+		formatHours(a.wslInterval) +
+		` cycle because reading Linux files from Windows is slow; native Windows transcripts are current as of the main snapshot time.">WSL data as of ` +
+		a.cache.SlowScannedAt.Format("15:04") + `</span>`
+}
+
+func (a *app) stampAreaHTML() string {
 	return `<div style="display:flex;align-items:center;gap:12px">
- <span style="color:var(--sun);font-size:11px;white-space:nowrap">v` + version + `</span>` + wslStamp + `
- <span id="cc_progress" style="display:none;color:var(--muted);font-size:12px;white-space:nowrap"></span>
+ <span style="color:var(--sun);font-size:.8rem;white-space:nowrap">v` + version + `</span><span id="cc_wsl">` + a.wslStampHTML() + `</span>
+ <span id="cc_progress" style="display:none;color:var(--muted);font-size:.8rem;white-space:nowrap"></span>
  <button id="cc_settings_btn" class="act ghost" type="button" title="Subscription settings" style="padding:6px 10px;white-space:nowrap">&#9881;</button>
  <button id="cc_btn" class="act" type="button" style="padding:6px 12px;white-space:nowrap">Refresh now</button>
  ` + stampAnchor + `
@@ -577,11 +582,10 @@ const appChromeScript = `
     }
   };
 
-  // ccReload: reload the page for a fresh snapshot, landing back on the tab
-  // and the session filter the user had. Both are in memory only (see
-  // template.html's tab navigation notes), so ccStash keeps them in
-  // localStorage across the reload. Refresh now and Settings save call
-  // ccReload at once.
+  // ccReload: load the page again, landing back on the tab and the session
+  // filter the user had. Only a page of another build needs it, see ccUpdate.
+  // Both are in memory only (see template.html's tab navigation notes), so
+  // ccStash keeps them in localStorage across the reload.
   window.ccStash = function(){
     try{
       localStorage.setItem('cc_tab', window.currentTab ? currentTab() : 'now');
@@ -593,24 +597,38 @@ const appChromeScript = `
     location.reload();
   };
 
-  // ccReloadTimed is the reload nobody asked for. It waits while the settings
-  // dialog or the turn drawer is open: a reload would drop what was typed.
-  // Cancel puts the old values back, so a closed dialog holds nothing back.
-  var waiting = null;
-  function somethingOpen(){
+  // The settings dialog holds the values of the last collection. A closed
+  // one takes the values of now; an open one keeps what is in it.
+  function freshSettings(html){
     var dialog = document.getElementById('cc_settings_overlay');
-    var drawer = document.getElementById('turn_drawer_overlay');
-    return (dialog && dialog.style.display !== 'none') || (drawer && !drawer.classList.contains('hidden'));
+    if(!dialog || dialog.style.display !== 'none') return;
+    var doc = new DOMParser().parseFromString(html, 'text/html');
+    doc.querySelectorAll('input[id], select[id]').forEach(function(from){
+      var to = document.getElementById(from.id);
+      if(!to) return;
+      if(from.tagName === 'SELECT'){
+        Array.prototype.forEach.call(to.options, function(o){ o.selected = o.defaultSelected = o.value === from.value; });
+      } else if(from.type === 'checkbox') to.checked = to.defaultChecked = from.defaultChecked;
+      else to.value = to.defaultValue = from.defaultValue;
+    });
   }
-  window.ccReloadTimed = function(){
-    if(!somethingOpen()){ window.ccReload(); return; }
-    if(waiting) return;
-    waiting = setInterval(function(){
-      if(somethingOpen()) return;
-      clearInterval(waiting);
-      waiting = null;
-      window.ccReload();
-    }, 1000);
+
+  // ccUpdate puts the last collection in the page. Nothing loads again, so the
+  // scroll place, the filters and what is open stay.
+  window.ccUpdate = function(){
+    return Promise.resolve(window.bmPageData()).then(function(p){
+      if(p && p.version !== "__CC_VERSION__"){ window.ccReload(); return; }
+      if(p){
+        window.bmPage.update(p.data);
+        freshSettings(p.modal);
+        document.getElementById('cc_wsl').innerHTML = p.wsl;
+      }
+      btn.disabled = false;
+      btn.textContent = 'Refresh now';
+      var save = document.getElementById('cc_s_save');
+      if(save){ save.disabled = false; save.textContent = 'Save'; }
+      document.body.style.opacity = '';
+    }).catch(function(e){ window.ccRefreshFailed(e && e.message ? e.message : e); });
   };
 
   // Restore the stashed filter and tab after a ccReload-driven reload.
@@ -657,7 +675,8 @@ func (a *app) applyAppChrome(html string) string {
 		log.Println("warning: no </body> in the rendered template; chrome not injected")
 		return html
 	}
-	return strings.Replace(html, "</body>", appChromeScript+a.settingsModalHTML()+"</body>", 1)
+	script := strings.Replace(appChromeScript, "__CC_VERSION__", version, 1)
+	return strings.Replace(html, "</body>", script+a.settingsModalHTML()+"</body>", 1)
 }
 
 // settingsModalHTML renders the Settings overlay, pre-filled with the
@@ -725,7 +744,7 @@ func (a *app) settingsModalHTML() string {
   <div data-tab="hist">` + a.historyBlockHTML() + `</div>
   <div id="cc_s_foot" style="display:flex;justify-content:flex-end;gap:10px;margin-top:20px">
    <button id="cc_s_cancel" style="padding:6px 14px;border:1px solid var(--pine-40);border-radius:6px;background:transparent;color:#fff;font:13px 'Inter','Segoe UI',sans-serif;cursor:pointer">Discard</button>
-   <button id="cc_s_save" style="padding:6px 14px;border:1px solid #FFDD32;border-radius:6px;background:transparent;color:#FFDD32;font:13px 'Inter','Segoe UI',sans-serif;cursor:pointer">Save and reload</button>
+   <button id="cc_s_save" style="padding:6px 14px;border:1px solid #FFDD32;border-radius:6px;background:transparent;color:#FFDD32;font:13px 'Inter','Segoe UI',sans-serif;cursor:pointer">Save</button>
   </div>
  </div>
 </div>
@@ -779,7 +798,7 @@ func (a *app) settingsModalHTML() string {
 
   window.ccSettingsRebuildFailed = function(msg){
     document.body.style.opacity = '';
-    if(saveBtn){ saveBtn.disabled = false; saveBtn.textContent = 'Save and reload'; }
+    if(saveBtn){ saveBtn.disabled = false; saveBtn.textContent = 'Save'; }
     if(errEl){ errEl.textContent = msg || 'Rebuild failed after saving; your numbers were kept, try Refresh now.'; errEl.style.display = 'block'; }
   };
 
@@ -819,7 +838,7 @@ func (a *app) settingsModalHTML() string {
       document.body.style.opacity = '.6';
     }).catch(function(err){
       saveBtn.disabled = false;
-      saveBtn.textContent = 'Save and reload';
+      saveBtn.textContent = 'Save';
       if(errEl){ errEl.textContent = String(err); errEl.style.display = 'block'; }
     });
   };

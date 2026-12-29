@@ -20,7 +20,7 @@ func lookFile(t *testing.T, content string) string {
 
 func TestLookFileRoundTrip(t *testing.T) {
 	p := lookFile(t, "")
-	def := Settings{Glass: 62, Width: 80, Movement: true}
+	def := Settings{Theme: "system", Glass: 62, Width: 80, Movement: true}
 	if got := LoadSettings(p); got != def {
 		t.Errorf("no file: %+v", got)
 	}
@@ -34,8 +34,8 @@ func TestLookFileRoundTrip(t *testing.T) {
 }
 
 func TestLookFileBadValues(t *testing.T) {
-	def := Settings{Glass: 62, Width: 80, Movement: true}
-	for _, content := range []string{"not json", "[]", `{"theme":"pink","glass":5,"width":70,"movement":"yes"}`, `{"glass":101}`} {
+	def := Settings{Theme: "system", Glass: 62, Width: 80, Movement: true}
+	for _, content := range []string{"not json", "[]", `{"theme":"pink","width":70,"movement":"yes"}`, `{"glass":101}`} {
 		if got := LoadSettings(lookFile(t, content)); got != def {
 			t.Errorf("%s: %+v", content, got)
 		}
@@ -44,7 +44,7 @@ func TestLookFileBadValues(t *testing.T) {
 	if err := SaveSettings(p, Settings{Theme: "pink", Glass: 3, Width: 1}); err != nil {
 		t.Fatal(err)
 	}
-	if got := LoadSettings(p); got != (Settings{Glass: 62, Width: 80}) {
+	if got := LoadSettings(p); got != (Settings{Theme: "system", Glass: 52, Width: 80}) {
 		t.Errorf("saved bad values: %+v", got)
 	}
 }

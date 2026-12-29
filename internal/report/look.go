@@ -29,5 +29,5 @@ func withLook(page string, app bool) string {
 	}
 	page = strings.Replace(page, "<!--BM_LOOK_CSS-->", css, 1)
 	page = strings.Replace(page, "<!--BM_LOOK_LIBS-->", libs, 1)
-	return strings.Replace(page, "/*BM_LOOK_JS*/", shellJS+streetJS, 1)
+	return strings.Replace(page, "/*BM_LOOK_JS*/", look.FrameJS+shellJS+streetJS, 1)
 }

@@ -8,8 +8,8 @@ import (
 )
 
 func TestDevBindingNamesCoverPage(t *testing.T) {
-	if len(devBindingNames) != 37 {
-		t.Fatalf("devBindingNames has %d names, want 37", len(devBindingNames))
+	if len(devBindingNames) != 39 {
+		t.Fatalf("devBindingNames has %d names, want 39", len(devBindingNames))
 	}
 	listed := map[string]bool{}
 	for _, n := range devBindingNames {

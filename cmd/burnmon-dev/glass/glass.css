@@ -11,10 +11,19 @@ html.look-glass #secSettings{background:#0e192b}
 html.look-glass[data-theme="light"] #secSettings{background:#fafcff}
 #glass{position:fixed;inset:0;z-index:10;display:grid;gap:16px;padding:16px 16px 8px}
 #glass [hidden]{display:none!important}
+/* The width setting of look.json moves the whole frame. */
+#glass{left:calc((100% - var(--pw,100%))/2);right:calc((100% - var(--pw,100%))/2)}
+@media(max-width:1000px){#glass{left:0;right:0}}
+/* One text in the tabs: IBM Plex Sans, JetBrains Mono where a panel asks for
+   it, and the sizes of the scale. */
+#glass #pageScroll{font-family:"IBM Plex Sans","Segoe UI",system-ui,sans-serif}
+#glass #pageScroll *:not(svg *){font-size:.86rem!important}
+#glass #pageScroll :is(h1,h2,h3,h4){font-size:1rem!important}
+#glass #pageScroll :is(.secbig,.tododevicecode){font-size:1.12rem!important}
 #glass .g{-webkit-backdrop-filter:none;backdrop-filter:none;min-height:0}
 #glass .gl-top{grid-area:top;display:flex;align-items:center;gap:8px;padding:0 16px;position:relative;z-index:5}
 #glass .gl-menu{position:absolute;right:8px;top:100%;display:flex;flex-direction:column;gap:8px;padding:8px;--ga:.97;z-index:6;max-width:20rem}
-#glass .gl-total{font-size:1.4rem;white-space:nowrap}
+#glass .gl-total{font-size:1.75rem;white-space:nowrap}
 #glass .gl-notice{position:fixed;left:16px;right:16px;top:8px;z-index:19;max-height:6rem;overflow:auto;padding:4px 16px;border-radius:.65rem;background:rgb(var(--gl)/.96);border:1px solid var(--work)}
 #glass .gl-scene{grid-area:scene;display:flex;flex-direction:column;gap:8px;padding:8px;overflow:hidden}
 #glass .gl-views{display:flex;gap:8px;align-items:center}
@@ -104,19 +113,19 @@ html.look-glass[data-theme="light"] #secSettings{background:#fafcff}
 #glass[data-size="low"]{grid-template:48px 160px minmax(0,1fr) 16px / minmax(0,604fr) minmax(0,396fr);grid-template-areas:"top top" "scene card" "scene bench" "foot foot";gap:8px;padding:8px}
 #glass[data-size="narrow"]{grid-template:auto auto minmax(0,1fr) minmax(0,1fr) auto / minmax(0,1fr);grid-template-areas:"top" "nums" "scene" "bench" "foot";gap:8px;padding:8px}
 #glass[data-size="low"] .logo{display:none}
-#glass:is([data-size="low"],[data-size="narrow"]) .gl-foot{gap:4px 16px;font-size:.72rem}
+#glass:is([data-size="low"],[data-size="narrow"]) .gl-foot{gap:4px 16px;font-size:.8rem}
 #glass[data-size="narrow"] .gl-foot{flex-wrap:wrap}
 #glass[data-size="narrow"] .gl-nums{padding:4px 0}
 #glass[data-size="narrow"] .gl-nums>div{padding:0 8px}
-#glass[data-size="narrow"] .gl-nums .num{font-size:1.1rem}
+#glass[data-size="narrow"] .gl-nums .num{font-size:1.12rem}
 #glass[data-size="narrow"] .gl-top{flex-wrap:wrap}
 #glass[data-size="low"] .gl-top .gl-nums{display:flex;background:none;border:0;box-shadow:none;padding:0;order:-1}
 #glass[data-size="low"] .gl-nums>div{padding:0 8px}
-#glass[data-size="low"] .gl-nums .num{font-size:1.1rem}
-#glass[data-size="low"] .gl-nums .s{font-size:.72rem;max-width:6rem}
+#glass[data-size="low"] .gl-nums .num{font-size:1.12rem}
+#glass[data-size="low"] .gl-nums .s{font-size:.8rem;max-width:6rem}
 #glass[data-size="low"] :is(.gl-apps button,.gl-top .btn){padding:4px 8px}
 #glass[data-size="low"] .gl-total{font-size:1rem}
-#glass[data-size="low"] .gl-card h1{font-size:1.1rem}
+#glass[data-size="low"] .gl-card h1{font-size:1.12rem}
 #glass .gl-benchbody :is(.gl-card,.gl-list){background:none;border:0;box-shadow:none}
 #glass:is([data-size="low"],[data-size="narrow"]) .gl-row{grid-template-columns:6rem minmax(0,1fr) 4rem}
 #glass:is([data-size="low"],[data-size="narrow"]) .gl-row>:is(:nth-child(3),:nth-child(4)){display:none}

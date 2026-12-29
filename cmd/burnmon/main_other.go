@@ -97,7 +97,7 @@ func main() {
 
 	// Serve the page before the first collection: the browser opens on the
 	// last snapshot (or the warming page on a first run) straight away, and
-	// the page reloads itself once the collection below rewrites it. A port
+	// the page updates itself once the collection below rewrites it. A port
 	// already in use most likely means another instance: open that one.
 	// A port already in use is opened only if it answers as BurnMon with
 	// the token the running instance wrote; anything else is another

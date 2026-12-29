@@ -112,7 +112,7 @@ Neither platform has WebView2, so there is no app window there. `burnmon` serves
 localhost-only web server (`http://127.0.0.1:47615/?t=<key>`, change the port with `-port`), prints that link and
 opens it in the system default browser (`-no-open` to skip). That server provides the same live functions the
 Windows window binds (Now, History, the vendor strip, the forecast, session findings, the turn drawer, Refresh now
-and Settings). It refuses requests from any other host or origin. The page reloads itself whenever the `-interval`
+and Settings). It refuses requests from any other host or origin. The page updates in place whenever the `-interval`
 re-collection rewrites it. Run on macOS (Apple Silicon) since 2026-10-20; Linux is still untested on real hardware.
 
 **The one open port.** On macOS and Linux, `burnmon` listens on `127.0.0.1:47615`. Other computers cannot reach it.

@@ -137,12 +137,13 @@
     glText(gl$('.gl-total'), t('hlToday'));
     // The open count and the load stand here too, so a section that is off takes neither away.
     var snap = glSnap(), open = snap ? agentWords(snap).open : 'open sessions not measured: no current snapshot';
-    glHTML(gl$('.gl-foot'), [t('hdrClock'), t('hdrSnapAge'), open, glLoad(), t('hdrBackfillStatus')].filter(Boolean)
+    var age = GL.at ? ZLook.updated(GL.at, 'session files on this computer') : '';
+    glHTML(gl$('.gl-foot'), [t('hdrClock'), age, t('hdrSnapAge'), open, glLoad(), t('hdrBackfillStatus')].filter(Boolean)
       .map(function(s){ return '<span title="' + esc(s) + '">' + esc(s) + '</span>'; }).join(''));
     glNotice();
     glText(gl$('#glPlain'), document.getElementById('plainToggle').textContent);
     glText(gl$('#glExportStatus'), t('exportStatus'));
-    var choice = document.documentElement.getAttribute('data-uitheme') || 'dark';
+    var choice = GL.look ? GL.look.theme : document.documentElement.getAttribute('data-uitheme') || 'dark';
     glText(gl$('#glTheme'), 'Theme: ' + choice);
   }
 
@@ -335,6 +336,7 @@
       };
       o.themed = gl$('').getAttribute('data-t');
       o.theme(o.themed);
+      o.move = o.move && glMoves();
       o.start();
       GL.scene = o;
       gl$('.gl-scene').classList.add('has3d');
@@ -455,7 +457,8 @@
     if(card) card.hidden = inBench(card) && cur !== 'card';
   }
   function glSizeName(){
-    var w = window.innerWidth, h = window.innerHeight;
+    // The frame decides, not the window: the width setting can make it narrower.
+    var w = document.getElementById('glass').clientWidth || window.innerWidth, h = window.innerHeight;
     if(w < 900) return 'narrow';
     if(h < 600) return 'low';
     if(w >= 1200) return h >= 1200 ? 'mid1' : 'mid2';
@@ -556,6 +559,7 @@
   function glassTick(snap){
     if(!GL) return;
     GL.tick = snap;
+    GL.at = Date.now(); // the foot line counts from here
     GL.lanes = snap.lanes || null;
     if(snap.titles) Object.keys(snap.titles).forEach(function(k){ GL.titles[k] = snap.titles[k]; });
     glassRender();
@@ -571,7 +575,43 @@
     }
   }
   new MutationObserver(function(){ if(glOn()) glThemeNow(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  // ---- look.json: one file for the look of every app -----------------------
+  function glLookLight(){
+    return GL.look.theme === 'light' || (GL.look.theme === 'system' && matchMedia('(prefers-color-scheme: light)').matches);
+  }
+  function glMoves(){ return !GL.look || GL.look.movement; }
+  function glLookApply(){
+    if(!GL.look || !glOn()) return;
+    var root = document.getElementById('glass');
+    root.style.setProperty('--ga', String(ZLook.alpha(GL.look.glass)));
+    root.style.setProperty('--pw', GL.look.width + '%');
+    if(isLightTheme() !== glLookLight()) applyTheme(glLookLight(), false);
+    glThemeNow();
+    if(GL.scene){ GL.scene.move = glMoves() && !matchMedia('(prefers-reduced-motion: reduce)').matches; GL.scene.dirty = 60; }
+    glDraw();
+  }
+  function glLookRead(){
+    if(!glOn() || document.hidden || !window.bdevLook) return;
+    var asked = GL.saves || 0;
+    Promise.resolve(window.bdevLook()).then(function(s){
+      // An answer from before a save is old.
+      if(!s || asked !== (GL.saves || 0) || JSON.stringify(s) === JSON.stringify(GL.look)) return;
+      GL.look = s;
+      glLookApply();
+    }, function(e){ console.log('bdevLook:', e); });
+  }
+  setInterval(glLookRead, 2000);
+  // The foot line counts every second.
+  setInterval(function(){ if(glOn() && !document.hidden) glChrome(); }, 1000);
   function glNextTheme(){
+    if(GL.look){
+      var names = ['system', 'light', 'dark'];
+      GL.look = Object.assign({}, GL.look, { theme: names[(names.indexOf(GL.look.theme) + 1) % 3] });
+      GL.saves = (GL.saves || 0) + 1;
+      if(window.bdevSaveLook) Promise.resolve(window.bdevSaveLook(GL.look)).then(null, function(e){ console.log('bdevSaveLook:', e); });
+      glLookApply();
+      return;
+    }
     if(skinOn){ skinKeyNote(); return; }
     var order = ['system', 'light', 'dark'], cur = document.documentElement.getAttribute('data-uitheme') || 'dark';
     var next = order[(order.indexOf(cur) + 1) % 3];
@@ -581,7 +621,8 @@
     glChrome();
   }
   matchMedia('(prefers-color-scheme: light)').addEventListener('change', function(e){
-    if(!skinOn && document.documentElement.getAttribute('data-uitheme') === 'system') applyTheme(e.matches, false);
+    if(glOn() && GL.look) glLookApply();
+    else if(!skinOn && document.documentElement.getAttribute('data-uitheme') === 'system') applyTheme(e.matches, false);
   });
   function glApps(){
     if(!window.bdevApps) return;
@@ -611,7 +652,15 @@
       // three.js, the shared base, the scenes and the fonts load after the first paint.
       if(!GL.asked && window.bdevLookAssets){ GL.asked = true; window.bdevLookAssets(); }
       glApps();
+      glLookApply();
+      glLookRead();
     } else {
+      // Classic gets its own theme back.
+      if(GL.look){
+        var own = document.documentElement.getAttribute('data-uitheme') || 'dark';
+        applyTheme(own === 'light' || (own === 'system' && matchMedia('(prefers-color-scheme: light)').matches), false);
+        skinPoll();
+      }
       glDropScene();
       GL.home.parentNode.insertBefore(page, GL.home);
       GL.home.parentNode.removeChild(GL.home);

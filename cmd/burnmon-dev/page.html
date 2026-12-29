@@ -2323,6 +2323,8 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     gearSync(document.getElementById('secSkinFollow'), st.follow ? '1' : '0');
     skinOn = !!st.applied;
     var light = st.applied ? !!st.light : (st.own_system ? matchMedia('(prefers-color-scheme: light)').matches : !!st.own_light);
+    // In the Glass look, look.json decides light or dark.
+    if(glOn() && GL.look) light = glLookLight();
     if(el.textContent === css && isLightTheme() === light) return;
     el.textContent = css;
     applyTheme(light, false);
@@ -3453,7 +3455,9 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
       // Merged even when the paint below is skipped: the rings, and so the
       // next cursor, always hold everything received.
       absorbHistory(snap);
-      if(snap.refresh_ms && snap.refresh_ms !== tickRefreshMs) scheduleTick(snap.refresh_ms);
+      // Glass ticks every 2 s at the fastest, as the other apps do.
+      var beat = isGlass() ? Math.max(2000, snap.refresh_ms || 0) : snap.refresh_ms;
+      if(beat && beat !== tickRefreshMs) scheduleTick(beat);
       if(!firstTickDone){
         firstTickDone = true;
         if(window.bdevMarkFirstRender) window.bdevMarkFirstRender();

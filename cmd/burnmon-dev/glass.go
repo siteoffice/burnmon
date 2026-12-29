@@ -44,7 +44,7 @@ func withGlass(page string) string {
 	css := "<style id=\"bm-glass\">\n@scope (#glassScope) to (#pageScroll){\n" + look.CSS + "\n}\n" + glassCSS + "</style>"
 	page = strings.Replace(page, glassStyleMarker, css, 1)
 	page = strings.Replace(page, glassMarkupMarker, glassHTML, 1)
-	return strings.Replace(page, glassScriptMarker, glassJS, 1)
+	return strings.Replace(page, glassScriptMarker, ";"+look.FrameJS+glassJS, 1)
 }
 
 // lookScripts is what Go runs in the page for Glass, in order: three.js, the

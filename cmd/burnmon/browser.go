@@ -297,6 +297,8 @@ func (b *browserBridge) serveAPI(w http.ResponseWriter, r *http.Request) {
 		result, err = b.a.streetPayload(b.st)
 	case "bmLimits":
 		result = b.a.limitsPayload(b.st, time.Now())
+	case "bmPageData":
+		result = b.a.pageDataNow()
 	case "bmLook":
 		result = b.a.lookSettings()
 	case "bmSaveLook":
@@ -362,8 +364,8 @@ func writeJSON(w http.ResponseWriter, v any) {
 // bmLive, bmVendorStrip, bmForecast and ccSaveSettings return Promises, as
 // go-webview2's own bindings do; bmTurn, bmSessionInsight and bmHistory
 // deliver through the page's __bm*Resolve callbacks, matching main.go's
-// asyncResolveJS. It also polls /api/built and reloads (keeping the tab,
-// via ccReloadTimed) whenever a scheduled rebuild rewrites dashboard.html, which
+// asyncResolveJS. It also polls /api/built and updates the page in place
+// (ccUpdate) whenever a scheduled rebuild rewrites dashboard.html, which
 // the app window does through w.Eval.
 const bridgeScript = `<script>
 (function(){
@@ -377,8 +379,7 @@ const bridgeScript = `<script>
         return t ? JSON.parse(t) : null;
       }); });
   }
-  function reload(){ window.ccReload ? window.ccReload() : location.reload(); }
-  function reloadTimed(){ window.ccReloadTimed ? window.ccReloadTimed() : location.reload(); }
+  function update(){ window.ccUpdate ? window.ccUpdate() : location.reload(); }
   function logErr(name){ return function(e){ console.error(name, e); }; }
 
   window.bmLive = function(){ return call('bmLive', Array.prototype.slice.call(arguments)); };
@@ -387,6 +388,7 @@ const bridgeScript = `<script>
   window.bmLimits = function(){ return call('bmLimits'); };
   window.bmLook = function(){ return call('bmLook'); };
   window.bmSaveLook = function(s){ return call('bmSaveLook', [s]); };
+  window.bmPageData = function(){ return call('bmPageData'); };
   window.bmStreet = function(reqID){
     call('bmStreet', [reqID]).then(function(d){
       window.__bmStreetResolve && window.__bmStreetResolve(reqID, d);
@@ -421,13 +423,13 @@ const bridgeScript = `<script>
   };
   window.bmClaudeLogin = function(op, dir){ return call('bmClaudeLogin', [op, dir]); };
   window.ccRefresh = function(){
-    call('ccRefresh').then(reload).catch(function(){ window.ccRefreshFailed && window.ccRefreshFailed(); });
+    call('ccRefresh').then(update).catch(function(){ window.ccRefreshFailed && window.ccRefreshFailed(); });
   };
   window.ccSaveSettings = function(p){
     return call('ccSaveSettings', [p]).then(function(r){
       setTimeout(function(){
         if(r && r.rebuildError){ window.ccSettingsRebuildFailed && window.ccSettingsRebuildFailed(); }
-        else { reload(); }
+        else { update(); }
       }, 0);
       return r;
     });
@@ -435,7 +437,7 @@ const bridgeScript = `<script>
 
   setInterval(function(){
     fetch('/api/built', {headers: hdr}).then(function(r){ return r.json(); }).then(function(b){
-      if(b.built && b.built !== built){ built = b.built; reloadTimed(); }
+      if(b.built && b.built !== built){ built = b.built; update(); }
     }).catch(function(){});
   }, 10000);
 })();

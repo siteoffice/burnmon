@@ -29,6 +29,11 @@ var CSS string
 //go:embed base.js
 var BaseJS string
 
+// FrameJS defines window.ZLook: the glass formula and the age words.
+//
+//go:embed frame.js
+var FrameJS string
+
 // ThreeJS is three.js 0.128.0, the minified build.
 //
 //go:embed three.min.js

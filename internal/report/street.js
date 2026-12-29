@@ -166,7 +166,7 @@ function graph(r){
   var x = function(t){ return 40 + (W-52) * (t - t0) / (t1 - t0); };
   var y = function(p){ return 8 + (H-32) * p / 100; };
   var line = function(a, b, c, d, extra){ return '<line x1="'+a+'" y1="'+b+'" x2="'+c+'" y2="'+d+'" '+extra+'/>'; };
-  var text = function(a, b, s, anchor){ return '<text x="'+a+'" y="'+b+'" fill="var(--mut)" font-size="12" text-anchor="'+anchor+'">'+s+'</text>'; };
+  var text = function(a, b, s, anchor){ return '<text x="'+a+'" y="'+b+'" fill="var(--mut)" font-size=".8rem" text-anchor="'+anchor+'">'+s+'</text>'; };
   var out = [0,50,100].map(function(p){ return line(40, y(p), W-12, y(p), 'stroke="var(--line)"') + text(34, y(p)+4, (100-p)+'%', 'end'); });
   out.push(line(x(t0), y(0), x(t1), y(100), 'stroke="var(--mut)" stroke-dasharray="2 5"'));
   out.push(line(x(t0), y(0), x(read), y(r.pct), 'stroke="var(--work)" stroke-width="3"'));
@@ -350,6 +350,9 @@ window.onShowPage = function(id){
   if(fresh && Date.now() - asked > 5000) ask();
   if(id === 'last'){ renderLimits(); if(window.drawForecastNow) drawForecastNow(); }
 };
+
+// After a collection, read the street and the limits again if they are on screen.
+window.onUpdate = function(){ asked = 0; if(onPage() || !$('last').classList.contains('hidden')) ask(); };
 
 function start(){
   if(!APP){

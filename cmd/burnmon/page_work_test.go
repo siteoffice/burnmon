@@ -262,38 +262,22 @@ setTimeout(function(){
 	}
 }
 
-// The timed reload waits while the settings dialog or the turn drawer is open, so
-// a typed price is still there after the reload time.
-func TestTimedReloadWaitsForTheDialog(t *testing.T) {
-	var got struct {
-		Typed                             string
-		Open, AfterCancel, Drawer, Closed int
-	}
-	runAppPage(t, `var reloads = 0;
+// A page written by another build cannot take the data of this one, so only
+// then does it load again. A page of this build never does.
+func TestUpdateLoadsAgainOnlyForAnotherBuild(t *testing.T) {
+	var got struct{ Same, Other int }
+	runAppPage(t, `var reloads = 0, r = {};
 window.ccReload = function(){ reloads++; };
-var r = {};
+var page = {version:'`+version+`', data:{sessions:[], months:{}}, modal:'', wsl:''};
+window.bmPageData = function(){ return Promise.resolve(page); };
 setTimeout(function(){
-  byId('cc_settings_btn').click();
-  byId('cc_s_priceStd').value = '31.5';
-  byId('cc_s_priceStd').dispatchEvent(new Event('input', {bubbles:true}));
-  window.ccReloadTimed();
-  setTimeout(function(){
-    r.typed = byId('cc_s_priceStd').value; r.open = reloads;
-    byId('cc_s_cancel').click();
-    setTimeout(function(){
-      r.aftercancel = reloads;
-      byId('turn_drawer_overlay').classList.remove('hidden');
-      window.ccReloadTimed();
-      setTimeout(function(){
-        r.drawer = reloads - r.aftercancel;
-        byId('turn_drawer_close').click();
-        setTimeout(function(){ r.closed = reloads - r.aftercancel; put(r); }, 3000);
-      }, 3000);
-    }, 3000);
-  }, 3000);
+  window.ccUpdate().then(function(){
+    r.same = reloads; page.version = 'another';
+    window.ccUpdate().then(function(){ r.other = reloads; put(r); });
+  });
 }, 500);`, &got)
-	if got.Typed != "31.5" || got.Open != 0 || got.AfterCancel != 1 || got.Drawer != 0 || got.Closed != 1 {
-		t.Errorf("%+v, want typed 31.5, no reload while open, one after each close", got)
+	if got.Same != 0 || got.Other != 1 {
+		t.Errorf("%+v, want no reload for this build and one for another", got)
 	}
 }
 
@@ -399,18 +383,19 @@ func TestReloadKeepsTabAndSessionFilter(t *testing.T) {
 	}
 }
 
-// Only the reloads that a timer starts wait; Refresh now and Save reload at once.
-func TestTimedReloadCallers(t *testing.T) {
+// Refresh now, Save and the timers update the page in place.
+func TestCollectionsUpdateInPlace(t *testing.T) {
 	src, err := os.ReadFile("main.go")
 	if err != nil {
 		t.Fatal(err)
 	}
-	timed := strings.Count(string(src), "window.ccReloadTimed ? ccReloadTimed()")
-	now := strings.Count(string(src), "window.ccReload ? ccReload()")
-	if timed != 3 || now != 2 {
-		t.Errorf("main.go has %d timed and %d direct reloads, want 3 and 2", timed, now)
+	if n := strings.Count(string(src), "w.Eval(updatePageJS)"); n != 5 {
+		t.Errorf("main.go updates the page %d times, want 5", n)
 	}
-	if !strings.Contains(browserSource(t), "ccReloadTimed") {
-		t.Error("the browser bridge does not wait for a rebuild it did not start")
+	if strings.Contains(string(src), "ccReload") {
+		t.Error("main.go still loads the page again")
+	}
+	if !strings.Contains(browserSource(t), "b.built !== built){ built = b.built; update(); }") {
+		t.Error("the browser bridge does not update after a rebuild it did not start")
 	}
 }

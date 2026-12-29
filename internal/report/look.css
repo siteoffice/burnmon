@@ -1,6 +1,11 @@
 /* The shell and the two new pages of BurnMon. The tokens and parts come from
    internal/look/look.css, which sits in a scope that stops at the old pages. */
+/* The root size of every app. look.css has the same rule, but its scope keeps
+   it off the html element. */
+html{font-size:clamp(13px,13px + (100vw - 1280px)*.0036,24px)}
 #kit{height:100vh;--pw:80vw}
+/* The width setting moves the whole frame: top bar, menu, page and foot line. */
+#kit .app{left:calc((100% - var(--pw))/2);right:calc((100% - var(--pw))/2)}
 #kit .hidden{display:none}
 #kit .top{padding:0 16px;flex-wrap:nowrap;white-space:nowrap}
 #kit .foot .stamp{text-align:left;white-space:nowrap}
@@ -13,8 +18,8 @@
 #kit .rail button svg{flex:none}
 #kit .rail #cc_settings_btn{padding:0 16px!important;border:0;color:var(--mut)}
 #kit #pages{min-height:0;pointer-events:none;display:flex;justify-content:center}
-#kit .wrap{pointer-events:auto;width:min(var(--pw),100%);max-width:none;margin:0;padding:0 16px 16px;height:100%;overflow:auto;background:rgb(var(--gl)/var(--ga));border:1px solid var(--line);border-radius:1.15rem;font:14px/1.5 "Inter","Segoe UI",system-ui,sans-serif}
-#kit .pg{width:min(var(--pw),100%);height:100%;min-height:0;display:grid;gap:16px}
+#kit .wrap{pointer-events:auto;width:100%;max-width:none;margin:0;padding:0 16px 16px;height:100%;overflow:auto;background:rgb(var(--gl)/var(--ga));border:1px solid var(--line);border-radius:1.15rem;font:1rem/1.45 "IBM Plex Sans","Segoe UI",system-ui,sans-serif}
+#kit .pg{width:100%;height:100%;min-height:0;display:grid;gap:16px}
 #kit #pages.new .wrap{display:none}
 #kit #pages:not(.new) .pg{display:none}
 #kit .pg>.col,#kit .pg>.g{pointer-events:auto}
@@ -34,8 +39,8 @@
 @media(max-height:760px){.tr{min-height:24px}}
 #kit .li{color:inherit}
 #st_mid{position:relative;min-height:0}
-#st_flat{position:absolute;inset:0;overflow:auto;pointer-events:auto;background:rgb(var(--gl)/var(--ga));border-radius:1.15rem;padding:8px}
-#st_flat .fr{display:grid;grid-template-columns:5rem repeat(var(--n),minmax(0,1fr));gap:2px;margin-bottom:2px;width:100%;border:1px solid transparent;background:none;padding:0;font-size:.75rem;text-align:left}
+#st_flat{position:absolute;inset:0;overflow:auto;pointer-events:auto;background:linear-gradient(160deg,rgb(var(--gl)/calc(var(--ga) - .06)),rgb(var(--gl)/calc(var(--ga) + .10)));border-radius:1.15rem;padding:8px}
+#st_flat .fr{display:grid;grid-template-columns:5rem repeat(var(--n),minmax(0,1fr));gap:2px;margin-bottom:2px;width:100%;border:1px solid transparent;background:none;padding:0;font-size:.8rem;text-align:left}
 #st_flat .fr[aria-current=true]{border-color:var(--acc)}
 #st_flat .fr i{display:block;height:100%;min-height:8px;background:var(--done)}
 #st_flat .fr.today i{background:var(--work)}
@@ -59,7 +64,7 @@
 #kit #pages:not(.new) .wrap{background:none;border:0;border-radius:0;overflow:hidden}
 #kit .wrap>section{height:100%;min-height:0;padding:0;gap:16px}
 #kit .wrap>section:not(.hidden){display:grid}
-#kit .wrap .pane,#kit .wrap>section#about{min-width:0;min-height:0;overflow:auto;padding:12px 16px;background:rgb(var(--gl)/var(--ga));border:1px solid var(--line);border-radius:1.15rem}
+#kit .wrap .pane,#kit .wrap>section#about{min-width:0;min-height:0;overflow:auto;padding:12px 16px;background:linear-gradient(160deg,rgb(var(--gl)/calc(var(--ga) - .06)),rgb(var(--gl)/calc(var(--ga) + .10)));border:1px solid var(--line);border-radius:1.15rem}
 #kit .wrap>section#about:not(.hidden){display:block}
 #kit .wrap .pane h2{margin:0 0 8px}
 #kit .wrap .pane h2:not(:first-child){margin-top:16px}
@@ -81,7 +86,7 @@
 #kit #history .controls{margin:0}
 #kit #history #h_body:not(.hidden){display:grid;min-height:0;gap:16px;grid-template-columns:minmax(0,3fr) minmax(0,2fr);grid-template-rows:minmax(0,1fr)}
 #kit #history .g4{grid-template-columns:repeat(auto-fit,minmax(8rem,1fr));gap:8px}
-#kit #history .g4 .v{font-size:19px}
+#kit #history .g4 .v{font-size:1.12rem}
 #kit #history .chartbox{height:200px}
 #kit .wrap #sessions{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
 #kit #sessions .pane{display:flex;flex-direction:column;overflow:hidden}
@@ -94,7 +99,40 @@
 @container (max-width:920px){#kit #t_sessions .col-owner,#kit #t_sessions .col-client{display:none}
 #kit #t_sessions th:nth-child(4),#kit #t_sessions td:nth-child(4),#kit #t_sessions th:nth-child(7),#kit #t_sessions td:nth-child(7){display:none}}
 @container (max-width:760px){#kit #t_sessions th:nth-child(5),#kit #t_sessions td:nth-child(5){display:none}}
-@media(max-width:1000px){#kit .wrap,#kit .pg{width:100%}}
+/* A frame of 60 percent on a small screen: tokens and findings go too. */
+@container (max-width:600px){#kit #t_sessions :is(thead,tbody,tfoot) tr:not(.finding-row)>:is(:nth-child(6),:last-child){display:none}}
+@media(max-width:1000px){#kit .app{left:0;right:0}}
+/* One text in the old pages and the settings dialog: IBM Plex Sans, JetBrains
+   Mono for numbers, and the sizes of the scale. */
+html body{font-family:"IBM Plex Sans","Segoe UI",system-ui,sans-serif;font-size:1rem;line-height:1.45}
+#kit .wrap :is(button,input,select,textarea){font-family:inherit}
+#kit :is(h1,h2,.mastword){font-family:"IBM Plex Sans","Segoe UI",system-ui,sans-serif}
+/* The Sessions columns grow with the text in them. */
+#kit #t_sessions :is(th,td):nth-child(1){width:8.3rem}
+#kit #t_sessions :is(th,td):nth-child(3){width:6.3rem}
+#kit #t_sessions :is(th,td):nth-child(4){width:7rem}
+#kit #t_sessions :is(th,td):nth-child(5){width:6rem}
+#kit #t_sessions :is(th,td):nth-child(6){width:4.6rem}
+#kit #t_sessions :is(th,td):nth-child(7){width:5.4rem}
+#kit #t_sessions :is(th,td):nth-child(8){width:5rem}
+#kit #t_sessions :is(th,td):is(:nth-child(9),:nth-child(10)){width:4rem}
+#kit #t_sessions :is(th,td):nth-child(11){width:6rem}
+#kit .wrap h1{font-size:1.75rem}
+#kit .wrap h2{font-size:1.12rem}
+#kit .wrap h3,#kit .wrap :is(#tab_back,.mastword){font-size:1rem}
+#kit .wrap :is(header p,table,.note,.chart-loading,.skeleton-card,code,.tglbtn,button,input,select,p,li,summary){font-size:.86rem}
+#kit .wrap :is(.sub,.small,.pill,label,.ticker-line,.k,thead th,h4,.masttile){font-size:.8rem}
+#kit .stamp{font-size:.8rem}
+#kit .pg :is(.note,.chart-loading){font-size:.86rem}
+#kit .logo{font-size:1.12rem}
+#kit .rail.sm #cc_settings_btn{padding:0!important}
+#kit .wrap .v{font-size:1.75rem}
+#kit .wrap .v.sm{font-size:1.12rem}
+#kit #turn_drawer_close{font-size:1.12rem}
+#kit #cc_settings_overlay,#kit #cc_settings_overlay *{font-family:"IBM Plex Sans","Segoe UI",system-ui,sans-serif!important}
+#kit #cc_settings_overlay *{font-size:.86rem!important}
+#kit #cc_settings_overlay :is(h3,h4){font-size:1rem!important}
+#kit #cc_settings_overlay :is(p,.small){font-size:.8rem!important}
 #kit .wrap #tools{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
 #kit #tools .t-chart{display:flex;flex-direction:column}
 #kit #tools .t-chart>*{flex:none}

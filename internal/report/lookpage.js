@@ -21,27 +21,51 @@ function apply(){
   window.bmThemeLabel = NAMES[name];
   var kit = $('kit');
   kit.setAttribute('data-t', eff);
-  kit.style.setProperty('--ga', String(look.glass / 100));
-  kit.style.setProperty('--glass', String(look.glass / 100));
+  kit.style.setProperty('--ga', String(ZLook.alpha(look.glass)));
+  kit.style.setProperty('--glass', String(ZLook.alpha(look.glass)));
   kit.style.setProperty('--pw', look.width + 'vw');
+  menu();
   B.movement = look.movement; B.theme = eff;
   if(window.bmPage && bmPage.theme() !== eff) bmPage.setTheme(eff);
   $('btn_theme').textContent = NAMES[name];
   B.listeners.forEach(function(f){ f(); });
 }
 
+// A frame of 1000 px or less has a menu of icons only.
+function menu(){ $('rail').classList.toggle('sm', innerWidth <= 1000 || innerWidth * look.width / 100 <= 1000); }
+window.addEventListener('resize', menu);
+
 function say(text){ if($('look_msg')) $('look_msg').textContent = text; }
 
+var saving = 0;
 function save(){
   var before = saved;
   saved = Object.assign({}, look);
   say('');
   if(typeof window.bmSaveLook !== 'function') return Promise.resolve();
+  saving++;
   return Promise.resolve(window.bmSaveLook(saved)).catch(function(e){
     saved = before;
     say('Not saved: ' + (e && e.message ? e.message : e));
     $('btn_theme').textContent = NAMES[themeName()] + ', not saved';
-  });
+  }).then(function(){ saving--; });
+}
+
+// look.json is one file for every app, so it is read again every 2 s. A draft
+// that is not saved stays as it is.
+function read(){
+  if(typeof window.bmLook !== 'function') return;
+  Promise.resolve(window.bmLook()).then(function(s){
+    if(!s || saving || JSON.stringify(look) !== JSON.stringify(saved)) return;
+    var next = Object.assign({}, saved, s);
+    if(JSON.stringify(next) === JSON.stringify(saved)) return;
+    saved = next; look = Object.assign({}, next); apply(); fill();
+  }).catch(function(e){ console.error('bmLook', e); });
+}
+function fill(){
+  if(!$('look_theme')) return;
+  $('look_theme').value = themeName(); $('look_glass').value = look.glass;
+  $('look_width').value = look.width; $('look_movement').value = look.movement ? 'on' : 'off';
 }
 
 $('btn_theme').addEventListener('click', function(){
@@ -69,7 +93,7 @@ function lookTab(){
   panel.style.display = 'none';
   panel.innerHTML =
     '<label>Theme<select id="look_theme">' + THEMES.map(function(t){ return '<option value="'+t+'">'+NAMES[t]+'</option>'; }).join('') + '</select></label>' +
-    '<label>Glass, 100 is solid<input id="look_glass" type="range" min="20" max="100" step="1"></label>' +
+    '<label>Glass, 100 is solid<input id="look_glass" type="range" min="52" max="100" step="1"></label>' +
     '<label>Width<select id="look_width"><option value="60">60 percent</option><option value="80">80 percent</option><option value="100">100 percent</option></select></label>' +
     '<label>Movement<select id="look_movement"><option value="on">On</option><option value="off">Off</option></select></label>' +
     '<button type="button" id="look_save">Save</button> <button type="button" id="look_discard">Discard</button>' +
@@ -88,10 +112,6 @@ function lookTab(){
     if(path) path.style.display = isLook ? 'none' : '';
     Object.keys(TABS).forEach(function(k){ $('cc_tab_'+k).setAttribute('aria-pressed', String(k === tab)); });
     if(isLook) fill(); else discard();
-  }
-  function fill(){
-    $('look_theme').value = themeName(); $('look_glass').value = look.glass;
-    $('look_width').value = look.width; $('look_movement').value = look.movement ? 'on' : 'off';
   }
   function discard(){ look = Object.assign({}, saved); apply(); }
   panel.addEventListener('input', function(){
@@ -130,11 +150,16 @@ function place(){
 
 function start(){
   place(); lookTab(); apply();
-  if(typeof window.bmLook === 'function'){
-    Promise.resolve(window.bmLook()).then(function(s){
-      if(!s) return;
-      saved = Object.assign(saved, s); look = Object.assign({}, saved); apply();
-    }).catch(function(e){ console.error('bmLook', e); });
+  read();
+  setInterval(read, 2000);
+  // "updated 2 s ago, source: ...": the age of the live numbers, counted every second.
+  if(APP){
+    var age = document.createElement('span');
+    age.id = 'bm_updated';
+    $('foot').appendChild(age);
+    setInterval(function(){
+      if(window.bmLiveAt) age.textContent = ZLook.updated(window.bmLiveAt, 'session files on this computer');
+    }, 1000);
   }
   // three.js and the 3D base run after the first paint.
   // A timer, not a frame callback: a hidden window gets no frames.
