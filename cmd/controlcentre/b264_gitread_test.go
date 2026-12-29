@@ -28,9 +28,9 @@ func TestGitViewReadsThroughTheOneFunction(t *testing.T) {
 		return settings.GitListEnv{DataDir: data, Root: e.rootNow(), CachePath: cache, Refresh: refresh, Deps: &d}
 	})
 	e.git = centre.NewGitScanner(centre.GitDeps{StatusWhy: centre.GitMissingLine})
-	// The second gitView below starts one more background reading. It still writes into the temp folders
-	// when the test ends, and on macOS the folder removal then fails with "directory not empty". This
-	// cleanup runs before the TempDir removal (cleanups run last in, first out) and lets it finish.
+	// A reading that still runs writes into the temp folders when the test ends, and on macOS the folder
+	// removal then fails with "directory not empty". This cleanup runs before the TempDir removal
+	// (cleanups run last in, first out) and lets it finish.
 	t.Cleanup(func() {
 		e.gitRead.wait()
 		e.git.Wait()
@@ -48,6 +48,43 @@ func TestGitViewReadsThroughTheOneFunction(t *testing.T) {
 	c, ok := centre.LoadGitReadCache(cache)
 	if !ok || v.ReadAt != c.ReadAt {
 		t.Errorf("page read time %q, cache read time %q (ok %v): they must be the same", v.ReadAt, c.ReadAt, ok)
+	}
+}
+
+// The page asks again while Loading is true, so a poll must not start the next reading: only
+// Refresh, another root or setting, or an old reading does.
+func TestGitViewPollDoesNotReadAgain(t *testing.T) {
+	e, _, _ := rootEnv(t, false)
+	data := t.TempDir()
+	e.dataDir = data
+	writeTo(t, data, "znd.json", `{"git_read":"local"}`)
+	cache := filepath.Join(t.TempDir(), "git_read.json")
+	calls := 0
+	e.gitRead = newGitReadBox(func(refresh bool) settings.GitListEnv {
+		calls++
+		d := centre.GitDeps{StatusWhy: centre.GitMissingLine}
+		return settings.GitListEnv{DataDir: data, Root: e.rootNow(), CachePath: cache, Refresh: refresh, Deps: &d}
+	})
+	e.git = centre.NewGitScanner(centre.GitDeps{StatusWhy: centre.GitMissingLine})
+	wait := func() {
+		e.gitRead.wait()
+		e.git.Wait()
+	}
+	t.Cleanup(wait)
+	gitView(e, GitRequest{Rows: 10})
+	wait()
+	if v := gitView(e, GitRequest{Rows: 10}); v.Loading || calls != 1 {
+		t.Fatalf("a poll after the reading: loading %v, %d readings, want false and 1", v.Loading, calls)
+	}
+	if v := gitView(e, GitRequest{Rows: 10, Refresh: true}); !v.Loading || calls != 2 {
+		t.Fatalf("Refresh: loading %v, %d readings, want true and 2", v.Loading, calls)
+	}
+	wait()
+	writeTo(t, data, "znd.json", `{"git_read":"github"}`)
+	gitView(e, GitRequest{Rows: 10})
+	wait()
+	if calls != 3 {
+		t.Fatalf("another setting: %d readings, want 3", calls)
 	}
 }
 

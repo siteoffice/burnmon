@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"time"
 
 	"burnmon/internal/centre"
 	"burnmon/internal/settings"
@@ -147,7 +148,7 @@ func gitView(e bindEnv, req GitRequest) centre.GitView {
 	// detail page, which need more than the cache holds.
 	readAt, reading := "", false
 	if e.gitRead != nil {
-		readAt, reading = e.gitRead.start(req.Refresh)
+		readAt, reading = e.gitRead.start(e.rootNow()+"\x00"+setting, req.Refresh)
 	}
 	v := e.git.ViewStage(e.rootNow(), setting == centre.GitReadGithub, req.Refresh, req.Rows, req.Stage)
 	if readAt != "" {
@@ -174,6 +175,8 @@ type gitReadBox struct {
 	env     func(refresh bool) settings.GitListEnv
 	running bool
 	readAt  string
+	key     string    // root and setting of the last reading
+	doneAt  time.Time // when it finished, zero before the first
 	done    chan struct{}
 }
 
@@ -181,12 +184,17 @@ func newGitReadBox(env func(refresh bool) settings.GitListEnv) *gitReadBox {
 	return &gitReadBox{env: env}
 }
 
-// start begins a reading unless one runs. It returns the read time of the last finished reading and
-// whether one still runs.
-func (b *gitReadBox) start(refresh bool) (string, bool) {
+// start begins a reading when none runs and one is due: on refresh, for another key (root and
+// setting), or when the last finished over GitRescanAfter ago. The page asks again while one runs,
+// so a poll alone must not start the next. It returns the read time of the last finished reading of
+// this key and whether one still runs.
+func (b *gitReadBox) start(key string, refresh bool) (string, bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if !b.running {
+	if !b.running && (refresh || key != b.key || time.Since(b.doneAt) > centre.GitRescanAfter) {
+		if key != b.key {
+			b.key, b.readAt = key, ""
+		}
 		b.running = true
 		done := make(chan struct{})
 		b.done = done
@@ -197,7 +205,7 @@ func (b *gitReadBox) start(refresh bool) (string, bool) {
 			if err == nil && res.ReadAt != "" {
 				b.readAt = res.ReadAt
 			}
-			b.running = false
+			b.running, b.doneAt = false, time.Now()
 			b.mu.Unlock()
 			close(done)
 		}()
