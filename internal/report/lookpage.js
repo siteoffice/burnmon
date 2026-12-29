@@ -50,11 +50,11 @@ function lookTab(){
   var overlay = $('cc_settings_overlay');
   if(!overlay) return;
   var box = overlay.firstElementChild;
-  var rest = Array.prototype.slice.call(box.children);
+  var TABS = {sub:'Subscription', src:'Sources', hist:'History', look:'Look'};
   var tabs = document.createElement('div');
   tabs.id = 'cc_looktabs';
-  tabs.innerHTML = '<button type="button" id="cc_tab_set" aria-pressed="true">Settings</button>' +
-    '<button type="button" id="cc_tab_look" aria-pressed="false">Look</button>';
+  tabs.innerHTML = Object.keys(TABS).map(function(k){
+    return '<button type="button" id="cc_tab_'+k+'">'+TABS[k]+'</button>'; }).join('');
   var panel = document.createElement('div');
   panel.id = 'cc_look';
   panel.style.display = 'none';
@@ -67,12 +67,13 @@ function lookTab(){
     '<div class="small" style="margin-top:8px">Saved to look.json in the BurnMon data folder.</div>';
   box.insertBefore(tabs, box.firstChild);
   box.appendChild(panel);
-  var shown = rest.map(function(el){ return el.style.display; });
-  function pick(isLook){
-    rest.forEach(function(el, i){ if(el.tagName !== 'STYLE' && el.id !== 'cc_settings_error') el.style.display = isLook ? 'none' : shown[i]; });
+  function pick(tab){
+    var isLook = tab === 'look';
+    box.querySelectorAll('[data-tab]').forEach(function(el){ el.style.display = el.getAttribute('data-tab') === tab ? '' : 'none'; });
+    var foot = $('cc_s_foot');
+    if(foot) foot.style.display = isLook ? 'none' : 'flex';
     panel.style.display = isLook ? 'block' : 'none';
-    $('cc_tab_set').setAttribute('aria-pressed', String(!isLook));
-    $('cc_tab_look').setAttribute('aria-pressed', String(isLook));
+    Object.keys(TABS).forEach(function(k){ $('cc_tab_'+k).setAttribute('aria-pressed', String(k === tab)); });
     if(isLook) fill(); else discard();
   }
   function fill(){
@@ -85,13 +86,15 @@ function lookTab(){
       movement:$('look_movement').value === 'on'};
     apply();
   });
-  $('cc_tab_set').addEventListener('click', function(){ pick(false); });
-  $('cc_tab_look').addEventListener('click', function(){ pick(true); });
+  Object.keys(TABS).forEach(function(k){ $('cc_tab_'+k).addEventListener('click', function(){ pick(k); }); });
+  pick('sub');
   $('look_save').addEventListener('click', save);
   $('look_discard').addEventListener('click', function(){ discard(); fill(); });
   // A closed dialog holds nothing that was not saved.
-  new MutationObserver(function(){ if(overlay.style.display === 'none' && panel.style.display !== 'none') pick(false); })
+  new MutationObserver(function(){ if(overlay.style.display === 'none' && panel.style.display !== 'none') pick('sub'); })
     .observe(overlay, {attributes:true, attributeFilter:['style']});
+  // Inside the kit, so the dialog takes the colours of the theme.
+  $('kit').appendChild(overlay);
 }
 
 function place(){
@@ -108,6 +111,8 @@ function place(){
   }
   var sub = $('subtitle');
   if(sub) $('bmName').title = sub.textContent;
+  // A lede of a section is one line; the whole text shows on hover.
+  document.querySelectorAll('#pages section:not(#about) .lede').forEach(function(p){ p.title = p.textContent; });
 }
 
 function start(){

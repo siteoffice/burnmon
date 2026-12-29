@@ -48,4 +48,46 @@
 #cc_look label{display:flex;flex-direction:column;gap:4px;margin-bottom:12px}
 #cc_looktabs{display:flex;gap:8px;margin-bottom:12px}
 #cc_looktabs button[aria-pressed=true]{border-color:#3EDCB0}
+/* The old pages: the frame holds still, each section scrolls by itself. */
+#kit #pages:not(.new) .wrap{background:none;border:0;border-radius:0;overflow:hidden}
+#kit .wrap>section{height:100%;min-height:0;padding:0;gap:16px}
+#kit .wrap>section:not(.hidden){display:grid}
+#kit .wrap .pane,#kit .wrap>section#about{min-width:0;min-height:0;overflow:auto;padding:12px 16px;background:rgb(var(--gl)/var(--ga));border:1px solid var(--line);border-radius:1.15rem}
+#kit .wrap>section#about:not(.hidden){display:block}
+#kit .wrap .pane h2{margin:0 0 8px}
+#kit .wrap .pane h2:not(:first-child){margin-top:16px}
+#kit .wrap .pane .note{margin:0 0 8px}
+#kit .wrap .pane .scroll{max-height:none}
+#kit .wrap .pane .lede{margin:0 0 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#kit .wrap #now{grid-template-columns:minmax(0,1fr) minmax(0,1fr) clamp(15rem,28%,26rem);grid-template-rows:minmax(0,45fr) minmax(0,55fr)}
+#kit #now .n-chart{grid-column:1/3;display:flex;flex-direction:column}
+#kit #now .n-chart>*{flex:none}
+#kit #now .n-chart .chartbox{flex:1 1 0;height:auto;min-height:100px}
+#kit #now .n-cards{grid-column:3;grid-row:1/3}
+#kit #now .now-cards{margin:0;grid-template-columns:repeat(auto-fill,minmax(13rem,1fr))}
+#kit #now .n-strip{grid-column:1;grid-row:2}
+#kit #now .n-tick{grid-column:2;grid-row:2;display:flex;flex-direction:column}
+#kit #now .n-tick>*{flex:none}
+#kit #now #now_ticker{flex:1 1 0;min-height:0;max-height:none}
+#kit #now th,#kit #now td{padding:6px 4px}
+#kit .wrap #history{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+#kit #history .controls{margin:0}
+#kit #history #h_body:not(.hidden){display:grid;min-height:0;gap:16px;grid-template-columns:minmax(0,3fr) minmax(0,2fr);grid-template-rows:minmax(0,1fr)}
+#kit #history .g4{grid-template-columns:repeat(auto-fit,minmax(8rem,1fr));gap:8px}
+#kit #history .g4 .v{font-size:19px}
+#kit #history .chartbox{height:200px}
+#kit .wrap #sessions{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+#kit #sessions .pane{display:flex;flex-direction:column;overflow:hidden}
+#kit #sessions .pane>*{flex:none}
+#kit #sessions .scroll.tall{flex:1 1 0;min-height:0;max-height:none}
+#kit .wrap #tools{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+#kit #tools .t-chart{display:flex;flex-direction:column}
+#kit #tools .t-chart>*{flex:none}
+#kit #tools .chartbox{flex:1 1 0;height:auto!important;min-height:200px;margin:0!important}
+#kit #turn_drawer{background:rgb(var(--gl)/.98);color:var(--ink);border:1px solid var(--line2);border-radius:1.15rem}
+#kit #cc_settings_overlay>div{background:rgb(var(--gl)/.98)!important;color:var(--ink)!important;border:1px solid var(--line2);border-radius:1.15rem!important}
+#kit #cc_settings_overlay :is(h3,h4,label,div,span,li,summary,input,select,button){color:var(--ink)!important}
+#kit #cc_settings_overlay p{color:var(--mut)!important}
+#kit #cc_settings_overlay :is(input,select){background:var(--in)!important}
+#kit #cc_settings_overlay :is(#cc_settings_error,#cc_login_note){color:var(--need)!important}
 @media(max-width:1000px){#kit .rail{width:4rem}#kit .rail button span{display:none}#kit .rail button{justify-content:center;padding:0}}

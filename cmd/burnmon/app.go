@@ -269,6 +269,7 @@ func (a *app) rebuild(refreshSlow bool, progress func(done, total int)) (time.Ti
 	// installed, or found nothing.
 	wslDistros := scan.WSLDistroNames()
 	logSourceScan(a.cache.Sources, a.cache.Files)
+	nameProjects(payload.Sessions)
 	marshalStart := time.Now()
 	blob, err := json.Marshal(payload)
 	if err != nil {
@@ -548,17 +549,14 @@ func (a *app) stampAreaHTML() string {
 </div>`
 }
 
-// appChromeStyle is a small CSS override, not a template edit: the Sessions
-// tab's own scrollable table (".scroll.tall.with-filters", template.html's
-// class, unique to that tab) is sized for a generic browser viewport. In our
-// fixed 1280x860 window that leaves the page slightly taller than the
-// window, so a second, outer scrollbar appears alongside the table's own
-// one. Shrinking just that box's max-height keeps everything on one screen.
-// Only the Sessions tab is affected; Months/Weeks/Days are untouched.
-const appChromeStyle = `
-<style>
-.scroll.tall.with-filters{max-height:calc(100vh - 500px) !important}
-</style>`
+// nameProjects gives each session the last folder name of where it ran, as the
+// Now cards show it. Never the full path.
+func nameProjects(sessions []*scan.Session) {
+	for _, s := range sessions {
+		p := strings.TrimRight(strings.ReplaceAll(s.CWD, `\`, "/"), "/")
+		s.Project = p[strings.LastIndex(p, "/")+1:]
+	}
+}
 
 const appChromeScript = `
 <script>
@@ -659,7 +657,7 @@ func (a *app) applyAppChrome(html string) string {
 		log.Println("warning: no </body> in the rendered template; chrome not injected")
 		return html
 	}
-	return strings.Replace(html, "</body>", appChromeStyle+appChromeScript+a.settingsModalHTML()+"</body>", 1)
+	return strings.Replace(html, "</body>", appChromeScript+a.settingsModalHTML()+"</body>", 1)
 }
 
 // settingsModalHTML renders the Settings overlay, pre-filled with the
@@ -685,7 +683,7 @@ func (a *app) settingsModalHTML() string {
 	return `
 <div id="cc_settings_overlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:1000;align-items:center;justify-content:center;font-family:'Inter','Segoe UI',sans-serif">
  <div style="background:#1f2733;color:#eee;border-radius:10px;padding:22px 26px;width:480px;max-height:86vh;overflow:auto;box-shadow:0 12px 40px rgba(0,0,0,.5)">
-  <h3 style="margin:0 0 4px;font-size:16px">Subscription settings</h3>
+  <h3 style="margin:0 0 4px;font-size:16px">Settings</h3>
   <p style="margin:0 0 16px;color:#9fb4bd;font-size:12px">Saved to ` + escapeAttr(a.cfgPath) + `.</p>
   <div id="cc_settings_error" style="display:none;margin-bottom:12px;color:#ff8a65;font-size:12px"></div>
   <style>
@@ -693,6 +691,7 @@ func (a *app) settingsModalHTML() string {
    #cc_settings_overlay input,#cc_settings_overlay select{background:#111a24;border:1px solid var(--pine-40);border-radius:6px;color:#fff;padding:6px 8px;font-size:13px}
    #cc_settings_overlay .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px}
   </style>
+  <div data-tab="sub">
   <div class="grid">
    <label>Your seat
     <select id="cc_s_yourSeat">
@@ -721,9 +720,11 @@ func (a *app) settingsModalHTML() string {
     <label>Window<input id="cc_s_window" type="text" value="` + escapeAttr(sub.Window) + `"></label>
    </div>
   </details>
-` + a.cloudPullBlockHTML() + claudeLoginsBlockHTML + a.historyBlockHTML() + `
-  <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:20px">
-   <button id="cc_s_cancel" style="padding:6px 14px;border:1px solid var(--pine-40);border-radius:6px;background:transparent;color:#fff;font:13px 'Inter','Segoe UI',sans-serif;cursor:pointer">Cancel</button>
+  </div>
+  <div data-tab="src">` + a.cloudPullBlockHTML() + claudeLoginsBlockHTML + `</div>
+  <div data-tab="hist">` + a.historyBlockHTML() + `</div>
+  <div id="cc_s_foot" style="display:flex;justify-content:flex-end;gap:10px;margin-top:20px">
+   <button id="cc_s_cancel" style="padding:6px 14px;border:1px solid var(--pine-40);border-radius:6px;background:transparent;color:#fff;font:13px 'Inter','Segoe UI',sans-serif;cursor:pointer">Discard</button>
    <button id="cc_s_save" style="padding:6px 14px;border:1px solid #FFDD32;border-radius:6px;background:transparent;color:#FFDD32;font:13px 'Inter','Segoe UI',sans-serif;cursor:pointer">Save and reload</button>
   </div>
  </div>

@@ -226,6 +226,7 @@ code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px
 <div class="wrap">
 
 <section id="now">
+  <div class="pane n-chart">
   <div id="now_empty" class="note">Loading&hellip;</div>
 
   <h2>Live burn, last 30 minutes</h2>
@@ -233,19 +234,26 @@ code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px
   <!-- U1 (v0.3): the "no running sessions" notice lives here, one small
        line under the chart, not a panel above it. -->
   <div id="now_no_sessions" class="small hidden" style="margin:6px 0 0;color:var(--muted)"></div>
+  </div>
 
+  <div class="pane n-cards">
   <div class="grid now-cards" id="now_cards"><div class="skeleton-card">Loading sessions&hellip;</div></div>
+  </div>
 
+  <div class="pane n-strip">
   <h2>Vendor strip</h2>
   <div id="vs_empty" class="note">Loading&hellip;</div>
   <div class="scroll"><table id="t_vendorstrip"><thead><tr>
     <th class="nosort">Vendor</th><th>Today</th><th>This week</th><th>This month</th>
   </tr></thead><tbody></tbody></table></div>
   <div id="vs_credits_left" class="small hidden" style="margin-top:6px"></div>
+  </div>
 
+  <div class="pane n-tick">
   <h2>Turn ticker</h2>
-  <p class="lede" style="margin-top:-8px">Newest first, capped at 50 lines. Click a line, or a marker on the chart above, for the full turn detail.</p>
+  <p class="lede">Newest first, capped at 50 lines. Click a line, or a marker on the chart above, for the full turn detail.</p>
   <div id="now_ticker"></div>
+  </div>
 </section>
 
 <div id="turn_drawer_overlay" class="hidden">
@@ -257,6 +265,7 @@ code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px
 </div>
 
 <section id="history" class="hidden">
+  <div class="pane h-top">
   <p class="lede">Tokens and cost across every vendor. Filters set the period, range, vendor and (when owner rules are configured) owner; the totals, chart and table below always describe exactly what is selected. State lives in the page's URL, so a view can be reopened.</p>
   <div class="controls">
     <div><label>Period</label><select id="h_period">
@@ -275,8 +284,10 @@ code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px
   </div>
 
   <div id="h_empty" class="note hidden"></div>
+  </div>
   <!-- Everything a failed read hides: no old number stays under a new filter. -->
   <div id="h_body">
+  <div class="pane">
   <div class="grid g4" id="h_totals"></div>
 
   <h2>Burn per period</h2>
@@ -286,7 +297,9 @@ code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px
   <div class="scroll"><table id="t_history"><thead><tr>
     <th class="nosort">Period</th><th>Sessions</th><th>Turns</th><th>Tokens</th><th>Cost</th>
   </tr></thead><tbody></tbody></table></div>
+  </div>
 
+  <div class="pane">
   <!-- U.5: the unattended (claude -p) runs of the period, newest first. -->
   <h2>Unattended runs</h2>
   <div class="scroll"><table id="t_history_unattended"><thead><tr>
@@ -301,6 +314,7 @@ code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px
     <div class="scroll"><table id="t_history_clients"><thead><tr>
       <th class="nosort">Client</th><th>Tokens</th><th>Headline cost</th><th>Active time</th><th>Sessions</th>
     </tr></thead><tbody></tbody></table></div>
+  </div>
   </div>
   </div>
 </section>
@@ -352,13 +366,14 @@ code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px
 </section>
 
 <section id="sessions" class="hidden">
+  <div class="pane">
   <h2>Every session</h2>
   <p class="lede">Newest first. Click a column header to sort by it. Long titles are cut off: hover over one to read the whole thing. Sessions marked with a yellow edge ran past the point where cost per call climbs steeply, because the model is re-reading a very large context on every turn. Start times are shown in your device's local time zone; hover a time to see the UTC value used for grouping.</p>
   <div class="controls">
-    <div><label>Harness</label><select id="f_harness"><option value="">All</option></select></div>
+    <div><label>Tool</label><select id="f_harness"><option value="">All</option></select></div>
     <div><label>Surface</label><select id="f_surface"><option value="">All</option></select></div>
     <div><label>Month</label><select id="f_month"><option value="">All</option></select></div>
-    <div><label>Search title</label><input type="text" id="f_q" placeholder="e.g. hub, sprint, invoice" style="width:200px"></div>
+    <div><label>Search title, tool or project</label><input type="text" id="f_q" placeholder="e.g. hub, sprint, invoice" style="width:200px"></div>
     <div><label>Only marathon sessions</label><select id="f_long"><option value="">No</option><option value="1">Yes</option></select></div>
     <div id="f_owner_wrap" class="hidden"><label>Owner</label><select id="f_owner"><option value="">All</option></select></div>
     <div id="f_client_wrap" class="hidden"><label>Client</label><select id="f_client"><option value="">All</option></select></div>
@@ -366,22 +381,27 @@ code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px
     <div class="small" id="s_count"></div>
   </div>
   <div class="scroll tall with-filters"><table id="t_sessions"><thead><tr>
-    <th data-s="start">Started</th><th data-s="title">What it was</th><th data-s="agent">Harness</th>
+    <th data-s="start">Started</th><th data-s="title">What it was</th><th data-s="agent">Tool</th>
     <th class="nosort">Models</th><th data-s="calls">Calls</th><th data-s="tokens">Tokens</th>
     <th data-s="cost_per_call">Per call</th><th data-s="cost">Cost</th>
     <th data-s="owner" class="col-owner hidden">Owner</th>
     <th data-s="client" class="col-client hidden">Client</th><th class="nosort">Findings</th>
   </tr></thead><tbody></tbody><tfoot></tfoot></table></div>
+  </div>
 </section>
 
 <section id="tools" class="hidden">
+  <div class="pane t-chart">
   <h2>Tools and connectors</h2>
   <p class="lede">Which connectors, plugins and skills your sessions actually call, over the whole window. Tool traffic is not charged separately; this is here to show what is earning its place in the context and what is dead weight.</p>
   <p class="small" id="tools_builtin" style="display:none;margin:-8px 0 14px"></p>
   <div class="chartbox" style="margin-bottom:18px;height:320px"><canvas id="ch_tools"></canvas></div>
+  </div>
+  <div class="pane">
   <div class="scroll"><table id="t_tools"><thead><tr>
     <th class="nosort">Connector, plugin or skill</th><th>Calls</th><th>Sessions</th><th class="nosort">Share of calls</th>
   </tr></thead><tbody></tbody></table></div>
+  </div>
 </section>
 
 <section id="about" class="hidden">
@@ -1149,7 +1169,7 @@ function renderSessions(){
     if(f.long && !s.long) return false;
     if(f.owner && s.owner !== f.owner) return false;
     if(f.client && s.client !== f.client) return false;
-    if(f.q && s.title.toLowerCase().indexOf(f.q.toLowerCase()) === -1) return false;
+    if(f.q && [s.title, s.project, AL[s.agent]||s.agent].join('\n').toLowerCase().indexOf(f.q.toLowerCase()) === -1) return false;
     return true;
   });
   var key = UI.sort, dir = UI.dir;
@@ -1176,7 +1196,7 @@ function renderSessions(){
     if(s.long) tr.className = 'flag';
     var noPrice = !(s.cost||0) && (s.unpriced_tokens||0) > 0;
     tr.innerHTML = '<td title="UTC '+esc(s.start.slice(0,16).replace('T',' '))+'">'+esc(localStamp(s.start))+'</td>'
-      + '<td data-full="'+esc(s.title)+'">'+esc(s.title)+'</td>'
+      + '<td data-full="'+esc((s.project ? s.project+': ' : '')+s.title)+'">'+(s.project ? '<span class="small">'+esc(s.project)+'</span> ' : '')+esc(s.title)+'</td>'
       + '<td title="Surface: '+esc(SL[s.surface]||s.surface)+(s.owner ? ' / Owner: '+esc(s.owner) : '')+(s.client ? ' / Client: '+esc(s.client) : '')+'">'+esc(AL[s.agent]||s.agent||'Unknown')+'</td>'
       + '<td title="'+esc(mkeys.join(', '))+'">'+models+'</td>'
       + '<td title="'+n(s.calls)+'">'+n(s.calls)+(s.long?' <span class="pill sun">'+t('long_pill')+'</span>':'')+'</td>'
