@@ -1,5 +1,5 @@
 // znd is one program for Windows and Mac that answers a Foreman spec gate,
-// later runs git recipes, updates mods and writes audit lines. It makes no
+// later runs git recipes and writes audit lines. It makes no
 // network call and starts no shell, with one exception: `znd browser` talks to
 // 127.0.0.1 only (the headless Chrome it starts), and `znd browser mcp` can
 // fetch the fixed npm package chrome-devtools-mcp once. Every acting command
@@ -161,7 +161,6 @@ const usage = "usage: znd answer <gate-wait-id> approve|send-back (--dry-run | -
 	"       an acting command takes --seen <hash>, the hash of its dry run, and refuses a changed plan\n" +
 	"       git land and run start|quick answer at once with a number; a worker does the work\n" +
 	"       znd act status <number> --json   (read command)\n" +
-	"       znd update-mods --from <folder> --to <mod folder> (--dry-run | --yes)\n" +
 	"       znd audit --control <name> --target <text> --exit <code>\n" +
 	"       znd waits [--json] [-foreman <dir>] [-config <file>] [-snapshot <file>]   (read command)\n" +
 	"       znd live [--json] [-config <file>]   (read command)\n" +
@@ -207,8 +206,6 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 			return runGitList(args[2:], stdout, stderr, d)
 		}
 		return runGit(args[1:], stdout, stderr, d)
-	case "update-mods":
-		return runUpdateMods(args[1:], stdout, stderr, d)
 	case "audit":
 		return runAudit(args[1:], stdout, stderr, d)
 	case "waits":

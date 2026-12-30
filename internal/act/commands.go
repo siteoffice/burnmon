@@ -22,7 +22,6 @@ type Command struct {
 //   - meter write runs at every status line and asks nobody.
 //   - audit only writes a line for a caller that ran something itself.
 //   - browser serve and browser mcp are started by the browser itself; serve keeps its own start line.
-//   - update-mods goes away.
 var Commands = []Command{
 	{"answer", Hard},
 	{"git save", Normal},

@@ -203,7 +203,7 @@ func TestGitFlagValues(t *testing.T) {
 	if got := strings.Join(r.runner.runs[0][1:], "|"); got != "add|--|a b.txt|c.go" {
 		t.Errorf("add argv %s", got)
 	}
-	if got := strings.Join(r.runner.runs[1][1:], "|"); got != "commit|-m|fix it|-m|why|-m|Co-Authored-By: A B <a@b.c>" {
+	if got := strings.Join(r.runner.runs[1][1:], "|"); got != "commit|-m|fix it|-m|why|-m|Co-Authored-By: A B <a@b.c>|--|a b.txt|c.go" {
 		t.Errorf("commit argv %s", got)
 	}
 }

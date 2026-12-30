@@ -92,6 +92,10 @@ func saveLines(target string, r Request, git func(...string) []string) ([]string
 		case ".", "*", "-A", "--all":
 			return nil, nil, refuse("--files names %s: list each file", f)
 		}
+		// git reads such a name as a pattern, which can name the whole tree.
+		if strings.HasPrefix(f, ":") {
+			return nil, nil, refuse("--files must not start with a colon: %s", f)
+		}
 		if strings.HasPrefix(f, "/") || strings.HasPrefix(f, "~/") || winAbsRe.MatchString(f) {
 			return nil, nil, refuse("--files must be relative to the cwd: %s", f)
 		}
@@ -125,6 +129,10 @@ func saveLines(target string, r Request, git func(...string) []string) ([]string
 		commit += " -m " + q("Co-Authored-By: "+r.CoAuthor)
 		cargv = append(cargv, "-m", "Co-Authored-By: "+r.CoAuthor)
 	}
+	// The files stand behind the commit too: without them it takes all that is
+	// staged, also what another session staged. The add stays for a new file.
+	commit += " -- " + strings.Join(qfiles, " ")
+	cargv = append(append(cargv, "--"), r.Files...)
 	body := []string{"git add -- " + strings.Join(qfiles, " "), commit, "git status --short"}
 	argv := [][]string{git(append([]string{"add", "--"}, r.Files...)...), cargv, git("status", "--short")}
 	return body, argv, nil

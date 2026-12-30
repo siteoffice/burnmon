@@ -33,7 +33,6 @@ Windows, there is no worker and the command runs in the call itself.
 
     znd answer <gate-wait-id> approve|send-back (--dry-run | --yes --seen <hash>)
     znd git save|share|land|tag|sync --cwd <repo> [recipe flags] (--dry-run | --yes [--seen <hash>])
-    znd update-mods --from <folder> --to <mod folder> (--dry-run | --yes)
     znd act status <number> --json
     znd audit --control <name> --target <text> --exit <code>
     znd waits [--json] [-foreman <dir>] [-config <file>] [-snapshot <file>]
@@ -58,10 +57,8 @@ Windows, there is no worker and the command runs in the call itself.
 - `git`: the five recipes of snip.py v0.7.0. Flags: `--message`, `--body`, `--co-author`, `--files <f>...`,
   `--tag`, `--subject`, `--expect`, `--runs-in`, `--needs`. The dry run adds `# runs N of M:` lines with the
   exact argv that `--yes` runs (for `land`, the resolved python path, not `py -3`).
-- `update-mods`: `--from` is a local folder holding `herdr-app\mods.json` (mod names and a SHA-256 per
-  file) and one folder per mod. `--to` is the mod folder of the app. A file you edited moves to
-  `znd-kept\<UTC stamp>\<mod>\`, the old folder to `znd-old\<UTC stamp>\<mod>\`, both next to `--to`.
-  Nothing is deleted. Hashes installed last time: `znd-installed.json`.
+- `git save`: the commit takes the files of `--files` only; what else is staged stays staged. A name that
+  starts with a colon is refused. git takes no such commit while a merge is being finished.
 - `audit`: control name `[a-z_]{1,32}`, target cut to 200 characters. It runs nothing: no dry run.
 - `settings`: `show` reads only (exit 5 on a `znd.json` that is not JSON). `set` changes one key
   of the `znd.json` znd reads, keeps the rest, and keeps the old file as `znd.json.prev`.

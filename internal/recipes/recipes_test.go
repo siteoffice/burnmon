@@ -124,7 +124,7 @@ func TestRecipesGolden(t *testing.T) {
 		{"tag win", Request{Recipe: "tag", OS: "win", Cwd: `C:\w\r`, Tag: "v1.0", Message: "it's v1"},
 			block("win", `C:\w\r`, "tag", "git tag -a 'v1.0' -m 'it''s v1'\ngit push origin 'v1.0'\ngit ls-remote --tags origin 'v1.0'\n", "git ls-remote prints one line ending in refs/tags/v1.0")},
 		{"save mac", Request{Recipe: "save", OS: "mac", Cwd: "/w/r", Files: []string{"a b.txt", "c.go"}, Message: "fix it", Body: "why", CoAuthor: "A B <a@b.c>"},
-			block("mac", "/w/r", "save", "git add -- 'a b.txt' 'c.go'\ngit commit -m 'fix it' -m 'why' -m 'Co-Authored-By: A B <a@b.c>'\ngit status --short\n", DefaultExpect["save"])},
+			block("mac", "/w/r", "save", "git add -- 'a b.txt' 'c.go'\ngit commit -m 'fix it' -m 'why' -m 'Co-Authored-By: A B <a@b.c>' -- 'a b.txt' 'c.go'\ngit status --short\n", DefaultExpect["save"])},
 		{"land win", Request{Recipe: "land", OS: "win", Cwd: `C:\w\r`, Engine: `C:\g\git_flow.py`, Subject: "ship"},
 			block("win", `C:\w\r`, "land", "py -3 'C:\\g\\git_flow.py' land --apply --repo 'C:\\w\\r' --subject 'ship'\n", DefaultExpect["land"])},
 		{"land mac home", Request{Recipe: "land", OS: "mac", Cwd: "~/r", Engine: "/g/git_flow.py"},

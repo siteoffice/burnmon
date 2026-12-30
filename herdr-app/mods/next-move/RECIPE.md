@@ -128,7 +128,7 @@ needs `herdr-app\catalog.json`. The banner, Waits and Views are the panels of th
 | `znd waits --json`, stdout | `znd` | 8 MiB output (DOCUMENTED) |
 | `herdr-app\catalog.json` | the ZND program, on install | 1 MiB |
 | `herdr-app\tokens\znd.json` | the ZND program, on install | 1 MiB |
-| `mod.json` of each catalog view under the app home mods folder | Herdr and `znd update-mods` | 1 MiB |
+| `mod.json` of each catalog view under the app home mods folder | Herdr | 1 MiB |
 
 Host calls:
 - read a text file;
