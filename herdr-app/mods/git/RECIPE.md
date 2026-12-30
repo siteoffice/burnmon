@@ -57,6 +57,8 @@ live, because the ZND program checks the repo itself.
 - **Buttons.** Every button works the same way. The mod runs `znd git <recipe> --cwd <repo path>` with
   the flags below and `--dry-run`. It puts stdout, the snippet, in the strip. Confirm runs the same
   argv with `--yes` in place of `--dry-run`. Cancel runs nothing. The ZND program writes the audit lines.
+- **Confirm what you saw.** The dry run ends with `# plan <hash>`. The strip does not show that line. Confirm
+  adds `--seen <hash>`. `znd` refuses a plan that changed (exit 3). `land` and `tag` need `--seen`.
 
 | Button | Fits when | Flags the panel adds | Strip title |
 |---|---|---|---|
@@ -95,10 +97,11 @@ live, because the ZND program checks the repo itself.
 | 0 | "Done, check the stage line" |
 | 1 | "A step failed" and the first stderr line |
 | 2 | "znd refused the call (usage)" and the first stderr line |
+| 3 | "The plan changed, nothing ran" and the first stderr line |
 | 5 | "Refused: " and the first stderr line |
 | other | "znd stopped with exit <code>" and the first stderr line |
 
-  Codes 3 and 4 belong to `answer` and never come from `git`. The README of the ZND program fixes
+  Code 4 belongs to `answer` and never comes from `git`. The README of the ZND program fixes
   the list (fact 7), so call C5 is settled. After a result the panel forces one redraw.
 - **Audit**: `znd` writes a start line and a result line with control `git_<recipe>`. A press that
   ends at Cancel writes none. The mod writes nothing.

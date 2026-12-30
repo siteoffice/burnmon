@@ -13,7 +13,7 @@ import (
 	"burnmon/internal/recipes"
 )
 
-const gitUsage = "usage: znd git save|share|land|tag|sync --cwd <repo> [recipe flags] (--dry-run | --yes)"
+const gitUsage = "usage: znd git save|share|land|tag|sync --cwd <repo> [recipe flags] (--dry-run | --yes [--seen <hash>])"
 
 // gitStepTimeout bounds one recipe line. Land waits on a pull request merge.
 const gitStepTimeout = 10 * time.Minute
@@ -51,11 +51,18 @@ func recipeFlag(r *recipes.Request, name string) *string {
 	return nil
 }
 
-// runGit runs one snip.py recipe. --dry-run prints the block and nothing else.
+// runGit runs one snip.py recipe. --dry-run prints the block, the lines that
+// --yes runs and the hash of the plan.
 // --yes prints the block, writes the start audit line, runs the argv lines in
 // order without a shell and stops at the first one that fails. If the start
-// line cannot be written, nothing runs.
+// line cannot be written, nothing runs. land and tag need --seen, and from an
+// agent or a script also Wilco's ship verdict for the commit.
 func runGit(args []string, stdout, stderr io.Writer, d deps) int {
+	args, seen, ok := takeSeen(args)
+	if !ok {
+		fmt.Fprintln(stderr, seenNeedsValue)
+		return exitUsage
+	}
 	if len(args) == 0 {
 		fmt.Fprintln(stderr, gitUsage)
 		return exitUsage
@@ -95,21 +102,33 @@ func runGit(args []string, stdout, stderr io.Writer, d deps) int {
 		fmt.Fprintln(stderr, "refused: "+err.Error())
 		return exitUsage
 	}
+	shown := make([]string, len(plan.Argv))
+	for i, a := range plan.Argv {
+		shown[i] = strings.Join(a, " ")
+	}
+	p := act.Plan{Control: "git_" + req.Recipe, Target: plan.Dir, Command: strings.Join(shown, " ; "), Argv: plan.Argv}
+	// A land and a tag rest on a commit, which the argument lists do not show.
+	commit := ""
+	if req.Recipe == "land" || req.Recipe == "tag" {
+		branch, head, err := act.Head(plan.Dir)
+		if err != nil {
+			fmt.Fprintln(stderr, "refused: cannot read the commit of "+plan.Dir+": "+err.Error())
+			return exitRefused
+		}
+		commit, p.Facts = head, []string{branch, head}
+	}
 	fmt.Fprint(stdout, plan.Block)
 	if dry {
 		// The block copies snip.py; --yes runs the resolved paths below, so show them.
 		for i, a := range plan.Argv {
 			fmt.Fprintf(stdout, "# runs %d of %d: %s\n", i+1, len(plan.Argv), showArgs(a))
 		}
+		fmt.Fprintln(stdout, "# plan "+p.Hash())
 		return exitOK
 	}
 
-	shown := make([]string, len(plan.Argv))
-	for i, a := range plan.Argv {
-		shown[i] = strings.Join(a, " ")
-	}
-	p := act.Plan{Control: "git_" + req.Recipe, Target: plan.Dir, Command: strings.Join(shown, " ; "), Argv: plan.Argv}
 	res, err := act.Do(d.logTo(auditEnv{Path: env.AuditPath, Now: env.Now}), act.Action{Name: "git " + req.Recipe, Plan: p, Yes: true,
+		Seen: seen, Commit: commit,
 		Run: func(context.Context) act.Result {
 			for i, argv := range plan.Argv {
 				fmt.Fprintf(stdout, "step %d of %d: %s\n", i+1, len(plan.Argv), showArgs(argv))

@@ -11,8 +11,14 @@ import (
 // runAnswer answers a spec gate through internal\act and internal\controls. It
 // offers Approve and SendBack only. --yes calls Preview then Run in this one
 // process, so the preview token never leaves it. Run keeps its fresh gate check
-// and writes its start line before it runs anything.
+// and writes its start line before it runs anything. --yes needs --seen, the
+// hash the dry run printed, and an agent is refused.
 func runAnswer(args []string, stdout, stderr io.Writer, d deps) int {
+	args, seen, ok := takeSeen(args)
+	if !ok {
+		fmt.Fprintln(stderr, seenNeedsValue)
+		return exitUsage
+	}
 	pos, dry, yes, bad := splitFlags(args)
 	if bad != "" {
 		fmt.Fprintf(stderr, "unknown flag %s\n%s\n", bad, usage)
@@ -37,13 +43,12 @@ func runAnswer(args []string, stdout, stderr io.Writer, d deps) int {
 	}
 	svc := newService(d, z)
 	log := act.Log{Path: svc.Env.AuditPath, Now: svc.Env.Now, Caller: svc.Env.Caller}
-	res, err := act.Gate(log, svc, act.GateRequest{Control: control, Target: pos[0], Yes: yes, Wait: d.wait, Show: stdout})
+	res, err := act.Gate(log, svc, act.GateRequest{Control: control, Target: pos[0], Yes: yes, Seen: seen, Wait: d.wait, Show: stdout})
 	switch {
 	case dry && errors.Is(err, act.ErrNotConfirmed):
 		return exitOK
 	case err != nil:
-		fmt.Fprintln(stderr, "refused: "+err.Error())
-		return exitRefused
+		return actExit(stderr, "nothing runs", err)
 	}
 	switch {
 	case res.ExitCode == gateExitChanged:

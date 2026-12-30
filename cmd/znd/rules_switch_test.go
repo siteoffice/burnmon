@@ -131,10 +131,10 @@ func callRulesSwitch(d deps, args ...string) (int, string, string) { return runR
 func TestRulesDisableDryRunWritesNothing(t *testing.T) {
 	r := newRuleRig(t, ruleSwitchSettings)
 	code, out, errs := callRulesSwitch(r.d, "disable", "land", "--dry-run")
-	if code != exitOK || errs != "" {
+	if code != exitOK || !onlyPlanLine(errs) {
 		t.Fatalf("exit %d, stderr %q", code, errs)
 	}
-	for _, want := range []string{"# runs in: znd", "settings.json", rules.DisabledFile, "PreToolUse", "land_apply_ask.ps1"} {
+	for _, want := range []string{"# runs in: znd","settings.json", rules.DisabledFile, "PreToolUse", "land_apply_ask.ps1"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the snippet lacks %q:\n%s", want, out)
 		}
@@ -422,7 +422,7 @@ func TestRulesDisableDryRunNamesEveryCommandOfAGroupWithTwoHooks(t *testing.T) {
 	two := `{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"pwsh -File C:/x/land_apply_ask.ps1"},{"type":"command","command":"pwsh -File C:/x/second_hook.ps1"}]}]}}`
 	r := newRuleRig(t, two)
 	code, out, errs := callRulesSwitch(r.d, "disable", "land", "--dry-run")
-	if code != exitOK || errs != "" {
+	if code != exitOK || !onlyPlanLine(errs) {
 		t.Fatalf("exit %d, stderr %q", code, errs)
 	}
 	for _, want := range []string{"land_apply_ask.ps1", "second_hook.ps1"} {

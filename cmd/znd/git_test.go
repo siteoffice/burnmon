@@ -140,7 +140,9 @@ func TestGitNoShell(t *testing.T) {
 	if code, _, errs := r.run("save", "--cwd", r.cwd, "--files", "a.txt", "--message", "msg", "--yes"); code != exitOK {
 		t.Fatalf("exit %d: %s", code, errs)
 	}
-	if code, _, errs := r.run("land", "--cwd", r.cwd, "--yes"); code != exitOK {
+	r.fakeRepo(commitNow)
+	r.d.caller = func() string { return "terminal" }
+	if code, _, errs := r.run("land", "--cwd", r.cwd, "--yes", "--seen", r.seen("land", "--cwd", r.cwd)); code != exitOK {
 		t.Fatalf("land exit %d: %s", code, errs)
 	}
 	for _, argv := range r.runner.runs {

@@ -43,6 +43,7 @@
     "0": "Done, check the stage line",
     "1": "A step failed",
     "2": "znd refused the call (usage)",
+    "3": "The plan changed, nothing ran",
     "5": "Refused: ",
     "other": "znd stopped with exit {code}"
   },

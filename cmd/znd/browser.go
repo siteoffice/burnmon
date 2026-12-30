@@ -123,7 +123,12 @@ func runBrowser(args []string, stdout, stderr io.Writer, d deps) int {
 	if sub == "preview" || sub == "preview-stop" {
 		return runPreview(sub, rest, stdout, stderr, d)
 	}
-	// start and stop: exactly one of --dry-run and --yes, nothing else.
+	// start and stop: exactly one of --dry-run and --yes, and --seen with --yes.
+	rest, hash, ok := takeSeen(rest)
+	if !ok {
+		fmt.Fprintln(stderr, seenNeedsValue)
+		return exitUsage
+	}
 	var dry, yes bool
 	for _, a := range rest {
 		switch a {
@@ -148,9 +153,10 @@ func runBrowser(args []string, stdout, stderr io.Writer, d deps) int {
 			return browserExit(err)
 		}
 		fmt.Fprintln(stdout, text)
+		showPlan(stderr, browserPlan(sub, "", nil))
 		return exitOK
 	}
-	return browserAct(stderr, d, sub, "", nil, func() error {
+	return browserAct(stderr, d, browserPlan(sub, "", nil), sub, hash, func() error {
 		if sub == "stop" {
 			if err := svc.Stop(); err != nil {
 				return err
@@ -171,7 +177,14 @@ func runBrowser(args []string, stdout, stderr io.Writer, d deps) int {
 // --seen, the hash the dry run printed. A changed launch.json gives exit 3 and starts nothing.
 func runPreview(sub string, rest []string, stdout, stderr io.Writer, d deps) int {
 	var dry, yes bool
-	var folder, config, url, seen string
+	var folder, config, url, seen, hash string
+	if sub == "preview-stop" {
+		var ok bool
+		if rest, hash, ok = takeSeen(rest); !ok {
+			fmt.Fprintln(stderr, seenNeedsValue)
+			return exitUsage
+		}
+	}
 	for i := 0; i < len(rest); i++ {
 		a := rest[i]
 		val := func(into *string) bool {
@@ -226,6 +239,7 @@ parsed:
 	if dry {
 		if sub == "preview-stop" {
 			fmt.Fprintf(stdout, "would end the dev server and close the page of %s\n", folder)
+			showPlan(stderr, browserPlan(sub, folder, []string{folder, "", "", ""}))
 			return exitOK
 		}
 		plan, err := svc.PreviewPlan(req)
@@ -242,7 +256,7 @@ parsed:
 		return exitOK
 	}
 	// The seen hash of a preview is checked by internal\browser, against the launch file it reads.
-	return browserAct(stderr, d, sub, folder, []string{folder, config, url, seen}, func() error {
+	return browserAct(stderr, d, browserPlan(sub, folder, []string{folder, config, url, seen}), sub, hash, func() error {
 		if sub == "preview-stop" {
 			if err := svc.PreviewStop(folder); err != nil {
 				return err
@@ -271,12 +285,16 @@ func browserExit(err error) int {
 	return exitFailed
 }
 
+// browserPlan is the plan of one acting browser command.
+func browserPlan(sub, target string, args []string) act.Plan {
+	return act.Plan{Control: "browser." + sub, Target: target, Command: "znd browser " + sub + " --yes", Argv: [][]string{args}}
+}
+
 // browserAct runs one confirmed act through internal\act. The log holds the
 // control, the worktree for a preview and the exit code.
-func browserAct(stderr io.Writer, d deps, sub, target string, args []string, do func() error) int {
-	p := act.Plan{Control: "browser." + sub, Target: target, Command: "znd browser " + sub + " --yes", Argv: [][]string{args}}
+func browserAct(stderr io.Writer, d deps, p act.Plan, sub, seen string, do func() error) int {
 	code := exitOK
-	_, err := act.Do(d.logTo(d.auditTo()), act.Action{Name: "browser " + sub, Plan: p, Yes: true,
+	_, err := act.Do(d.logTo(d.auditTo()), act.Action{Name: "browser " + sub, Plan: p, Yes: true, Seen: seen,
 		Run: func(context.Context) act.Result {
 			err := do()
 			if err == nil {

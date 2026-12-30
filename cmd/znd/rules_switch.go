@@ -37,6 +37,11 @@ type ruleMove struct {
 // --yes writes the audit line, keeps the file as settings.json.prev and writes the change. A rule that
 // Herdr may not switch (a plugin or project guard, no guard, a Groundwork rule) is refused with exit 2.
 func runRulesSwitch(verb string, args []string, stdout, stderr io.Writer, d deps) int {
+	args, hash, ok := takeSeen(args)
+	if !ok {
+		fmt.Fprintln(stderr, seenNeedsValue)
+		return exitUsage
+	}
 	id, dry, yes := "", false, false
 	for _, a := range args {
 		switch {
@@ -165,13 +170,14 @@ func runRulesSwitch(verb string, args []string, stdout, stderr io.Writer, d deps
 	for _, m := range moves {
 		fmt.Fprintf(stdout, "# %s entry %d: %s\n", m.event, m.index, groupCommands(m.group))
 	}
+	p := act.Plan{Control: "rules_" + verb, Target: file, Command: "rules " + verb + " " + id,
+		Argv: [][]string{{verb, id}}, Facts: []string{sumHex(old)}}
 	if dry {
+		showPlan(stderr, p)
 		return exitOK
 	}
 
-	p := act.Plan{Control: "rules_" + verb, Target: file, Command: "rules " + verb + " " + id,
-		Argv: [][]string{{verb, id}}, Facts: []string{sumHex(old)}}
-	res, err := act.Do(d.logTo(d.auditTo()), act.Action{Name: "rules " + verb, Plan: p, Yes: true,
+	res, err := act.Do(d.logTo(d.auditTo()), act.Action{Name: "rules " + verb, Plan: p, Yes: true, Seen: hash,
 		Run: func(context.Context) act.Result {
 			if err := applyRuleSwitch(verb, id, entry, recFile, file, seen, next); err != nil {
 				fmt.Fprintln(stderr, "refused: "+err.Error())

@@ -144,7 +144,7 @@ func TestAnswerDryRunWritesNothing(t *testing.T) {
 // answer_yes_one_process
 func TestAnswerYesOneProcess(t *testing.T) {
 	r := newAnswerRig(t)
-	code, out, errs := r.run("answer", gateID, "approve", "--yes")
+	code, out, errs := r.run("answer", gateID, "approve", "--yes", "--seen", r.seen(gateID, "approve"))
 	if code != 0 {
 		t.Fatalf("code %d out %q err %q", code, out, errs)
 	}
@@ -175,7 +175,7 @@ func TestAnswerExitCodes(t *testing.T) {
 	for code, want := range map[int]string{controls.GateExitChanged: "the gate changed or was already decided", controls.GateExitVerdict: "the verdict is not valid for this gate"} {
 		r := newAnswerRig(t)
 		r.runner.code = code
-		got, _, errs := r.run("answer", gateID, "approve", "--yes")
+		got, _, errs := r.run("answer", gateID, "approve", "--yes", "--seen", r.seen(gateID, "approve"))
 		if got != code || !strings.Contains(errs, want) {
 			t.Errorf("runner %d: exit %d err %q", code, got, errs)
 		}

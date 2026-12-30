@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 	"time"
 
 	"burnmon/internal/controls"
@@ -47,6 +48,8 @@ type Action struct {
 	Yes     bool
 	// Seen is the hash of the plan the caller looked at, "" when not given.
 	Seen    string
+	// Commit is what a land or a tag works on. Its verdict is for Plan.Target.
+	Commit  string
 	Undo    func() error  // a light command needs one
 	Timeout time.Duration // 0 sets no limit
 	Run     func(ctx context.Context) Result
@@ -54,9 +57,11 @@ type Action struct {
 
 // Log is the audit file and who is asking.
 type Log struct {
-	Path   string
-	Caller string
-	Now    func() time.Time // nil means time.Now
+	Path     string
+	Caller   string
+	Now      func() time.Time // nil means time.Now
+	Console  bool             // standard input is a console, so a person may be typing
+	Verdicts Verdicts         // nil holds no verdict
 }
 
 var (
@@ -65,14 +70,28 @@ var (
 	ErrChanged        = errors.New("the plan changed since you looked at it")
 	ErrNoLog          = errors.New("the audit line cannot be written")
 	ErrResultLine     = errors.New("the result line could not be written")
+	ErrAgent          = errors.New("an agent does not approve: this gate is Wilco's to answer")
 )
+
+// ErrNotSeen is a hard command confirmed without the hash of its plan. It is
+// what an old Herdr mod gets, so its first words say what to do.
+var ErrNotSeen error = notSeen{}
+
+type notSeen struct{}
+
+func (notSeen) Error() string {
+	return "update the mods: --yes needs --seen <hash> of the plan you looked at"
+}
+func (notSeen) Is(target error) bool { return target == ErrNotConfirmed }
 
 func confirm(w Weight, a Action) error {
 	switch {
 	case w == Light && a.Undo == nil:
 		return ErrNotConfirmed
-	case w != Light && !a.Yes, w == Hard && a.Seen == "":
+	case w != Light && !a.Yes:
 		return ErrNotConfirmed
+	case w == Hard && a.Seen == "":
+		return ErrNotSeen
 	case a.Seen != "" && a.Seen != a.Plan.Hash():
 		return ErrChanged
 	}
@@ -121,6 +140,10 @@ func Do(log Log, a Action) (Result, error) {
 			log.refuse(p.Control, p.Target, p.Command, err.Error())
 		}
 		return Result{}, err
+	}
+	if shipOnly(a.Name) && log.needsVerdict() && !log.shipped(p.Target, a.Commit) {
+		log.refuse(p.Control, p.Target, p.Command, ErrNoVerdict.Error())
+		return Result{}, ErrNoVerdict
 	}
 	f, err := log.open()
 	if err != nil {
@@ -171,21 +194,32 @@ type GateRequest struct {
 }
 
 // Gate runs a control through internal\controls, whose own checks and lines
-// stay as they are. It adds the confirm of the plan that was shown.
+// stay as they are. It adds the confirm of the plan that was shown: without
+// Yes the last line it shows is "# plan <hash>". An agent does not decide a
+// gate.
 func Gate(log Log, svc Service, r GateRequest) (controls.RunResult, error) {
 	none := controls.RunResult{ExitCode: -1}
+	decides := r.Control == controls.Approve || r.Control == controls.SendBack
+	if r.Yes && decides && strings.HasPrefix(log.Caller, agentPrefix) {
+		log.refuse(r.Control, r.Target, "answer "+r.Control, ErrAgent.Error())
+		return none, ErrAgent
+	}
 	pv, err := svc.Preview(controls.PreviewRequest{Control: r.Control, Target: r.Target})
 	if err != nil {
 		return none, err
 	}
 	fmt.Fprintln(r.Show, pv.Label)
 	fmt.Fprintln(r.Show, pv.Display)
-	if !r.Yes {
-		return none, ErrNotConfirmed
-	}
 	// The full command holds the gate token, so a gate that moved on has another hash.
 	p := Plan{Control: r.Control, Target: r.Target, Argv: [][]string{{pv.Command}}}
-	if r.Seen != "" && r.Seen != p.Hash() {
+	if !r.Yes {
+		fmt.Fprintln(r.Show, "# plan "+p.Hash())
+		return none, ErrNotConfirmed
+	}
+	if r.Seen == "" {
+		return none, ErrNotSeen
+	}
+	if r.Seen != p.Hash() {
 		log.refuse(r.Control, r.Target, pv.Display, ErrChanged.Error())
 		return none, ErrChanged
 	}

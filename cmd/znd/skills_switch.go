@@ -28,6 +28,11 @@ type skillTarget struct {
 // file as a snippet and writes nothing. --yes writes the audit line, keeps the file as settings.json.prev
 // and writes the change. Enable of a user skill removes its skillOverrides key (chosen by lane A).
 func runSkillsSwitch(verb string, args []string, stdout, stderr io.Writer, d deps) int {
+	args, hash, ok := takeSeen(args)
+	if !ok {
+		fmt.Fprintln(stderr, seenNeedsValue)
+		return exitUsage
+	}
 	name, dry, yes := "", false, false
 	for _, a := range args {
 		switch {
@@ -90,13 +95,14 @@ func runSkillsSwitch(verb string, args []string, stdout, stderr io.Writer, d dep
 			fmt.Fprintf(stdout, "# it also takes these skills with it: %s\n", strings.Join(target.others, ", "))
 		}
 	}
+	p := act.Plan{Control: "skills_" + verb, Target: file, Command: "skills " + verb + " " + name,
+		Argv: [][]string{{verb, name}}, Facts: []string{sumHex(old)}}
 	if dry {
+		showPlan(stderr, p)
 		return exitOK
 	}
 
-	p := act.Plan{Control: "skills_" + verb, Target: file, Command: "skills " + verb + " " + name,
-		Argv: [][]string{{verb, name}}, Facts: []string{sumHex(old)}}
-	res, err := act.Do(d.logTo(d.auditTo()), act.Action{Name: "skills " + verb, Plan: p, Yes: true,
+	res, err := act.Do(d.logTo(d.auditTo()), act.Action{Name: "skills " + verb, Plan: p, Yes: true, Seen: hash,
 		Run: func(context.Context) act.Result {
 			if err := fsutil.UpdateFile(file, fsutil.Options{}, change); err != nil {
 				fmt.Fprintln(stderr, "refused: "+err.Error())

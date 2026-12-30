@@ -209,6 +209,11 @@ func runMeterInstall(install bool, args []string, stdout, stderr io.Writer, env 
 	if install {
 		verb = "install"
 	}
+	args, hash, ok := takeSeen(args)
+	if !ok {
+		fmt.Fprintln(stderr, seenNeedsValue)
+		return exitUsage
+	}
 	var rest []string
 	claudeFile := env.ClaudeSettings
 	for i := 0; i < len(args); i++ {
@@ -305,17 +310,18 @@ func runMeterInstall(install bool, args []string, stdout, stderr io.Writer, env 
 	if note != "" {
 		fmt.Fprintln(stdout, note)
 	}
-	if dry {
-		return exitOK
-	}
-
 	// The planned bytes of every file are the plan.
 	var facts []string
 	for _, c := range changes {
 		facts = append(facts, c.path, string(c.next))
 	}
 	p := act.Plan{Control: "meter_" + verb, Target: claudeFile, Command: "meter " + verb, Facts: facts}
-	res, err := act.Do(d.logTo(d.auditTo()), act.Action{Name: "meter " + verb, Plan: p, Yes: true,
+	if dry {
+		showPlan(stderr, p)
+		return exitOK
+	}
+
+	res, err := act.Do(d.logTo(d.auditTo()), act.Action{Name: "meter " + verb, Plan: p, Yes: true, Seen: hash,
 		Run: func(context.Context) act.Result {
 			for _, c := range changes {
 				if err := writeSettings(c.path, c.seen, c.next); err != nil {

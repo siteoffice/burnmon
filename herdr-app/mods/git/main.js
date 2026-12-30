@@ -123,8 +123,9 @@ function tagChecks(rules, tag, message) {
 }
 
 // buildArgv: the argument list after the program name. mode is rules.mode_dry or rules.mode_yes. The
-// program is always znd (PROGRAM); nothing here starts a shell.
-function buildArgv(rules, recipe, repo, form, mode) {
+// program is always znd (PROGRAM); nothing here starts a shell. seen is the hash of the dry run that the
+// strip shows, "" when it gave none; znd refuses the run when the plan changed since.
+function buildArgv(rules, recipe, repo, form, mode, seen) {
   const argv = ["git", recipe, "--cwd", repo.path];
   if (recipe === "save") {
     argv.push("--files");
@@ -134,16 +135,18 @@ function buildArgv(rules, recipe, repo, form, mode) {
     argv.push("--tag", String(form.tag || "").trim(), "--message", String(form.message || ""));
   }
   argv.push(mode);
+  if (seen) argv.push("--seen", seen);
   return argv;
 }
 
-// exitText: the one result line of an exit code of `znd git` (codes 0, 1, 2 and 5; 3 and 4 belong to `answer`).
+// exitText: the one result line of an exit code of `znd git` (codes 0, 1, 2, 3 and 5; 4 belongs to `answer`).
 function exitText(rules, code, stderr) {
   const t = rules.exit_text;
   const line = firstLine(stderr);
   if (code === 0) return t["0"];
   if (code === 1) return t["1"] + (line ? ": " + line : "");
   if (code === 2) return t["2"] + (line ? ": " + line : "");
+  if (code === 3) return t["3"] + (line ? ": " + line : "");
   if (code === 5) return t["5"] + line;
   return fill(t.other, { code: code }) + (line ? ": " + line : "");
 }
@@ -156,7 +159,7 @@ function stripPick(rules, repo, recipe, keep) {
   const prev = keep && keep.repoId === repo.id && keep.recipe === recipe ? keep : null;
   return {
     repoId: repo.id, recipe: recipe, phase: form ? "form" : "dry", armed: false,
-    snippet: "", expect: "", err: "", result: "",
+    snippet: "", expect: "", err: "", result: "", seen: "",
     message: prev ? prev.message : "", tag: prev ? prev.tag : "", checked: prev ? prev.checked : {},
   };
 }
@@ -175,6 +178,7 @@ function stripEdit(s, patch) {
     next.snippet = "";
     next.expect = "";
     next.err = "";
+    next.seen = "";
     next.armed = false;
   }
   return next;
@@ -187,8 +191,9 @@ function stripOnDry(rules, s, res) {
   if (res.code === 0) {
     const lines = String(res.stdout || "").split("\n").map((l) => l.replace(/\s+$/, ""));
     const expect = lines.filter((l) => l.indexOf("# expect: ") === 0).map((l) => l.slice(10))[0] || "";
-    const snippet = lines.filter((l) => l.trim() !== "" && l.indexOf("# expect: ") !== 0).join("\n");
-    return stripCopy(s, { phase: "ready", snippet: snippet, expect: expect, err: "" });
+    const seen = lines.filter((l) => l.indexOf("# plan ") === 0).map((l) => l.slice(7))[0] || "";
+    const snippet = lines.filter((l) => l.trim() !== "" && l.indexOf("# expect: ") !== 0 && l.indexOf("# plan ") !== 0).join("\n");
+    return stripCopy(s, { phase: "ready", snippet: snippet, expect: expect, err: "", seen: seen });
   }
   return stripCopy(s, { phase: "refused", err: exitText(rules, res.code, res.stderr) });
 }
@@ -1015,7 +1020,7 @@ export default class Git extends View {
     const s = this.strip;
     const repo = this.repoById(s.repoId);
     if (!repo) return;
-    const argv = buildArgv(this.rules, s.recipe, repo, this.formOf(), this.rules.mode_yes);
+    const argv = buildArgv(this.rules, s.recipe, repo, this.formOf(), this.rules.mode_yes, s.seen);
     cx.spawn(async (cx2) => {
       const res = await znd(this.rules, argv);
       const r = res.rejected ? { code: -1, stderr: rejectedText(this.rules, res.stderr) } : res;

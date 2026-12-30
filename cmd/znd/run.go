@@ -156,7 +156,16 @@ func runZnd(args []string, stdout, stderr io.Writer, d deps) int {
 		return exitUsage
 	}
 	sub := args[0]
-	f, bad := parseRunFlags(args[1:])
+	rest, hash, ok := takeSeen(args[1:])
+	if !ok {
+		fmt.Fprintln(stderr, seenNeedsValue)
+		return exitUsage
+	}
+	if sub == "list" && hash != "" {
+		fmt.Fprintln(stderr, "znd run list is a read command: it takes no --seen")
+		return exitUsage
+	}
+	f, bad := parseRunFlags(rest)
 	if bad != "" {
 		fmt.Fprintf(stderr, "%s\n%s\n", bad, runUsage)
 		return exitUsage
@@ -230,8 +239,12 @@ func runZnd(args []string, stdout, stderr io.Writer, d deps) int {
 	var out, errs string
 	var err error
 	call := func(ctx context.Context) { code, out, errs, err = env.Exec(ctx, argv) }
+	// The plan is what --yes runs, also in a dry run, so both have one hash.
+	confirmed := f
+	confirmed.dry = false
+	p := runActPlan(sub, f, runArgv(env, sub, confirmed))
 	if f.yes {
-		res, aerr := runAct(d, sub, f, argv, func(ctx context.Context) act.Result {
+		res, aerr := runAct(d, sub, p, hash, func(ctx context.Context) act.Result {
 			call(ctx)
 			if err != nil {
 				return act.Result{ExitCode: -1, Refused: "Foreman could not be run: " + err.Error()}
@@ -264,6 +277,9 @@ func runZnd(args []string, stdout, stderr io.Writer, d deps) int {
 		fmt.Fprint(stdout, out)
 		if !strings.HasSuffix(out, "\n") {
 			fmt.Fprintln(stdout)
+		}
+		if f.dry {
+			showPlan(stderr, p)
 		}
 		return exitOK
 	case code == 1 || code == 4:
@@ -315,15 +331,19 @@ func runSpecOf(sub string, code int, out string) string {
 	return cutTarget(res.Spec)
 }
 
-// runAct runs a confirmed start or quick through internal\act. The log holds
-// the control, the spec path or project and the text length, never the text.
-func runAct(d deps, sub string, f runFlags, argv []string, run func(context.Context) act.Result) (act.Result, error) {
+// runActPlan is the plan of a start or a quick. The log holds the control, the
+// spec path or project and the text length, never the text.
+func runActPlan(sub string, f runFlags, argv []string) act.Plan {
 	target, command := f.spec, "znd run start --yes"
 	if sub == "quick" {
 		target, command = f.project, fmt.Sprintf("znd run quick --yes, text length %d", utf8.RuneCountInString(f.text))
 	}
-	p := act.Plan{Control: "run." + sub, Target: cutTarget(target), Command: command, Argv: [][]string{argv}}
-	return act.Do(d.logTo(d.auditTo()), act.Action{Name: "run " + sub, Plan: p, Yes: true, Timeout: runTimeout, Run: run})
+	return act.Plan{Control: "run." + sub, Target: cutTarget(target), Command: command, Argv: [][]string{argv}}
+}
+
+// runAct runs a confirmed start or quick through internal\act.
+func runAct(d deps, sub string, p act.Plan, seen string, run func(context.Context) act.Result) (act.Result, error) {
+	return act.Do(d.logTo(d.auditTo()), act.Action{Name: "run " + sub, Plan: p, Yes: true, Seen: seen, Timeout: runTimeout, Run: run})
 }
 
 // execCapture runs argv with no shell and returns the exit code and up to 1 MiB of each stream.

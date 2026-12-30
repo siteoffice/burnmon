@@ -1,6 +1,7 @@
 package act
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -132,6 +133,10 @@ func viaDo(t *testing.T, name string, c theCase) (Log, outcome) {
 			}
 			return Result{}
 		}}
+	// A hard command is confirmed with the hash of its plan.
+	if w, _ := weightOf(name); w == Hard && c.yes && c.seen == "" {
+		a.Seen = a.Plan.Hash()
+	}
 	_, o.err = Do(log, a)
 	return log, o
 }
@@ -183,9 +188,30 @@ func viaGate(t *testing.T, c theCase) (Log, outcome) {
 		Runner:              gateRunner{ran: &o.ran, fail: c.fail, hang: c.hang},
 		GateWithoutSnapshot: controls.GateForemanRead,
 	})
-	_, o.err = Gate(log, svc, GateRequest{Control: controls.Approve, Target: "gate:f1:spec", Yes: c.yes, Seen: c.seen,
-		Wait: wait, Show: io.Discard})
+	r := GateRequest{Control: controls.Approve, Target: "gate:f1:spec", Wait: wait}
+	// The dry run ends with the hash that the confirm needs.
+	var shown bytes.Buffer
+	r.Show = &shown
+	if _, err := Gate(log, svc, r); !errors.Is(err, ErrNotConfirmed) {
+		t.Fatalf("dry run: %v", err)
+	}
+	hash := planLine(shown.String())
+	r.Yes, r.Seen, r.Show = c.yes, c.seen, io.Discard
+	if c.yes && c.seen == "" {
+		r.Seen = hash
+	}
+	_, o.err = Gate(log, svc, r)
 	return log, o
+}
+
+// planLine is the hash of the last line "# plan <hash>", "" without one.
+func planLine(out string) string {
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	h, ok := strings.CutPrefix(lines[len(lines)-1], "# plan ")
+	if !ok {
+		return ""
+	}
+	return h
 }
 
 func TestEveryActingCommand(t *testing.T) {

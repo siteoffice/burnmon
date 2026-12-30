@@ -74,6 +74,10 @@ type deps struct {
 	stdin io.Reader
 	// caller says who started this command; nil means it is not known.
 	caller func() string
+	// console says that standard input is a console; nil means it is not.
+	console func() bool
+	// verdicts holds Wilco's ship verdicts; nil means there is none.
+	verdicts act.Verdicts
 }
 
 func realDeps() deps {
@@ -83,8 +87,9 @@ func realDeps() deps {
 		exeDir = filepath.Dir(exe)
 	}
 	return deps{
-		wait:   time.Sleep,
-		caller: act.Caller,
+		wait:    time.Sleep,
+		caller:  act.Caller,
+		console: stdinIsConsole,
 		audit: func() auditEnv {
 			storePath, _ := store.DefaultPath()
 			return auditEnv{Path: controls.AuditPath(storePath), Now: time.Now}
@@ -132,8 +137,9 @@ func realDeps() deps {
 
 func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr, realDeps())) }
 
-const usage = "usage: znd answer <gate-wait-id> approve|send-back (--dry-run | --yes)\n" +
-	"       znd git save|share|land|tag|sync --cwd <repo> [recipe flags] (--dry-run | --yes)\n" +
+const usage = "usage: znd answer <gate-wait-id> approve|send-back (--dry-run | --yes --seen <hash>)\n" +
+	"       znd git save|share|land|tag|sync --cwd <repo> [recipe flags] (--dry-run | --yes [--seen <hash>]; land and tag need it)\n" +
+	"       an acting command takes --seen <hash>, the hash of its dry run, and refuses a changed plan\n" +
 	"       znd update-mods --from <folder> --to <mod folder> (--dry-run | --yes)\n" +
 	"       znd audit --control <name> --target <text> --exit <code>\n" +
 	"       znd waits [--json] [-foreman <dir>] [-config <file>] [-snapshot <file>]   (read command)\n" +

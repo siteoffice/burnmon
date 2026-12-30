@@ -83,6 +83,11 @@ func settingsShowRefusal(err error) string {
 // (next to the exe wins). The audit start line is written before any file is
 // touched, so no start line means no write.
 func runSettingsSet(args []string, stdout, stderr io.Writer, env settingsEnv, d deps) int {
+	args, hash, ok := takeSeen(args)
+	if !ok {
+		fmt.Fprintln(stderr, seenNeedsValue)
+		return exitUsage
+	}
 	pos, dry, yes, bad := splitFlags(args)
 	if bad != "" {
 		fmt.Fprintf(stderr, "unknown flag %s\n%s\n", bad, settingsUsage)
@@ -118,7 +123,11 @@ func runSettingsSet(args []string, stdout, stderr io.Writer, env settingsEnv, d 
 		old = e.Raw // show the value that is in the file, not the default znd falls back to
 	}
 	fmt.Fprintf(stdout, "# runs in: znd\n# file: %s\n# change: %s: %s -> %s\n# expect: znd settings show prints %s\n", file, key, old, value, value)
+	target := key + "=" + value
+	p := act.Plan{Control: "settings_set", Target: target, Command: "settings set " + key + " " + value,
+		Argv: [][]string{{key, value}}, Facts: []string{file, old}}
 	if dry {
+		showPlan(stderr, p)
 		return exitOK
 	}
 	// The change is made again on the bytes under the lock, so what another program
@@ -145,10 +154,7 @@ func runSettingsSet(args []string, stdout, stderr io.Writer, env settingsEnv, d 
 		}
 	}
 
-	target := key + "=" + value
-	p := act.Plan{Control: "settings_set", Target: target, Command: "settings set " + key + " " + value,
-		Argv: [][]string{{key, value}}, Facts: []string{file}}
-	res, err := act.Do(d.logTo(d.auditTo()), act.Action{Name: "settings set", Plan: p, Yes: true,
+	res, err := act.Do(d.logTo(d.auditTo()), act.Action{Name: "settings set", Plan: p, Yes: true, Seen: hash,
 		Run: func(context.Context) act.Result {
 			if err := fsutil.UpdateFile(file, fsutil.Options{}, change); err != nil {
 				fmt.Fprintln(stderr, "refused: "+err.Error())

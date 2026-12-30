@@ -9,10 +9,21 @@ Every acting command takes exactly one of `--dry-run` (print, change nothing) or
 (act). A button press equals `--yes`. Every act writes a start line and a result line to
 `controls-audit.ndjson` next to the BurnMon store file. No start line, nothing runs.
 
+**Confirm what you saw.** A dry run gives the hash of its plan in the line `# plan <hash>`. `answer`
+and `git` print it as the last line on stdout, the other commands on stderr. `answer`, `git land` and
+`git tag` need `--seen <hash>` next to `--yes`: without it exit 2, "update the mods". The other acting
+commands take it when it is given. A plan that changed gives exit 3, runs nothing and is logged.
+(`browser preview` has its own `--seen`, the hash in its plan JSON.)
+
+**Who may approve.** `answer` refuses an agent (exit 5, logged). `git land` and `git tag` from an agent,
+or from a script (caller not known and no console on standard input), need Wilco's ship verdict for
+exactly that commit. No record of verdicts exists yet, so they are refused. A press in a window, in
+Herdr or in a terminal is the verdict.
+
 ## Commands
 
-    znd answer <gate-wait-id> approve|send-back (--dry-run | --yes)
-    znd git save|share|land|tag|sync --cwd <repo> [recipe flags] (--dry-run | --yes)
+    znd answer <gate-wait-id> approve|send-back (--dry-run | --yes --seen <hash>)
+    znd git save|share|land|tag|sync --cwd <repo> [recipe flags] (--dry-run | --yes [--seen <hash>])
     znd update-mods --from <folder> --to <mod folder> (--dry-run | --yes)
     znd audit --control <name> --target <text> --exit <code>
     znd waits [--json] [-foreman <dir>] [-config <file>] [-snapshot <file>]
@@ -74,7 +85,7 @@ Every acting command takes exactly one of `--dry-run` (print, change nothing) or
 | 0 | done, or the dry run printed |
 | 1 | a step failed (git line, update step, audit write) |
 | 2 | usage error, bad `znd.json`, or a recipe that refuses its input |
-| 3 | `answer`: the gate changed or was already decided |
+| 3 | the plan changed since its dry run; `answer`: the gate changed or was already decided |
 | 4 | `answer`: the verdict is not valid. `settings set`: the value is not allowed |
 | 5 | refused: a precondition is not met, with the reason on stderr |
 

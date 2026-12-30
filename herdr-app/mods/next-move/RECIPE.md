@@ -98,7 +98,7 @@ Answer buttons show only on rows whose `id` has the form `gate:<flow id>:spec` (
 - **Approve.** The mod runs `znd answer <id> approve --dry-run`. Stdout goes in the confirm strip.
   The strip title reads "Record approve on <title>? This is a spec gate verdict."
 - **Send back.** The same with `send-back`. The title reads "Record send back on <title>?".
-- **Confirm** runs the same command with `--yes` instead of `--dry-run`. The strip then shows one result line from the exit code:
+- **Confirm** runs the same command with `--yes` instead of `--dry-run`, and with `--seen <hash>`. The hash is the last line of the dry run, `# plan <hash>`, which the strip does not show. The strip then shows one result line from the exit code:
   - 0: "Recorded".
   - 1: "znd failed: " and the first stderr line.
   - 2: "znd refused the call (usage or znd.json)".

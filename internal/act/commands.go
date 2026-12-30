@@ -16,7 +16,7 @@ type Command struct {
 }
 
 // Commands is every command that changes something through this package.
-// answer, git land and git tag become Hard together with their --seen flag.
+// answer, git land and git tag are Hard: their --yes needs --seen.
 //
 // Left outside on purpose:
 //   - meter write runs at every status line and asks nobody.
@@ -24,11 +24,11 @@ type Command struct {
 //   - browser serve and browser mcp are started by the browser itself; serve keeps its own start line.
 //   - update-mods goes away.
 var Commands = []Command{
-	{"answer", Normal},
+	{"answer", Hard},
 	{"git save", Normal},
 	{"git share", Normal},
-	{"git land", Normal},
-	{"git tag", Normal},
+	{"git land", Hard},
+	{"git tag", Hard},
 	{"git sync", Normal},
 	{"run start", Normal},
 	{"run quick", Normal},
