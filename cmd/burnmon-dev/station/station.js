@@ -466,6 +466,8 @@
     function sx(x, y){ return view === 'top' ? cam.ox + (x + 1) * 16 * cam.s : cam.ox + (x * PA + y * PB) * cam.s; }
     function sy(x, y){ return view === 'top' ? cam.oy + (y + 1) * 16 * cam.s : cam.oy + (x * PC + y * PD) * cam.s; }
 
+    function inGlass(){ return !!(host && host.closest && host.closest('#glass')); }
+
     function fit(){
       if(view === 'top'){
         var top = 44; // room for the HUD strip above the deck
@@ -480,9 +482,13 @@
       var y0 = Math.min.apply(null, cy), y1 = Math.max.apply(null, cy);
       var worldW = x1 - x0, worldH = y1 - y0 + SLAB + 110;
       var pad = mode === 'full' ? 0.92 : 0.98;
-      cam.s = Math.min(W * pad / worldW, H * pad / worldH);
+      // In the Glass scene the counts stand over the deck, so the deck starts
+      // below them.
+      var head = inGlass() ? 46 : 0;
+      cam.s = Math.min(W * pad / worldW, (H - head) * pad / worldH);
       cam.ox = W / 2 - (x0 + x1) / 2 * cam.s;
-      cam.oy = (H - (worldH - 110) * cam.s) / 2 + 55 * cam.s - y0 * cam.s;
+      cam.oy = head + (H - head - (worldH - 110) * cam.s) / 2 + 55 * cam.s - y0 * cam.s;
+      canvas.setAttribute('data-deck', Math.round(cam.oy + (y0 - 55) * cam.s));
       cam.user = false; dirtyFloor = true;
     }
 
@@ -1729,7 +1735,24 @@
     function drawLabel(a, t, now){
       if(!a.head || a.alpha < 0.3) return;
       var compact = mode === 'panel' || cam.s < 0.33;
-      if(compact && hoverId !== a.id) return;
+      if(compact && hoverId !== a.id){
+        // In the Glass scene every session keeps a small name over its robot.
+        if(!inGlass() || a.sub) return;
+        var nm = shortProject((a.data || {}).project);
+        ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
+        var tw = ctx.measureText(nm).width + 10, tx = a.head[0] - tw / 2, ty = a.head[1] - 22;
+        for(var k = 0; k < placed.length; k++){
+          var o = placed[k];
+          if(tx < o[0] + o[2] && tx + tw > o[0] && ty < o[1] + o[3] && ty + 16 > o[1]){ ty = o[1] - 18; k = -1; }
+        }
+        placed.push([tx, ty, tw, 16]);
+        ctx.fillStyle = 'rgba(6,10,18,0.82)'; ctx.fillRect(tx, ty, tw, 16);
+        ctx.fillStyle = a.color; ctx.fillRect(tx, ty, 2, 16);
+        ctx.fillStyle = '#e6edf6'; ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillText(nm, tx + 6, ty + 1);
+        ctx.textBaseline = 'alphabetic';
+        canvas.setAttribute('data-names', placed.length);
+        return;
+      }
       var d = a.data || {};
       var line1 = shortProject(d.project) + (a.sub ? ' (sub)' : '');
       var stg = STAGES[a.stage] || STAGES.waiting;

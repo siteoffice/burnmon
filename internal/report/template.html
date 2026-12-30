@@ -174,7 +174,9 @@ code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px
 #t_sessions td:nth-child(5) .pill{margin-left:5px}
 #t_sessions td:nth-child(4) .pill{margin-right:3px;display:inline-block;max-width:6rem;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
 /* A long text of findings is cut, and whole on hover; the part without a price stands under the cost. */
-#t_sessions .cut-cell{display:inline-block;max-width:6rem;overflow:hidden;text-overflow:ellipsis;vertical-align:top}
+/* One model has the room of the column; several share a row and stay short. */
+#t_sessions td:nth-child(4) .pill:only-child{max-width:clamp(6rem,11vw,13rem)}
+#t_sessions .cut-cell{display:inline-block;max-width:clamp(6rem,11vw,13rem);overflow:hidden;text-overflow:ellipsis;vertical-align:top}
 #t_sessions .unpriced,#t_sessions tfoot td .small{display:block;white-space:normal;max-width:7rem;margin-left:auto}
 #t_sessions td.col-findings{cursor:pointer}
 #t_sessions tr.finding-row td{white-space:normal}

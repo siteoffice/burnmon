@@ -13,7 +13,7 @@ html.look-glass[data-theme="light"] #secSettings{background:#fafcff}
 html.look-glass[data-theme="light"] #secSettings .gearpanel,html.look-glass[data-theme="light"] #secSettings .gearsave{background:#fafcff}
 #glass{position:fixed;inset:0;z-index:10;display:grid;gap:16px;padding:16px 16px 4px}
 /* The settings of Glass take the size of the shared settings panel (frame.css). */
-html.look-glass #secSettings{top:calc(3.9rem + 32px)!important;right:16px;width:44rem;max-width:92%;height:70vh;max-height:calc(100% - 3.9rem - 48px)}
+html.look-glass #secSettings{top:calc(3.9rem + 32px)!important;right:calc((100% - var(--pw,100%))/2 + 16px);width:44rem;max-width:92%;height:70vh;max-height:calc(100% - 3.9rem - 48px)}
 html.look-glass #secSettings.open{display:flex;flex-direction:column;overflow:hidden}
 html.look-glass #secSettings .gearpanel.on{flex:1;min-height:0;overflow:auto}
 /* The settings of Glass look like the shared panel of frame.css: its letters,
@@ -45,7 +45,7 @@ html.look-glass #secGlCloudAdv{display:inline-block}
 html.look-glass #secSettings .setcloud:not(.adv)>:is(label,.sechint){display:none}
 /* The width setting of look.json moves the whole frame. */
 #glass{left:calc((100% - var(--pw,100%))/2);right:calc((100% - var(--pw,100%))/2)}
-@media(max-width:1000px){#glass{left:0;right:0}}
+@media(max-width:1000px){#glass{left:0;right:0}html.look-glass #secSettings{right:16px}}
 /* The background fills the whole window: beside the frame stands the same
    colour as in it (--sky of look.css). */
 html.look-glass,html.look-glass body{background:#060D18}
@@ -78,6 +78,8 @@ html.look-glass[data-theme="light"],html.look-glass[data-theme="light"] body{bac
 #glass .gl-labels .lb{font-size:.8rem;max-width:11rem;overflow:hidden;text-overflow:ellipsis;pointer-events:auto;padding:4px}
 #glass .gl-labels .lb>*{display:block;overflow:hidden;text-overflow:ellipsis}
 #glass .gl-labels .lb.box{font-weight:600}
+/* A robot says whose it is: its title, on two lines at most. */
+#glass .gl-labels .lb>.nm{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;overflow-wrap:anywhere;line-height:1.2;color:var(--ink)}
 /* Names in more than one row drop the state line: the robot and the list say it. */
 #glass .gl-labels .lb.tight>.state{display:none}
 #glass .gl-labels .lb .who{color:var(--mut)}
@@ -129,7 +131,8 @@ html.look-glass[data-theme="light"],html.look-glass[data-theme="light"] body{bac
 #glass .gl-nums{grid-area:nums;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);padding:8px 0;align-items:center}
 #glass .gl-nums>div{display:grid;padding:0 16px;border-left:1px solid var(--line);overflow:hidden}
 #glass .gl-nums>div:first-child{border:0}
-#glass .gl-nums .s{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* A line under a number takes a second line, it is never cut. */
+#glass .gl-nums .s{line-height:1.25}
 #glass .gl-nums .num{white-space:nowrap}
 #glass .num.nm{font-size:1rem;color:var(--mut);font-weight:500}
 #glass .need{color:var(--need)}#glass .work{color:var(--work)}#glass .done{color:var(--done)}
@@ -166,11 +169,13 @@ html.look-glass #mapOverlay{border-radius:1.15rem;overflow:hidden}
 html.look-glass #mapClose{display:none}
 html.look-glass #mapOverlay button{border-radius:.65rem}
 html.look-glass #mapScroll{perspective:1500px}
-html.look-glass #mapStage{min-height:100%;display:flex;flex-direction:column}
+/* The bar under the map takes its own height, the map the rest: nothing to scroll. */
+html.look-glass #mapScroll{display:flex;flex-direction:column}
+html.look-glass #mapStage{flex:1 0 auto;display:flex;flex-direction:column}
 #mapStage .gl-plane{flex:1;background:none;position:relative;display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));grid-template-rows:auto 1fr;gap:16px 48px;padding:16px 24px 24px;font-size:.86rem;color:var(--ink);transition:transform .25s ease-out}
 #mapStage .gl-plane h3{font-size:.86rem;font-weight:500;color:var(--mut)}
 #mapStage .gl-col{display:flex;flex-direction:column;justify-content:space-evenly;gap:16px;min-width:0}
-#mapStage .gl-node{position:relative;display:grid;gap:4px;padding:8px 16px;text-align:left;font:inherit;color:inherit;cursor:pointer;border-radius:.875rem;border-left:3px solid var(--line2);-webkit-backdrop-filter:none;backdrop-filter:none;--ga:1.06;min-width:0}
+#mapStage .gl-node{position:relative;display:grid;gap:4px;padding:4px 16px;text-align:left;font:inherit;color:inherit;cursor:pointer;border-radius:.875rem;border-left:3px solid var(--line2);-webkit-backdrop-filter:none;backdrop-filter:none;--ga:1.06;min-width:0}
 #mapStage .gl-node.need{border-left-color:var(--need)}
 #mapStage .gl-node.work{border-left-color:var(--work)}
 #mapStage .gl-node.done{border-left-color:var(--done)}
@@ -226,7 +231,7 @@ html.gl-away #mapStage .gl-links path.gl-run{animation-play-state:paused}
   grid-template-areas:"top top top top top top top top top top top top" "scene scene scene scene scene scene scene scene scene scene scene scene" "nums nums nums nums nums nums nums nums nums nums nums nums" "card card card card card card card card card card card card" "list list list list list list list list list list list list" "bench bench bench bench bench bench bench bench bench bench bench bench" "foot foot foot foot foot foot foot foot foot foot foot foot"}
 #glass[data-size="mid1"]{grid-template:3.9rem 480px 88px minmax(200px,max-content) minmax(0,1fr) 1.9rem / repeat(12,minmax(0,1fr));
   grid-template-areas:"top top top top top top top top top top top top" "scene scene scene scene scene scene scene scene scene scene scene scene" "nums nums nums nums nums nums nums nums nums nums nums nums" "card card card card card card card bench bench bench bench bench" "list list list list list list list bench bench bench bench bench" "foot foot foot foot foot foot foot foot foot foot foot foot"}
-#glass[data-size="mid2"]{grid-template:3.9rem minmax(200px,max-content) minmax(0,1fr) 72px fit-content(22%) 1.9rem / repeat(12,minmax(0,1fr));
+#glass[data-size="mid2"]{grid-template:3.9rem minmax(200px,max-content) minmax(0,1fr) minmax(72px,max-content) fit-content(22%) 1.9rem / repeat(12,minmax(0,1fr));
   grid-template-areas:"top top top top top top top top top top top top" "scene scene scene scene scene scene scene card card card card card" "scene scene scene scene scene scene scene bench bench bench bench bench" "nums nums nums nums nums nums nums bench bench bench bench bench" "list list list list list list list bench bench bench bench bench" "foot foot foot foot foot foot foot foot foot foot foot foot"}
 #glass[data-size="low"]{grid-template:48px 160px minmax(0,1fr) 16px / repeat(12,minmax(0,1fr));
   grid-template-areas:"top top top top top top top top top top top top" "scene scene scene scene scene scene scene card card card card card" "scene scene scene scene scene scene scene bench bench bench bench bench" "foot foot foot foot foot foot foot foot foot foot foot foot";gap:8px;padding:8px}
@@ -242,7 +247,7 @@ html.gl-away #mapStage .gl-links path.gl-run{animation-play-state:paused}
 #glass[data-size="low"] .gl-top .gl-nums{display:flex;background:none;border:0;box-shadow:none;padding:0}
 #glass[data-size="low"] .gl-nums>div{padding:0 8px}
 #glass[data-size="low"] .gl-nums .num{font-size:1.12rem}
-#glass[data-size="low"] .gl-nums .s{font-size:.8rem;max-width:6rem}
+#glass[data-size="low"] .gl-nums .s{font-size:.8rem;max-width:6rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #glass[data-size="low"] .gl-top .btn{padding:4px 8px}
 #glass[data-size="low"] .gl-card h1{font-size:1.12rem}
 #glass .gl-benchbody :is(.gl-card,.gl-list){background:none;border:0;box-shadow:none}

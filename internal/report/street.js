@@ -200,8 +200,26 @@ function make3D(){
   var zOf = function(i){ return -(data.days.length - 1 - i) * GAP; };
   var xOf = function(j, n){ return (j - (n-1)/2) * WIDE; };
   var labels = [];
+  // A tall bar of the chosen day would hide the lane behind it: it is drawn
+  // see-through, in a group of its own.
+  var bars = [], ghost = new T.Group(), none = new T.Matrix4().makeScale(0, 0, 0);
+  o.S.add(ghost);
+  function seeThrough(){
+    while(ghost.children.length){ var g = ghost.children[0]; ghost.remove(g); g.material.dispose(); }
+    bars.forEach(function(b, k){
+      var see = b.i === sel && b.h > 3;
+      mesh.setMatrixAt(k, see ? none : b.m);
+      if(!see) return;
+      var one = new T.Mesh(box, new T.MeshStandardMaterial({color:b.c, metalness:.3, roughness:.4, transparent:true, opacity:.35, depthWrite:false}));
+      b.m.decompose(one.position, one.quaternion, one.scale);
+      ghost.add(one);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    cv.setAttribute('data-see', ghost.children.length);
+  }
   function build(){
     if(mesh){ o.S.remove(mesh); }
+    bars = [];
     var names = lanes(), max = 1;
     data.days.forEach(function(d){ names.forEach(function(l){ max = Math.max(max, tokensOf(d, l)); }); });
     mesh = new T.InstancedMesh(box, mat, data.days.length * names.length);
@@ -212,7 +230,9 @@ function make3D(){
       if(!n) return;
       m.compose(pos.set(xOf(j, names.length), 0, zOf(i)), q, size.set(1, Math.max(.08, n/max*7), 1));
       mesh.setMatrixAt(ids.length, m);
-      mesh.setColorAt(ids.length, o.K(d.today ? '#F5B445' : '#3A74C8'));
+      var c = o.K(d.today ? '#F5B445' : '#3A74C8');
+      mesh.setColorAt(ids.length, c);
+      bars.push({i:i, h:size.y, m:m.clone(), c:c});
       ids.push(i);
     }); });
     mesh.count = ids.length;
@@ -225,6 +245,7 @@ function make3D(){
     camZ = zOf(sel);
     frameBox.scale.set(names.length * WIDE, 1, 1);
     frameBox.position.set(0, .02, camZ);
+    seeThrough();
     var d = data.days[sel];
     $('st_lbs').innerHTML = '';
     labels = names.map(function(l, j){

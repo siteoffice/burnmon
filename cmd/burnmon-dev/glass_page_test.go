@@ -47,6 +47,7 @@ type glassOpts struct {
 	notes []string             // lines of the settings file warning
 	today int64                // the total of today, 0 keeps the made-up one
 	still bool                 // look.json says movement off
+	width int                  // the width of look.json in percent, 0 keeps the whole window
 
 	untitled []string // session ids without a stored title
 	tree     string   // a folder with the waiting list, "" for none
@@ -186,8 +187,8 @@ func glassTestPage(t *testing.T, o glassOpts) string {
 	if o.frames {
 		stub += fmt.Sprintf("window.requestAnimationFrame=function(f){return setTimeout(function(){f(performance.now())},%d)};", cmp.Or(o.frameMS, 16))
 	}
-	if o.still {
-		stub += "window.bdevLook=function(){return Promise.resolve({theme:'" + o.theme + "',glass:62,width:100,movement:false})};"
+	if o.still || o.width > 0 {
+		stub += fmt.Sprintf("window.bdevLook=function(){return Promise.resolve({theme:'%s',glass:62,width:%d,movement:%v})};", o.theme, cmp.Or(o.width, 100), !o.still)
 	}
 	page := withGlass(uistyle.Inject(idlePage()))
 	if o.station {
@@ -277,13 +278,14 @@ func TestGlassShots(t *testing.T) {
 			five := glassOpts{sessions: 5, theme: theme}
 			shot(at+"_lanes", w, h, five, "")
 			shot(at+"_crew", w, h, glassOpts{sessions: 5, theme: theme, scene: "crew", helpers: 8}, "")
-			shot(at+"_station", w, h, glassOpts{sessions: 5, theme: theme, scene: "station", station: true}, "")
+			shot(at+"_station", w, h, glassOpts{sessions: 5, theme: theme, scene: "station", station: true, frames: true, frameMS: 100}, "")
 			shot(at+"_map", w, h, glassOpts{sessions: 5, theme: theme, helpers: 8},
 				"document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'m',bubbles:true}))")
 			for _, tab := range []string{"now", "waits", "burn", "tools", "activity", "turns", "programs", "todo"} {
 				shot(at+"_tab_"+tab, w, h, five, `var b=document.querySelector('#glass [data-tab-id="`+tab+`"]');if(b)b.click()`)
 			}
 			shot(at+"_empty", w, h, glassOpts{sessions: 1, theme: theme}, "")
+			shot(at+"_settings", w, h, five, "document.getElementById('glSettings').click()")
 		}
 	}
 	shot("classic_dark_1440x890", 1440, 890, glassOpts{sessions: 5, theme: "dark", look: "classic"}, "")

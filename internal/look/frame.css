@@ -21,12 +21,13 @@
 .zf-foot b{font-weight:500;color:var(--ink)}
 /* The settings panel: one size for all tabs, it lies over the page. */
 .zf-size{width:44rem;max-width:92%;height:70vh;max-height:calc(100% - 3.9rem - 48px)}
-.zf-panel{position:absolute;right:16px;top:calc(3.9rem + 32px);z-index:1000;display:flex;flex-direction:column;gap:8px;padding:16px;pointer-events:auto;--ga:.98}
+.zf-panel{position:absolute;right:calc((100% - var(--pw,100%))/2 + 16px);top:calc(3.9rem + 32px);z-index:1000;display:flex;flex-direction:column;gap:8px;padding:16px;pointer-events:auto;--ga:.98}
 .zf-tabs{display:flex;flex-wrap:wrap;gap:8px;flex:none}
+.zf-tabs [aria-selected=true]{background:var(--acct);border-color:var(--acc);color:var(--ink)}
 .zf-body{flex:1;min-height:0;overflow:auto}
 .zf-pfoot{display:flex;flex-wrap:wrap;align-items:center;gap:8px;flex:none}
 .zf-pfoot [aria-disabled=true]{opacity:.42;cursor:not-allowed}
 .zf-state{flex:1;font-size:.86rem;color:var(--mut)}
 .zf-state.zf-bad{color:var(--need)}
 .zf-adopted{white-space:nowrap}
-@media(max-width:1000px){.zf{left:0;right:0}}
+@media(max-width:1000px){.zf{left:0;right:0}.zf-panel{right:16px}}

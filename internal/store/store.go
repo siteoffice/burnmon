@@ -48,7 +48,7 @@ func Open(path string) (*Store, error) {
 			return nil, fmt.Errorf("store: create %s: %w", dir, err)
 		}
 	}
-	db, err := sql.Open("sqlite", path)
+	db, err := sql.Open("sqlite", path+busyParam+"&_txlock=immediate")
 	if err != nil {
 		return nil, fmt.Errorf("store: open %s: %w", path, err)
 	}
@@ -76,7 +76,7 @@ func Open(path string) (*Store, error) {
 	// several bound functions (bmLive, bmSessionInsight per session, ...)
 	// can be in flight from the UI thread inside the same second, and WAL
 	// lets them all read concurrently with each other and with the writer.
-	readDB, err := sql.Open("sqlite", path)
+	readDB, err := sql.Open("sqlite", path+busyParam)
 	if err != nil {
 		db.Close()
 		return nil, fmt.Errorf("store: open read pool for %s: %w", path, err)
@@ -90,19 +90,27 @@ func Open(path string) (*Store, error) {
 	return &Store{db: db, readDB: readDB}, nil
 }
 
+// busyParam makes every connection of a pool wait up to five seconds for a
+// busy file, also one that the pool opens later.
+const busyParam = "?_pragma=busy_timeout(5000)"
+
 // setPragmas puts conn in WAL mode (readers and the one writer stop
 // blocking each other) with a five-second busy timeout (so a reader that
 // still lands mid-checkpoint retries instead of erroring SQLITE_BUSY
 // straight away). Idempotent: safe to call on every connection opened
 // against the same file, including the read pool's four connections.
 func setPragmas(conn *sql.DB) error {
-	if _, err := conn.Exec(`PRAGMA journal_mode=WAL;`); err != nil {
-		return fmt.Errorf("journal_mode=WAL: %w", err)
+	// The change to WAL can answer "busy" without waiting, when a second
+	// program opens the same new file, so it is tried again.
+	var err error
+	for until := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		if _, err = conn.Exec(`PRAGMA journal_mode=WAL;`); err == nil {
+			return nil
+		}
+		if !strings.Contains(err.Error(), "SQLITE_BUSY") || time.Now().After(until) {
+			return fmt.Errorf("journal_mode=WAL: %w", err)
+		}
 	}
-	if _, err := conn.Exec(`PRAGMA busy_timeout=5000;`); err != nil {
-		return fmt.Errorf("busy_timeout: %w", err)
-	}
-	return nil
 }
 
 // runMigrations ensures the schema_version table exists, reads the store's
@@ -139,6 +147,14 @@ func runMigrations(db *sql.DB) (from, to int, err error) {
 		return from, from, err
 	}
 	defer tx.Rollback()
+	// Read again under the write lock: another program may have migrated since.
+	var held int
+	if err = tx.QueryRow(`SELECT version FROM schema_version LIMIT 1`).Scan(&held); err != nil && err != sql.ErrNoRows {
+		return from, from, err
+	}
+	if held != current {
+		return held, held, nil
+	}
 	for _, m := range pending {
 		if err = m.Up(tx); err != nil {
 			return from, from, fmt.Errorf("migration %d (%s): %w", m.Version, m.Name, err)

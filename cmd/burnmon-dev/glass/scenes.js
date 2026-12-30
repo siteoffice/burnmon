@@ -204,8 +204,14 @@ window.ZGlassCrew = function(cv){
     var rows = Math.ceil(n / c), across = c * (w + .8), deep = rows * (D + gap(rows)) * .62 + H;
     return Math.max(across / (.536 * as), deep / .536);
   }
+  var head = 28;
+  // Up to this many robots carry their name in the picture.
+  o.named = 8;
   o.set = function(list){
     data = list;
+    // The room above a robot: a name needs two lines more than a number. With
+    // many robots the names would turn the picture into the flat crew.
+    head = list.reduce(function(n, b){ return n + b.robots.length; }, 0) <= o.named ? 58 : 28;
     // 2 to 7 columns: the number that lets the camera come closest.
     var as = (cv.clientWidth || 800) / (cv.clientHeight || 500), most = 2;
     list.forEach(function(b){ most = Math.max(most, b.robots.length); });
@@ -225,7 +231,7 @@ window.ZGlassCrew = function(cv){
     // until every corner and every name is inside the picture.
     for(var n = 0; n < 40; n++){
       C.position.set(0, far * .62, far * .785); C.lookAt(0, .3, rows > 1 ? 1.5 : .5); C.updateMatrixWorld();
-      if(!outside(4, 28, 36)) break;
+      if(!outside(4, head, 36)) break;
       far *= 1.05;
     }
     if(S.fog){ S.fog.near = far * .9; S.fog.far = far * 2.2; }
@@ -234,7 +240,7 @@ window.ZGlassCrew = function(cv){
   function clear(){
     var low = {}, high = {};
     fronts.forEach(function(f, i){ var r = Math.floor(i / cols); low[r] = Math.max(low[r] || 0, o.proj(f.x, .2, f.z)[1] + 26); });
-    places.forEach(function(p){ var r = p.r, y = o.proj(p.x, 3.3, p.z)[1] - 28; if(high[r] === undefined || y < high[r]) high[r] = y; });
+    places.forEach(function(p){ var r = p.r, y = o.proj(p.x, 3.3, p.z)[1] - head; if(high[r] === undefined || y < high[r]) high[r] = y; });
     return Object.keys(high).every(function(r){ return +r === 0 || low[r - 1] <= high[r]; });
   }
   // True when two boxes side by side are closer than a box name is wide (48 px).

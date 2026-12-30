@@ -139,7 +139,7 @@
     var snap = glSnap(), burn = GL.tick && GL.tick.burn, why = snap ? '' : 'no current snapshot';
     if(burn){
       var rate = burnRate(burn), per = function(v){ return rate.minutes > 0 ? v / rate.minutes : 0; };
-      glNumber('glTok', fmtTokens(per(rate.tokens)), 'tokens a minute, ' + fmtCost(per(rate.cost)));
+      glNumber('glTok', fmtTokens(per(rate.tokens)), 'tokens a minute, last ' + Math.max(1, Math.round(rate.minutes)) + ' min, ' + fmtCost(per(rate.cost)));
     } else glNumber('glTok', null, 'tokens a minute: no tick yet');
     glNeed(snap, why);
     var c = secCounts(snap);
@@ -245,7 +245,7 @@
     if(!el) return;
     if(!glSnap()){ glHTML(el, '<p class="m">' + esc(secNoSnap()) + '</p>'); return; }
     var w = agentWords(glSnap()), sel = glSelected();
-    var head = '<div class="gl-head s m" title="' + esc(w.tip) + '"><span>' + esc(w.open) + '</span><span>' + esc(w.subs) + '</span></div>';
+    var head = '<div class="gl-head s m" title="' + esc(w.tip) + '"><span>' + esc(w.open) + '</span><span>' + esc(w.subs) + '</span><span class="sp"></span><span>tokens, last 30 min</span></div>';
     glHTML(el, head + (GL.rows.length ? GL.rows.map(function(r, i){
       var t = glTitle(r), tool = r.tool + (r.cloud ? ' · ' + r.cloud : ''), word = GL_WORD[r.st] + (r.est ? ' (estimated)' : '');
       var tip = [word, r.cloud, r.est ? AGENT_EST_TIP : ''].filter(Boolean).join('. ');
@@ -366,7 +366,11 @@
     // Rows only go up for one window and one set of lanes: the strip changes
     // the picture a little, and the names must not jump between two layouts.
     if(stage.__names !== key){ stage.__names = key; stage.__rows = 1; }
-    stage.__rows = Math.max(stage.__rows, Math.min(4, Math.ceil(196 / (apart() || W))));
+    // Two rows leave the picture its room; a third comes only when two would
+    // give a name less than 90 px.
+    var need = Math.min(4, Math.ceil(196 / (apart() || W)));
+    if(need > 2 && 2 * apart() - 6 >= 90) need = 2;
+    stage.__rows = Math.max(stage.__rows, need);
     var rows = stage.__rows, high, band;
     var size = function(el){ el.classList.toggle('tight', rows > 1); el.style.visibility = 'visible'; return el.offsetHeight; };
     for(;;){
@@ -391,7 +395,18 @@
   // Puts each name at its place in the drawn picture.
   function glPlaceLabels(o){
     if(o.kind === 'lanes'){ glPlaceLanes(o); return; }
-    var els = gl$('.gl-labels').children, box = Math.max(48, o.boxWidth() - 4), room = Math.max(28, box / o.slots());
+    var els = gl$('.gl-labels').children, box = Math.max(48, o.boxWidth() - 4), room = box / o.slots();
+    // Two robots side by side are closer than a share of the front edge: their
+    // names get the room between them.
+    var spots = [];
+    for(var k = 0; k < els.length; k++){
+      var a = els[k].getAttribute('data-at');
+      if(a.charAt(0) === 'r') spots.push(o.at(+a.slice(1)));
+    }
+    spots.forEach(function(p, i){ spots.slice(i + 1).forEach(function(q){
+      if(Math.abs(p[1] - q[1]) < 20) room = Math.min(room, Math.abs(p[0] - q[0]) - 4);
+    }); });
+    room = Math.max(28, room);
     for(var i = 0; i < els.length; i++){
       var at = els[i].getAttribute('data-at'), n = +at.slice(1), isBox = at.charAt(0) === 'b', p = isBox ? o.boxAt(n) : o.at(n);
       els[i].style.maxWidth = (isBox ? box : room) + 'px';
@@ -458,7 +473,7 @@
       var more = [], hidden = 0;
       var robots = b.robots.slice(0, 4).map(function(x){
         // Few sessions: the state in words. More: the number of the list row.
-        labels.push(glRobotLabel(x.row, rows.length, '<b>' + (GL.rows.length <= 6 ? GL_WORD[x.row.st] : x.i + 1) + '</b>'));
+        labels.push(glRobotLabel(x.row, rows.length, '<b>' + (GL.rows.length <= 6 ? GL_WORD[x.row.st] : x.i + 1) + '</b>' + (GL.rows.length <= GL.scene.named ? '<span class="nm">' + esc(glTitle(x.row)) + '</span>' : '')));
         rows.push(x.row);
         hidden += Math.max(0, x.h.length - 6);
         return { st: x.row.st, h: x.h.slice(0, 6) };
@@ -814,6 +829,8 @@
     var root = document.getElementById('glass');
     root.style.setProperty('--ga', String(ZLook.alpha(GL.look.glass)));
     root.style.setProperty('--pw', GL.look.width + '%');
+    // The settings panel is not inside the frame, and stands in it all the same.
+    document.getElementById('secSettings').style.setProperty('--pw', GL.look.width + '%');
     if(isLightTheme() !== glLookLight()) applyTheme(glLookLight(), false);
     glThemeNow();
     if(GL.scene){ GL.scene.move = glMoves() && !matchMedia('(prefers-reduced-motion: reduce)').matches; GL.scene.dirty = 60; }
@@ -866,7 +883,8 @@
     // The window does full screen; without it the frame uses the browser's.
     fullscreen: function(){ return window.bdevToggleFullscreen ? window.bdevToggleFullscreen() : false; }
   });
-  glFrame.end.appendChild(gl$('#glMore'));
+  // More is one of the app's own buttons: Theme and Full screen end the bar.
+  glFrame.own.appendChild(gl$('#glMore'));
   glFrame.end.appendChild(gl$('#glMenu'));
   glFrame.back.title = 'Back (Esc)';
   // Back closes the Station over the window, then the full map, then goes to the

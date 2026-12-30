@@ -5762,7 +5762,11 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     if(L && L.counts){
       var c = L.counts;
       count = c.sessions + (c.sessions === 1 ? ' session, ' : ' sessions, ') + c.subagents + (plain ? (c.subagents === 1 ? ' helper' : ' helpers') : (c.subagents === 1 ? ' subagent' : ' subagents'));
-      count += ', ' + (c.waiting || 0) + (plain ? ' waiting for you, ' : (c.waiting === 1 ? ' needs you, ' : ' need you, ')) + (c.your_turn || 0) + ' your turn';
+      // In Glass the red number counts decisions and the map counts sessions,
+      // so the map says which of the two it counts.
+      var one = c.waiting === 1, all = glOn() && secState.waiting ? secState.waiting.decisions : null;
+      count += ', ' + (c.waiting || 0) + (glOn() ? (one ? ' session' : ' sessions') : '') + (plain ? ' waiting for you' : (one ? ' needs you' : ' need you')) +
+        (all !== null && all !== (c.waiting || 0) ? ' (' + all + (all === 1 ? ' decision' : ' decisions') + ' in all)' : '') + ', ' + (c.your_turn || 0) + ' your turn';
     }
     document.getElementById('mapSrc').textContent = src;
     document.getElementById('mapCount').textContent = count;
