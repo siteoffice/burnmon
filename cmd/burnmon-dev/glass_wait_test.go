@@ -17,6 +17,7 @@ import (
 // The red number of Glass is the shared count: the gates, specs and questions
 // of the waiting list and of the snapshot. Hand steps and briefs are small things.
 func TestGlassRedNumberFromTheWaitList(t *testing.T) {
+	t.Parallel()
 	tree := t.TempDir()
 	var rows []map[string]string
 	for kind, n := range map[string]int{"ask": 5, "spec": 4, "brief": 11, "hand": 33} {
@@ -47,6 +48,7 @@ func TestGlassRedNumberFromTheWaitList(t *testing.T) {
 // Without a tree the number counts the snapshot only, and the line says that no
 // waiting list is read.
 func TestGlassSaysNoWaitList(t *testing.T) {
+	t.Parallel()
 	r := glassText(t, glassOpts{sessions: 1, look: "glass", theme: "dark", scene: "lanes"})
 	if r["#glNeed"] != "0" || !strings.Contains(r["#glNeedSub"], "no list read") {
 		t.Errorf("without a tree: %q, %q", r["#glNeed"], r["#glNeedSub"])

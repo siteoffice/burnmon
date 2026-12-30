@@ -16,6 +16,7 @@ import (
 // One line says how the cloud numbers arrive; the copy switch is under Advanced
 // with its new name. Classic keeps its switch as it was.
 func TestGlassCloudBlock(t *testing.T) {
+	t.Parallel()
 	o := glassOpts{sessions: 1, full: true, look: "glass", theme: "dark", scene: "lanes"}
 	r := glassRun(t, o, 1456, 985, `var shown=function(e){return String(!!e&&e.getClientRects().length>0);};
 var box=q('#secCloudPull'),row=box.closest('.setcloud');
@@ -35,6 +36,7 @@ click('[data-look="classic"]');r.classic=box.parentNode.textContent;r.classicBox
 
 // The short-cuts of Glass, and the key in the hover text of each button.
 func TestGlassKeys(t *testing.T) {
+	t.Parallel()
 	o := glassOpts{sessions: 3, full: true, station: true, look: "glass", theme: "dark", scene: "lanes"}
 	r := glassRun(t, o, 1440, 890, `
   function scene(){return d.documentElement.getAttribute('data-scene')}
@@ -65,6 +67,7 @@ func TestGlassKeys(t *testing.T) {
 // In the tab Now one strip per measure, always in the same order, each with its
 // name and its own colour.
 func TestOneStripPerMeasure(t *testing.T) {
+	t.Parallel()
 	body := `click('#glass [data-tab-id="now"]');
 r.names=Array.prototype.map.call(qa('#glass .gl-strip b'),function(e){return e.textContent}).join(',');
 r.heads=Array.prototype.map.call(qa('#glass .gl-strip .gl-val'),function(e){return e.textContent}).join(' | ');
@@ -104,6 +107,7 @@ s.sysmon_history[0].GPUPct=20;s.sysmon_history[0].DiskReadBps=4000;window.__bdev
 // The total of today stands in the middle of the top bar with its words, in the
 // violet of tokens; where it does not fit it goes to the numbers. Never cut.
 func TestTotalIsNeverCut(t *testing.T) {
+	t.Parallel()
 	for _, size := range [][2]int{{2576, 1300}, {1536, 900}, {1440, 890}, {960, 900}, {1024, 480}, {840, 600}} {
 		for _, total := range []int{1234567, 123456789012} {
 			t.Run(fmt.Sprintf("%dx%d_%d", size[0], size[1], total), func(t *testing.T) {

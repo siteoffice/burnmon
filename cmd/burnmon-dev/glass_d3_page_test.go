@@ -71,6 +71,7 @@ func lacks(t *testing.T, r map[string]any, key string, not ...string) {
 }
 
 func TestCrewHelpersPerTool(t *testing.T) {
+	t.Parallel()
 	r := glassRun(t, glassOpts{sessions: 5, full: true, helpers: 8, look: "glass", theme: "dark", scene: "crew"}, 1440, 890,
 		`r.crew=text('#glass .gl-still');r.note=text('#glass .gl-more');`)
 	has(t, r, "note", "Codex does not show its subagents", "Copilot CLI does not show its subagents")
@@ -79,6 +80,7 @@ func TestCrewHelpersPerTool(t *testing.T) {
 }
 
 func TestCrewScene(t *testing.T) {
+	t.Parallel()
 	r := glassRun(t, glassOpts{sessions: 5, full: true, assets: true, helpers: 8, look: "glass", theme: "dark", scene: "crew"}, 1440, 890,
 		`r.canvas=String(qa('#glass .gl-3d canvas').length);r.boxes=String(qa('#glass .gl-labels [data-at^="b"]').length);
 r.robots=String(qa('#glass .gl-labels [data-at^="r"]').length);r.labels=text('#glass .gl-labels');`)
@@ -91,6 +93,7 @@ r.robots=String(qa('#glass .gl-labels [data-at^="r"]').length);r.labels=text('#g
 }
 
 func TestScenePoolAndDispose(t *testing.T) {
+	t.Parallel()
 	r := glassRun(t, glassOpts{sessions: 2, full: true, assets: true, look: "glass", theme: "dark", scene: "station"}, 1440, 890, `
   [['lanes',window.ZGlassLanes,function(n){var a=[];for(var i=0;i<n;i++)a.push({st:['need','work','done','idle'][i%4],m:new Array(30).fill(1+i)});return a}],
    ['crew',window.ZGlassCrew,function(n){var a=[];for(var i=0;i<n;i++)a.push({robots:[{st:['need','work','done','idle'][i%4],h:['work','idle']}]});return a}]].forEach(function(c){
@@ -110,6 +113,7 @@ func TestScenePoolAndDispose(t *testing.T) {
 }
 
 func TestNoFramesInClassicOrHidden(t *testing.T) {
+	t.Parallel()
 	r := glassRun(t, glassOpts{sessions: 3, full: true, assets: true, frames: true, look: "glass", theme: "dark", scene: "lanes"}, 1440, 890, `
   var first=window.__bdevGlassFrames();
   setTimeout(function(){
@@ -130,6 +134,7 @@ func TestNoFramesInClassicOrHidden(t *testing.T) {
 }
 
 func TestGlassLaptopAxis(t *testing.T) {
+	t.Parallel()
 	probe := `click('#glass [data-tab-id="now"]');r.lap=text('#glass .gl-laptop');r.slots=String(qa('#glass .gl-axis .slot').length);
 r.gap=text('#glass .gl-strip[data-m="processor"] .slot:first-of-type');r.line=String(qa('#glass .gl-axis path').length);r.bars=String(qa('#glass .gl-strip[data-m="tokens"] rect.gl-v').length>0);`
 	r := glassRun(t, glassOpts{sessions: 3, full: true, look: "glass", theme: "dark", scene: "lanes"}, 1440, 890, probe)
@@ -157,6 +162,7 @@ r.gap=text('#glass .gl-strip[data-m="processor"] .slot:first-of-type');r.line=St
 }
 
 func TestGlassEnded(t *testing.T) {
+	t.Parallel()
 	r := glassRun(t, glassOpts{sessions: 2, ended: 2, look: "glass", theme: "dark", scene: "lanes"}, 1440, 890, `r.list=text('#glass .gl-list');`)
 	has(t, r, "list", "Ended in the last 24 hours", "Made-up finished job 2", "show for 30 minutes")
 	r = glassRun(t, glassOpts{sessions: 2, ended: 0, look: "glass", theme: "dark", scene: "lanes"}, 1440, 890, `r.list=text('#glass .gl-list');`)
@@ -164,6 +170,7 @@ func TestGlassEnded(t *testing.T) {
 }
 
 func TestGlassStationInScene(t *testing.T) {
+	t.Parallel()
 	r := glassRun(t, glassOpts{sessions: 3, full: true, station: true, look: "glass", theme: "dark", scene: "station"}, 1440, 890, `
   function at(){return String(qa('#glass .gl-station canvas').length)+' '+window.__bdevStationView()}
   r.start=at(); key('3'); r.flat=at(); key('3'); r.iso=at();
@@ -181,6 +188,7 @@ func TestGlassStationInScene(t *testing.T) {
 // TestGlassSizes runs the four sizes of the spec with 0, 1, 5 and 14 sessions and
 // long names, with the same page check the uicheck group glass uses.
 func TestGlassSizes(t *testing.T) {
+	t.Parallel()
 	probe, err := os.ReadFile(filepath.Join("..", "..", "tools", "uicheck", "glass_probe.js"))
 	if err != nil {
 		t.Fatal(err)

@@ -223,6 +223,7 @@ func glassText(t *testing.T, o glassOpts) map[string]string {
 }
 
 func TestGlassNotMeasured(t *testing.T) {
+	t.Parallel()
 	bare := glassText(t, glassOpts{sessions: 2, look: "glass", theme: "dark", scene: "lanes"})
 	for id, want := range map[string]string{"#glLimit": "not measured", ".gl-card": "context not measured", ".gl-list": "context not measured", ".gl-laptop": "not measured: no system sample"} {
 		if !strings.Contains(bare[id], want) {
@@ -244,6 +245,7 @@ func TestGlassNotMeasured(t *testing.T) {
 }
 
 func TestGlassShots(t *testing.T) {
+	t.Parallel()
 	out := os.Getenv("BURNMON_SHOTS")
 	if out == "" {
 		t.Skip("set BURNMON_SHOTS to a folder to write screenshots")
@@ -319,6 +321,7 @@ setTimeout(function(){
 
 // TestGlassClicks drives the keys, the tabs, the list, Settings and the look switch.
 func TestGlassClicks(t *testing.T) {
+	t.Parallel()
 	page := strings.Replace(glassTestPage(t, glassOpts{sessions: 5, full: true, stop: true, look: "glass", theme: "dark", scene: "lanes"}), "</body>", glassClicks+"</body>", 1)
 	dom := headlessChrome(t, page, "--window-size=1440,890", "--virtual-time-budget=8000", "--dump-dom")
 	m := regexp.MustCompile(`(?s)<pre id="probe">(.*?)</pre>`).FindSubmatch(dom)

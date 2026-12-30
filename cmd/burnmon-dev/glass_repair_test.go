@@ -30,6 +30,7 @@ func windowFor(w, h int) (int, int) { return w + 16, h + 95 }
 
 // S1: a warning takes its own room, it never lies over the buttons.
 func TestGlassWarningCoversNothing(t *testing.T) {
+	t.Parallel()
 	long := "Made-up mistake in burnmon.json: the value off is not known for agent_view; correct the line and restart after the repair."
 	for _, size := range [][2]int{{1440, 890}, {1024, 480}} {
 		for _, kind := range []string{"config", "source", "both"} {
@@ -70,6 +71,7 @@ r.scroll=String(d.documentElement.scrollHeight>window.innerHeight+1);`
 
 // R1: an empty window empties the lanes; a tick without them is not measured.
 func TestGlassEmptyWindowClearsLanes(t *testing.T) {
+	t.Parallel()
 	src, err := os.ReadFile("main.go")
 	if err != nil {
 		t.Fatal(err)
@@ -97,6 +99,7 @@ func TestGlassEmptyWindowClearsLanes(t *testing.T) {
 
 // R2: before the first tick nothing was measured, so nothing reads 0.
 func TestGlassBeforeFirstTick(t *testing.T) {
+	t.Parallel()
 	probe := `<script>setTimeout(function(){var d=document,r={};
 function all(s){return Array.prototype.map.call(d.querySelectorAll(s),function(e){return e.textContent}).join(' | ')}
 r.list=all('#glass .gl-row .mono');r.card=all('#glass .gl-card');r.axis=all('#glass .gl-axis');
@@ -128,6 +131,7 @@ var p=d.createElement('pre');p.id='probe';p.textContent=JSON.stringify(r);d.body
 
 // R3 and R4: no silent 0 for the graphics, and no state colour in the load panels.
 func TestGlassLoadPanels(t *testing.T) {
+	t.Parallel()
 	body := `click('#glass [data-tab-id="now"]');
 var s=JSON.parse(JSON.stringify(window.__fixtureSnap));s.sysmon.Cores=[10,60,90];s.sysmon.Disks=[{Mount:'C:',UsedPercent:91,FreeGB:5,ReadBps:1,WriteBps:1}];
 window.__bdevPaintFake(s);
@@ -160,6 +164,7 @@ var bars=qa('#coreGrid .corebar i, #disksBody .sysbar i');r.bars=Array.prototype
 // R5 and R6: the known part of a price stays, and so do the age of cloud data,
 // the mark of an estimated session and the name of the tool.
 func TestGlassPriceAndCloud(t *testing.T) {
+	t.Parallel()
 	o := glassOpts{sessions: 1, full: true, look: "glass", theme: "dark", scene: "lanes", rows: func(rows []live.ListRow) {
 		rows[0].NoPrice, rows[0].CostUSD = true, 2.5
 		rows[0].Agent, rows[0].CloudAge, rows[0].Estimated = "cowork-cloud", "cloud data 7 min old", true
@@ -175,6 +180,7 @@ r.tip=Array.prototype.map.call(qa('#glass .gl-row [title]'),function(e){return e
 // R7 and R8: the total, the snapshot age, the clock, the four numbers, the open
 // count and the load of the laptop show at every size, also with sections off.
 func TestGlassHeaderAlways(t *testing.T) {
+	t.Parallel()
 	probe, err := os.ReadFile(filepath.Join("..", "..", "tools", "uicheck", "glass_probe.js"))
 	if err != nil {
 		t.Fatal(err)
@@ -208,6 +214,7 @@ r.faults=`+strings.TrimSpace(string(probe))+`().join('; ');`)
 // R9: every box of the crew is inside the picture, its name can be read in full
 // on hover, and no box name lies over a robot's.
 func TestGlassCrewFits(t *testing.T) {
+	t.Parallel()
 	for _, c := range [][3]int{{3, 1440, 890}, {4, 1440, 890}, {12, 1440, 890}, {12, 1024, 480}, {14, 1440, 890}} {
 		n := c[0]
 		t.Run(fmt.Sprintf("%d_%dx%d", n, c[1], c[2]), func(t *testing.T) {
@@ -245,6 +252,7 @@ setTimeout(function(){
 
 // R10: the scene draws nothing behind the full map.
 func TestGlassNoFramesBehindMap(t *testing.T) {
+	t.Parallel()
 	r := glassRun(t, glassOpts{sessions: 3, full: true, assets: true, frames: true, look: "glass", theme: "dark", scene: "crew"}, 1440, 890, `
   setTimeout(function(){click('#glMap');
     setTimeout(function(){var a=window.__bdevGlassFrames();

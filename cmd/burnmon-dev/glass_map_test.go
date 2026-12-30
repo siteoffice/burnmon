@@ -63,6 +63,7 @@ func openMap(payload string) string {
 // Glass draws the full map in columns: an empty one folds away, the others take
 // the whole width and their rows the whole height.
 func TestMapFoldsEmptyColumns(t *testing.T) {
+	t.Parallel()
 	for _, helpers := range []bool{false, true} {
 		want := "Tool,Session,Programs and servers,You"
 		if helpers {
@@ -107,6 +108,7 @@ setTimeout(function(){
 // A link moves only where work goes on. The map tilts with the mouse, and the
 // setting Movement off stops both. Classic keeps the old map.
 func TestMapLinksMoveOnlyWithWork(t *testing.T) {
+	t.Parallel()
 	body := openMap(madeUpMap(t, true)) + `
 setTimeout(function(){
   r.run=Array.prototype.map.call(qa('#mapStage path.gl-run'),function(e){return e.getAttribute('data-to')}).sort().join(',');
@@ -142,6 +144,7 @@ setTimeout(function(){
 
 // A moved mouse turns the camera of the lanes; with Movement off it does not.
 func TestGlassMouseMovesTheScene(t *testing.T) {
+	t.Parallel()
 	for _, still := range []bool{false, true} {
 		r := glassRun(t, glassOpts{sessions: 3, full: true, assets: true, frames: true, still: still, look: "glass", theme: "dark", scene: "lanes"}, 1440, 890, `
 setTimeout(function(){
@@ -160,6 +163,7 @@ setTimeout(function(){
 
 // With BURNMON_SHOTS set to a folder: the map and fourteen lanes as pictures.
 func TestGlassMapShots(t *testing.T) {
+	t.Parallel()
 	out := os.Getenv("BURNMON_SHOTS")
 	if out == "" {
 		t.Skip("set BURNMON_SHOTS to a folder to write screenshots")
@@ -181,6 +185,7 @@ window.__bdevEnterFakeMode();window.__bdevPaintFake(window.__fixtureSnap);`+body
 // Every lane says who it is for: title, tool and project, in the strip under
 // the lanes. No name is hidden, over another name or over the bars of a lane.
 func TestEveryLaneHasAName(t *testing.T) {
+	t.Parallel()
 	probe := `
 setTimeout(function(){
   var stage=q('#glass .gl-stage').getBoundingClientRect(),l=qa('#glass .gl-labels .lb'),bad=[],boxes=[];
@@ -223,6 +228,7 @@ setTimeout(function(){
 
 // The legend of the tab Burn names a session as the list does.
 func TestBurnLegendNamesSessions(t *testing.T) {
+	t.Parallel()
 	o := glassOpts{sessions: 3, full: true, look: "glass", theme: "dark", scene: "lanes"}
 	r := glassRun(t, o, 1440, 890, `q('#glass .gl-tabs [data-tab-id="burn"]').click();
 window.__bdevPaintFake(window.__fixtureSnap);
@@ -239,6 +245,7 @@ r.squares=String(Array.prototype.filter.call(qa('#burnLegend .dot'),function(e){
 // On a wide screen the names over the lanes use the room above them: they are
 // not cut to the width of one lane, and none covers another.
 func TestLaneNamesUseTheRoom(t *testing.T) {
+	t.Parallel()
 	probe := `
 setTimeout(function(){
   var l=qa('#glass .gl-labels .lb'),bad=[],least=1e9;
@@ -260,6 +267,7 @@ setTimeout(function(){
 // The Station shows the tokens a minute of the page around it, and its own name
 // for a session whose turn ended is not the word of the red number.
 func TestStationShowsThePageRate(t *testing.T) {
+	t.Parallel()
 	o := glassOpts{sessions: 2, full: true, station: true, look: "glass", theme: "dark", scene: "lanes"}
 	r := glassRun(t, o, 1440, 890, `var S=d.defaultView.BMStation,st=S.create();
 st.update({now:Date.now(),sessions:[],words:'',rate:2400000});
@@ -275,6 +283,7 @@ r.rate=String(st.rate());r.label=S.STAGES.waiting.label;`)
 // The full map of Glass stays inside the frame: the top bar with Back stands
 // above it, it has no Close button of its own, and its buttons are round.
 func TestMapStaysInTheFrame(t *testing.T) {
+	t.Parallel()
 	o := glassOpts{sessions: 3, full: true, look: "glass", theme: "dark", scene: "lanes"}
 	w, h := windowFor(1440, 890)
 	r := glassRun(t, o, w, h, openMap(madeUpMap(t, true))+`

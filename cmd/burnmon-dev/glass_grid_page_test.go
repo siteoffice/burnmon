@@ -39,6 +39,7 @@ var p=document.createElement('pre');p.id='probe';p.textContent=JSON.stringify(r)
 // TestGlassGridTwelve: the pane edges of the new look stand on column lines,
 // with full and with almost empty data.
 func TestGlassGridTwelve(t *testing.T) {
+	t.Parallel()
 	const body = `var g=document.getElementById('glass'),s=getComputedStyle(g),b=g.getBoundingClientRect();
 var left=b.left+parseFloat(s.paddingLeft),wide=b.width-parseFloat(s.paddingLeft)-parseFloat(s.paddingRight),gap=parseFloat(s.columnGap),col=(wide-11*gap)/12;
 var bad=[],seen=0;r.tracks=s.gridTemplateColumns.split(' ').length;
@@ -61,6 +62,7 @@ r.size=g.getAttribute('data-size');r.seen=seen;r.bad=bad.join('; ');`
 // TestGlassColumnsFitTheirData: in the list and in the flat lanes a column is
 // as wide as its data, only the title may be cut.
 func TestGlassColumnsFitTheirData(t *testing.T) {
+	t.Parallel()
 	const body = `var bad=[];
 function need(e){var g=document.createRange();g.selectNodeContents(e);return g.getBoundingClientRect().width;}
 var rows=document.querySelectorAll('#glass .gl-list .gl-row');r.rows=rows.length;
@@ -82,6 +84,7 @@ r.bad=bad.join('; ');`
 
 // TestGlassCardShowsWhole: the card gets the height its lines need.
 func TestGlassCardShowsWhole(t *testing.T) {
+	t.Parallel()
 	const body = `var c=document.querySelector('#glass .gl-card'),bad=[];
 if(c.scrollHeight>c.clientHeight+1)bad.push('card scrolls by '+(c.scrollHeight-c.clientHeight));
 Array.prototype.forEach.call(c.querySelectorAll('p'),function(p){if(p.scrollHeight>p.clientHeight+1)bad.push('cut line: '+p.textContent);});
@@ -97,6 +100,7 @@ r.bad=bad.join('; ');`
 // TestGlassSessionNames:a cloud session without a title is called by its time,
 // a session without a project says "no project".
 func TestGlassSessionNames(t *testing.T) {
+	t.Parallel()
 	o := glassOpts{sessions: 2, look: "glass", theme: "dark", scene: "lanes", untitled: []string{"fixture-00"},
 		rows: func(rows []live.ListRow) {
 			rows[0].Agent, rows[0].Project = "cowork-cloud", ""
@@ -122,6 +126,7 @@ r.lanes=document.querySelector('#glass .gl-still').textContent;`)
 // The session list never scrolls sideways: its tokens column stays in sight,
 // also with long project names.
 func TestGlassListNeverSideways(t *testing.T) {
+	t.Parallel()
 	const body = `var l=document.querySelector('#glass .gl-list'),p=l;r.wide=[];
 while(p&&p.id!=='glass'){if(p.scrollWidth>p.clientWidth+1&&getComputedStyle(p).overflowX!=='visible')r.wide.push(p.className+' '+(p.scrollWidth-p.clientWidth));p=p.parentNode;}
 var row=l.querySelector('.gl-row'),last=row.lastElementChild.getBoundingClientRect(),box=l.getBoundingClientRect();

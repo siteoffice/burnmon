@@ -95,6 +95,7 @@ next();
 `
 
 func TestStationHoverCardFitsItsSection(t *testing.T) {
+	t.Parallel()
 	pageJSON, err := json.Marshal(stationScrollPage(t, paneRowsOpts{scrollbar: false}))
 	if err != nil {
 		t.Fatal(err)

@@ -99,6 +99,7 @@ type stationScrollResult struct {
 }
 
 func TestStationScrollsInItsSection(t *testing.T) {
+	t.Parallel()
 	sizes := [][2]int{{1078, 506}, {1618, 948}}
 	for _, scrollbar := range []bool{true, false} {
 		name := map[bool]string{true: "scrollbar on", false: "scrollbar off"}[scrollbar]

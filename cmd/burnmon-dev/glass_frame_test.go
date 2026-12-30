@@ -10,6 +10,7 @@ import (
 
 // The top bar of the frame, in its order, and no switch between the apps.
 func TestGlassUsesTheFrame(t *testing.T) {
+	t.Parallel()
 	o := glassOpts{sessions: 2, full: true, look: "glass", theme: "dark", scene: "lanes"}
 	r := glassRun(t, o, 1456, 985, `var x=function(s){return q('#glass '+s).getBoundingClientRect().left;};
 r.order=String(x('.zf-back')<x('.zf-name')&&x('.zf-name')<x('#glSettings')&&x('#glSettings')<x('#glTheme')&&x('#glTheme')<x('.zf-full')&&x('.zf-full')<x('#glMore'));
@@ -30,6 +31,7 @@ q('#glass .zf-full').click();r.full=String(app);`)
 // and the tabs in them, no percent sizes, Save off until a change, and a second
 // click closes.
 func TestGlassSettings(t *testing.T) {
+	t.Parallel()
 	o := glassOpts{sessions: 2, full: true, look: "glass", theme: "dark", scene: "lanes"}
 	r := glassRun(t, o, 1456, 985, `var g=q('#secSettings'),btn=q('#glass #glSettings');
 var shown=function(s){return String(q(s).getClientRects().length>0);};
@@ -59,6 +61,7 @@ btn.click();r.closed=String(!g.classList.contains('open'));`)
 
 // The saved list hides and orders the panel tabs; a bad list is not saved.
 func TestTabsShowAndOrder(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if err := saveTabs(dir, "waits,now,-burn"); err != nil {
 		t.Fatal(err)
@@ -87,6 +90,7 @@ r.first=ids.slice(0,2).join(',');r.burn=String(ids.indexOf('burn'));`)
 // The settings of Glass look like the shared panel: its letters, round corners,
 // no Close button of their own, Save at the left.
 func TestGlassSettingsLookShared(t *testing.T) {
+	t.Parallel()
 	o := glassOpts{sessions: 2, full: true, look: "glass", theme: "dark", scene: "lanes"}
 	r := glassRun(t, o, 1456, 985, `q('#glass #glSettings').click();
 var w=d.defaultView,css=function(s){return w.getComputedStyle(q(s));};
@@ -106,6 +110,7 @@ r.left=String(save.left-p.left<24)+String(save.right<=x('[data-gear-discard="tab
 // The background fills the whole window at every width setting: beside the
 // frame stands the colour that is in it, so no edge shows.
 func TestGlassBackgroundFillsTheWindow(t *testing.T) {
+	t.Parallel()
 	for _, theme := range []string{"dark", "light"} {
 		o := glassOpts{sessions: 2, full: true, look: "glass", theme: theme, scene: "lanes"}
 		w, h := windowFor(1440, 890)

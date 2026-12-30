@@ -16,6 +16,7 @@ import (
 // In the browser, the gear lists the folders when it opens, Add saves the typed
 // one and Remove takes it away again. Neither counts as a change to save.
 func TestPageClaudeLoginsAddAndRemove(t *testing.T) {
+	t.Parallel()
 	stub := `<script>window.__calls = []; window.__list = [];
 window.bdevClaudeLogin = function(op, dir){
   window.__calls.push(op + ':' + dir);

@@ -32,6 +32,7 @@ window.bdevLook=function(){return Promise.resolve(JSON.parse(JSON.stringify(wind
 window.bdevSaveLook=function(s){window.__saved.push(s.theme);window.__file=JSON.parse(JSON.stringify(s));return Promise.resolve()};`
 
 func TestGlassFollowsLookFile(t *testing.T) {
+	t.Parallel()
 	o := glassOpts{sessions: 2, look: "glass", theme: "dark", scene: "lanes"}
 	got := glassProbe(t, o, lookStub, `
 var v=function(){var r=g.getBoundingClientRect();return [g.getAttribute('data-t'),g.style.getPropertyValue('--ga'),Math.round(r.width/innerWidth*100),Math.round((innerWidth-r.right)-r.left)].join(' ')};
@@ -47,6 +48,7 @@ setTimeout(function(){done([first,second,v(),window.__saved.join(),document.getE
 
 // Glass ticks every 2 s at the fastest; Classic keeps its own beat.
 func TestGlassBeatIsTwoSeconds(t *testing.T) {
+	t.Parallel()
 	for look, want := range map[string]string{"glass": "2000", "classic": "1000"} {
 		o := glassOpts{sessions: 2, look: look, theme: "dark", scene: "lanes"}
 		page := strings.Replace(glassTestPage(t, o), "</head>", "<script>window.__fixtureSnap.refresh_ms=1000;</script></head>", 1)
@@ -59,6 +61,7 @@ func TestGlassBeatIsTwoSeconds(t *testing.T) {
 }
 
 func TestGlassFootSaysAge(t *testing.T) {
+	t.Parallel()
 	o := glassOpts{sessions: 2, look: "glass", theme: "dark", scene: "lanes"}
 	got := glassProbe(t, o, "", `setTimeout(function(){done(g.querySelector('.gl-foot').textContent)},3000);`)
 	if !regexp.MustCompile(`updated [1-9]\d* s ago, source: session files on this computer`).MatchString(got) {
@@ -69,6 +72,7 @@ func TestGlassFootSaysAge(t *testing.T) {
 // Every text of every tab is IBM Plex Sans or JetBrains Mono, in one of the
 // sizes of the scale.
 func TestGlassTabsUseOneText(t *testing.T) {
+	t.Parallel()
 	o := glassOpts{sessions: 3, full: true, ended: 2, look: "glass", theme: "dark", scene: "lanes"}
 	got := glassProbe(t, o, "", `var root=parseFloat(getComputedStyle(document.documentElement).fontSize),bad={},n=0;
 var sizes=[.8,.86,1,1.12,1.75,2.1,2.2]; // 2.1 is the total of today
