@@ -2,6 +2,7 @@
   "schemaVersion": 2,
   "type": "project",
   "name": "burnmon",
+  "state": "active",
   "parent": "ZeroNonsense.dev",
   "children": [],
   "language": "en",
