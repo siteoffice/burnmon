@@ -46,6 +46,10 @@ html.look-glass #secSettings .setcloud:not(.adv)>:is(label,.sechint){display:non
 /* The width setting of look.json moves the whole frame. */
 #glass{left:calc((100% - var(--pw,100%))/2);right:calc((100% - var(--pw,100%))/2)}
 @media(max-width:1000px){#glass{left:0;right:0}}
+/* The background fills the whole window: beside the frame stands the same
+   colour as in it (--sky of look.css). */
+html.look-glass,html.look-glass body{background:#060D18}
+html.look-glass[data-theme="light"],html.look-glass[data-theme="light"] body{background:#DCE6F0}
 /* One text in the tabs: IBM Plex Sans, JetBrains Mono where a panel asks for
    it, and the sizes of the scale. */
 #glass #pageScroll{font-family:"IBM Plex Sans","Segoe UI",system-ui,sans-serif}
@@ -74,9 +78,8 @@ html.look-glass #secSettings .setcloud:not(.adv)>:is(label,.sechint){display:non
 #glass .gl-labels .lb{font-size:.8rem;max-width:11rem;overflow:hidden;text-overflow:ellipsis;pointer-events:auto;padding:4px}
 #glass .gl-labels .lb>*{display:block;overflow:hidden;text-overflow:ellipsis}
 #glass .gl-labels .lb.box{font-weight:600}
-/* A name with no room above its robot lies along the floor of its lane. */
-#glass .gl-labels .lb.floor{transform-origin:0 0;text-align:left;line-height:1.15;padding:0 4px;border-radius:.35rem}
-#glass .gl-labels .lb.floor>.state{display:none}
+/* Names in more than one row drop the state line: the robot and the list say it. */
+#glass .gl-labels .lb.tight>.state{display:none}
 #glass .gl-labels .lb .who{color:var(--mut)}
 #glass .gl-scene.has3d .gl-still{visibility:hidden}
 #glass .gl-name{display:grid;line-height:1.15}
@@ -86,6 +89,8 @@ html.look-glass #secSettings .setcloud:not(.adv)>:is(label,.sechint){display:non
 #glass .gl-lane[aria-pressed=true]{background:var(--acct)}
 #glass .gl-lane svg{width:100%;height:24px;display:block}
 #glass .gl-lane rect{fill:var(--c5)}
+/* All sessions of the Burn legend have one colour, so a square says nothing. */
+#glass #burnLegend .dot{display:none}
 #glass .gl-crew{display:grid;grid-template-columns:repeat(auto-fill,minmax(13rem,1fr));gap:8px;align-content:start}
 #glass .gl-box{border:1px solid var(--line2);border-radius:.75rem;padding:8px;display:grid;gap:4px;align-content:start}
 #glass .gl-box .st{flex:none}

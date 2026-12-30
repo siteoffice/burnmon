@@ -124,6 +124,9 @@
     var oldest = Math.max.apply(null, [0].concat((snap.wait_items || []).filter(function(it){ return secTier(it) === 'blocked'; })
       .map(function(it){ return (it.age_seconds || 0) + (secReading.age_seconds || 0); })));
     var n = w.decisions, sub = 'needs you' + (w.note ? '. ' + w.note : n && oldest ? ', ' + secDur(oldest) : '');
+    // Without a tree there is no list and no note about one: the number counts
+    // the snapshot only, and the line says so.
+    if(!w.note && (w.small === null || w.small === undefined)) sub += ', no list read';
     glNumber('glNeed', w.note && !n ? null : String(n), sub, n ? 'need' : '');
     if(w.small === null || w.small === undefined) return;
     var el = gl$('#glNeedSub'), more = document.createElement('span');
@@ -350,38 +353,39 @@
     if(cv.parentNode) cv.parentNode.removeChild(cv);
     var labels = gl$('.gl-labels');
     labels.__gl = null; labels.innerHTML = '';
+    gl$('.gl-3d').style.bottom = '';
     gl$('.gl-scene').classList.remove('has3d');
   }
-  // The names of the lanes: above the robots when a lane is wide enough for a
-  // name, else all along the floor of their lanes. A name is never hidden.
+  // The names of the lanes stand in a strip of their own under the picture, so
+  // they never lie over the bars. Each stands under its lane; with lanes close
+  // together they take turns in up to four rows. A name is never hidden.
   function glPlaceLanes(o){
-    var els = gl$('.gl-labels').children, stage = gl$('.gl-stage');
-    var W = stage.clientWidth, H = stage.clientHeight, space = o.spacing(), lying = space < 100;
+    var els = gl$('.gl-labels').children, stage = gl$('.gl-stage'), pic = gl$('.gl-3d'), n = els.length;
+    var W = stage.clientWidth, H = stage.clientHeight, key = W + 'x' + H + '/' + n;
+    var apart = function(){ return n > 1 ? Math.abs(o.foot(1)[0] - o.foot(0)[0]) : W; };
+    // Rows only go up for one window and one set of lanes: the strip changes
+    // the picture a little, and the names must not jump between two layouts.
+    if(stage.__names !== key){ stage.__names = key; stage.__rows = 1; }
+    stage.__rows = Math.max(stage.__rows, Math.min(4, Math.ceil(196 / (apart() || W))));
+    var rows = stage.__rows, high, band;
+    var size = function(el){ el.classList.toggle('tight', rows > 1); el.style.visibility = 'visible'; return el.offsetHeight; };
+    for(;;){
+      high = Math.max.apply(null, [0].concat(Array.prototype.map.call(els, size)));
+      band = rows * (high + 2) + 2;
+      if(rows === 1 || band <= .45 * H) break;
+      rows--; // a low window: the picture keeps its room
+    }
+    // The picture ends above the strip; it draws itself again at its new size.
+    if(pic.style.bottom !== band + 'px') pic.style.bottom = band + 'px';
+    var space = apart();
     Array.prototype.forEach.call(els, function(el, i){
-      el.classList.toggle('floor', lying);
-      el.style.visibility = 'visible';
-      if(!lying){
-        el.style.width = '';
-        el.style.maxWidth = Math.min(260, space - 4) + 'px';
-        var p = o.at(i), w = el.offsetWidth, h = el.offsetHeight;
-        var x = Math.max(w / 2, Math.min(W - w / 2, p[0])), y = Math.max(h, Math.min(H, p[1]));
-        el.style.transform = 'translate(' + x + 'px,' + y + 'px) translate(-50%,-100%)';
-        return;
-      }
-      // The part of the lane floor that is inside the picture.
-      var f = o.floor(i), ax = f[0][0], ay = f[0][1], dx = f[1][0] - ax, dy = f[1][1] - ay;
-      el.style.maxWidth = 'none';
-      var half = el.offsetHeight / 2 + 1, from = 0, to = 1;
-      [[dx, ax, W], [dy, ay, H]].forEach(function(c){
-        if(!c[0]) return;
-        var a = (half - c[1]) / c[0], b = (c[2] - half - c[1]) / c[0];
-        from = Math.max(from, Math.min(a, b));
-        to = Math.min(to, Math.max(a, b));
-      });
-      var sx = ax + dx * from, sy = ay + dy * from, len = Math.max(48, Math.sqrt(dx * dx + dy * dy) * (to - from));
-      el.style.width = len + 'px';
-      el.setAttribute('data-x', Math.round(sx));
-      el.style.transform = 'translate(' + sx + 'px,' + sy + 'px) rotate(' + Math.atan2(dy, dx) + 'rad) translate(0,-50%)';
+      var x = o.foot(i)[0];
+      // A name pushed in from the edge stays clear of the next one in its row.
+      var most = rows * space - 6;
+      el.style.maxWidth = Math.min(260, most, Math.min(x, W - x) + most / 2) + 'px';
+      var w = el.offsetWidth;
+      x = Math.max(w / 2, Math.min(W - w / 2, x));
+      el.style.transform = 'translate(' + x + 'px,' + (H - band + 2 + (i % rows) * (high + 2)) + 'px) translate(-50%,0)';
     });
   }
   // Puts each name at its place in the drawn picture.

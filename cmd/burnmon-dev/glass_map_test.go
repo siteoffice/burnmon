@@ -178,47 +178,43 @@ window.__bdevEnterFakeMode();window.__bdevPaintFake(window.__fixtureSnap);`+body
 	}
 }
 
-// Every lane says who it is for: title, tool and project, above the robot or
-// along the floor of the lane. No name is hidden or over another.
+// Every lane says who it is for: title, tool and project, in the strip under
+// the lanes. No name is hidden, over another name or over the bars of a lane.
 func TestEveryLaneHasAName(t *testing.T) {
 	probe := `
 setTimeout(function(){
   var stage=q('#glass .gl-stage').getBoundingClientRect(),l=qa('#glass .gl-labels .lb'),bad=[],boxes=[];
+  var pic=q('#glass .gl-3d canvas').getBoundingClientRect();
   r.scene=String(q('#glass .gl-scene').classList.contains('has3d'));
+  r.room=String(pic.height>=stage.height*.5);
   Array.prototype.forEach.call(l,function(e,i){
     var b=e.getBoundingClientRect(),s=getComputedStyle(e),t=e.querySelector('b'),u=e.querySelector('span');
     if(s.visibility!=='visible'||s.display==='none'||+s.opacity<.9)bad.push(i+' hidden');
     if(!t||!u||t.getBoundingClientRect().width<1||!t.textContent.trim())bad.push(i+' no title');
     else if(u.textContent.indexOf(' · demo-')<0)bad.push(i+' no tool and project: '+u.textContent);
     else if(e.title.indexOf(t.textContent.replace(/^\d+ /,''))<0)bad.push(i+' no whole name on hover');
-    if(e.offsetWidth<40)bad.push(i+' only '+e.offsetWidth+' px');
+    if(e.offsetWidth<90)bad.push(i+' only '+e.offsetWidth+' px');
+    if(b.top<pic.bottom-1)bad.push(i+' covers the lanes by '+Math.round(pic.bottom-b.top)+' px');
     if(b.left<stage.left-2||b.right>stage.right+2||b.top<stage.top-2||b.bottom>stage.bottom+2)bad.push(i+' outside '+[b.left-stage.left,b.top-stage.top,stage.right-b.right,stage.bottom-b.bottom].map(Math.round));
-    boxes.push({b:b,floor:e.classList.contains('floor'),h:e.offsetHeight,x:+e.getAttribute('data-x')});
+    boxes.push(b);
   });
   boxes.forEach(function(a,i){boxes.slice(i+1).forEach(function(c,j){
-    if(a.floor&&c.floor){if(Math.abs(a.x-c.x)<Math.min(a.h,c.h)*.8)bad.push(i+' lies on '+(i+j+1)+': '+Math.round(Math.abs(a.x-c.x))+' px apart, '+a.h+' high')}
-    else if(a.b.left<c.b.right-1&&c.b.left<a.b.right-1&&a.b.top<c.b.bottom-1&&c.b.top<a.b.bottom-1)bad.push(i+' covers '+(i+j+1))})});
-  r.n=String(l.length);r.floor=String(qa('#glass .gl-labels .lb.floor').length);r.bad=bad.join('; ');
+    if(a.left<c.right-1&&c.left<a.right-1&&a.top<c.bottom-1&&c.top<a.bottom-1)bad.push(i+' covers '+(i+j+1))})});
+  r.n=String(l.length);r.bad=bad.join('; ');
   key('3');
   var rows=qa('#glass .gl-still .gl-lane');r.flat=String(rows.length);
   r.flatBad=String(Array.prototype.filter.call(rows,function(e){var t=e.querySelector('b'),u=e.querySelector('small');
     return !t||!u||t.getBoundingClientRect().width<1||u.textContent.indexOf(' · demo-')<0}).length);
 },600);`
-	for _, width := range []int{960, 1440} {
+	for _, width := range []int{960, 1440, 1536} {
 		for _, n := range []int{1, 6, 14} {
 			t.Run(fmt.Sprintf("%d_%d", width, n), func(t *testing.T) {
 				w, h := windowFor(width, 890)
 				r := glassRun(t, glassOpts{sessions: n, full: true, assets: true, frames: true, look: "glass", theme: "dark", scene: "lanes"}, w, h, probe)
-				for k, v := range map[string]string{"scene": "true", "n": fmt.Sprint(n), "bad": "", "flat": fmt.Sprint(n), "flatBad": "0"} {
+				for k, v := range map[string]string{"scene": "true", "room": "true", "n": fmt.Sprint(n), "bad": "", "flat": fmt.Sprint(n), "flatBad": "0"} {
 					if r[k] != v {
 						t.Errorf("%s = %v, want %q", k, r[k], v)
 					}
-				}
-				if n == 14 && strings.TrimSpace(fmt.Sprint(r["floor"])) != "14" {
-					t.Errorf("14 lanes: %v names along the floor", r["floor"])
-				}
-				if n == 1 && r["floor"] != "0" {
-					t.Errorf("one lane has room above, but %v lie on the floor", r["floor"])
 				}
 			})
 		}
@@ -230,7 +226,12 @@ func TestBurnLegendNamesSessions(t *testing.T) {
 	o := glassOpts{sessions: 3, full: true, look: "glass", theme: "dark", scene: "lanes"}
 	r := glassRun(t, o, 1440, 890, `q('#glass .gl-tabs [data-tab-id="burn"]').click();
 window.__bdevPaintFake(window.__fixtureSnap);
-setTimeout(function(){r.legend=text('#burnLegend');},300);`)
+setTimeout(function(){r.legend=text('#burnLegend');
+r.squares=String(Array.prototype.filter.call(qa('#burnLegend .dot'),function(e){return e.getClientRects().length}).length);},300);`)
+	// One colour for all of them says nothing: the legend has no squares.
+	if r["squares"] != "0" {
+		t.Errorf("%v squares in the legend of Burn", r["squares"])
+	}
 	has(t, r, "legend", "Second sample task", "Write a sample note")
 	lacks(t, r, "legend", "claude-code demo")
 }
@@ -240,7 +241,7 @@ setTimeout(function(){r.legend=text('#burnLegend');},300);`)
 func TestLaneNamesUseTheRoom(t *testing.T) {
 	probe := `
 setTimeout(function(){
-  var l=Array.prototype.filter.call(qa('#glass .gl-labels .lb'),function(e){return !e.classList.contains('floor')}),bad=[],least=1e9;
+  var l=qa('#glass .gl-labels .lb'),bad=[],least=1e9;
   var b=Array.prototype.map.call(l,function(e){if(Array.prototype.some.call(e.children,function(c){return c.scrollWidth>c.clientWidth}))least=Math.min(least,e.offsetWidth);return e.getBoundingClientRect()});
   var stage=q('#glass .gl-stage').getBoundingClientRect();
   b.forEach(function(a,i){if(a.top<stage.top-2||a.left<stage.left-2||a.right>stage.right+2)bad.push(i+' outside');
@@ -251,7 +252,7 @@ setTimeout(function(){
 		w, h := windowFor(2576, 1400)
 		r := glassRun(t, glassOpts{sessions: n, full: true, assets: true, frames: true, frameMS: 100, look: "glass", theme: "dark", scene: "lanes"}, w, h, probe)
 		if r["n"] != fmt.Sprint(n) || r["bad"] != "" || r["least"] != "true" {
-			t.Errorf("%d lanes: %v standing names, narrowest cut name %v px, %v", n, r["n"], r["px"], r["bad"])
+			t.Errorf("%d lanes: %v names, narrowest cut name %v px, %v", n, r["n"], r["px"], r["bad"])
 		}
 	}
 }

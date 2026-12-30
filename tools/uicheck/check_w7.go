@@ -1,9 +1,12 @@
 package main
 
-import "fmt"
+import (
+	"fmt"
+	"math"
+)
 
 // w7: every minute on the Now chart's X axis gets its own time label, none
-// skipped, at 11px; labels rotate 45 degrees only once the chart is
+// skipped, at 0.8 of the root text size (text grows with the screen); labels rotate 45 degrees only once the chart is
 // narrower than 36px per minute (this app's fixed window is 1280px wide,
 // 30 buckets, so ~42px/minute: this check's real window is always the
 // unrotated case; the rotation math itself is exercised directly rather
@@ -24,17 +27,19 @@ func init() {
   var c = Object.values(Chart.instances).filter(function(c){return c.canvas.id==='ch_now'})[0];
   var scale = c.scales.x;
   var labels = scale.ticks.map(function(t, i){ return scale.options.ticks.callback.call(scale, t.value, i); });
-  return {labels: labels, fontSize: scale.options.ticks.font.size, maxRotation: scale.options.ticks.maxRotation};
+  return {labels: labels, fontSize: scale.options.ticks.font.size, maxRotation: scale.options.ticks.maxRotation,
+    rootSize: parseFloat(getComputedStyle(document.documentElement).fontSize)};
 })()`
 		var result struct {
 			Labels      []string `json:"labels"`
-			FontSize    int      `json:"fontSize"`
+			FontSize    float64  `json:"fontSize"`
 			MaxRotation int      `json:"maxRotation"`
+			RootSize    float64  `json:"rootSize"`
 		}
 		if err := evalInto(script, &result); err != nil {
 			return fmt.Errorf("read x-axis ticks: %w", err)
 		}
-		fmt.Printf("uicheck: x-axis labels=%v fontSize=%d maxRotation=%d\n", result.Labels, result.FontSize, result.MaxRotation)
+		fmt.Printf("uicheck: x-axis labels=%v fontSize=%.2f rootSize=%.2f maxRotation=%d\n", result.Labels, result.FontSize, result.RootSize, result.MaxRotation)
 
 		if _, err := screenshot(hwnd, "w7-"+phase+"-x-axis"); err != nil {
 			fmt.Printf("uicheck: screenshot failed (non-fatal, best effort only): %v\n", err)
@@ -53,8 +58,8 @@ func init() {
 		if empty > 0 {
 			return fmt.Errorf("%d of %d x-axis labels are empty (skipped), want none: %v", empty, len(result.Labels), result.Labels)
 		}
-		if result.FontSize != 11 {
-			return fmt.Errorf("x-axis tick font size is %d, want 11", result.FontSize)
+		if want := .8 * result.RootSize; math.Abs(result.FontSize-want) > .05 {
+			return fmt.Errorf("x-axis tick font size is %.2f, want %.2f", result.FontSize, want)
 		}
 		return nil
 	}

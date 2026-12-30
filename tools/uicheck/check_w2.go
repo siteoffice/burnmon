@@ -41,7 +41,7 @@ func init() {
 		}
 
 		open := func(label string) error {
-			if _, err := evalRaw(`document.querySelector('.ticker-line').click()`); err != nil {
+			if _, err := evalRaw(`(function(){ ` + tickerLineJS + ` line.click(); return true; })()`); err != nil {
 				return fmt.Errorf("open (%s): %w", label, err)
 			}
 			ok, err := waitForOverlayOpen()
@@ -106,6 +106,18 @@ func init() {
 		return nil
 	}
 }
+
+// tickerLineJS sets line to the first ticker line. The ticker is empty when no
+// turn is 30 minutes old or younger, so it then adds one of its own: the drawer
+// is what w2 and w3 test, not the age of the data.
+const tickerLineJS = `var line = document.querySelector('.ticker-line');
+  if (!line) {
+    line = document.createElement('div');
+    line.className = 'ticker-line';
+    line.setAttribute('data-session', 'uicheck-made-up');
+    line.setAttribute('data-turn', '1');
+    document.getElementById('now_ticker').appendChild(line);
+  }`
 
 func overlayHidden() (bool, error) {
 	return evalBool(`document.getElementById('turn_drawer_overlay').classList.contains('hidden')`)

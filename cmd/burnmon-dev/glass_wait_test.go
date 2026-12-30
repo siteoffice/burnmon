@@ -43,3 +43,12 @@ func TestGlassRedNumberFromTheWaitList(t *testing.T) {
 		t.Errorf("without a list: %q, %q, want not measured and the file", r["#glNeed"], r["#glNeedSub"])
 	}
 }
+
+// Without a tree the number counts the snapshot only, and the line says that no
+// waiting list is read.
+func TestGlassSaysNoWaitList(t *testing.T) {
+	r := glassText(t, glassOpts{sessions: 1, look: "glass", theme: "dark", scene: "lanes"})
+	if r["#glNeed"] != "0" || !strings.Contains(r["#glNeedSub"], "no list read") {
+		t.Errorf("without a tree: %q, %q", r["#glNeed"], r["#glNeedSub"])
+	}
+}

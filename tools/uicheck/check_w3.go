@@ -23,7 +23,7 @@ func init() {
 		}
 
 		script := `(function(){
-  var line = document.querySelector('.ticker-line');
+  ` + tickerLineJS + `
   var sess = line.getAttribute('data-session');
   var turn = line.getAttribute('data-turn');
   line.click();

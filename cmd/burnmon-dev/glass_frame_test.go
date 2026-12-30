@@ -102,3 +102,19 @@ r.left=String(save.left-p.left<24)+String(save.right<=x('[data-gear-discard="tab
 		}
 	}
 }
+
+// The background fills the whole window at every width setting: beside the
+// frame stands the colour that is in it, so no edge shows.
+func TestGlassBackgroundFillsTheWindow(t *testing.T) {
+	for _, theme := range []string{"dark", "light"} {
+		o := glassOpts{sessions: 2, full: true, look: "glass", theme: theme, scene: "lanes"}
+		w, h := windowFor(1440, 890)
+		r := glassRun(t, o, w, h, `d.documentElement.style.setProperty('--pw','80%');
+var css=function(e){var s=d.defaultView.getComputedStyle(e);return s.backgroundColor+' '+s.backgroundImage};
+var g=q('#glass').getBoundingClientRect();
+r.in=css(q('#glass'));r.out=css(d.body);r.narrow=String(g.left>100);`)
+		if r["in"] != r["out"] || r["narrow"] != "true" {
+			t.Errorf("%s: in the frame %v, beside it %v, frame narrower than the window: %v", theme, r["in"], r["out"], r["narrow"])
+		}
+	}
+}

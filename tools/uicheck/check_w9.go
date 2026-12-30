@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -9,6 +10,7 @@ import (
 // retest, UI standard rules 11 and 12). With one Codex session (two models, client
 // "unassigned", one finding) and with a real owner and client, it measures that "What it was"
 // keeps at least 200 px, that no header text is cut, that the last column ends inside the pane,
+// that the Client column shows in a pane over 920 px and else stands on hover over the tool,
 // that nothing scrolls sideways, and that every cell whose text is cut carries a hover title.
 // The fixture goes in through window.__bmSetSessions of the page and is taken out at the end;
 // nothing is written to disk.
@@ -40,6 +42,9 @@ func init() {
   var box = tbl.parentNode;
   var r = {innerWidth: window.innerWidth, wrapClient: box.clientWidth, boxScroll: box.scrollWidth,
     docScroll: document.documentElement.scrollWidth, cutHeaders: [], cutNoTitle: [], numNoTitle: [], what: 0, lastRight: 0, boxRight: 0, shown: []};
+  var pane = tbl.closest('.pane'), ps = getComputedStyle(pane);
+  r.pane = pane.clientWidth - parseFloat(ps.paddingLeft) - parseFloat(ps.paddingRight);
+  r.toolTitle = (tbl.querySelector('tbody tr:not(.finding-row)').children[2] || {}).title || '';
   var ths = Array.prototype.filter.call(tbl.querySelectorAll('thead th'), function(th){ return th.offsetParent !== null; });
   var boxRect = box.getBoundingClientRect();
   r.boxRight = boxRect.right;
@@ -73,22 +78,24 @@ func init() {
 			LastRight  float64  `json:"lastRight"`
 			BoxRight   float64  `json:"boxRight"`
 			Shown      []string `json:"shown"`
+			Pane       float64  `json:"pane"`
+			ToolTitle  string   `json:"toolTitle"`
 		}
 
 		var failures []string
 		cases := []struct {
-			name         string
-			w, h         int32
-			owner        string
-			client       string
-			wantClientCol bool
-			large        bool // large values: 1,234,567 calls and 9,876.54 EUR (L4)
+			name   string
+			w, h   int32
+			owner  string
+			client string
+			large  bool // large values: 1,234,567 calls and 9,876.54 EUR (L4)
 		}{
-			{"960 no client", 960, 611, "", "unassigned", false, false},
-			{"1280 no client", 1280, 860, "", "unassigned", false, false},
-			{"960 owner and client", 960, 611, "acme-team", "acme-client", false, false},
-			{"1280 owner and client", 1280, 860, "acme-team", "acme-client", true, false},
-			{"960 large values", 960, 611, "", "unassigned", false, true},
+			{"960 no client", 960, 611, "", "unassigned", false},
+			{"1280 no client", 1280, 860, "", "unassigned", false},
+			{"960 owner and client", 960, 611, "acme-team", "acme-client", false},
+			{"1280 owner and client", 1280, 860, "acme-team", "acme-client", false},
+			{"1920 owner and client", 1920, 1000, "acme-team", "acme-client", false},
+			{"960 large values", 960, 611, "", "unassigned", true},
 		}
 		for _, c := range cases {
 			if err := ensureWindowSizeWH(hwnd, c.w, c.h); err != nil {
@@ -111,8 +118,17 @@ func init() {
 			if _, err := screenshot(hwnd, fmt.Sprintf("w9-%s-%dx%d", phase, c.w, c.h)); err != nil {
 				fmt.Printf("uicheck: screenshot failed (non-fatal, best effort only): %v\n", err)
 			}
-			if c.wantClientCol != containsStr(r.Shown, "Client") {
-				failures = append(failures, fmt.Sprintf("%s: Client column shown = %v, want %v", c.name, !c.wantClientCol, c.wantClientCol))
+			// The pane, not the window, decides: the menu and the width setting take room.
+			named := c.client != "unassigned"
+			wantCol := named && r.Pane > 920
+			if wantCol != containsStr(r.Shown, "Client") {
+				failures = append(failures, fmt.Sprintf("%s: Client column shown = %v in a pane of %.0f px, want %v", c.name, !wantCol, r.Pane, wantCol))
+			}
+			if named && !strings.Contains(r.ToolTitle, "Client: "+c.client) {
+				failures = append(failures, fmt.Sprintf("%s: the client is not on hover over the tool: %q", c.name, r.ToolTitle))
+			}
+			if c.w == 1920 && !wantCol {
+				failures = append(failures, fmt.Sprintf("%s: the pane is %.0f px, too narrow to try the Client column", c.name, r.Pane))
 			}
 			if r.What < 200 {
 				failures = append(failures, fmt.Sprintf("%s: What it was is %.0f px, want 200 or more", c.name, r.What))
