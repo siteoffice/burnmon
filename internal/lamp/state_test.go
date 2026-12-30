@@ -307,7 +307,7 @@ func TestRowWaitFormats(t *testing.T) {
 	for _, c := range []struct {
 		age  int64
 		want string
-	}{{59, "59 s"}, {60, "1 min"}, {59 * 60, "59 min"}, {60 * 60, "1 h"}, {23 * 3600, "23 h"}, {24 * 3600, "1 d"}} {
+	}{{59, "59 s"}, {60, "1 min"}, {59 * 60, "59 min"}, {60 * 60, "1 h"}, {23 * 3600, "23 h"}, {24 * 3600, "24 h"}, {48 * 3600, "2 d"}} {
 		got := compute(snap([]waits.Item{blocked("b", c.age)}, nil, 0), DefaultSettings(), nil)
 		if got.Rows[0].Wait != c.want {
 			t.Errorf("age %d: wait %q, want %q", c.age, got.Rows[0].Wait, c.want)

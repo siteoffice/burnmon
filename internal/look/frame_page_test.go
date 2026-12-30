@@ -146,3 +146,20 @@ return [app,left,k.querySelector('.zf-full').title].join('|');`)
 		t.Errorf("got %q", got)
 	}
 }
+
+// Rule 19: the line beside Save says whether there is something to save, also
+// after a save and in the words of a failed one.
+func TestSettingsStateBesideSave(t *testing.T) {
+	got := framePage(t, "1440", `var f=ZFrame(k,{name:'App',`+frameMenu+`,ids:{settings:'set',panel:'pan',state:'st'}});
+var dirty=false,fail=false,el=document.createElement('div');
+f.setTabs([{id:'a',label:'Look',el:el,foot:{saveId:'sv',discardId:'dc'},draft:function(){return dirty;},
+save:function(){if(fail){f.say('Not saved: made up',true);return;}dirty=false;},discard:function(){dirty=false;}}]);
+var r=[],say=function(){r.push($('st').textContent);},change=function(){dirty=true;el.dispatchEvent(new Event('input',{bubbles:true}));};
+$('set').click();say();change();say();$('sv').click();say();change();$('dc').click();say();
+fail=true;change();$('sv').click();say();
+return r.join('|');`)
+	want := "No changes|Unsaved changes|Saved|No changes|Not saved: made up"
+	if got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}

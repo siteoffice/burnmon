@@ -73,9 +73,9 @@ func lacks(t *testing.T, r map[string]any, key string, not ...string) {
 func TestCrewHelpersPerTool(t *testing.T) {
 	r := glassRun(t, glassOpts{sessions: 5, full: true, helpers: 8, look: "glass", theme: "dark", scene: "crew"}, 1440, 890,
 		`r.crew=text('#glass .gl-still');r.note=text('#glass .gl-more');`)
-	has(t, r, "note", "Codex does not show its helpers", "Copilot CLI does not show its helpers")
+	has(t, r, "note", "Codex does not show its subagents", "Copilot CLI does not show its subagents")
 	lacks(t, r, "note", "Claude Code does not show", "Cowork does not show")
-	has(t, r, "crew", "8 helpers, 4 working")
+	has(t, r, "crew", "8 subagents, 4 working")
 }
 
 func TestCrewScene(t *testing.T) {
@@ -87,7 +87,7 @@ r.robots=String(qa('#glass .gl-labels [data-at^="r"]').length);r.labels=text('#g
 			t.Errorf("%s = %v, want %s", k, r[k], want)
 		}
 	}
-	has(t, r, "labels", "demo-0", "+2 helpers")
+	has(t, r, "labels", "demo-0", "+2 subagents")
 }
 
 func TestScenePoolAndDispose(t *testing.T) {

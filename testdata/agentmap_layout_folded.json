@@ -18,7 +18,7 @@
       "id": "session:anthropic:s0-0",
       "kind": "session",
       "title": "a0-0",
-      "pill": "waits on you",
+      "pill": "needs you",
       "line": "0 s ago",
       "column": 1,
       "row": 0,
@@ -622,7 +622,7 @@
       "kind": "session",
       "title": "a3-1",
       "pill": "coding",
-      "line": "5 min 1 s ago",
+      "line": "5 min ago",
       "column": 1,
       "row": 13,
       "group": "frame:sprint:s3",
@@ -654,7 +654,7 @@
         },
         {
           "label": "Last active",
-          "value": "5 min 1 s ago"
+          "value": "5 min ago"
         },
         {
           "label": "Source",
@@ -672,7 +672,7 @@
       "kind": "session",
       "title": "a3-2",
       "pill": "coding",
-      "line": "5 min 2 s ago",
+      "line": "5 min ago",
       "column": 1,
       "row": 14,
       "group": "frame:sprint:s3",
@@ -704,7 +704,7 @@
         },
         {
           "label": "Last active",
-          "value": "5 min 2 s ago"
+          "value": "5 min ago"
         },
         {
           "label": "Source",
@@ -722,7 +722,7 @@
       "kind": "session",
       "title": "a3-3",
       "pill": "coding",
-      "line": "5 min 3 s ago",
+      "line": "5 min ago",
       "column": 1,
       "row": 15,
       "group": "frame:sprint:s3",
@@ -754,7 +754,7 @@
         },
         {
           "label": "Last active",
-          "value": "5 min 3 s ago"
+          "value": "5 min ago"
         },
         {
           "label": "Source",
@@ -772,7 +772,7 @@
       "kind": "session",
       "title": "a3-4",
       "pill": "coding",
-      "line": "5 min 4 s ago",
+      "line": "5 min ago",
       "column": 1,
       "row": 16,
       "group": "frame:sprint:s3",
@@ -804,7 +804,7 @@
         },
         {
           "label": "Last active",
-          "value": "5 min 4 s ago"
+          "value": "5 min ago"
         },
         {
           "label": "Source",
@@ -822,7 +822,7 @@
       "kind": "session",
       "title": "a3-5",
       "pill": "coding",
-      "line": "5 min 5 s ago",
+      "line": "5 min ago",
       "column": 1,
       "row": 17,
       "group": "frame:sprint:s3",
@@ -854,7 +854,7 @@
         },
         {
           "label": "Last active",
-          "value": "5 min 5 s ago"
+          "value": "5 min ago"
         },
         {
           "label": "Source",
@@ -872,7 +872,7 @@
       "kind": "session",
       "title": "a3-6",
       "pill": "coding",
-      "line": "5 min 6 s ago",
+      "line": "5 min ago",
       "column": 1,
       "row": 18,
       "group": "frame:sprint:s3",
@@ -904,7 +904,7 @@
         },
         {
           "label": "Last active",
-          "value": "5 min 6 s ago"
+          "value": "5 min ago"
         },
         {
           "label": "Source",
@@ -922,7 +922,7 @@
       "kind": "session",
       "title": "a3-7",
       "pill": "coding",
-      "line": "5 min 7 s ago",
+      "line": "5 min ago",
       "column": 1,
       "row": 19,
       "group": "frame:sprint:s3",
@@ -954,7 +954,7 @@
         },
         {
           "label": "Last active",
-          "value": "5 min 7 s ago"
+          "value": "5 min ago"
         },
         {
           "label": "Source",
@@ -972,7 +972,7 @@
       "kind": "session",
       "title": "a3-8",
       "pill": "coding",
-      "line": "5 min 8 s ago",
+      "line": "5 min ago",
       "column": 1,
       "row": 20,
       "group": "frame:sprint:s3",
@@ -1004,7 +1004,7 @@
         },
         {
           "label": "Last active",
-          "value": "5 min 8 s ago"
+          "value": "5 min ago"
         },
         {
           "label": "Source",
@@ -1022,7 +1022,7 @@
       "kind": "session",
       "title": "a3-9",
       "pill": "coding",
-      "line": "5 min 9 s ago",
+      "line": "5 min ago",
       "column": 1,
       "row": 21,
       "group": "frame:sprint:s3",
@@ -1054,7 +1054,7 @@
         },
         {
           "label": "Last active",
-          "value": "5 min 9 s ago"
+          "value": "5 min ago"
         },
         {
           "label": "Source",
@@ -1072,7 +1072,7 @@
       "kind": "session",
       "title": "a4-0",
       "pill": "coding",
-      "line": "6 min 40 s ago",
+      "line": "6 min ago",
       "column": 1,
       "row": 22,
       "group": "frame:sprint:s4",
@@ -1104,7 +1104,7 @@
         },
         {
           "label": "Last active",
-          "value": "6 min 40 s ago"
+          "value": "6 min ago"
         },
         {
           "label": "Source",
@@ -1122,7 +1122,7 @@
       "kind": "session",
       "title": "a4-1",
       "pill": "coding",
-      "line": "6 min 41 s ago",
+      "line": "6 min ago",
       "column": 1,
       "row": 23,
       "group": "frame:sprint:s4",
@@ -1154,7 +1154,7 @@
         },
         {
           "label": "Last active",
-          "value": "6 min 41 s ago"
+          "value": "6 min ago"
         },
         {
           "label": "Source",
@@ -1172,7 +1172,7 @@
       "kind": "session",
       "title": "a4-2",
       "pill": "coding",
-      "line": "6 min 42 s ago",
+      "line": "6 min ago",
       "column": 1,
       "row": 24,
       "group": "frame:sprint:s4",
@@ -1204,7 +1204,7 @@
         },
         {
           "label": "Last active",
-          "value": "6 min 42 s ago"
+          "value": "6 min ago"
         },
         {
           "label": "Source",
@@ -1222,7 +1222,7 @@
       "kind": "session",
       "title": "a4-3",
       "pill": "coding",
-      "line": "6 min 43 s ago",
+      "line": "6 min ago",
       "column": 1,
       "row": 25,
       "group": "frame:sprint:s4",
@@ -1254,7 +1254,7 @@
         },
         {
           "label": "Last active",
-          "value": "6 min 43 s ago"
+          "value": "6 min ago"
         },
         {
           "label": "Source",
@@ -1272,7 +1272,7 @@
       "kind": "session",
       "title": "a4-4",
       "pill": "coding",
-      "line": "6 min 44 s ago",
+      "line": "6 min ago",
       "column": 1,
       "row": 26,
       "group": "frame:sprint:s4",
@@ -1304,7 +1304,7 @@
         },
         {
           "label": "Last active",
-          "value": "6 min 44 s ago"
+          "value": "6 min ago"
         },
         {
           "label": "Source",
@@ -1322,7 +1322,7 @@
       "kind": "session",
       "title": "a4-5",
       "pill": "coding",
-      "line": "6 min 45 s ago",
+      "line": "6 min ago",
       "column": 1,
       "row": 27,
       "group": "frame:sprint:s4",
@@ -1354,7 +1354,7 @@
         },
         {
           "label": "Last active",
-          "value": "6 min 45 s ago"
+          "value": "6 min ago"
         },
         {
           "label": "Source",
@@ -1372,7 +1372,7 @@
       "kind": "session",
       "title": "a4-6",
       "pill": "coding",
-      "line": "6 min 46 s ago",
+      "line": "6 min ago",
       "column": 1,
       "row": 28,
       "group": "frame:sprint:s4",
@@ -1404,7 +1404,7 @@
         },
         {
           "label": "Last active",
-          "value": "6 min 46 s ago"
+          "value": "6 min ago"
         },
         {
           "label": "Source",
@@ -1422,7 +1422,7 @@
       "kind": "session",
       "title": "a4-7",
       "pill": "coding",
-      "line": "6 min 47 s ago",
+      "line": "6 min ago",
       "column": 1,
       "row": 29,
       "group": "frame:sprint:s4",
@@ -1454,7 +1454,7 @@
         },
         {
           "label": "Last active",
-          "value": "6 min 47 s ago"
+          "value": "6 min ago"
         },
         {
           "label": "Source",
@@ -1472,7 +1472,7 @@
       "kind": "session",
       "title": "a4-8",
       "pill": "coding",
-      "line": "6 min 48 s ago",
+      "line": "6 min ago",
       "column": 1,
       "row": 30,
       "group": "frame:sprint:s4",
@@ -1504,7 +1504,7 @@
         },
         {
           "label": "Last active",
-          "value": "6 min 48 s ago"
+          "value": "6 min ago"
         },
         {
           "label": "Source",
@@ -1522,7 +1522,7 @@
       "kind": "session",
       "title": "a4-9",
       "pill": "coding",
-      "line": "6 min 49 s ago",
+      "line": "6 min ago",
       "column": 1,
       "row": 31,
       "group": "frame:sprint:s4",
@@ -1554,7 +1554,7 @@
         },
         {
           "label": "Last active",
-          "value": "6 min 49 s ago"
+          "value": "6 min ago"
         },
         {
           "label": "Source",
@@ -1571,8 +1571,8 @@
       "id": "you",
       "kind": "you",
       "title": "You",
-      "pill": "waits on you",
-      "line": "1 waiting on you, 0 your turn",
+      "pill": "needs you",
+      "line": "1 needs you, 0 your turn",
       "column": 4,
       "row": 0,
       "waits_on_you": true,

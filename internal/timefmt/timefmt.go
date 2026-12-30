@@ -9,7 +9,7 @@ import (
 )
 
 // Short is the largest whole unit, rounded down: seconds under a minute,
-// minutes under an hour, hours under a day, then days. A negative length is 0 s.
+// minutes under an hour, hours under two days, then days. A negative length is 0 s.
 func Short(sec int64) string {
 	switch {
 	case sec < 60:
@@ -19,7 +19,7 @@ func Short(sec int64) string {
 		return strconv.FormatInt(sec, 10) + " s"
 	case sec < 3600:
 		return strconv.FormatInt(sec/60, 10) + " min"
-	case sec < 86400:
+	case sec < 172800:
 		return strconv.FormatInt(sec/3600, 10) + " h"
 	}
 	return strconv.FormatInt(sec/86400, 10) + " d"

@@ -116,8 +116,9 @@ func Join(l List, items []waits.Item) Count {
 		case waits.KindGate:
 			gates[gateKey(it.Project, it.Title)] = true
 			c.Decisions++
-		// A prompt counts as a question: the agent stands still until answered.
-		case waits.KindQuestion, waits.KindPrompt:
+		// A prompt counts as a question, and so does a session that waits without
+		// naming why (agent view off): the agent stands still until answered.
+		case waits.KindQuestion, waits.KindPrompt, waits.KindSession:
 			c.Decisions++
 		}
 	}

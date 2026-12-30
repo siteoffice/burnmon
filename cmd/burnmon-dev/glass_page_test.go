@@ -5,6 +5,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"html"
@@ -33,13 +34,14 @@ type glassOpts struct {
 	look     string
 	theme    string
 	scene    string
-	assets   bool // three.js, the base, the scenes and the fonts
-	stop     bool // the first session is a background one and Stop is on
-	helpers  int  // helpers of the first session in the agent map
-	ended    int  // items that ended in the last 24 hours
-	station  bool // the Station's own script is in the page
+	assets   bool     // three.js, the base, the scenes and the fonts
+	stop     bool     // the first session is a background one and Stop is on
+	helpers  int      // helpers of the first session in the agent map
+	ended    int      // items that ended in the last 24 hours
+	station  bool     // the Station's own script is in the page
 	off      []string // sections switched off
 	frames   bool     // screen frames come from a timer: headless Chrome hardly fires them
+	frameMS  int      // the time between those frames, 0 means 16
 
 	rows  func([]live.ListRow) // changes the made-up rows
 	notes []string             // lines of the settings file warning
@@ -182,7 +184,7 @@ func glassTestPage(t *testing.T, o glassOpts) string {
 			".forEach(function(s){var e=document.createElement('script');e.text=s;document.head.appendChild(e)})},0)};"
 	}
 	if o.frames {
-		stub += "window.requestAnimationFrame=function(f){return setTimeout(function(){f(performance.now())},16)};"
+		stub += fmt.Sprintf("window.requestAnimationFrame=function(f){return setTimeout(function(){f(performance.now())},%d)};", cmp.Or(o.frameMS, 16))
 	}
 	if o.still {
 		stub += "window.bdevLook=function(){return Promise.resolve({theme:'" + o.theme + "',glass:62,width:100,movement:false})};"

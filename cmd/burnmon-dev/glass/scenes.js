@@ -67,7 +67,7 @@ function kit(o){
 window.ZGlassLanes = function(cv){
   var o = window.ZBase(cv, 34);
   if(!o.ok) return o;
-  var T = o.T, S = o.S, C = o.C, M = o.M, mesh = o.mesh, GX = 3.35, MIN = .92, N = 30, MAX = 14;
+  var T = o.T, S = o.S, C = o.C, M = o.M, mesh = o.mesh, NEAR = 3.35, GX = NEAR, MIN = .92, N = 30, MAX = 14;
   o.fogN = 28; o.fogF = 62;
   var k = kit(o), geo = k.geo;
   geo.bed = o.slab(2.5, N * MIN + .8, .16, .3);
@@ -126,7 +126,12 @@ window.ZGlassLanes = function(cv){
   o.frame = function(t){
     // Far enough for the height of the lanes and for all of them side by side;
     // the fog moves back with the camera, so many lanes do not fade to black.
-    var as = C.aspect, far = Math.max((as < 1.62 ? 1.62 / as : 1) * 1.2, (data.length * GX + 4) / (.61 * as) / 17);
+    var as = C.aspect, close = (as < 1.62 ? 1.62 / as : 1) * 1.2;
+    // A wide picture has room beside the lanes: they stand further apart, up to
+    // twice as far, so the names over them are not cut.
+    var gap = Math.min(2 * NEAR, Math.max(NEAR, (close * 17 * .61 * as - 4) / (data.length || 1)));
+    if(Math.abs(gap - GX) > .01){ GX = gap; o.set(data); }
+    var far = Math.max(close, (data.length * GX + 4) / (.61 * as) / 17);
     if(S.fog){ S.fog.near = 28 * far / 1.2; S.fog.far = 62 * far / 1.2; }
     C.position.set(.4, 9.6 * far, 14.6 * far); C.lookAt(.4, .7, -3.2);
     lanes.forEach(function(l, i){ k.pose(l.r, t + i * 1.37); });

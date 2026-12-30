@@ -48,13 +48,14 @@ func TestRedNumberCountsDecisions(t *testing.T) {
 		t.Fatalf("got %+v", got)
 	}
 
-	// The snapshot adds its gates, questions and prompts, nothing else.
+	// The snapshot adds its gates, questions, prompts and the sessions that wait,
+	// nothing else.
 	items := []waits.Item{}
 	for _, k := range []string{waits.KindGate, waits.KindQuestion, waits.KindPrompt, waits.KindSprint, waits.KindFailedCheck, waits.KindSession} {
 		items = append(items, waits.Item{Kind: k, ID: k, Project: "other", Title: k, Group: waits.GroupBlocked})
 	}
 	items = append(items, waits.Item{Kind: waits.KindQuestion, ID: "old", Group: waits.GroupDone})
-	if got = Join(l, items); got.Decisions != 12 || *got.Small != 44 {
+	if got = Join(l, items); got.Decisions != 13 || *got.Small != 44 {
 		t.Fatalf("with the snapshot: %+v", got)
 	}
 }

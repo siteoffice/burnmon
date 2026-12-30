@@ -15,8 +15,8 @@ import (
 var t0 = time.Date(2026, 11, 17, 12, 0, 0, 0, time.UTC)
 
 func TestProjectDirName(t *testing.T) {
-	got := ProjectDirName(`C:\Users\WilcoDeTree\.burnmon\cloud-pull`)
-	if want := "C--Users-WilcoDeTree--burnmon-cloud-pull"; got != want {
+	got := ProjectDirName(`C:\Users\MadeUpUser\.burnmon\cloud-pull`)
+	if want := "C--Users-MadeUpUser--burnmon-cloud-pull"; got != want {
 		t.Fatalf("ProjectDirName = %q, want %q", got, want)
 	}
 }

@@ -64,7 +64,7 @@ html{font-size:clamp(13px,13px + (100vw - 1280px)*.0036,24px)}
 #cc_look label{display:flex;flex-direction:column;gap:4px;margin-bottom:12px}
 #kit .zf-tabs button[aria-pressed=true]{border-color:var(--acc)}
 /* The old pages: the frame holds still, each section scrolls by itself. */
-#kit #pages:not(.new) .wrap{background:none;border:0;border-radius:0;overflow:hidden}
+#kit #pages:not(.new) .wrap{background:none;border:0;border-radius:0;overflow:hidden;padding:0}
 #kit .wrap>section{height:100%;min-height:0;padding:0;gap:16px}
 #kit .wrap>section:not(.hidden){display:grid}
 #kit .wrap .pane,#kit .wrap>section#about{min-width:0;min-height:0;overflow:auto;padding:12px 16px;background:linear-gradient(160deg,rgb(var(--gl)/calc(var(--ga) - .06)),rgb(var(--gl)/calc(var(--ga) + .10)));border:1px solid var(--line);border-radius:1.15rem}

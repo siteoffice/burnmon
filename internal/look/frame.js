@@ -116,6 +116,7 @@ window.ZFrame = function(root, o){
 
   // ---- the settings panel ------------------------------------------------
   var panel = null, tabBar, body, pfoot, state, tabs = [], feet = [], current = null, armed = false;
+  var stored = false; // the last press saved, and nothing changed since
   function makePanel(){
     panel = el('div', 'zf-panel zf-size g', ids.panel);
     panel.setAttribute('role', 'dialog');
@@ -129,8 +130,8 @@ window.ZFrame = function(root, o){
     state.setAttribute('role', 'status');
     pfoot.appendChild(state);
     add(panel, tabBar, body, pfoot);
-    panel.addEventListener('input', function(){ armed = false; refresh(); });
-    panel.addEventListener('change', function(){ armed = false; refresh(); });
+    panel.addEventListener('input', function(){ armed = false; stored = false; refresh(); });
+    panel.addEventListener('change', function(){ armed = false; stored = false; refresh(); });
     root.appendChild(panel);
   }
   function say(text, bad){
@@ -149,6 +150,10 @@ window.ZFrame = function(root, o){
       var off = !tabs.some(function(t){ return t.foot === f.of && dirty(t); });
       f.save.textContent = 'Save ' + current.label;
       f.save.setAttribute('aria-disabled', String(off));
+      // Rule 19: the line beside Save says where the settings stand. A note or a
+      // fault that the app or the panel wrote there stays.
+      var auto = ['', 'No changes', 'Unsaved changes', 'Saved'].indexOf(state.textContent) >= 0;
+      if(auto) state.textContent = !off ? 'Unsaved changes' : stored ? 'Saved' : 'No changes';
       f.discard.setAttribute('aria-disabled', String(off));
     });
   }
@@ -168,8 +173,8 @@ window.ZFrame = function(root, o){
       say('');
       var done = f();
       if(done && done.then) button.setAttribute('aria-disabled', 'true'); // one press while it saves
-      if(done && done.then) done.then(refresh, function(e){ say('Not saved: ' + (e && e.message ? e.message : e), true); refresh(); });
-      else refresh();
+      if(done && done.then) done.then(function(){ stored = button.classList.contains('go'); refresh(); }, function(e){ say('Not saved: ' + (e && e.message ? e.message : e), true); refresh(); });
+      else { stored = button.classList.contains('go'); refresh(); }
     });
   }
   function setTabs(list){

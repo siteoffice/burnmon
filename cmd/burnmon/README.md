@@ -141,7 +141,7 @@ Please leave out prompts, project names and client names from anything you paste
 ## 4. Use
 
 Double-click `burnmon.exe`. One window opens, no console, no tray icon, no browser tab. It collects on startup,
-again every 15 minutes (`-interval`, floor 5 minutes) while the window stays open, and whenever you press "Refresh
+again every minute (`-interval`, floor 1 minute) while the window stays open, and whenever you press "Refresh
 now". Close the window and the app is gone; nothing keeps running in the background. It opens no ports on Windows
 and needs no admin rights (`asInvoker`). It needs the WebView2 runtime (it ships with Edge on Windows 10 and 11);
 without it, the app writes the report once and opens it in your default browser instead.

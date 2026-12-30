@@ -166,8 +166,8 @@ func TestGlassPriceAndCloud(t *testing.T) {
 	}}
 	r := glassRun(t, o, 1440, 890, `r.card=text('#glass .gl-card');r.list=text('#glass .gl-row');
 r.tip=Array.prototype.map.call(qa('#glass .gl-row [title]'),function(e){return e.title}).join(' | ');`)
-	has(t, r, "card", "+ no price", "2.", "cloud data 7 min old", "estimated", "Cowork cloud")
-	has(t, r, "list", "cloud data 7 min old", "Cowork cloud", "estimated")
+	has(t, r, "card", "+ no price", "2.", "cloud data 7 min old", "estimated", "Cowork (Cloud)")
+	has(t, r, "list", "cloud data 7 min old", "Cowork (Cloud)", "estimated")
 	has(t, r, "tip", "cloud data 7 min old", "does not report its process")
 	lacks(t, r, "card", "cowork-cloud")
 }

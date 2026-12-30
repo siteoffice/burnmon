@@ -3,7 +3,10 @@ package main
 // Every page on the grid of 12 columns, and the Sessions table as wide as its
 // data. Headless Chrome with made-up data.
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // TestGridTwelve: the pane edges of each page stand on column lines, with full
 // and with almost empty data.
@@ -49,6 +52,32 @@ return bad.join('; ')||'ok';`
 	page := liveMadeUpPage(t, 90, "dark")
 	for _, size := range [][2]int{{960, 800}, {1440, 890}, {1536, 864}, {2576, 1400}} {
 		if got := probe(t, page, size[0], size[1], script); got != "ok" {
+			t.Errorf("%v: %s", size, got)
+		}
+	}
+}
+
+// Long findings, an unpriced part and a long model name do not push the table
+// sideways at the width of a laptop screen.
+func TestSessionsNeverSidewaysWithLongCells(t *testing.T) {
+	const script = `var bad=[];bmPage.go('sessions');var found={};
+window.__shotSessions.forEach(function(s){s.agent='cowork-cloud';s.project='a-made-up-project-with-a-long-name';
+s.models={'claude-opus-made-up-20261201':1,'claude-haiku-made-up-20261001':1};s.unpriced_tokens=1234567;
+found[s.session_id]=[{Kind:'cache_miss'},{Kind:'context_growth'},{Kind:'repeated_read'},{Kind:'long_session'}];});
+window.__bmSetSessions(__shotSessions,found);
+setTimeout(function(){var t=document.getElementById('t_sessions'),box=t.parentNode;
+if(box.scrollWidth>box.clientWidth+1)bad.push('sideways by '+(box.scrollWidth-box.clientWidth));
+var title=t.querySelector('thead th:nth-child(2)').getBoundingClientRect().width;if(title<200)bad.push('title '+Math.round(title));
+var cell=t.querySelector('tbody td.col-findings');if(cell.title.indexOf('repeated_read')<0)bad.push('findings not whole on hover: '+cell.title);
+done(bad.join('; ')||'ok');},500);`
+	page := liveMadeUpPage(t, 90, "dark")
+	for _, size := range [][2]int{{1440, 890}, {1536, 864}} {
+		page := strings.Replace(page, "</body>", `<script>setTimeout(function(){var done=function(out){var d=document.createElement('pre');d.id='probe';d.textContent=out;document.body.appendChild(d);};
+`+script+`},1000);</script></body>`, 1)
+		dom := chrome(t, page, size[0], size[1], "", "--virtual-time-budget=10000")
+		_, got, _ := strings.Cut(dom, `<pre id="probe">`)
+		got, _, _ = strings.Cut(got, "</pre>")
+		if got != "ok" {
 			t.Errorf("%v: %s", size, got)
 		}
 	}

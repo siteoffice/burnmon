@@ -29,7 +29,7 @@ import (
 func main() {
 	port := flag.Int("port", 47615, "localhost port the dashboard is served on")
 	noOpen := flag.Bool("no-open", false, "do not open the dashboard in the browser")
-	interval := flag.Duration("interval", 15*time.Minute, "how often to re-read transcripts and rewrite the dashboard")
+	interval := flag.Duration("interval", defaultInterval, "how often to re-read transcripts and rewrite the dashboard")
 	monthsN := flag.Int("months", 2, "how many months to include, counting the current one")
 	seat := flag.String("seat", "Standard", "your own seat tier (Standard or Premium)")
 	cfgPath := flag.String("config", "", "config file overriding the compiled-in prices and subscription (default: burnmon.json in the app's data folder, if present)")
@@ -156,13 +156,16 @@ func main() {
 	a.extendLiveWatchWSL(nativeClaudeRoots, nativeCodexRoots)
 
 	// Re-collect on -interval; the open page notices the rewritten
-	// dashboard.html (bridgeScript polls /api/built) and reloads itself. No
+	// dashboard.html (bridgeScript polls /api/built) and updates itself. No
 	// WSL ticker: scan's own wsl_other.go stub already makes WSL detection a
 	// no-op off Windows.
-	ticker := time.NewTicker(*interval)
-	defer ticker.Stop()
-	for range ticker.C {
-		if _, err := a.rebuild(false, nil); err != nil {
+	timer := time.NewTimer(*interval)
+	defer timer.Stop()
+	for range timer.C {
+		start := time.Now()
+		_, err := a.rebuild(false, nil)
+		timer.Reset(pauseBeforeNextRead(*interval, time.Since(start)))
+		if err != nil {
 			log.Println("rebuild failed:", err)
 		}
 	}

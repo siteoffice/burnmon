@@ -83,3 +83,22 @@ r.first=ids.slice(0,2).join(',');r.burn=String(ids.indexOf('burn'));`)
 		t.Error("glass.js does not read the saved tabs")
 	}
 }
+
+// The settings of Glass look like the shared panel: its letters, round corners,
+// no Close button of their own, Save at the left.
+func TestGlassSettingsLookShared(t *testing.T) {
+	o := glassOpts{sessions: 2, full: true, look: "glass", theme: "dark", scene: "lanes"}
+	r := glassRun(t, o, 1456, 985, `q('#glass #glSettings').click();
+var w=d.defaultView,css=function(s){return w.getComputedStyle(q(s));};
+r.font=css('#gtab_layout').fontFamily.split(',')[0].replace(/["']/g,'')+'|'+css('#secSizeSave').fontFamily.split(',')[0].replace(/["']/g,'');
+r.round=String(parseFloat(css('#secSettings').borderTopLeftRadius)>=12)+String(parseFloat(css('#secSizeSave').borderTopLeftRadius)>=8);
+r.close=String(q('#gearClose').getClientRects().length);
+q('#gtab_tabs').click();
+var x=function(s){return q(s).getBoundingClientRect();},p=x('#secSettings'),save=x('[data-gear-save="tabs"]');
+r.left=String(save.left-p.left<24)+String(save.right<=x('[data-gear-discard="tabs"]').left)+String(p.bottom-save.bottom<24);`)
+	for k, want := range map[string]string{"font": "IBM Plex Sans|IBM Plex Sans", "round": "truetrue", "close": "0", "left": "truetruetrue"} {
+		if r[k] != want {
+			t.Errorf("%s = %v, want %s", k, r[k], want)
+		}
+	}
+}

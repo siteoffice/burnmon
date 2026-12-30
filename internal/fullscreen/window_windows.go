@@ -26,6 +26,7 @@ var (
 	procSetWindowsHookExW   = user32.NewProc("SetWindowsHookExW")
 	procCallNextHookEx      = user32.NewProc("CallNextHookEx")
 	procGetForegroundWindow = user32.NewProc("GetForegroundWindow")
+	procSetWinEventHook     = user32.NewProc("SetWinEventHook")
 	procGetCurrentThreadID  = kernel32.NewProc("GetCurrentThreadId")
 )
 
@@ -85,6 +86,8 @@ const (
 	whCallWndProc = 4
 	hcAction      = 0
 	f11HotkeyID   = 1
+
+	eventSystemForeground = 3
 )
 
 // Window is the full screen of one window.
@@ -189,6 +192,16 @@ func (w *Window) InstallF11() {
 	if ret, _, err := procSetWindowsHookExW.Call(whCallWndProc, sent, 0, thread); ret == 0 {
 		log.Println("could not install the F11 window hook:", err)
 		return
+	}
+	// A click in the WebView of a window that opened behind another program
+	// sends the window nothing new, so the change of the foreground window is
+	// followed too. The event arrives on this thread, through its message loop.
+	foreground := windows.NewCallback(func(hook, event, fg, object, child, tid, at uintptr) uintptr {
+		key.Foreground(fg == hwnd)
+		return 0
+	})
+	if ret, _, err := procSetWinEventHook.Call(eventSystemForeground, eventSystemForeground, 0, foreground, 0, 0, 0); ret == 0 {
+		log.Println("could not follow the foreground window for F11:", err)
 	}
 	// A window that starts in front may have had its first activate already.
 	if front() {

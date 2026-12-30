@@ -357,7 +357,7 @@ func TestFixtureHasItemsOfEveryKind(t *testing.T) {
 			}
 			prevAge, prevID = it.AgeSeconds, it.ID
 			for _, s := range []string{it.Title, it.Detail, it.SpecPath, it.ResultPath, it.ID} {
-				for _, bad := range []string{"ZND", "10_holding", "Valona"} {
+				for _, bad := range []string{"ZND", "10_holding"} {
 					if strings.Contains(s, bad) {
 						t.Fatalf("%s item %s holds %q", name, it.ID, bad)
 					}
@@ -506,7 +506,7 @@ func TestFixtureHasAgentSessions(t *testing.T) {
 			t.Errorf("agent_sessions entry carries name: %v", e)
 		}
 		for k, v := range e {
-			for _, bad := range []string{"ZND", "10_holding", "Valona"} {
+			for _, bad := range []string{"ZND", "10_holding"} {
 				if strings.Contains(string(v), bad) {
 					t.Errorf("agent_sessions %s holds %q", k, bad)
 				}

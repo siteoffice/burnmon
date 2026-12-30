@@ -44,7 +44,7 @@ func madeUpMap(t *testing.T, helpers bool) string {
 	}
 	if helpers {
 		l.Columns[2] = "Subagents"
-		l.Boxes = append(l.Boxes, box("subagent:1", "sub", "Test helper", "working", 2, 0))
+		l.Boxes = append(l.Boxes, box("subagent:1", "sub", "Made-up helper", "working", 2, 0))
 		l.Lines = append(l.Lines, line("session:v:fixture-00", "subagent:1"))
 	} else {
 		l.ColumnNotes[2] = "none in this window"
@@ -86,6 +86,7 @@ setTimeout(function(){
   r.bot=String(Array.prototype.every.call(qa('#mapStage .gl-hd'),function(h){var s=h.querySelector('svg');return !s||s.getBoundingClientRect().right<=h.querySelector('b').getBoundingClientRect().left+1&&s.getBoundingClientRect().left>=h.getBoundingClientRect().left-1}));
   var one=q('#mapStage [data-box="session:v:fixture-01"]');r.need=String(one.classList.contains('need'));one.click();
   r.panel=text('#mapPanel');
+  r.names=Array.prototype.map.call(qa('#mapStage .gl-node b'),function(e){return e.textContent}).join('|');
 },300);`)
 		boxes := 7
 		if helpers {
@@ -97,7 +98,9 @@ setTimeout(function(){
 				t.Errorf("helpers %v: %s = %v, want %s", helpers, k, r[k], v)
 			}
 		}
-		has(t, r, "panel", "Asking session")
+		has(t, r, "panel", "Second sample task")
+		has(t, r, "names", "Sample task about a parser", "Second sample task", "Write a sample note")
+		lacks(t, r, "names", "Asking session")
 	}
 }
 
@@ -205,7 +208,7 @@ setTimeout(function(){
 		for _, n := range []int{1, 6, 14} {
 			t.Run(fmt.Sprintf("%d_%d", width, n), func(t *testing.T) {
 				w, h := windowFor(width, 890)
-				r := glassRun(t, glassOpts{sessions: n, full: true, assets: true, look: "glass", theme: "dark", scene: "lanes"}, w, h, probe)
+				r := glassRun(t, glassOpts{sessions: n, full: true, assets: true, frames: true, look: "glass", theme: "dark", scene: "lanes"}, w, h, probe)
 				for k, v := range map[string]string{"scene": "true", "n": fmt.Sprint(n), "bad": "", "flat": fmt.Sprint(n), "flatBad": "0"} {
 					if r[k] != v {
 						t.Errorf("%s = %v, want %q", k, r[k], v)
@@ -218,6 +221,74 @@ setTimeout(function(){
 					t.Errorf("one lane has room above, but %v lie on the floor", r["floor"])
 				}
 			})
+		}
+	}
+}
+
+// The legend of the tab Burn names a session as the list does.
+func TestBurnLegendNamesSessions(t *testing.T) {
+	o := glassOpts{sessions: 3, full: true, look: "glass", theme: "dark", scene: "lanes"}
+	r := glassRun(t, o, 1440, 890, `q('#glass .gl-tabs [data-tab-id="burn"]').click();
+window.__bdevPaintFake(window.__fixtureSnap);
+setTimeout(function(){r.legend=text('#burnLegend');},300);`)
+	has(t, r, "legend", "Second sample task", "Write a sample note")
+	lacks(t, r, "legend", "claude-code demo")
+}
+
+// On a wide screen the names over the lanes use the room above them: they are
+// not cut to the width of one lane, and none covers another.
+func TestLaneNamesUseTheRoom(t *testing.T) {
+	probe := `
+setTimeout(function(){
+  var l=Array.prototype.filter.call(qa('#glass .gl-labels .lb'),function(e){return !e.classList.contains('floor')}),bad=[],least=1e9;
+  var b=Array.prototype.map.call(l,function(e){if(Array.prototype.some.call(e.children,function(c){return c.scrollWidth>c.clientWidth}))least=Math.min(least,e.offsetWidth);return e.getBoundingClientRect()});
+  var stage=q('#glass .gl-stage').getBoundingClientRect();
+  b.forEach(function(a,i){if(a.top<stage.top-2||a.left<stage.left-2||a.right>stage.right+2)bad.push(i+' outside');
+    b.slice(i+1).forEach(function(c,j){if(a.left<c.right-1&&c.left<a.right-1&&a.top<c.bottom-1&&c.top<a.bottom-1)bad.push(i+' covers '+(i+j+1))})});
+  r.n=String(l.length);r.least=String(least>=190);r.px=String(least);r.bad=bad.join('; ');
+},900);`
+	for _, n := range []int{5, 8} {
+		w, h := windowFor(2576, 1400)
+		r := glassRun(t, glassOpts{sessions: n, full: true, assets: true, frames: true, frameMS: 100, look: "glass", theme: "dark", scene: "lanes"}, w, h, probe)
+		if r["n"] != fmt.Sprint(n) || r["bad"] != "" || r["least"] != "true" {
+			t.Errorf("%d lanes: %v standing names, narrowest cut name %v px, %v", n, r["n"], r["px"], r["bad"])
+		}
+	}
+}
+
+// The Station shows the tokens a minute of the page around it, and its own name
+// for a session whose turn ended is not the word of the red number.
+func TestStationShowsThePageRate(t *testing.T) {
+	o := glassOpts{sessions: 2, full: true, station: true, look: "glass", theme: "dark", scene: "lanes"}
+	r := glassRun(t, o, 1440, 890, `var S=d.defaultView.BMStation,st=S.create();
+st.update({now:Date.now(),sessions:[],words:'',rate:2400000});
+r.rate=String(st.rate());r.label=S.STAGES.waiting.label;`)
+	if r["rate"] != "2400000" || r["label"] != "Waiting" {
+		t.Errorf("rate %v, label %v", r["rate"], r["label"])
+	}
+	if !strings.Contains(assemblePage("space", "dark"), "model.rate = r.minutes") {
+		t.Error("the page does not give the Station its rate")
+	}
+}
+
+// The full map of Glass stays inside the frame: the top bar with Back stands
+// above it, it has no Close button of its own, and its buttons are round.
+func TestMapStaysInTheFrame(t *testing.T) {
+	o := glassOpts{sessions: 3, full: true, look: "glass", theme: "dark", scene: "lanes"}
+	w, h := windowFor(1440, 890)
+	r := glassRun(t, o, w, h, openMap(madeUpMap(t, true))+`
+setTimeout(function(){
+  var m=q('#mapOverlay').getBoundingClientRect(),top=q('#glass .gl-top').getBoundingClientRect(),W=d.defaultView;
+  r.under=String(m.top>=top.bottom&&Math.abs(m.left-top.left)<2&&Math.abs(m.right-top.right)<2);
+  r.close=String(q('#mapClose').getClientRects().length);
+  r.round=String(parseFloat(W.getComputedStyle(q('#mapTabs button')).borderTopLeftRadius)>=8);
+  var b=q('#glBack').getBoundingClientRect(),hit=d.elementFromPoint(b.left+b.width/2,b.top+b.height/2);
+  r.back=String(!!hit&&q('#glBack').contains(hit));
+  q('#glBack').click();r.gone=String(!q('#mapOverlay').classList.contains('on'));
+},300);`)
+	for k, v := range map[string]string{"under": "true", "close": "0", "round": "true", "back": "true", "gone": "true"} {
+		if r[k] != v {
+			t.Errorf("%s = %v, want %s", k, r[k], v)
 		}
 	}
 }

@@ -33,9 +33,11 @@ import (
 )
 
 const (
-	version        = "0.7.0"
-	minInterval    = 5 * time.Minute
-	minWSLInterval = 15 * time.Minute
+	version     = "0.7.0"
+	minInterval = time.Minute
+	// defaultInterval is how old History, limits and totals may get.
+	defaultInterval = time.Minute
+	minWSLInterval  = 15 * time.Minute
 )
 
 func init() {
@@ -494,12 +496,12 @@ const cliRebuildNotice = `<b>This page is rebuilt every time you run the burnmon
 // current than the WSL half of the numbers actually is.
 func appRebuildNotice(interval, wslInterval time.Duration, wslDistros []string) string {
 	if len(wslDistros) == 0 {
-		return fmt.Sprintf(`<b>This window keeps itself current.</b> It opens straight to your last snapshot and quietly catches up in the background within moments. It also re-reads your session transcripts every %d minutes while open, whenever you press Refresh now (bottom line), and right after you save changes in Settings (last in the menu).`,
-			int(interval/time.Minute))
+		return fmt.Sprintf(`<b>This window keeps itself current.</b> It opens straight to your last snapshot and quietly catches up in the background within moments. It also re-reads your session transcripts %s while open, whenever you press Refresh now (bottom line), and right after you save changes in Settings (last in the menu).`,
+			everyMinutes(interval))
 	}
 	names := strings.Join(wslDistros, ", ")
-	return fmt.Sprintf(`<b>This window keeps itself current.</b> It opens straight to your last snapshot and quietly catches up in the background within moments. Windows transcripts are re-read every %d minutes while open. WSL transcripts (%s) are re-read every %s, because reading Linux files from Windows is slow. Refresh now (bottom line) and saving Settings re-read everything, WSL included.`,
-		int(interval/time.Minute), names, formatHours(wslInterval))
+	return fmt.Sprintf(`<b>This window keeps itself current.</b> It opens straight to your last snapshot and quietly catches up in the background within moments. Windows transcripts are re-read %s while open. WSL transcripts (%s) are re-read every %s, because reading Linux files from Windows is slow. Refresh now (bottom line) and saving Settings re-read everything, WSL included.`,
+		everyMinutes(interval), names, formatHours(wslInterval))
 }
 
 // formatHours renders a duration the way the header text wants it: whole
@@ -839,4 +841,19 @@ func startupFailureMessage(err error, logins ...string) string {
 	default:
 		return "Could not read usage data: " + err.Error() + ". Close BurnMon and start it again; if this stays, report it with this message."
 	}
+}
+
+// pauseBeforeNextRead is the wait after a timed read that took the given time:
+// the interval, or ten times the read when that is longer, so that reading
+// never takes more than a tenth of the time.
+func pauseBeforeNextRead(interval, took time.Duration) time.Duration {
+	return max(interval, 10*took)
+}
+
+// everyMinutes words an interval of whole minutes.
+func everyMinutes(d time.Duration) string {
+	if d == time.Minute {
+		return "every minute"
+	}
+	return fmt.Sprintf("every %d minutes", int(d/time.Minute))
 }

@@ -105,6 +105,7 @@ tr.flag td:first-child{border-left:3px solid var(--sun)}
 .pill{display:inline-block;font-family:"JetBrains Mono",ui-monospace,"Cascadia Mono",Consolas,monospace;font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:20px;background:var(--merc);color:var(--muted);white-space:nowrap}
 .pill.sun{background:var(--sun);color:var(--accent-ink)}
 .pill.lav{background:var(--lav-l);color:var(--ink)}
+:root[data-theme="light"] .pill.lav{color:#EAF1F8}
 .pill.pine{background:var(--pine-10);color:var(--pine-l)}
 .hidden{display:none}
 label{display:block;font-size:12px;font-weight:600;margin-bottom:4px;color:var(--ink)}
@@ -171,7 +172,10 @@ code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px
    window width, so both hide; their values stay in the Harness cell's title. */
 @media(max-width:1100px){#t_sessions .col-owner,#t_sessions .col-client{display:none}}
 #t_sessions td:nth-child(5) .pill{margin-left:5px}
-#t_sessions td:nth-child(4) .pill{margin-right:3px;display:inline-block;max-width:11rem;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
+#t_sessions td:nth-child(4) .pill{margin-right:3px;display:inline-block;max-width:6rem;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
+/* A long text of findings is cut, and whole on hover; the part without a price stands under the cost. */
+#t_sessions .cut-cell{display:inline-block;max-width:6rem;overflow:hidden;text-overflow:ellipsis;vertical-align:top}
+#t_sessions .unpriced,#t_sessions tfoot td .small{display:block;white-space:normal;max-width:7rem;margin-left:auto}
 #t_sessions td.col-findings{cursor:pointer}
 #t_sessions tr.finding-row td{white-space:normal}
 /* Limits table in About's How it works section: everything right-aligned to match the headers */
@@ -1198,7 +1202,7 @@ function renderSessions(){
       + '<td title="'+n(s.calls)+'">'+n(s.calls)+(s.long?' <span class="pill sun">'+t('long_pill')+'</span>':'')+'</td>'
       + '<td title="'+n(s.tokens)+' tokens">'+tok(s.tokens)+'</td>'
       + '<td'+(noPrice ? '' : ' title="'+money(pickCall(s),6)+'"')+'>'+(noPrice ? '<span class="small">no price</span>' : money(pickCall(s),3))+'</td>'
-      + '<td'+(noPrice ? '' : ' title="'+money(pick(s),4)+'"')+'>'+(noPrice ? '<span class="small">no price</span>' : '<b>'+money(pick(s),2)+'</b>'+(s.unpriced_tokens ? ' <span class="small">'+tok(s.unpriced_tokens)+' tokens without a price</span>' : ''))+'</td>'
+      + '<td'+(noPrice ? '' : ' title="'+money(pick(s),4)+'"')+'>'+(noPrice ? '<span class="small">no price</span>' : '<b>'+money(pick(s),2)+'</b>'+(s.unpriced_tokens ? ' <span class="small unpriced">'+tok(s.unpriced_tokens)+' tokens without a price</span>' : ''))+'</td>'
       + '<td class="col-owner hidden" title="'+esc(s.owner||'')+'">'+esc(s.owner||'')+'</td>'
       + '<td class="col-client hidden" title="'+esc(s.client||'')+'">'+esc(s.client||'')+'</td>'
       + '<td class="col-findings" data-session="'+esc(s.session_id)+'"><span class="small">&hellip;</span></td>';
@@ -1228,7 +1232,7 @@ function renderSessions(){
     return sessionInsight(s.session_id).then(function(findings){
       var cell = tb.querySelector('.col-findings[data-session="' + cssAttrEscape(s.session_id) + '"]');
       if(cell){
-        cell.innerHTML = findingsSummary(findings);
+        cell.innerHTML = '<span class="cut-cell">' + findingsSummary(findings) + '</span>';
         cell.title = cell.textContent;
       }
     });
@@ -1543,14 +1547,18 @@ function baseName(p){
   return parts[parts.length-1] || norm;
 }
 
+// durText is the words of internal/timefmt (UI standard 17): seconds under a
+// minute, minutes under an hour, hours under two days, then days.
+function durText(secs){
+  secs = Math.max(0, Math.floor(secs));
+  if(secs < 60) return secs+' s';
+  if(secs < 3600) return Math.floor(secs/60)+' min';
+  if(secs < 172800) return Math.floor(secs/3600)+' h';
+  return Math.floor(secs/86400)+' d';
+}
 function relTimeFrom(iso){
   var t = Date.parse(iso);
-  if(isNaN(t)) return '';
-  var secs = Math.max(0, Math.round((Date.now()-t)/1000));
-  if(secs < 60) return secs+'s ago';
-  var mins = Math.round(secs/60);
-  if(mins < 60) return mins+'m ago';
-  return Math.round(mins/60)+'h ago';
+  return isNaN(t) ? '' : durText((Date.now()-t)/1000)+' ago';
 }
 
 function gaugeColor(pct){
@@ -1591,7 +1599,7 @@ function sessionCardHTML(s, isSub){
   }
   var body = sessionCardDevBody(s);
   return '<div class="card plain now-card"'+(isSub?' style="padding:10px 12px"':'')+'>'
-    + '<div class="k">'+esc(s.agent||'')+' &middot; '+esc(s.surface||'')+'</div>'
+    + '<div class="k">'+esc(AL[s.agent]||s.agent||'')+' &middot; '+esc(s.surface||'')+'</div>'
     + '<div class="v" style="font-size:1rem">'+esc(s.model||'')+'</div>'
     + '<div class="small">'+esc(baseName(s.project) || 'no project')+'</div>'
     + body
@@ -1730,7 +1738,7 @@ function flattenSessions(list){
 // sessionChartLabel is "agent · model · project basename", never the raw
 // session id (F3): the id itself only ever appears in the tooltip.
 function sessionChartLabel(s){
-  return esc(s.agent||'') + ' · ' + esc(s.model || '(model unknown)') + ' · ' + esc(baseName(s.project) || 'no project');
+  return esc(AL[s.agent]||s.agent||'') + ' · ' + esc(s.model || '(model unknown)') + ' · ' + esc(baseName(s.project) || 'no project');
 }
 
 // drawNowChart renders the Now page's fixed 30-minute, whole-minute-bucket,
@@ -1959,8 +1967,15 @@ function drawNowChart(chart, sessions, turns){
           plugins:{
             // The bars share one colour per state, so no squares: the name shows
             // on hover. The entry left switches the cost line.
-            legend:{position:'bottom', labels:{font:{size:fs(.8)}, boxWidth:10,
-              filter:function(item, data){ return data.datasets[item.datasetIndex].yAxisID === 'cost'; }}},
+            legend:{position:'bottom', labels:{font:{size:fs(.8)}, boxWidth:24, usePointStyle:true,
+              filter:function(item, data){
+                if(!(data.datasets[item.datasetIndex].yAxisID === 'cost')) return false;
+                // A line, and words for off in place of a strike through.
+                item.pointStyle = 'line';
+                if(item.hidden) item.text = 'Cost/min (click to show)';
+                item.hidden = false;
+                return true;
+              }}},
             tooltip:{callbacks:{label: tooltipLabel, afterLabel: afterLabel}}
           },
           onClick: nowChartOnClick}});
@@ -2573,7 +2588,7 @@ function renderHistClients(payload){
   tb.innerHTML = rows.map(function(r){
     var cost = histAmount(r);
     return '<tr><td>'+esc(r.client)+'</td><td>'+tok(r.tokens)+'</td><td>'+cost+'</td>'
-      + '<td>'+Math.round(r.active_minutes||0)+' min</td><td>'+n(r.sessions)+'</td></tr>';
+      + '<td title="'+Math.round(r.active_minutes||0)+' min">'+durText((r.active_minutes||0)*60)+'</td><td>'+n(r.sessions)+'</td></tr>';
   }).join('');
 }
 

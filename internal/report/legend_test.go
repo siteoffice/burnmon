@@ -38,4 +38,10 @@ func TestLegendsHaveNoSquares(t *testing.T) {
 	if !strings.Contains(now, "yAxisID === 'cost'") {
 		t.Error("the Now legend does not keep the cost line only")
 	}
+	// The switch is a line with words, never an empty square that is struck through.
+	for _, want := range []string{"usePointStyle:true", "item.hidden = false", "click to show"} {
+		if !strings.Contains(now, want) {
+			t.Errorf("the Now legend entry lacks %q", want)
+		}
+	}
 }

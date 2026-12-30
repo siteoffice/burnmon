@@ -453,7 +453,7 @@ func TestFourPlacesOneCount(t *testing.T) {
 		t.Errorf("full map counts %+v, want waiting %d", m.Layout.Counts, listed)
 	}
 	y, ok := boxIn(m.Layout, "you")
-	if !ok || !strings.HasPrefix(y.Line, fmt.Sprintf("%d waiting on you", listed)) {
+	if !ok || !strings.HasPrefix(y.Line, fmt.Sprintf("%d need", listed)) {
 		t.Errorf("You box %+v (found %v), want it to start with %d", y, ok, listed)
 	}
 }

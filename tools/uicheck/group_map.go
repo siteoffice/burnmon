@@ -314,10 +314,10 @@ func caseD30(hwnd uintptr, args []string) error {
 		return err
 	}
 	you, ok := p.box("you")
-	if !ok || !strings.Contains(you.Text, "1 waiting on you") {
+	if !ok || !strings.Contains(you.Text, "1 needs you") {
 		return d30Fail("no You box saying who waits: %+v", you)
 	}
-	for _, id := range []string{"Claude Code", "example-server", "port 8765", "2 programs", "Explore", "done", "waits on you", "Bash"} {
+	for _, id := range []string{"Claude Code", "example-server", "port 8765", "2 programs", "Explore", "done", "needs you", "Bash"} {
 		all := ""
 		for _, b := range p.Boxes {
 			all += b.Text + "|"
@@ -620,7 +620,7 @@ const d31FilterJS = `(function(label){
   boxes.forEach(function(b){
     b.row = idx[b.row];
     if(b.kind === 'harness') b.line = '';
-    if(b.kind === 'you') b.line = you.length + ' waiting on you';
+    if(b.kind === 'you') b.line = you.length + ' need you';
   });
   var fr = JSON.parse(JSON.stringify(f));
   fr.first_row = idx[fr.first_row] !== undefined ? idx[fr.first_row] : 0;
@@ -884,7 +884,7 @@ func caseD35(hwnd uintptr, args []string) error {
 //   - a session box border is drawn in the --bd2 colour (not the faint --bd);
 //   - a dotted line has a stroke-dasharray, a solid one has none;
 //   - a click on the fold box asks Go for the frame: open holds subs:<parent>;
-//   - the header count ends in the You box's own count (waiting on you).
+//   - the header count ends in the You box's own count (needs you).
 //
 // Screenshot: d38-map.
 const d38FoldID = "fold:subs:session:anthropic:example-parent"
@@ -1010,8 +1010,8 @@ func caseD38(hwnd uintptr, args []string) error {
 	if p.Solid != "none" {
 		return fail("a solid line has stroke-dasharray %q, want none", p.Solid)
 	}
-	if !strings.Contains(p.Count, "1 waiting on you") || !strings.HasPrefix(p.You, "1 waiting on you") {
-		return fail("header count %q and You box %q do not agree on 1 waiting on you", p.Count, p.You)
+	if !strings.Contains(p.Count, "1 needs you") || !strings.HasPrefix(p.You, "1 needs you") {
+		return fail("header count %q and You box %q do not agree on 1 needs you", p.Count, p.You)
 	}
 	if _, err := screenshot(hwnd, "d38-map"); err != nil {
 		return err

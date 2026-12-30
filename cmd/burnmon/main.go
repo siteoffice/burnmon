@@ -43,7 +43,7 @@ func init() {
 }
 
 func main() {
-	interval := flag.Duration("interval", 15*time.Minute, "how often to re-read transcripts while the window is open")
+	interval := flag.Duration("interval", defaultInterval, "how often to re-read transcripts while the window is open")
 	wslInterval := flag.Duration("wsl-interval", 4*time.Hour, "how often to re-read WSL transcripts while the window is open (native transcripts stay on -interval)")
 	monthsN := flag.Int("months", 2, "how many months to include, counting the current one")
 	seat := flag.String("seat", "Standard", "your own seat tier (Standard or Premium)")
@@ -286,13 +286,16 @@ func main() {
 	startUICheckServer(w)
 
 	go func() {
-		ticker := time.NewTicker(*interval)
-		defer ticker.Stop()
-		for range ticker.C {
-			// The 15-minute (or whatever -interval is) tier never touches
+		timer := time.NewTimer(*interval)
+		defer timer.Stop()
+		for range timer.C {
+			// The -interval tier never touches
 			// WSL: RefreshSlow false, so Collect reuses the last full
 			// pass's slow-tier file list instead of walking it again.
-			if _, err := a.rebuild(false, progressReporter(w)); err != nil {
+			start := time.Now()
+			_, err := a.rebuild(false, progressReporter(w))
+			timer.Reset(pauseBeforeNextRead(*interval, time.Since(start)))
+			if err != nil {
 				log.Println("scheduled collection failed:", err)
 				continue
 			}

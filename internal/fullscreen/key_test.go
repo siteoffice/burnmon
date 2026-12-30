@@ -54,6 +54,34 @@ func TestF11HeldOnlyWhileActive(t *testing.T) {
 	}
 }
 
+// A window that opened behind another program is not told it is active a second
+// time when the user clicks it. The change of the foreground window says so.
+func TestF11TakenWhenTheWindowComesToTheFrontLater(t *testing.T) {
+	inFront := false
+	k := &Key{
+		Front:      func() bool { return inFront },
+		Register:   func() bool { return true },
+		Unregister: func() {},
+	}
+	k.Message(wmActivate, 1)
+	inFront = true
+	k.Foreground(true)
+	if !k.Held() {
+		t.Fatal("came to the front: F11 not taken")
+	}
+	inFront = false
+	k.Foreground(false)
+	if k.Held() {
+		t.Fatal("another program in front: F11 kept")
+	}
+	k.Message(wmDestroy, 0)
+	inFront = true
+	k.Foreground(true)
+	if k.Held() {
+		t.Fatal("closed window: F11 taken")
+	}
+}
+
 // Windows also sends "activate" to a window that opens behind another program:
 // that window does not take F11 until it is the one in front.
 func TestF11NotTakenBehindAnotherProgram(t *testing.T) {

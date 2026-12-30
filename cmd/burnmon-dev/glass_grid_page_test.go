@@ -103,7 +103,7 @@ func TestGlassSessionNames(t *testing.T) {
 			// A version 7 id: its head is a clock, so the short id is its tail.
 			rows[1].Agent, rows[1].SessionID = "codex", "01993abc-1111-7222-8333-444455556666"
 		}}
-	r := glassValues(t, o, 1440, 890,`r.list=document.querySelector('#glass .gl-list').textContent;
+	r := glassValues(t, o, 1440, 890, `r.list=document.querySelector('#glass .gl-list').textContent;
 r.lanes=document.querySelector('#glass .gl-still').textContent;`)
 	for _, part := range []string{"list", "lanes"} {
 		text := r[part].(string)
@@ -116,5 +116,27 @@ r.lanes=document.querySelector('#glass .gl-still').textContent;`)
 	}
 	if !strings.Contains(r["lanes"].(string), "no project") {
 		t.Errorf("the lanes do not say no project: %q", r["lanes"])
+	}
+}
+
+// The session list never scrolls sideways: its tokens column stays in sight,
+// also with long project names.
+func TestGlassListNeverSideways(t *testing.T) {
+	const body = `var l=document.querySelector('#glass .gl-list'),p=l;r.wide=[];
+while(p&&p.id!=='glass'){if(p.scrollWidth>p.clientWidth+1&&getComputedStyle(p).overflowX!=='visible')r.wide.push(p.className+' '+(p.scrollWidth-p.clientWidth));p=p.parentNode;}
+var row=l.querySelector('.gl-row'),last=row.lastElementChild.getBoundingClientRect(),box=l.getBoundingClientRect();
+if(last.right>box.right+1)r.wide.push('tokens out of sight by '+Math.round(last.right-box.right));
+r.title=row.children[1].getBoundingClientRect().width;r.wide=r.wide.join('; ');`
+	o := glassOpts{sessions: 5, full: true, look: "glass", theme: "dark", scene: "lanes", rows: func(rows []live.ListRow) {
+		for i := range rows {
+			rows[i].Project = "a-made-up-project-with-a-long-name"
+		}
+		rows[0].Agent = "cowork-cloud"
+	}}
+	for _, size := range [][2]int{{960, 900}, {1440, 890}, {1536, 864}, {2576, 1400}} {
+		r := glassValues(t, o, size[0], size[1], body)
+		if r["wide"] != "" || r["title"].(float64) < 150 {
+			t.Errorf("at %v: title %v, %v", size, r["title"], r["wide"])
+		}
 	}
 }

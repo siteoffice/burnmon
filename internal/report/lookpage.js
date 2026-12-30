@@ -18,7 +18,7 @@ function themeName(){ return look.theme || (window.bmPage ? bmPage.theme() : 'da
 function apply(){
   var name = themeName();
   var eff = name === 'system' ? (light.matches ? 'light' : 'dark') : name;
-  window.bmThemeLabel = NAMES[name];
+  window.bmThemeLabel = 'Theme: ' + name;
   var kit = $('kit');
   kit.setAttribute('data-t', eff);
   kit.style.setProperty('--ga', String(ZLook.alpha(look.glass)));
@@ -28,7 +28,7 @@ function apply(){
   window.dispatchEvent(new Event('zf-size'));
   B.movement = look.movement; B.theme = eff;
   if(window.bmPage && bmPage.theme() !== eff) bmPage.setTheme(eff);
-  $('btn_theme').textContent = NAMES[name];
+  $('btn_theme').textContent = window.bmThemeLabel;
   B.listeners.forEach(function(f){ f(); });
 }
 
@@ -45,7 +45,7 @@ function save(){
   return Promise.resolve(window.bmSaveLook(saved)).catch(function(e){
     saved = before;
     say('Not saved: ' + (e && e.message ? e.message : e));
-    $('btn_theme').textContent = NAMES[themeName()] + ', not saved';
+    $('btn_theme').textContent = window.bmThemeLabel + ', not saved';
   }).then(function(){ saving--; });
 }
 

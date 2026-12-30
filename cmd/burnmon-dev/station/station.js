@@ -58,7 +58,7 @@
     running:    {room: 'test',     label: 'Running checks',color: '#34d399'},
     thinking:   {room: 'think',    label: 'Thinking',      color: '#c084fc'},
     delegating: {room: 'brief',    label: 'Delegating',    color: '#f472b6'},
-    waiting:    {room: 'lounge',   label: 'Waiting on you',color: '#fb923c'},
+    waiting:    {room: 'lounge',   label: 'Waiting',       color: '#fb923c'},
     dormant:    {room: 'cryo',     label: 'Dormant',       color: '#7dd3fc'},
     compacting: {room: 'recycler', label: 'Compacting',    color: '#facc15'}
   };
@@ -353,9 +353,10 @@
   }
   function fmtAgo(ms){
     var s = Math.max(0, Math.round(ms / 1000));
-    if(s < 60) return s + 's';
-    if(s < 3600) return Math.floor(s / 60) + 'm ' + (s % 60) + 's';
-    return Math.floor(s / 3600) + 'h ' + Math.floor(s % 3600 / 60) + 'm';
+    if(s < 60) return s + ' s';
+    if(s < 3600) return Math.floor(s / 60) + ' min';
+    if(s < 172800) return Math.floor(s / 3600) + ' h';
+    return Math.floor(s / 86400) + ' d';
   }
   function esc(s){ return String(s == null ? '' : s).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
 
@@ -767,7 +768,9 @@
       // times, so a session that docks does not spike the reactor
       var prev = burn.prev || {}, cur = {}, delta = 0;
       (model.sessions || []).forEach(function(s){ cur[s.id] = s.tokens || 0; if(prev[s.id] != null && cur[s.id] > prev[s.id]) delta += cur[s.id] - prev[s.id]; });
-      if(burn.at && now > burn.at){
+      // The page gives its own rate, so the Station and the numbers around it agree.
+      if(model.rate !== undefined) burn.rate = model.rate;
+      else if(burn.at && now > burn.at){
         var inst = delta / ((now - burn.at) / 60000);
         burn.rate = burn.rate ? burn.rate * 0.8 + inst * 0.2 : inst;
       }
@@ -1956,7 +1959,7 @@
       if(host) kick();
     }
 
-    return {mount: mount, unmount: unmount, update: update, setTheme: setTheme, theme: function(){ return themeName; },
+    return {mount: mount, unmount: unmount, update: update, setTheme: setTheme, theme: function(){ return themeName; }, rate: function(){ return burn.rate; },
             isMounted: function(){ return !!host; }, mode: function(){ return host ? mode : null; },
             view: function(){ return host ? view : null; }};
   }

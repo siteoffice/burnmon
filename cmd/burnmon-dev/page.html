@@ -1618,6 +1618,8 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     // label that collides with another one in this same legend, so the
     // dot colour is not the only thing telling them apart.
     var labels = sids.map(function(sid){
+      var name = typeof glSessionName === 'function' ? glSessionName(sid) : '';
+      if(name) return esc(name.length > 32 ? name.slice(0, 31) + '\u2026' : name);
       return esc(agentBySession[sid] || 'other') + ' ' + esc(shortSessionLabel(projectBySession[sid], sid));
     });
     var labelCounts = {};
@@ -2095,7 +2097,9 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
   function feedStation(){
     if(station && station.isMounted() && lastBurnSnap && snapHasStages(lastBurnSnap)) {
       var file = bdevFakeMode ? window.__bdevStationFile || null : secReading.status === 'ok' ? secReading.snapshot : null, w = agentWords(file);
-      station.update(BMStation.fromSnapshot(lastBurnSnap, sessionColorDark, file, w.subs ? w.open + ', ' + w.subs : secReading.status === 'ok' ? w.tip : secNoSnap()));
+      var model = BMStation.fromSnapshot(lastBurnSnap, sessionColorDark, file, w.subs ? w.open + ', ' + w.subs : secReading.status === 'ok' ? w.tip : secNoSnap()), r = burnRate(lastBurnSnap);
+      model.rate = r.minutes > 0 ? r.tokens / r.minutes : 0;
+      station.update(model);
     }
   }
   // The card from a Station click sits next to the click and always inside
@@ -4400,7 +4404,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     sec = Math.max(0, Math.round(sec || 0));
     if(sec < 60) return sec + ' s';
     if(sec < 3600) return Math.floor(sec / 60) + ' min';
-    if(sec < 86400) return Math.floor(sec / 3600) + ' h';
+    if(sec < 172800) return Math.floor(sec / 3600) + ' h';
     return Math.floor(sec / 86400) + ' d';
   }
   function secDurExact(sec){
@@ -5758,7 +5762,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     if(L && L.counts){
       var c = L.counts;
       count = c.sessions + (c.sessions === 1 ? ' session, ' : ' sessions, ') + c.subagents + (plain ? (c.subagents === 1 ? ' helper' : ' helpers') : (c.subagents === 1 ? ' subagent' : ' subagents'));
-      count += ', ' + (c.waiting || 0) + (plain ? ' waiting for you, ' : ' waiting on you, ') + (c.your_turn || 0) + ' your turn';
+      count += ', ' + (c.waiting || 0) + (plain ? ' waiting for you, ' : (c.waiting === 1 ? ' needs you, ' : ' need you, ')) + (c.your_turn || 0) + ' your turn';
     }
     document.getElementById('mapSrc').textContent = src;
     document.getElementById('mapCount').textContent = count;
@@ -5774,6 +5778,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     }
     var boxes = L.boxes || [], sel = null;
     boxes.forEach(function(b){ if(b.id === mapSel) sel = b; });
+    if(typeof glOn === 'function' && glOn()) glMapNames(L);
     // The side panel changes the scroll area's width, so it is drawn first.
     mapRenderPanel(sel, L);
     // Glass draws the same layout its own way (glass.js).

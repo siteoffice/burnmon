@@ -242,7 +242,7 @@ func TestHistoryMapUsesCountOf(t *testing.T) {
 	if p.Layout.Counts.Waiting != 1 {
 		t.Fatalf("history counts %+v, want one blocked session", p.Layout.Counts)
 	}
-	if y, ok := boxIn(p.Layout, "you"); !ok || !strings.HasPrefix(y.Line, "1 waiting on you") {
+	if y, ok := boxIn(p.Layout, "you"); !ok || !strings.HasPrefix(y.Line, "1 needs you") {
 		t.Errorf("history You box %+v (found %v)", y, ok)
 	}
 }

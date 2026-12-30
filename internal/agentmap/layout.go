@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"burnmon/internal/graph"
+	"burnmon/internal/timefmt"
 	"burnmon/internal/waits"
 )
 
@@ -155,7 +156,7 @@ func wordsFor(plain bool) wording {
 			frameKind: map[string]string{"sprint": "Foreman job", "flow": "Foreman job"}, stateWord: plainStates}
 	}
 	return wording{colSub: "Subagents", colTools: "Programs and servers", harnessTag: "tool", sessionTag: "session",
-		waitsPill: "waits on you", waitsWord: "waits on", subKind: "subagent", toolKind: "MCP server", toolPill: "MCP",
+		waitsPill: "needs you", waitsWord: "waits on", subKind: "subagent", toolKind: "MCP server", toolPill: "MCP",
 		frameKind: map[string]string{"sprint": "Foreman sprint", "flow": "Foreman flow"}}
 }
 
@@ -214,24 +215,7 @@ func fmtInt(n int64) string {
 	return string(out)
 }
 
-func fmtDur(sec int64) string {
-	if sec < 0 {
-		sec = 0
-	}
-	switch {
-	case sec < 60:
-		return fmt.Sprintf("%d s", sec)
-	case sec < 3600:
-		if s := sec % 60; s != 0 {
-			return fmt.Sprintf("%d min %d s", sec/60, s)
-		}
-		return fmt.Sprintf("%d min", sec/60)
-	}
-	if mm := (sec % 3600) / 60; mm != 0 {
-		return fmt.Sprintf("%d h %d min", sec/3600, mm)
-	}
-	return fmt.Sprintf("%d h", sec/3600)
-}
+func fmtDur(sec int64) string { return timefmt.Short(sec) }
 
 // programsOf counts every process started, directly or not, by the processes a
 // session runs in, and how many there are per image name. Command lines are
@@ -504,7 +488,7 @@ func (b *builder) cardFacts(c Card, g Group) []Fact {
 	}
 	if strings.EqualFold(c.Agent, "cowork-cloud") {
 		// A known gap: the cloud transcript has no pending-question marker.
-		f = append(f, Fact{"Questions", "questions in Cowork cloud are not visible"})
+		f = append(f, Fact{"Questions", "questions in Cowork (Cloud) are not visible"})
 	}
 	if g.Kind == "sprint" || g.Kind == "flow" {
 		f = append(f, Fact{"Works for", b.worksFor(g, c)})
@@ -855,7 +839,7 @@ func BuildLayout(in LayoutInput) Layout {
 	boxes := make([]Box, 0, len(b.l.Boxes)+len(hids)+1)
 	for _, h := range hids {
 		n := b.m.nodes[h]
-		boxes = append(boxes, Box{ID: h, Kind: "harness", Title: n.Label, Pill: "running", Line: plural(harnessRoots[h], "session", "sessions"),
+		boxes = append(boxes, Box{ID: h, Kind: "harness", Title: n.Label, Pill: "open", Line: plural(harnessRoots[h], "session", "sessions"),
 			Column: 0, Row: harnessRow[h], Facts: []Fact{{"Kind", "tool"}, {"Name", n.Label}, {"Source", b.sourceOf(h)}}, Tag: b.w.harnessTag})
 	}
 	boxes = append(boxes, b.l.Boxes...)
@@ -873,7 +857,7 @@ func BuildLayout(in LayoutInput) Layout {
 				}
 			}
 		}
-		boxes = append(boxes, Box{ID: "you", Kind: "you", Title: "You", Pill: youPill, Line: fmt.Sprintf("%d %s you, %d your turn", counts.Blocked, map[bool]string{true: "waiting for", false: "waiting on"}[b.w.plain], counts.YourTurn),
+		boxes = append(boxes, Box{ID: "you", Kind: "you", Title: "You", Pill: youPill, Line: fmt.Sprintf("%d %s you, %d your turn", counts.Blocked, b.needWord(counts.Blocked), counts.YourTurn),
 			Column: youCol, Row: r, WaitsOnYou: counts.Blocked > 0, Facts: b.youFacts(), Tag: "you"})
 	}
 	b.l.Boxes = boxes
@@ -933,8 +917,8 @@ func (b *builder) youFacts() []Fact {
 // splitUnlinked turns the one "No Foreman work" group into one group per
 // project folder (the session's label), so folding acts on a project and not on
 // everything at once, and each folder is framed also when it is the only one. A
-// subagent whose parent is not here goes to "Other". A Cowork cloud session has
-// no folder: its frame reads "Cowork cloud session" and the short session id.
+// subagent whose parent is not here goes to "Other". A Cowork (Cloud) session has
+// no folder: its frame reads "Cowork (Cloud) session" and the short session id.
 func splitUnlinked(groups []Group) []Group {
 	out := make([]Group, 0, len(groups))
 	for _, g := range groups {
@@ -954,7 +938,7 @@ func splitUnlinked(groups []Group) []Group {
 				if len(id) > 8 {
 					id = id[:8]
 				}
-				frameLabel = "Cowork cloud session " + id
+				frameLabel = "Cowork (Cloud) session " + id
 			}
 			if c.Subagent || frameLabel == "" {
 				frameLabel = "Other"
@@ -1042,4 +1026,16 @@ func (b *builder) blockedBoxes(idle []Idle, row int, youRows *[]int) int {
 		row++
 	}
 	return row
+}
+
+// needWord is the verb of the You box: one word for the state that waits for the
+// person, "needs you", and the plain wording of its own.
+func (b *builder) needWord(n int) string {
+	switch {
+	case b.w.plain:
+		return "waiting for"
+	case n == 1:
+		return "needs"
+	}
+	return "need"
 }

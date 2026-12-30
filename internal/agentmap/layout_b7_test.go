@@ -48,8 +48,8 @@ func TestCoworkCloudFrameLabel(t *testing.T) {
 	n := sess("session:cowork:"+full, "", "coding")
 	n.Attrs["agent"] = "cowork-cloud"
 	l := BuildLayout(LayoutInput{Nodes: []graph.Node{n}})
-	if len(l.Frames) != 1 || l.Frames[0].Label != "Cowork cloud session 0a1b2c3d" {
-		t.Fatalf("frames %+v, want the label %q", l.Frames, "Cowork cloud session 0a1b2c3d")
+	if len(l.Frames) != 1 || l.Frames[0].Label != "Cowork (Cloud) session 0a1b2c3d" {
+		t.Fatalf("frames %+v, want the label %q", l.Frames, "Cowork (Cloud) session 0a1b2c3d")
 	}
 	if strings.Contains(l.Frames[0].Label, full) || strings.Contains(l.Frames[0].Label, "1111") {
 		t.Errorf("label %q carries the full uuid", l.Frames[0].Label)

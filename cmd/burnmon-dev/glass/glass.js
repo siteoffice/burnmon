@@ -25,7 +25,7 @@
   var GL_TABS = [['sessions', 'Sessions'], ['card', 'Card'], ['now', 'Now'], ['waits', 'Waits'], ['burn', 'Burn'], ['tools', 'Tools'],
     ['activity', 'Activity'], ['turns', 'Turns'], ['programs', 'Programs'], ['todo', 'To Do']];
   var GL_WORD = { need: 'needs you', work: 'working', done: 'your turn', idle: 'ended' };
-  var GL_TOOL = { 'claude-code': 'Claude Code', cowork: 'Cowork', 'cowork-cloud': 'Cowork cloud', codex: 'Codex', 'copilot-cli': 'Copilot CLI', 'copilot-vscode': 'Copilot in VS Code', hermes: 'Hermes' };
+  var GL_TOOL = { 'claude-code': 'Claude Code', cowork: 'Cowork', 'cowork-cloud': 'Cowork (Cloud)', codex: 'Codex', 'copilot-cli': 'Copilot CLI', 'copilot-vscode': 'Copilot in VS Code', hermes: 'Hermes' };
   // The label of the cloud switch in each look: cloudpull.SwitchLabel and CopyLabel.
   var GL_SWITCH = 'Read Cowork (Cloud) sessions', GL_COPY = 'Copy cloud sessions with Claude Code (only when the plugin is missing)';
   // The key of each view stands in the hover text of its button.
@@ -317,16 +317,18 @@
     });
     return boxes;
   }
+  // One word for a helper of a session, the plain one when plain words are on.
+  function glSubWord(n){ var w = secState.plain ? 'helper' : 'subagent'; return n === 1 ? w : w + 's'; }
   function glHelperText(h){
     if(!h.length) return '';
     var n = function(st){ return h.filter(function(x){ return x === st; }).length; };
-    return h.length + (h.length === 1 ? ' helper, ' : ' helpers, ') + n('work') + ' working' + (n('need') ? ', ' + n('need') + ' needs you' : '');
+    return h.length + ' ' + glSubWord(h.length) + ', ' + n('work') + ' working' + (n('need') ? ', ' + n('need') + ' needs you' : '');
   }
   function glCrewNote(){
     var seen = {};
     var notes = GL.rows.filter(function(r){ if(!GL_NO_HELPERS[r.agent] || seen[r.agent]) return false; return seen[r.agent] = true; })
-      .map(function(r){ return r.tool + ' does not show its helpers.'; });
-    if(GL.rows.length && !secAgentMap) notes.push('Helpers: not measured, there is no current agent map.');
+      .map(function(r){ return r.tool + ' does not show its ' + glSubWord(2) + '.'; });
+    if(GL.rows.length && !secAgentMap) notes.push((secState.plain ? 'Helpers' : 'Subagents') + ': not measured, there is no current agent map.');
     return notes.join(' ');
   }
   function glFlatCrew(){
@@ -458,7 +460,7 @@
         return { st: x.row.st, h: x.h.slice(0, 6) };
       });
       if(b.robots.length > 4) more.push('+' + (b.robots.length - 4) + ' more');
-      if(hidden) more.push('+' + hidden + ' helpers');
+      if(hidden) more.push('+' + hidden + ' ' + glSubWord(hidden));
       labels.push('<span class="lb box" data-at="b' + i + '" title="' + esc(b.name) + '"><b class="cut">' + esc(b.name) + '</b><span class="m">' + esc(more.join(', ')) + '</span></span>');
       return { robots: robots };
     });
@@ -469,7 +471,22 @@
   // The full map covers the window: nothing draws behind it.
   var glMapEl = document.getElementById('mapOverlay');
   function glCover(){ if(GL.scene) GL.scene.off = glMapEl.classList.contains('on'); }
-  new MutationObserver(glCover).observe(glMapEl, { attributes: true, attributeFilter: ['class'] });
+  new MutationObserver(function(){
+    glCover();
+    var on = glMapEl.classList.contains('on');
+    if(on) glMapPlace();
+    // Back closes the map, so it is on as soon as the map is.
+    if(glOn()) glFrame.back.disabled = !on && !glBefore.length && GL.view !== 'station';
+  }).observe(glMapEl, { attributes: true, attributeFilter: ['class'] });
+  // The full map takes the place under the top bar, as wide as the frame.
+  function glMapPlace(){
+    var s = glMapEl.style, bar = glOn() ? gl$('.gl-top').getBoundingClientRect() : null;
+    s.top = bar ? Math.round(bar.bottom + 8) + 'px' : '';
+    s.left = bar ? Math.round(bar.left) + 'px' : '';
+    s.right = bar ? Math.round(document.documentElement.clientWidth - bar.right) + 'px' : '';
+    s.bottom = bar ? '8px' : '';
+  }
+  window.addEventListener('resize', function(){ if(glMapEl.classList.contains('on')) glMapPlace(); });
   window.__bdevGlassOutside = function(){ return GL.scene && GL.scene.outside ? GL.scene.outside() : null; };
   window.__bdevGlassFrames = function(){ return GL.scene ? GL.scene.R.info.render.frame : null; };
   window.__bdevGlassCamera = function(){ return GL.scene ? GL.scene.C.position.toArray() : null; };
@@ -478,6 +495,19 @@
   // Glass draws the layout of Go in columns: an empty column folds away, the
   // rows take the whole height, and a link moves only where work goes on.
   // Classic keeps its own map (mapRender in page.html).
+  // A session is called in the map and in the Burn legend as in the list. A
+  // session the list does not hold keeps the name Go gave its box.
+  function glMapNames(L){
+    ((L && L.boxes) || []).forEach(function(b){
+      if(b.kind !== 'session') return;
+      var row = GL.rows.filter(function(r){ return 'session:' + r.vendor + ':' + r.id === b.id; })[0];
+      if(row) b.title = glTitle(row);
+    });
+  }
+  function glSessionName(sid){
+    var row = GL.on ? GL.rows.filter(function(r){ return r.id === sid; })[0] : null;
+    return row ? glTitle(row) : '';
+  }
   var GL_MAP_ST = { blocked: 'need', working: 'work', your_turn: 'done', done: 'done' };
   function glMapState(b){ return !b ? '' : b.waits_on_you ? 'need' : GL_MAP_ST[b.wait] || ''; }
   function glBot(st){

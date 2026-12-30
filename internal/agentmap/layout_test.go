@@ -268,11 +268,11 @@ func TestLayoutYouOnlyWhenSomethingWaits(t *testing.T) {
 	edges := []graph.Edge{edge("s:a", "person:you", graph.KindWaitsOn)}
 	l = BuildLayout(LayoutInput{Nodes: nodes, Edges: edges, Counts: &waits.Counts{Blocked: 1}})
 	y, ok := boxByID(l, "you")
-	if !ok || !strings.Contains(y.Line, "1 waiting") || !y.WaitsOnYou {
+	if !ok || !strings.Contains(y.Line, "1 needs you") || !y.WaitsOnYou {
 		t.Fatalf("You box = %+v (found %v)", y, ok)
 	}
-	if a, _ := boxByID(l, "s:a"); a.Pill != "waits on you" {
-		t.Errorf("a waiting session's pill is %q, want waits on you", a.Pill)
+	if a, _ := boxByID(l, "s:a"); a.Pill != "needs you" {
+		t.Errorf("a waiting session's pill is %q, want needs you", a.Pill)
 	}
 }
 
@@ -682,10 +682,10 @@ func TestLayoutFinishedSubagentIsDone(t *testing.T) {
 	nodes[0] = sess("s:a", "a", "waiting")
 	edges = append(edges, edge("s:a", "person:you", graph.KindWaitsOn))
 	l = BuildLayout(LayoutInput{Nodes: nodes, Edges: edges, Counts: &waits.Counts{Blocked: 1}})
-	if a, _ := boxByID(l, "s:a"); a.Pill != "waits on you" {
+	if a, _ := boxByID(l, "s:a"); a.Pill != "needs you" {
 		t.Errorf("session pill %q", a.Pill)
 	}
-	if y, ok := boxByID(l, "you"); !ok || !strings.Contains(y.Line, "1 waiting") {
+	if y, ok := boxByID(l, "you"); !ok || !strings.Contains(y.Line, "1 needs you") {
 		t.Errorf("You box %+v", y)
 	}
 }
@@ -706,7 +706,7 @@ func TestCoworkCloudFactLine(t *testing.T) {
 		}
 	})
 	p, _ := boxByID(l, parentID)
-	if got, ok := fact(p, "Questions"); !ok || got != "questions in Cowork cloud are not visible" {
+	if got, ok := fact(p, "Questions"); !ok || got != "questions in Cowork (Cloud) are not visible" {
 		t.Errorf("Cowork cloud facts = %+v, want the not-visible line", p.Facts)
 	}
 	l = exampleLayout(t, nil)

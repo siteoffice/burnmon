@@ -21,10 +21,24 @@ type Key struct {
 	Unregister   func()
 	Front        func() bool // the window is the one in front of every program
 	active, held bool
+	closed       bool
 }
 
 // Held reports whether the key is registered now.
 func (k *Key) Held() bool { return k.held }
+
+// Foreground takes a change of the window in front of every program. A window
+// that opened behind another one gets no second "activate" when it is clicked,
+// so this is what hands it the key then.
+func (k *Key) Foreground(ours bool) {
+	if k.closed {
+		return
+	}
+	if ours {
+		k.active = true
+	}
+	k.hold(ours)
+}
 
 // Message takes one message of the window.
 func (k *Key) Message(message uint32, wParam uintptr) {
@@ -41,7 +55,7 @@ func (k *Key) Message(message uint32, wParam uintptr) {
 		}
 	case wmDestroy:
 		// The close itself. WM_CLOSE can still be held back by the close guard.
-		k.active = false
+		k.active, k.closed = false, true
 		k.hold(false)
 	}
 }
