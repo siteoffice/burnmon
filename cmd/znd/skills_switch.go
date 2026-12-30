@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -8,9 +9,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
-	"time"
 
-	"burnmon/internal/controls"
+	"burnmon/internal/act"
 	"burnmon/internal/fsutil"
 	"burnmon/internal/skills"
 )
@@ -94,34 +94,21 @@ func runSkillsSwitch(verb string, args []string, stdout, stderr io.Writer, d dep
 		return exitOK
 	}
 
-	a := d.audit()
-	af, err := controls.OpenAudit(a.Path)
+	p := act.Plan{Control: "skills_" + verb, Target: file, Command: "skills " + verb + " " + name,
+		Argv: [][]string{{verb, name}}, Facts: []string{sumHex(old)}}
+	res, err := act.Do(d.logTo(d.auditTo()), act.Action{Name: "skills " + verb, Plan: p, Yes: true,
+		Run: func(context.Context) act.Result {
+			if err := fsutil.UpdateFile(file, fsutil.Options{}, change); err != nil {
+				fmt.Fprintln(stderr, "refused: "+err.Error())
+				return act.Result{ExitCode: exitRefused, Refused: err.Error()}
+			}
+			fmt.Fprintf(stdout, "saved: %sd %s in %s\n", verb, name, file)
+			return act.Result{}
+		}})
 	if err != nil {
-		fmt.Fprintln(stderr, "refused: the audit line cannot be written, nothing is written: "+err.Error())
-		return exitRefused
+		return actExit(stderr, "nothing is written", err)
 	}
-	defer af.Close()
-	control, command := "skills_"+verb, "skills "+verb+" "+name
-	start := controls.AuditLine{Time: a.Now().UTC().Format(time.RFC3339), Control: control, Target: file, Command: command, Phase: "start"}
-	if err := controls.WriteAudit(af, start); err != nil {
-		fmt.Fprintln(stderr, "refused: the audit line cannot be written, nothing is written: "+err.Error())
-		return exitRefused
-	}
-	result := controls.AuditLine{Time: start.Time, Control: control, Target: file, Command: command}
-	code := exitOK
-	if err := fsutil.UpdateFile(file, fsutil.Options{}, change); err != nil {
-		result.ExitCode, result.Refused = exitRefused, err.Error()
-		fmt.Fprintln(stderr, "refused: "+err.Error())
-		code = exitRefused
-	} else {
-		fmt.Fprintf(stdout, "saved: %sd %s in %s\n", verb, name, file)
-	}
-	result.Time = a.Now().UTC().Format(time.RFC3339)
-	if err := controls.WriteAudit(af, result); err != nil {
-		fmt.Fprintln(stderr, "the result line could not be written: "+err.Error())
-		return exitFailed
-	}
-	return code
+	return res.ExitCode
 }
 
 // skillsNext is the settings file old with key of section set to value, or

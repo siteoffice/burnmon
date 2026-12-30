@@ -231,13 +231,13 @@ func runUpdateMods(args []string, stdout, stderr io.Writer, d deps) int {
 	}
 	defer af.Close()
 	cmd := fmt.Sprintf("update-mods --from %s --to %s (%d steps)", from, to, len(steps))
-	start := controls.AuditLine{Time: env.Now().UTC().Format(time.RFC3339), Control: "update_mods", Target: to, Command: cmd, Phase: "start"}
+	start := controls.AuditLine{Time: env.Now().UTC().Format(time.RFC3339), Control: "update_mods", Target: to, Command: cmd, Phase: "start", ExitCode: -1, Caller: d.who()}
 	if err := controls.WriteAudit(af, start); err != nil {
 		fmt.Fprintln(stderr, "refused: the audit line cannot be written, nothing runs: "+err.Error())
 		return exitRefused
 	}
 
-	result := controls.AuditLine{Time: start.Time, Control: "update_mods", Target: to, Command: cmd}
+	result := controls.AuditLine{Time: start.Time, Control: "update_mods", Target: to, Command: cmd, Caller: start.Caller}
 	code := exitOK
 	if err := applyUpdate(from, to, parent, env.Now().UTC().Format("20060102T150405Z"), names, man, edits); err != nil {
 		result.ExitCode = 1
@@ -370,7 +370,7 @@ func runAudit(args []string, stdout, stderr io.Writer, d deps) int {
 		return exitFailed
 	}
 	defer af.Close()
-	line := controls.AuditLine{Time: env.Now().UTC().Format(time.RFC3339), Control: control, Target: target, ExitCode: exit}
+	line := controls.AuditLine{Time: env.Now().UTC().Format(time.RFC3339), Control: control, Target: target, ExitCode: exit, Caller: d.who()}
 	if err := controls.WriteAudit(af, line); err != nil {
 		fmt.Fprintln(stderr, "the audit line cannot be written: "+err.Error())
 		return exitFailed

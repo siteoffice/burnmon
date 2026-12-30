@@ -171,6 +171,20 @@ func tableCreationTime(pid uint32) (time.Time, bool) {
 	return time.Time{}, false
 }
 
+// ParentNames is the program names above this process, nearest first, and nil
+// when the process table cannot be read.
+func ParentNames() []string {
+	procs, err := parentMap()
+	if err != nil {
+		return nil
+	}
+	m := make(map[uint32]Proc, len(procs))
+	for pid, p := range procs {
+		m[pid] = Proc(p)
+	}
+	return Ancestry(uint32(os.Getpid()), m, creationTime)
+}
+
 // procInfo is one row of the toolhelp process table.
 type procInfo struct {
 	Parent uint32

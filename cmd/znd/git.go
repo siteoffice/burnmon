@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"burnmon/internal/act"
 	"burnmon/internal/controls"
 	"burnmon/internal/recipes"
 )
@@ -103,48 +104,36 @@ func runGit(args []string, stdout, stderr io.Writer, d deps) int {
 		return exitOK
 	}
 
-	control := "git_" + req.Recipe
-	af, err := controls.OpenAudit(env.AuditPath)
-	if err != nil {
-		fmt.Fprintln(stderr, "refused: the audit line cannot be written, nothing runs: "+err.Error())
-		return exitRefused
-	}
-	defer af.Close()
 	shown := make([]string, len(plan.Argv))
 	for i, a := range plan.Argv {
 		shown[i] = strings.Join(a, " ")
 	}
-	line := controls.AuditLine{Time: env.Now().UTC().Format(time.RFC3339), Control: control, Target: plan.Dir,
-		Command: strings.Join(shown, " ; "), Phase: "start"}
-	if err := controls.WriteAudit(af, line); err != nil {
-		fmt.Fprintln(stderr, "refused: the audit line cannot be written, nothing runs: "+err.Error())
-		return exitRefused
-	}
-
-	result := controls.AuditLine{Time: line.Time, Control: control, Target: plan.Dir, Command: line.Command}
-	code := exitOK
-	for i, argv := range plan.Argv {
-		fmt.Fprintf(stdout, "step %d of %d: %s\n", i+1, len(plan.Argv), showArgs(argv))
-		ctx, cancel := context.WithTimeout(context.Background(), gitStepTimeout)
-		exit, first, rerr := env.Runner.Run(ctx, argv, plan.Dir)
-		cancel()
-		if rerr != nil || exit != 0 {
-			result.ExitCode = exit
-			result.Refused = fmt.Sprintf("step %d failed with exit %d: %s", i+1, exit, first)
-			if rerr != nil {
-				result.Refused = fmt.Sprintf("step %d did not run: %v", i+1, rerr)
+	p := act.Plan{Control: "git_" + req.Recipe, Target: plan.Dir, Command: strings.Join(shown, " ; "), Argv: plan.Argv}
+	res, err := act.Do(d.logTo(auditEnv{Path: env.AuditPath, Now: env.Now}), act.Action{Name: "git " + req.Recipe, Plan: p, Yes: true,
+		Run: func(context.Context) act.Result {
+			for i, argv := range plan.Argv {
+				fmt.Fprintf(stdout, "step %d of %d: %s\n", i+1, len(plan.Argv), showArgs(argv))
+				ctx, cancel := context.WithTimeout(context.Background(), gitStepTimeout)
+				exit, first, rerr := env.Runner.Run(ctx, argv, plan.Dir)
+				cancel()
+				if rerr != nil || exit != 0 {
+					r := act.Result{ExitCode: exit, Refused: fmt.Sprintf("step %d failed with exit %d: %s", i+1, exit, first)}
+					if rerr != nil {
+						r.Refused = fmt.Sprintf("step %d did not run: %v", i+1, rerr)
+					}
+					fmt.Fprintln(stderr, r.Refused)
+					return r
+				}
 			}
-			fmt.Fprintln(stderr, result.Refused)
-			code = exitFailed
-			break
-		}
+			return act.Result{}
+		}})
+	if err != nil {
+		return actExit(stderr, "nothing runs", err)
 	}
-	result.Time = env.Now().UTC().Format(time.RFC3339)
-	if err := controls.WriteAudit(af, result); err != nil {
-		fmt.Fprintln(stderr, "the result line could not be written: "+err.Error())
+	if res.Refused != "" {
 		return exitFailed
 	}
-	return code
+	return exitOK
 }
 
 // showArgs joins argv for the printed run and step lines. An argument that

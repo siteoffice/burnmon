@@ -15,6 +15,7 @@ import (
 	"runtime"
 	"time"
 
+	"burnmon/internal/act"
 	"burnmon/internal/controls"
 	"burnmon/internal/controlsenv"
 	"burnmon/internal/files"
@@ -71,6 +72,8 @@ type deps struct {
 	browser func() browserSvc
 	// stdin is what znd meter write reads; nil means an empty input.
 	stdin io.Reader
+	// caller says who started this command; nil means it is not known.
+	caller func() string
 }
 
 func realDeps() deps {
@@ -80,7 +83,8 @@ func realDeps() deps {
 		exeDir = filepath.Dir(exe)
 	}
 	return deps{
-		wait: time.Sleep,
+		wait:   time.Sleep,
+		caller: act.Caller,
 		audit: func() auditEnv {
 			storePath, _ := store.DefaultPath()
 			return auditEnv{Path: controls.AuditPath(storePath), Now: time.Now}

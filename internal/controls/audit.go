@@ -24,6 +24,9 @@ type AuditLine struct {
 	// Via names a non-default decision path. It is "foreman_read" when a gate
 	// was decided from a fresh Foreman read without a current snapshot.
 	Via string `json:"via,omitempty"`
+	// Caller is who asked: window, herdr, terminal, agent with its name, or
+	// not known. Older lines have none.
+	Caller string `json:"caller,omitempty"`
 }
 
 // AuditPath is the audit file next to the store file.
@@ -31,9 +34,28 @@ func AuditPath(storePath string) string {
 	return filepath.Join(filepath.Dir(storePath), "controls-audit.ndjson")
 }
 
-// OpenAudit opens the audit file for append, creating it.
+// OpenAudit opens the audit file for append, creating it and its folder. A
+// partial last line left by an earlier failed write is closed with a newline
+// first, so the next line is never glued to it.
 func OpenAudit(path string) (*os.File, error) {
-	return os.OpenFile(path, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o600)
+	// A folder that cannot be made shows as the error of the open.
+	_ = os.MkdirAll(filepath.Dir(path), 0o755)
+	f, err := os.OpenFile(path, os.O_RDWR|os.O_APPEND|os.O_CREATE, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	fi, err := f.Stat()
+	if err == nil && fi.Size() > 0 {
+		var last [1]byte
+		if _, err = f.ReadAt(last[:], fi.Size()-1); err == nil && last[0] != '\n' {
+			_, err = f.Write([]byte{'\n'})
+		}
+	}
+	if err != nil {
+		f.Close()
+		return nil, err
+	}
+	return f, nil
 }
 
 var addressRE = regexp.MustCompile(`[A-Za-z][A-Za-z0-9+.-]*://[^\s"'<>]+`)

@@ -3,6 +3,7 @@
 package main
 
 import (
+	"burnmon/internal/act"
 	"burnmon/internal/controls"
 	"burnmon/internal/controlsenv"
 	"burnmon/internal/pricing"
@@ -16,5 +17,7 @@ func loadBurnmonConfig(exeDir, dataDir string) pricing.Config {
 }
 
 func newDecisionEnv(cfg pricing.Config, dataDir, snapPath, auditPath string, look func(string) (string, error)) controls.Env {
-	return controlsenv.NewDecisionEnv(cfg, dataDir, snapPath, auditPath, look)
+	env := controlsenv.NewDecisionEnv(cfg, dataDir, snapPath, auditPath, look)
+	env.Caller = act.CallerWindow
+	return env
 }

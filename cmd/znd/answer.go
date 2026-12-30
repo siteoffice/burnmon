@@ -1,17 +1,17 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"io"
-	"time"
 
-	"burnmon/internal/controls"
+	"burnmon/internal/act"
 )
 
-// runAnswer answers a spec gate through internal\controls. It offers Approve
-// and SendBack only. --yes calls Preview then Run in this one process, so the
-// preview token never leaves it. Run keeps its fresh gate check and writes its
-// start line before it runs anything.
+// runAnswer answers a spec gate through internal\act and internal\controls. It
+// offers Approve and SendBack only. --yes calls Preview then Run in this one
+// process, so the preview token never leaves it. Run keeps its fresh gate check
+// and writes its start line before it runs anything.
 func runAnswer(args []string, stdout, stderr io.Writer, d deps) int {
 	pos, dry, yes, bad := splitFlags(args)
 	if bad != "" {
@@ -36,21 +36,12 @@ func runAnswer(args []string, stdout, stderr io.Writer, d deps) int {
 		control = controlsSendBack
 	}
 	svc := newService(d, z)
-	pv, err := svc.Preview(previewRequest(control, pos[0]))
-	if err != nil {
-		fmt.Fprintln(stderr, "refused: "+err.Error())
-		return exitRefused
-	}
-	fmt.Fprintln(stdout, pv.Label)
-	fmt.Fprintln(stdout, pv.Display)
-	if dry {
+	log := act.Log{Path: svc.Env.AuditPath, Now: svc.Env.Now, Caller: svc.Env.Caller}
+	res, err := act.Gate(log, svc, act.GateRequest{Control: control, Target: pos[0], Yes: yes, Wait: d.wait, Show: stdout})
+	switch {
+	case dry && errors.Is(err, act.ErrNotConfirmed):
 		return exitOK
-	}
-	// Run refuses a press inside MinConfirmGap of the preview, so a double
-	// click never runs. One process waits it out; a person is not in the loop.
-	d.wait(controls.MinConfirmGap + 50*time.Millisecond)
-	res, err := svc.Run(pv.Token)
-	if err != nil {
+	case err != nil:
 		fmt.Fprintln(stderr, "refused: "+err.Error())
 		return exitRefused
 	}

@@ -11,6 +11,7 @@ import (
 	"log"
 	"os/exec"
 
+	"burnmon/internal/act"
 	"burnmon/internal/controls"
 	"burnmon/internal/pricing"
 )
@@ -26,7 +27,9 @@ func newControlService(cfg pricing.Config, dataDir, snapPath, storePath string) 
 // controls that need it unavailable with a reason.
 func newControlServiceWith(cfg pricing.Config, dataDir, snapPath, storePath string, look func(string) (string, error)) *controls.Service {
 	switches := func() map[string]bool { return loadSections(dataDir).Controls }
-	return controls.NewService(controls.NewEnv(cfg, snapPath, controls.AuditPath(storePath), switches, look))
+	env := controls.NewEnv(cfg, snapPath, controls.AuditPath(storePath), switches, look)
+	env.Caller = act.CallerWindow
+	return controls.NewService(env)
 }
 
 // bdevControlPreview is the first press: it returns the exact command and a

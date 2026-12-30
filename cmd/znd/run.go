@@ -16,6 +16,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"burnmon/internal/act"
 	"burnmon/internal/controls"
 	"burnmon/internal/controlsenv"
 )
@@ -224,18 +225,39 @@ func runZnd(args []string, stdout, stderr io.Writer, d deps) int {
 		fmt.Fprintln(stderr, "znd run has nothing to run here")
 		return exitFailed
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), runTimeout)
-	defer cancel()
-	code, out, errs, err := env.Exec(ctx, runArgv(env, sub, f))
+	argv := runArgv(env, sub, f)
+	var code int
+	var out, errs string
+	var err error
+	call := func(ctx context.Context) { code, out, errs, err = env.Exec(ctx, argv) }
+	if f.yes {
+		res, aerr := runAct(d, sub, f, argv, func(ctx context.Context) act.Result {
+			call(ctx)
+			if err != nil {
+				return act.Result{ExitCode: -1, Refused: "Foreman could not be run: " + err.Error()}
+			}
+			return act.Result{ExitCode: code, Target: runSpecOf(sub, code, out)}
+		})
+		if errors.Is(aerr, act.ErrResultLine) {
+			fmt.Fprintln(stderr, aerr)
+		} else if aerr != nil {
+			return actExit(stderr, "nothing runs", aerr)
+		}
+		if err == nil && res.Refused != "" {
+			fmt.Fprintln(stderr, "Foreman "+res.Refused)
+			return exitFailed
+		}
+	} else {
+		ctx, cancel := context.WithTimeout(context.Background(), runTimeout)
+		defer cancel()
+		call(ctx)
+	}
 	if err != nil {
 		fmt.Fprintln(stderr, "Foreman could not be run: "+err.Error())
 		return exitFailed
 	}
 	if sub == "list" {
 		return runFinishList(stdout, stderr, env, code, out, errs)
-	}
-	if f.yes {
-		runAuditAct(stderr, d, sub, f, code, out)
 	}
 	switch {
 	case code == 0:
@@ -274,37 +296,34 @@ func runFinishList(stdout, stderr io.Writer, env runEnv, code int, out, errs str
 	return exitOK
 }
 
-// runAuditAct writes the one audit line of a confirmed act: the control, the spec path, the text length and the
-// exit code. It never holds the text. A line that cannot be written is said on stderr; the act already ran.
-func runAuditAct(stderr io.Writer, d deps, sub string, f runFlags, code int, out string) {
-	if d.audit == nil {
-		return
+// cutTarget keeps a target of the log short.
+func cutTarget(s string) string {
+	if r := []rune(s); len(r) > 300 {
+		return string(r[:300])
 	}
+	return s
+}
+
+// runSpecOf is the spec file that a quick job made, "" when it is not known.
+func runSpecOf(sub string, code int, out string) string {
+	var res struct {
+		Spec string `json:"spec"`
+	}
+	if sub != "quick" || code != 0 || json.Unmarshal([]byte(out), &res) != nil {
+		return ""
+	}
+	return cutTarget(res.Spec)
+}
+
+// runAct runs a confirmed start or quick through internal\act. The log holds
+// the control, the spec path or project and the text length, never the text.
+func runAct(d deps, sub string, f runFlags, argv []string, run func(context.Context) act.Result) (act.Result, error) {
 	target, command := f.spec, "znd run start --yes"
 	if sub == "quick" {
-		command = fmt.Sprintf("znd run quick --yes, text length %d", utf8.RuneCountInString(f.text))
-		target = ""
-		var res struct {
-			Spec string `json:"spec"`
-		}
-		if code == 0 && json.Unmarshal([]byte(out), &res) == nil {
-			target = res.Spec
-		}
+		target, command = f.project, fmt.Sprintf("znd run quick --yes, text length %d", utf8.RuneCountInString(f.text))
 	}
-	if r := []rune(target); len(r) > 300 {
-		target = string(r[:300])
-	}
-	env := d.audit()
-	af, err := controls.OpenAudit(env.Path)
-	if err != nil {
-		fmt.Fprintln(stderr, "the audit line cannot be written: "+err.Error())
-		return
-	}
-	defer af.Close()
-	line := controls.AuditLine{Time: env.Now().UTC().Format(time.RFC3339), Control: "run." + sub, Target: target, Command: command, ExitCode: code}
-	if err := controls.WriteAudit(af, line); err != nil {
-		fmt.Fprintln(stderr, "the audit line cannot be written: "+err.Error())
-	}
+	p := act.Plan{Control: "run." + sub, Target: cutTarget(target), Command: command, Argv: [][]string{argv}}
+	return act.Do(d.logTo(d.auditTo()), act.Action{Name: "run " + sub, Plan: p, Yes: true, Timeout: runTimeout, Run: run})
 }
 
 // execCapture runs argv with no shell and returns the exit code and up to 1 MiB of each stream.

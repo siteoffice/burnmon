@@ -245,7 +245,7 @@ func TestUpdateRefusesBadSource(t *testing.T) {
 func TestUpdateAuditFirst(t *testing.T) {
 	r := newUpdRig(t)
 	r.install()
-	r.audit = filepath.Join(t.TempDir(), "no-such-dir", "a.ndjson") // cannot be opened
+	r.audit = t.TempDir() // a folder cannot be opened as the log
 	r.d.audit = func() auditEnv { return auditEnv{Path: r.audit, Now: time.Now} }
 	before := tree(t, filepath.Dir(r.place))
 	if code, _, _ := r.run("--from", r.from, "--to", r.place, "--yes"); code != exitRefused {

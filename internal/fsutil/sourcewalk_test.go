@@ -59,7 +59,6 @@ var allowed = map[string]string{
 	"internal/cloudpull/runner.go Save os.Rename":                               "the state of the cloud pull",
 	"internal/cloudpull/runner.go ensureMCPConfig os.WriteFile":                 "an empty MCP config for the pull",
 	"internal/controls/audit.go OpenAudit os.OpenFile":                          "the audit log",
-	"internal/controls/service.go openAuditFile os.OpenFile":                    "the audit log",
 	"internal/devexport/burnreport.go WriteBurnReportZip os.Create":             "the burn report zip",
 	"internal/devexport/burnreport.go WriteBurnReportZip os.Rename":             "the burn report zip",
 	"internal/devexport/write.go Write os.WriteFile":                            "export files",

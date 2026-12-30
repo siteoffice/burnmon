@@ -206,11 +206,13 @@ func TestRunYesWritesOneAuditLineWithoutTheText(t *testing.T) {
 		t.Errorf("the result did not pass through: %q", out)
 	}
 	lines := r.auditLines()
-	if len(lines) != 1 {
-		t.Fatalf("%d audit lines, want 1: %v", len(lines), lines)
+	if len(lines) != 2 {
+		t.Fatalf("%d audit lines, want 2: %v", len(lines), lines)
 	}
-	if strings.Contains(lines[0], "zorbflux") || strings.Contains(lines[0], jobText) {
-		t.Errorf("the audit line holds the text: %s", lines[0])
+	for _, line := range lines {
+		if strings.Contains(line, "zorbflux") || strings.Contains(line, jobText) {
+			t.Errorf("the audit line holds the text: %s", line)
+		}
 	}
 	var l struct {
 		Control  string `json:"control"`
@@ -218,7 +220,7 @@ func TestRunYesWritesOneAuditLineWithoutTheText(t *testing.T) {
 		Command  string `json:"command"`
 		ExitCode int    `json:"exit_code"`
 	}
-	if err := json.Unmarshal([]byte(lines[0]), &l); err != nil {
+	if err := json.Unmarshal([]byte(lines[1]), &l); err != nil {
 		t.Fatal(err)
 	}
 	if l.Control != "run.quick" || l.ExitCode != 0 || !strings.HasSuffix(l.Target, "2026-12-11-quick-fix.md") {
@@ -236,7 +238,7 @@ func TestRunStartYesAuditTargetIsTheSpecPath(t *testing.T) {
 		t.Fatalf("exit %d: %s", code, errs)
 	}
 	lines := r.auditLines()
-	if len(lines) != 1 || !strings.Contains(lines[0], `"control":"run.start"`) || !strings.Contains(lines[0], `"target":"C:\\hub\\05_docs\\superpowers\\specs\\a.md"`) {
+	if len(lines) != 2 || !strings.Contains(lines[1], `"control":"run.start"`) || !strings.Contains(lines[1], `"target":"C:\\hub\\05_docs\\superpowers\\specs\\a.md"`) {
 		t.Errorf("audit %v", lines)
 	}
 }
@@ -254,7 +256,7 @@ func TestRunPassesRefusedAndStoppedThrough(t *testing.T) {
 		t.Errorf("exit %d, stderr %q", code, errs)
 	}
 	lines := r.auditLines()
-	if len(lines) != 2 || !strings.Contains(lines[0], `"exit_code":1`) || !strings.Contains(lines[1], `"exit_code":4`) {
+	if len(lines) != 4 || !strings.Contains(lines[1], `"exit_code":1`) || !strings.Contains(lines[3], `"exit_code":4`) {
 		t.Errorf("each confirmed act needs its line, with the exit code: %v", lines)
 	}
 	r.fake.code, r.fake.stderr = 9, "boom\n"

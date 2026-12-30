@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -12,9 +13,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 
-	"burnmon/internal/controls"
+	"burnmon/internal/act"
 	"burnmon/internal/fsutil"
 	"burnmon/internal/rules"
 )
@@ -169,34 +169,21 @@ func runRulesSwitch(verb string, args []string, stdout, stderr io.Writer, d deps
 		return exitOK
 	}
 
-	a := d.audit()
-	af, err := controls.OpenAudit(a.Path)
+	p := act.Plan{Control: "rules_" + verb, Target: file, Command: "rules " + verb + " " + id,
+		Argv: [][]string{{verb, id}}, Facts: []string{sumHex(old)}}
+	res, err := act.Do(d.logTo(d.auditTo()), act.Action{Name: "rules " + verb, Plan: p, Yes: true,
+		Run: func(context.Context) act.Result {
+			if err := applyRuleSwitch(verb, id, entry, recFile, file, seen, next); err != nil {
+				fmt.Fprintln(stderr, "refused: "+err.Error())
+				return act.Result{ExitCode: exitRefused, Refused: err.Error()}
+			}
+			fmt.Fprintf(stdout, "saved: rule %s is %s in %s\n", id, map[string]string{"disable": "off", "enable": "on"}[verb], file)
+			return act.Result{}
+		}})
 	if err != nil {
-		fmt.Fprintln(stderr, "refused: the audit line cannot be written, nothing is written: "+err.Error())
-		return exitRefused
+		return actExit(stderr, "nothing is written", err)
 	}
-	defer af.Close()
-	control, command := "rules_"+verb, "rules "+verb+" "+id
-	start := controls.AuditLine{Time: a.Now().UTC().Format(time.RFC3339), Control: control, Target: file, Command: command, Phase: "start"}
-	if err := controls.WriteAudit(af, start); err != nil {
-		fmt.Fprintln(stderr, "refused: the audit line cannot be written, nothing is written: "+err.Error())
-		return exitRefused
-	}
-	result := controls.AuditLine{Time: start.Time, Control: control, Target: file, Command: command}
-	code := exitOK
-	if err := applyRuleSwitch(verb, id, entry, recFile, file, seen, next); err != nil {
-		result.ExitCode, result.Refused = exitRefused, err.Error()
-		fmt.Fprintln(stderr, "refused: "+err.Error())
-		code = exitRefused
-	} else {
-		fmt.Fprintf(stdout, "saved: rule %s is %s in %s\n", id, map[string]string{"disable": "off", "enable": "on"}[verb], file)
-	}
-	result.Time = a.Now().UTC().Format(time.RFC3339)
-	if err := controls.WriteAudit(af, result); err != nil {
-		fmt.Fprintln(stderr, "the result line could not be written: "+err.Error())
-		return exitFailed
-	}
-	return code
+	return res.ExitCode
 }
 
 // applyRuleSwitch writes the two files. Disable writes the record first, so a hook taken out of the

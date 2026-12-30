@@ -158,7 +158,7 @@ func TestGitNoShell(t *testing.T) {
 
 func TestGitAuditUnwritableRunsNothing(t *testing.T) {
 	r := newGitRig(t)
-	r.audit = filepath.Join(t.TempDir(), "no", "such", "dir", "controls-audit.ndjson")
+	r.audit = t.TempDir() // a folder cannot be opened as the log
 	code, _, _ := r.run("sync", "--cwd", r.cwd, "--yes")
 	if code != exitRefused {
 		t.Errorf("exit %d, want %d", code, exitRefused)

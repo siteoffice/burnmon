@@ -1,14 +1,14 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
-	"time"
 
-	"burnmon/internal/controls"
+	"burnmon/internal/act"
 	"burnmon/internal/fsutil"
 	"burnmon/internal/settings"
 )
@@ -145,36 +145,22 @@ func runSettingsSet(args []string, stdout, stderr io.Writer, env settingsEnv, d 
 		}
 	}
 
-	a := d.audit()
-	af, err := controls.OpenAudit(a.Path)
-	if err != nil {
-		fmt.Fprintln(stderr, "refused: the audit line cannot be written, nothing is written: "+err.Error())
-		return exitRefused
-	}
-	defer af.Close()
 	target := key + "=" + value
-	command := "settings set " + key + " " + value
-	start := controls.AuditLine{Time: a.Now().UTC().Format(time.RFC3339), Control: "settings_set", Target: target, Command: command, Phase: "start"}
-	if err := controls.WriteAudit(af, start); err != nil {
-		fmt.Fprintln(stderr, "refused: the audit line cannot be written, nothing is written: "+err.Error())
-		return exitRefused
+	p := act.Plan{Control: "settings_set", Target: target, Command: "settings set " + key + " " + value,
+		Argv: [][]string{{key, value}}, Facts: []string{file}}
+	res, err := act.Do(d.logTo(d.auditTo()), act.Action{Name: "settings set", Plan: p, Yes: true,
+		Run: func(context.Context) act.Result {
+			if err := fsutil.UpdateFile(file, fsutil.Options{}, change); err != nil {
+				fmt.Fprintln(stderr, "refused: "+err.Error())
+				return act.Result{ExitCode: exitRefused, Refused: err.Error()}
+			}
+			fmt.Fprintln(stdout, "saved "+target)
+			return act.Result{}
+		}})
+	if err != nil {
+		return actExit(stderr, "nothing is written", err)
 	}
-	result := controls.AuditLine{Time: start.Time, Control: "settings_set", Target: target, Command: command}
-	code := exitOK
-	if err := fsutil.UpdateFile(file, fsutil.Options{}, change); err != nil {
-		result.ExitCode = exitRefused
-		result.Refused = err.Error()
-		fmt.Fprintln(stderr, "refused: "+err.Error())
-		code = exitRefused
-	} else {
-		fmt.Fprintln(stdout, "saved "+target)
-	}
-	result.Time = a.Now().UTC().Format(time.RFC3339)
-	if err := controls.WriteAudit(af, result); err != nil {
-		fmt.Fprintln(stderr, "the result line could not be written: "+err.Error())
-		return exitFailed
-	}
-	return code
+	return res.ExitCode
 }
 
 // writeSettings replaces the file that a plan was made from with next, and
