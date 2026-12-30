@@ -110,6 +110,7 @@ live, because the ZND program checks the repo itself.
 
 ```text
 runs: znd git save, znd git share, znd git land, znd git tag, znd git sync, znd review show --json, znd review diff --json
+also reads: znd act status <number> --json, the state of a land. `znd git land --yes` answers at once with a number and a worker does the land, so closing the panel does not stop it. The foot strip and the Review card show "Land: waiting for checks", "Land: merging", "Land: done" or "Land failed: <reason>". Where no worker can live on, the land runs inside the call and the panel waits 10 minutes.
 acts: yes
 ```
 

@@ -480,15 +480,17 @@ func bindDev(e devBindEnv) {
 	// bdevControlPreview and bdevControlRun (R10): the page sends a control name
 	// plus a target id, then only the preview token. Everything else (argv,
 	// checks, audit) stays in internal/controls. The page input is untrusted.
-	if err := w.Bind("bdevControlPreview", func(req controls.PreviewRequest) (controls.PreviewResult, error) {
-		return bdevControlPreview(ctlSvc, req)
+	// Both return at once: a decision or a Stop can take seconds, and a binding
+	// runs on the window thread. The page's wrappers keep the promise shape.
+	if err := w.Bind("bdevControlPreviewStart", func(key string, req controls.PreviewRequest) {
+		bdevControlStart(w.Dispatch, w.Eval, key, func() (any, error) { return bdevControlPreview(ctlSvc, req) })
 	}); err != nil {
-		log.Println("could not bind bdevControlPreview:", err)
+		log.Println("could not bind bdevControlPreviewStart:", err)
 	}
-	if err := w.Bind("bdevControlRun", func(token string) (controls.RunResult, error) {
-		return bdevControlRun(ctlSvc, token)
+	if err := w.Bind("bdevControlRunStart", func(key, token string) {
+		bdevControlStart(w.Dispatch, w.Eval, key, func() (any, error) { return bdevControlRun(ctlSvc, token) })
 	}); err != nil {
-		log.Println("could not bind bdevControlRun:", err)
+		log.Println("could not bind bdevControlRunStart:", err)
 	}
 	// bdevOpenItemFile (R9): opens a spec or result file only when the current
 	// snapshot lists that exact path (item_files.go). The page input is untrusted.

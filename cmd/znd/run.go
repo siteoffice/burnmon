@@ -243,8 +243,20 @@ func runZnd(args []string, stdout, stderr io.Writer, d deps) int {
 	confirmed := f
 	confirmed.dry = false
 	p := runActPlan(sub, f, runArgv(env, sub, confirmed))
+	if f.yes && d.work == nil {
+		if code, handled := startWorker(append([]string{"run"}, args...), stdout, stderr, d); handled {
+			return code
+		}
+	}
 	if f.yes {
+		var werr error
 		res, aerr := runAct(d, sub, p, hash, func(ctx context.Context) act.Result {
+			if d.work != nil {
+				if werr = d.work.started(act.WorkDir(d.auditTo().Path), "run "+sub, p.Target, act.StateRunning); werr != nil {
+					err = werr
+					return act.Result{ExitCode: -1, Refused: "the state file cannot be written"}
+				}
+			}
 			call(ctx)
 			if err != nil {
 				return act.Result{ExitCode: -1, Refused: "Foreman could not be run: " + err.Error()}
@@ -343,7 +355,11 @@ func runActPlan(sub string, f runFlags, argv []string) act.Plan {
 
 // runAct runs a confirmed start or quick through internal\act.
 func runAct(d deps, sub string, p act.Plan, seen string, run func(context.Context) act.Result) (act.Result, error) {
-	return act.Do(d.logTo(d.auditTo()), act.Action{Name: "run " + sub, Plan: p, Yes: true, Seen: seen, Timeout: runTimeout, Run: run})
+	timeout := runTimeout
+	if d.work != nil {
+		timeout = workerTimeout
+	}
+	return act.Do(d.logTo(d.auditTo()), act.Action{Name: "run " + sub, Plan: p, Yes: true, Seen: seen, Timeout: timeout, Run: run})
 }
 
 // execCapture runs argv with no shell and returns the exit code and up to 1 MiB of each stream.

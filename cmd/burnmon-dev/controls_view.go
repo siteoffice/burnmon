@@ -14,6 +14,7 @@ import (
 	"burnmon/internal/act"
 	"burnmon/internal/controls"
 	"burnmon/internal/pricing"
+	"burnmon/internal/winbind"
 )
 
 // newControlService resolves claude, python and the audit path once, with the
@@ -51,4 +52,10 @@ func bdevControlRun(svc *controls.Service, token string) (controls.RunResult, er
 		log.Println("bdevControlRun:", err)
 	}
 	return res, err
+}
+
+// bdevControlStart runs one control call off the window thread, so the window
+// stays free while a Stop or a decision runs. The page gets the answer by key.
+func bdevControlStart(dispatch func(func()), eval func(string), key string, call func() (any, error)) {
+	winbind.Background(dispatch, eval, "__bdevControlResolve", key, call)
 }

@@ -20,11 +20,21 @@ or from a script (caller not known and no console on standard input), need Wilco
 exactly that commit. No record of verdicts exists yet, so they are refused. A press in a window, in
 Herdr or in a terminal is the verdict.
 
+**Long work reports back.** `git land`, `run start` and `run quick` with `--yes` start a worker
+(`znd act worker`) and print `# act <n>` within two seconds. The worker does the command, writes both
+audit lines and keeps the state in `act\<n>.json` next to the log. `znd act status <n> --json` reads it:
+`waiting for checks`, `merging` (a land), `running` (a run), then `done` or `failed` with the reason.
+When the engine says checks run, `waiting for checks` stays until the end. A worker that is gone reads
+as `failed`. One land at a time per repo. A state file is never run: the worker takes its job from the
+`znd` that starts it, and refuses anything else. In a window that ends its child programs, and off
+Windows, there is no worker and the command runs in the call itself.
+
 ## Commands
 
     znd answer <gate-wait-id> approve|send-back (--dry-run | --yes --seen <hash>)
     znd git save|share|land|tag|sync --cwd <repo> [recipe flags] (--dry-run | --yes [--seen <hash>])
     znd update-mods --from <folder> --to <mod folder> (--dry-run | --yes)
+    znd act status <number> --json
     znd audit --control <name> --target <text> --exit <code>
     znd waits [--json] [-foreman <dir>] [-config <file>] [-snapshot <file>]
     znd live [--json] [-config <file>]

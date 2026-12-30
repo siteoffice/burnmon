@@ -312,6 +312,22 @@ function stateCls(s){ return s === 'working' || s === 'blocked' || s === 'done' 
   </div>
 </div>
 <script>
+// ccPreviewStart and ccRunStart return at once, so the window stays free while
+// a decision runs. ccCall keeps the promise shape: __ccResolve settles it by key.
+var ccPending = {}, ccSeq = 0;
+window.__ccResolve = function(key, r){
+  var p = ccPending[key];
+  if(!p) return;
+  delete ccPending[key];
+  if(r && r.error) p.reject(r.error); else p.resolve(r.value);
+};
+function ccCall(start){
+  return new Promise(function(resolve, reject){
+    var key = String(++ccSeq);
+    ccPending[key] = { resolve: resolve, reject: reject };
+    start(key).catch(function(e){ delete ccPending[key]; reject(e); });
+  });
+}
 var api = {
   state: function(r){ return ccState(r) },
   file: function(p){ return ccFile(p) },
@@ -320,8 +336,8 @@ var api = {
   settingsSet: function(s){ return ccSettingsSet(s) },
   settingsNotes: function(){ return ccSettingsNotes() },
   comment: function(r){ return ccComment(r) },
-  preview: function(r){ return ccPreview(r) },
-  run: function(t){ return ccRun(t) },
+  preview: function(r){ return ccCall(function(k){ return ccPreviewStart(k, r) }) },
+  run: function(t){ return ccCall(function(k){ return ccRunStart(k, t) }) },
   agents: function(n){ return ccAgents(n) },
   root: function(){ return ccRoot() },
   rootCheck: function(p){ return ccRootCheck(p) },

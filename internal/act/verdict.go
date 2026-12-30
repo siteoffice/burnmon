@@ -45,19 +45,27 @@ func (l Log) shipped(repo, commit string) bool {
 	return ok && err == nil
 }
 
-// Head reads the branch and the commit that dir stands on from git's files. The
-// branch is "" on a detached HEAD.
-func Head(dir string) (branch, commit string, err error) {
+// repoRoot is the folder at or above dir that holds .git.
+func repoRoot(dir string) (string, error) {
 	root := filepath.Clean(dir)
 	for {
 		if _, err := os.Lstat(filepath.Join(root, ".git")); err == nil {
-			break
+			return root, nil
 		}
 		up := filepath.Dir(root)
 		if up == root {
-			return "", "", errors.New("not a git repository: " + dir)
+			return "", errors.New("not a git repository: " + dir)
 		}
 		root = up
+	}
+}
+
+// Head reads the branch and the commit that dir stands on from git's files. The
+// branch is "" on a detached HEAD.
+func Head(dir string) (branch, commit string, err error) {
+	root, err := repoRoot(dir)
+	if err != nil {
+		return "", "", err
 	}
 	own, err := gitrefs.WorktreeGitDir(root)
 	if err != nil {

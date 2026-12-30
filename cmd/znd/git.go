@@ -24,6 +24,14 @@ type gitEnv struct {
 	AuditPath           string
 	Runner              controls.Runner
 	Now                 func() time.Time
+	// Probe runs one argument list and returns all it printed; nil means a
+	// worker cannot ask the engine what a land waits on.
+	Probe func(ctx context.Context, argv []string, dir string) string
+}
+
+func probeOutput(ctx context.Context, argv []string, _ string) string {
+	_, out, errs, _ := execCapture(ctx, argv)
+	return out + errs
 }
 
 // recipeFlag returns where a flag's value goes, or nil for an unknown flag.
@@ -58,6 +66,7 @@ func recipeFlag(r *recipes.Request, name string) *string {
 // line cannot be written, nothing runs. land and tag need --seen, and from an
 // agent or a script also Wilco's ship verdict for the commit.
 func runGit(args []string, stdout, stderr io.Writer, d deps) int {
+	all := append([]string{"git"}, args...)
 	args, seen, ok := takeSeen(args)
 	if !ok {
 		fmt.Fprintln(stderr, seenNeedsValue)
@@ -127,12 +136,44 @@ func runGit(args []string, stdout, stderr io.Writer, d deps) int {
 		return exitOK
 	}
 
+	land := req.Recipe == "land"
+	timeout := gitStepTimeout
+	if land && d.work == nil {
+		// The worker prints nothing to the panel, so the block above is all.
+		if code, handled := startWorker(all, stdout, stderr, d); handled {
+			return code
+		}
+	}
+	if land && env.AuditPath != "" {
+		release, free, lerr := act.LockLand(act.WorkDir(env.AuditPath), plan.Dir)
+		if lerr != nil {
+			fmt.Fprintln(stderr, "refused: the lock of this repo cannot be taken: "+lerr.Error())
+			return exitRefused
+		}
+		if !free {
+			fmt.Fprintln(stderr, "refused: a land is already running for this repo")
+			return exitRefused
+		}
+		defer release()
+	}
+	if d.work != nil {
+		timeout = workerTimeout
+	}
+
 	res, err := act.Do(d.logTo(auditEnv{Path: env.AuditPath, Now: env.Now}), act.Action{Name: "git " + req.Recipe, Plan: p, Yes: true,
 		Seen: seen, Commit: commit,
 		Run: func(context.Context) act.Result {
+			if d.work != nil {
+				// "waiting for checks" until the engine has said what comes.
+				if werr := d.work.started(act.WorkDir(env.AuditPath), "git land", plan.Dir, act.StateChecks); werr != nil {
+					fmt.Fprintln(stderr, "the state file cannot be written: "+werr.Error())
+					return act.Result{ExitCode: -1, Refused: "the state file cannot be written"}
+				}
+				d.work.set(landState(env, plan.Argv[0], plan.Dir))
+			}
 			for i, argv := range plan.Argv {
 				fmt.Fprintf(stdout, "step %d of %d: %s\n", i+1, len(plan.Argv), showArgs(argv))
-				ctx, cancel := context.WithTimeout(context.Background(), gitStepTimeout)
+				ctx, cancel := context.WithTimeout(context.Background(), timeout)
 				exit, first, rerr := env.Runner.Run(ctx, argv, plan.Dir)
 				cancel()
 				if rerr != nil || exit != 0 {

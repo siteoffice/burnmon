@@ -5941,6 +5941,34 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     };
   }
 
+  // The two control calls work the same way: a decision or a Stop can take
+  // seconds, so the Start bindings return at once. bdevControlPreview and
+  // bdevControlRun keep their promise shape.
+  var CTL_PENDING = {}, ctlCallSeq = 0;
+  window.__bdevControlResolve = function(key, r){
+    var p = CTL_PENDING[key];
+    if(!p) return;
+    delete CTL_PENDING[key];
+    if(r && r.error) p.reject(r.error); else p.resolve(r.value);
+  };
+  function ctlCall(start, arg){
+    return new Promise(function(resolve, reject){
+      var key = String(++ctlCallSeq);
+      CTL_PENDING[key] = { resolve: resolve, reject: reject };
+      start(key, arg).catch(function(e){ delete CTL_PENDING[key]; reject(e); });
+    });
+  }
+  if(typeof window.bdevControlPreviewStart === 'function'){
+    window.bdevControlPreview = function(req){
+      return ctlCall(function(k, a){ return window.bdevControlPreviewStart(k, a); }, req);
+    };
+  }
+  if(typeof window.bdevControlRunStart === 'function'){
+    window.bdevControlRun = function(token){
+      return ctlCall(function(k, a){ return window.bdevControlRunStart(k, a); }, token);
+    };
+  }
+
   function mapFetch(){
     var token = ++mapToken;
     if(typeof window.bdevAgentMap !== 'function'){

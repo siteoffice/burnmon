@@ -10,7 +10,7 @@ import (
 // line. "settings set" and the three "meter" commands have two words; "settings
 // show" reads. "meter write" writes a file, so no panel may name it.
 var actingCommands = []string{"answer", "git", "update-mods", "audit", "settings set",
-	"meter write", "meter install", "meter uninstall"}
+	"meter write", "meter install", "meter uninstall", "act worker"}
 
 // checkRecipe reads the RECIPE.md of a mod row and applies the runs and acts
 // rules. It reads only the two lines and never starts a program.
@@ -83,7 +83,7 @@ func actingIn(runs string) string {
 			continue
 		}
 		cmd := f[1]
-		if (f[1] == "settings" || f[1] == "meter") && len(f) > 2 {
+		if (f[1] == "settings" || f[1] == "meter" || f[1] == "act") && len(f) > 2 {
 			cmd = f[1] + " " + f[2]
 		}
 		for _, a := range actingCommands {

@@ -18,6 +18,8 @@ import { appHome, home, exec, readTextFile, checking, theme, run, props, shared,
 // The shared slots: the data both views read, the pick the compact view hands to the full view.
 const SLOT = "znd.git.state";
 const PICK = "znd.git.pick";
+// The lands that znd does in a worker, by repo folder. A shared value, so it outlives a closed panel.
+const ACT = "znd.git.act";
 // The pull request the Review view shows: "<repo folder>|<number or current>", set by the first Land press.
 const REVIEW_PR = "znd.review.pr";
 const PROGRAM = "znd";
@@ -252,6 +254,31 @@ function stripSelect(s, repoId) {
 function stripDone(rules, s, res) {
   if (!s) return s;
   return stripCopy(s, { phase: "done", result: exitText(rules, res.code, res.stderr) });
+}
+
+// A land answers at once with the number of its act, and znd act status reads how far it is.
+function actNumber(stdout) {
+  const m = String(stdout || "").replace(/\r/g, "").match(/^# act (\d+)$/m);
+  return m ? Number(m[1]) : 0;
+}
+
+// actAnswer: the entry after a status read. A read that did not work keeps what was known.
+function actAnswer(entry, res) {
+  if (!res || res.rejected || res.code !== 0) return entry;
+  let doc = null;
+  try { doc = JSON.parse(res.stdout); } catch (e) { return entry; }
+  if (!doc || !doc.state) return entry;
+  return { n: entry.n, state: String(doc.state), reason: String(doc.reason || "") };
+}
+
+function actEnded(entry) {
+  return !!entry && (entry.state === "done" || entry.state === "failed");
+}
+
+function actLine(rules, entry) {
+  const w = rules.words;
+  if (entry.state === "failed") return fill(w.act_failed, { reason: entry.reason });
+  return fill(w.act_state, { state: entry.state });
 }
 
 // snapState: what the data says. missing: znd gave no answer. off: the setting git_read is off. bad: an
@@ -604,10 +631,10 @@ function parseJson(text) {
 // znd is the only place a program starts: the program znd with one fixed argument list. While herdr-app
 // check loads the mod nothing starts. The program runs by its bare name, so Herdr must have started
 // with znd on its PATH; otherwise the run is "program not found" and the strip says so.
-async function znd(rules, argv) {
+async function znd(rules, argv, timeoutMs) {
   if (checking()) return { code: -1, stdout: "", stderr: "not run while herdr-app check loads the mod", rejected: true };
   try {
-    return await exec(PROGRAM, argv, { timeout: rules.timeout_ms });
+    return await exec(PROGRAM, argv, { timeout: timeoutMs || rules.timeout_ms });
   } catch (e) {
     return { code: -1, stdout: "", stderr: String(e), rejected: true };
   }
@@ -892,10 +919,31 @@ export default class Git extends View {
     });
   }
 
-  // A 5 s data timer, and only while a view of this mod shows. Nothing else reads. Review has no timer: a
-  // pull request changes slower than a person reads it, and Land checks the head before it runs.
+  // pollActs asks znd how far each land is that has not ended. It returns whether one just ended.
+  async pollActs() {
+    let ended = false;
+    for (const path of Object.keys(shared(ACT) || {})) {
+      const entry = shared(ACT)[path];
+      if (actEnded(entry)) continue;
+      const res = await znd(this.rules, ["act", "status", String(entry.n), "--json"]);
+      const next = actAnswer(entry, res);
+      setShared(ACT, Object.assign({}, shared(ACT), { [path]: next }));
+      ended = ended || actEnded(next);
+    }
+    return ended;
+  }
+
+  // actRow: the one line of the land of this repo, null without one.
+  actRow(repo) {
+    const entry = repo && (shared(ACT) || {})[repo.path];
+    if (!entry) return null;
+    const line = actLine(this.rules, entry);
+    return this.ui(div().h(this.rules.row_px).flex().items_center().truncate().tooltip(line), 13, entry.state === "failed" ? "warn" : "text").child(line);
+  }
+
+  // A 5 s data timer, and only while a view of this mod shows. Nothing else reads. Review reads only the state
+  // of a land on it: a pull request changes slower than a person reads it, and Land checks the head before it runs.
   startWatching(cx) {
-    if (this.kind === "review") return;
     cx.timer.every(this.rules.poll_ms, (cx2) => {
       const w = window();
       if (w && w.visible === false) return;
@@ -905,7 +953,9 @@ export default class Git extends View {
       }
       cx2.spawn(async (cx3) => {
         if (!this.tokensOk) await this.loadStatic();
-        await this.refresh();
+        const ended = await this.pollActs();
+        if (this.kind !== "review") await this.refresh(ended);
+        else if (ended && this.rv) await this.loadShow(this.rv.key, this.rv.auto);
         cx3.notify();
       });
     });
@@ -1022,9 +1072,17 @@ export default class Git extends View {
     if (!repo) return;
     const argv = buildArgv(this.rules, s.recipe, repo, this.formOf(), this.rules.mode_yes, s.seen);
     cx.spawn(async (cx2) => {
-      const res = await znd(this.rules, argv);
+      // A land waits longer: where no worker can live on, it runs inside this call.
+      const res = await znd(this.rules, argv, s.recipe === "land" ? this.rules.land_timeout_ms : this.rules.timeout_ms);
       const r = res.rejected ? { code: -1, stderr: rejectedText(this.rules, res.stderr) } : res;
-      if (this.strip && this.strip.repoId === s.repoId) this.strip = stripDone(this.rules, this.strip, r);
+      const act = s.recipe === "land" && r.code === 0 ? actNumber(r.stdout) : 0;
+      if (act) {
+        // The act line takes the place of the strip until the land has ended.
+        setShared(ACT, Object.assign({}, shared(ACT), { [repo.path]: { n: act, state: this.rules.words.act_first, reason: "" } }));
+        if (this.strip && this.strip.repoId === s.repoId) this.strip = null;
+        cx2.notify();
+        await this.pollActs();
+      } else if (this.strip && this.strip.repoId === s.repoId) this.strip = stripDone(this.rules, this.strip, r);
       // After a result the panel forces one redraw from a fresh read; Review reads the pull request again.
       if (this.kind === "review" && this.rv) await this.loadShow(this.rv.key, this.rv.auto);
       else await this.refresh(true);
@@ -1829,6 +1887,8 @@ export default class Git extends View {
     box.child(h_flex().h(r.row_px).gap(8).items_center()
       .child(this.button("review-land-btn", r.recipe_labels.land, () => this.landPress(cx), land.on, false, land.on ? "" : land.tip))
       .child(this.ui(div().flex_1().truncate().tooltip(w.review_land_hint), 11, "text_muted").child(w.review_land_hint)));
+    const actRow = this.actRow(repo);
+    if (actRow) box.child(actRow);
     if (this.landMsg) box.child(this.ui(div().h(r.row_px * 2).tooltip(this.landMsg), 12, "warn").child(this.landMsg));
     return [box];
   }
@@ -1916,7 +1976,7 @@ export default class Git extends View {
     const s = this.strip;
     const box = v_flex().id("git-strip").w_full().flex_none().on_mouse_down("left", (e, cx3) => cx3.stop_propagation());
     if (repo && this.kind !== "review") box.child(this.footButtons(repo));
-    if (!s || !repo || repo.id !== s.repoId) return [box.child(this.ui(div().h(r.row_px).flex().items_center(), 12, "text_dim").child(w.pick))];
+    if (!s || !repo || repo.id !== s.repoId) return [box.child(this.actRow(repo) || this.ui(div().h(r.row_px).flex().items_center(), 12, "text_dim").child(w.pick))];
     const files = s.recipe === "save" ? savePaths(r, repo.files, s.checked) : [];
     let title = fill(r.titles[s.recipe], { n: files.length, repo: repo.name, branch: repo.branch || w.detached, tag: s.tag || "" });
     box.child(this.ui(div().h(r.row_px).flex().items_center().truncate().tooltip(title), 13, "text").child(title));

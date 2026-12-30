@@ -63,7 +63,7 @@ func TestRunsActsPresent(t *testing.T) {
 
 func TestActsNoWithActingCommand(t *testing.T) {
 	for _, cmd := range []string{"znd git", "znd answer", "znd update-mods", "znd audit", "znd settings set",
-		"znd meter write", "znd meter install", "znd meter uninstall"} {
+		"znd meter write", "znd meter install", "znd meter uninstall", "znd act worker"} {
 		base := recipeIn(t, "runs: "+cmd+" --json\nacts: no\n")
 		fs := CheckJSON(modCat("RECIPE.md"), base)
 		if !hasFailure(fs, "panel", "acts: no") {
@@ -82,6 +82,14 @@ func TestActsNoReadOnly(t *testing.T) {
 		if fs := CheckJSON(modCat(name), "testdata"); len(fs) != 0 {
 			t.Fatalf("%s must pass, got %v", name, fs)
 		}
+	}
+}
+
+// znd act status reads the state of a land or a run.
+func TestActsNoWithActStatusPasses(t *testing.T) {
+	ok := recipeIn(t, "runs: znd act status 3 --json\nacts: no\n")
+	if fs := CheckJSON(modCat("RECIPE.md"), ok); len(fs) != 0 {
+		t.Fatalf("act status with acts: no must pass, got %v", fs)
 	}
 }
 
