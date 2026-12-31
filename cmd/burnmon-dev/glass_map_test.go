@@ -148,7 +148,7 @@ func TestGlassMouseMovesTheScene(t *testing.T) {
 	for _, still := range []bool{false, true} {
 		r := glassRun(t, glassOpts{sessions: 3, full: true, assets: true, frames: true, still: still, look: "glass", theme: "dark", scene: "lanes"}, 1440, 890, `
 setTimeout(function(){
-  var cv=q('#glass .gl-3d canvas'),b=cv.getBoundingClientRect(),a=window.__bdevGlassCamera();
+  var cv=q('#glass>canvas'),b=cv.getBoundingClientRect(),a=window.__bdevGlassCamera();
   window.dispatchEvent(new PointerEvent('pointermove',{clientX:b.right-2,clientY:b.bottom-2}));
   setTimeout(function(){
     var c=window.__bdevGlassCamera();
@@ -189,7 +189,7 @@ func TestEveryLaneHasAName(t *testing.T) {
 	probe := `
 setTimeout(function(){
   var stage=q('#glass .gl-stage').getBoundingClientRect(),l=qa('#glass .gl-labels .lb'),bad=[],boxes=[];
-  var pic=q('#glass .gl-3d canvas').getBoundingClientRect();
+  var pic=q('#glass .gl-3d').getBoundingClientRect();
   r.scene=String(q('#glass .gl-scene').classList.contains('has3d'));
   r.room=String(pic.height>=stage.height*.5);
   Array.prototype.forEach.call(l,function(e,i){
@@ -281,7 +281,7 @@ r.rate=String(st.rate());r.label=S.STAGES.waiting.label;`)
 }
 
 // The full map of Glass stays inside the frame: the top bar with Back stands
-// above it, it has no Close button of its own, and its buttons are round.
+// above it, it has a Close button of its own, and its buttons are round.
 func TestMapLinksPassNoCard(t *testing.T) {
 	t.Parallel()
 	for _, helpers := range []bool{false, true} {
@@ -321,7 +321,7 @@ setTimeout(function(){
   r.back=String(!!hit&&q('#glBack').contains(hit));
   q('#glBack').click();r.gone=String(!q('#mapOverlay').classList.contains('on'));
 },300);`)
-	for k, v := range map[string]string{"under": "true", "close": "0", "round": "true", "back": "true", "gone": "true"} {
+	for k, v := range map[string]string{"under": "true", "close": "1", "round": "true", "back": "true", "gone": "true"} {
 		if r[k] != v {
 			t.Errorf("%s = %v, want %s", k, r[k], v)
 		}

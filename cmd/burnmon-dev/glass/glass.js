@@ -352,8 +352,10 @@
       }).join('') + '</div>';
     }).join('') + '</div>';
   }
+  var glPaneWatch = null;
   function glDropScene(){
     if(!GL.scene) return;
+    glPaneWatch.disconnect();
     var cv = GL.scene.canvas;
     GL.scene.dispose();
     GL.scene = null;
@@ -377,6 +379,8 @@
     // give a name less than 90 px.
     var need = Math.min(4, Math.ceil(196 / (apart() || W)));
     if(need > 2 && 2 * apart() - 6 >= 90) need = 2;
+    // A low window keeps one row while a name still has room to be read.
+    if(window.innerHeight < 1000 && apart() >= 130) need = 1;
     stage.__rows = Math.max(stage.__rows, need);
     var rows = stage.__rows, high, band;
     var size = function(el){ el.classList.toggle('tight', rows > 1); el.style.visibility = 'visible'; return el.offsetHeight; };
@@ -400,7 +404,23 @@
     });
   }
   // Puts each name at its place in the drawn picture.
+  // With no session a line says why, under the empty lanes or boxes.
+  function glPlaceNote(o){
+    var el = gl$('.gl-labels .note'), stage = gl$('.gl-stage');
+    if(!el) return false;
+    var y = o.kind === 'lanes' ? o.foot(0)[1] + 24 : o.boxAt(0)[1] + 8;
+    el.style.visibility = 'visible';
+    el.style.transform = 'translate(' + stage.clientWidth / 2 + 'px,' + Math.min(y, stage.clientHeight - el.offsetHeight - 2) + 'px) translate(-50%,0)';
+    return true;
+  }
   function glPlaceLabels(o){
+    if(o.bare) return;
+    var pic = gl$('.gl-3d');
+    if(!GL.rows.length){
+      if(pic.style.bottom) pic.style.bottom = '';
+      glPlaceNote(o);
+      return;
+    }
     if(o.kind === 'lanes'){ glPlaceLanes(o); return; }
     var els = gl$('.gl-labels').children, box = Math.max(48, o.boxWidth() - 4), room = box / o.slots();
     // Two robots side by side are closer than a share of the front edge: their
@@ -416,56 +436,74 @@
     room = Math.max(28, room);
     for(var i = 0; i < els.length; i++){
       var at = els[i].getAttribute('data-at'), n = +at.slice(1), isBox = at.charAt(0) === 'b', p = isBox ? o.boxAt(n) : o.at(n);
-      els[i].style.maxWidth = (isBox ? box : room) + 'px';
+      els[i].style.maxWidth = (isBox ? Math.min(box, 272) : room) + 'px';
+      if(isBox) els[i].style.width = els[i].querySelector('.nm') ? els[i].style.maxWidth : '';
       els[i].style.visibility = p[2] && !o.crowded ? 'visible' : 'hidden';
       // A box name hangs under its front edge, clear of the helpers; a robot name sits above the robot.
       els[i].style.transform = 'translate(' + p[0] + 'px,' + p[1] + 'px) translate(-50%,' + (isBox ? '0' : '-100%') + ')';
     }
   }
-  // One scene lives at a time: the one of the shown view.
-  function glScene3d(kind){
+  // One scene lives at a time, on one canvas behind the whole window: the lanes
+  // or the crew, or the bare floor under the Station and the flat pictures. It
+  // is drawn through the place of the picture, so floor and scene are one room.
+  function glScene3d(kind, bare){
     if(GL.scene && GL.scene.kind !== kind) glDropScene();
     var make = kind === 'crew' ? window.ZGlassCrew : window.ZGlassLanes;
-    if(GL.flat || !GL.ready || !GL.rows.length || typeof make !== 'function'){ glDropScene(); return null; }
+    if(!GL.ready || typeof make !== 'function'){ glDropScene(); return null; }
     if(!GL.scene){
-      var cv = document.createElement('canvas');
+      var cv = document.createElement('canvas'), root = gl$(''), pic = gl$('.gl-3d');
+      cv.className = 'gl-room';
       cv.setAttribute('aria-hidden', 'true');
-      gl$('.gl-3d').appendChild(cv);
+      root.insertBefore(cv, root.firstChild);
       var o = make(cv);
       // Without WebGL the flat picture stays, and the base is not asked again.
       if(!o.ok){ GL.ready = false; cv.parentNode.removeChild(cv); return null; }
       o.canvas = cv; o.kind = kind; o.rows = [];
-      cv.addEventListener('click', function(e){
-        var box = cv.getBoundingClientRect(), r = o.rows[o.pick(e.clientX - box.left, e.clientY - box.top)];
-        if(r) glSelect(r.key);
-      });
+      // The lanes end above the lower part of their lens: there lie the empty
+      // floor and, out of sight, nothing else.
+      var part = kind === 'lanes' ? .8 : 1;
+      o.view = function(){
+        var p = pic.getBoundingClientRect(), c = cv.getBoundingClientRect();
+        return {x: p.left - c.left, y: p.top - c.top, w: p.width || 1, h: (p.height || 1) / part};
+      };
+      glPaneWatch = new ResizeObserver(function(){ if(o.lens()) o.dirty = 60; });
+      glPaneWatch.observe(pic);
       o.onframe = function(){
-        // Too small for the names: the flat picture takes the place of the boxes.
-        cv.style.visibility = o.crowded ? 'hidden' : '';
-        gl$('.gl-scene').classList.toggle('has3d', !o.crowded);
+        gl$('.gl-scene').classList.toggle('has3d', !o.bare && !o.crowded);
         glPlaceLabels(o);
       };
       o.themed = gl$('').getAttribute('data-t');
       o.theme(o.themed);
-      o.move = o.move && glMoves();
-      o.start();
       GL.scene = o;
-      gl$('.gl-scene').classList.add('has3d');
+      o.start();
       glCover();
     }
-    return GL.scene;
+    var sc = GL.scene;
+    sc.bare = !!bare;
+    // A floor with nothing on it stands still.
+    sc.move = !bare && glMoves() && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    sc.dirty = 60;
+    gl$('.gl-scene').classList.toggle('has3d', !bare && !sc.crowded);
+    return sc;
   }
+  gl$('.gl-3d').addEventListener('click', function(e){
+    var sc = GL.scene;
+    if(!sc || sc.bare) return;
+    var box = gl$('.gl-3d').getBoundingClientRect(), r = sc.rows[sc.pick(e.clientX - box.left, e.clientY - box.top)];
+    if(r) glSelect(r.key);
+  });
   function glRobotLabel(r, at, inner){
     var sel = glSelected(), t = glTitle(r);
     return '<button type="button" class="lb ' + r.st + '" data-at="r' + at + '" data-row="' + esc(r.key) + '" title="' + esc(t) + '" aria-pressed="' + (!!sel && sel.key === r.key) + '">' + inner + '</button>';
   }
+  var GL_NOBODY = '<span class="lb note">no session in the last 30 minutes</span>';
   function glLanes3d(){
     var o = glScene3d('lanes');
     if(!o) return;
     var list = o.rows = GL.rows.slice(0, 14);
     o.set(list.map(function(r){ var m = glLane(r); return { st: r.st, m: m.length ? m : new Array(30).fill(0) }; }));
     var sel = glSelected();
-    glHTML(gl$('.gl-labels'), list.map(function(r, i){
+    glHTML(gl$('.gl-labels'), !list.length ? GL_NOBODY : list.map(function(r, i){
       var t = glTitle(r), who = glWho2(r);
       return '<button type="button" class="lb ' + r.st + '" data-row="' + esc(r.key) + '" title="' + esc(t + ' · ' + who + ' · ' + GL_WORD[r.st]) + '" aria-pressed="' + (!!sel && sel.key === r.key) + '">' +
         '<b class="cut">' + (list.length > 6 ? (i + 1) + ' ' : '') + esc(t) + '</b><span class="cut who">' + esc(who) + '</span><span class="state">' + GL_WORD[r.st] + '</span></button>';
@@ -476,23 +514,31 @@
     var o = glScene3d('crew');
     if(!o) return;
     var boxes = glCrewModel(), rows = [], labels = [];
+    var named = GL.rows.length <= o.named, most = 0;
     var model = boxes.map(function(b, i){
-      var more = [], hidden = 0;
+      var more = [], hidden = 0, names = [];
       var robots = b.robots.slice(0, 4).map(function(x){
         // Few sessions: the state in words. More: the number of the list row.
-        labels.push(glRobotLabel(x.row, rows.length, '<b>' + (GL.rows.length <= 6 ? GL_WORD[x.row.st] : x.i + 1) + '</b>' + (GL.rows.length <= GL.scene.named ? '<span class="nm">' + esc(glTitle(x.row)) + '</span>' : '')));
+        var tag = GL.rows.length <= 6 ? GL_WORD[x.row.st] : x.i + 1, t = glTitle(x.row);
+        labels.push(glRobotLabel(x.row, rows.length, '<b>' + tag + '</b>'));
+        // Its title stands under the box, with the same state or number.
+        if(named) names.push('<span class="nm" role="button" tabindex="0" data-row="' + esc(x.row.key) + '" title="' + esc(t) + '"><span class="st ' + (x.row.st === 'idle' ? '' : x.row.st) + '">' + (GL.rows.length <= 6 ? '' : tag) + '</span><span class="tx">' + esc(t) + '</span></span>');
         rows.push(x.row);
         hidden += Math.max(0, x.h.length - 6);
         return { st: x.row.st, h: x.h.slice(0, 6) };
       });
       if(b.robots.length > 4) more.push('+' + (b.robots.length - 4) + ' more');
       if(hidden) more.push('+' + hidden + ' ' + glSubWord(hidden));
-      labels.push('<span class="lb box" data-at="b' + i + '" title="' + esc(b.name) + '"><b class="cut">' + esc(b.name) + '</b><span class="m">' + esc(more.join(', ')) + '</span></span>');
+      most = Math.max(most, names.length);
+      labels.push('<span class="lb box' + (names.length > 2 ? ' many' : '') + '" data-at="b' + i + '" title="' + esc(b.name) + '"><b class="cut">' + esc(b.name) + '</b><span class="m">' + esc(more.join(', ')) + '</span>' + names.join('') + '</span>');
       return { robots: robots };
     });
     o.rows = rows;
+    // A name takes two lines; with three or four in a box, one.
+    o.under = 40 + most * (most > 2 ? 20 : 47);
+    o.over = 44;
     o.set(model);
-    glHTML(gl$('.gl-labels'), labels.join(''));
+    glHTML(gl$('.gl-labels'), labels.length ? labels.join('') : GL_NOBODY);
   }
   // The full map covers the window: nothing draws behind it.
   var glMapEl = document.getElementById('mapOverlay');
@@ -513,6 +559,7 @@
     s.bottom = bar ? '8px' : '';
   }
   window.addEventListener('resize', function(){ if(glMapEl.classList.contains('on')) glMapPlace(); });
+  window.__bdevGlassRoom = function(){ return GL.scene; };
   window.__bdevGlassOutside = function(){ return GL.scene && GL.scene.outside ? GL.scene.outside() : null; };
   window.__bdevGlassFrames = function(){ return GL.scene ? GL.scene.R.info.render.frame : null; };
   window.__bdevGlassCamera = function(){ return GL.scene ? GL.scene.C.position.toArray() : null; };
@@ -660,15 +707,15 @@
     glText(gl$('.gl-more'), note);
     gl$('.gl-more').title = note;
     glStation(view);
-    if(view === 'lanes'){
-      glHTML(still, glFlatLanes());
-      glLanes3d();
-    } else if(view === 'crew'){
-      glHTML(still, glFlatCrew());
-      glCrew3d();
+    glHTML(still, view === 'lanes' ? glFlatLanes() : view === 'crew' ? glFlatCrew() : '');
+    if(view !== 'station' && !GL.flat){
+      if(view === 'lanes') glLanes3d(); else glCrew3d();
     } else {
-      glDropScene();
-      glHTML(still, '');
+      // The floor stays behind the Station and the flat pictures.
+      glScene3d(GL.scene ? GL.scene.kind : 'lanes', true);
+      var labels = gl$('.gl-labels');
+      labels.__gl = null; labels.innerHTML = '';
+      gl$('.gl-3d').style.bottom = '';
     }
   }
   function glSetView(v, back){
@@ -868,8 +915,7 @@
     document.getElementById('secSettings').style.setProperty('--pw', GL.look.width + '%');
     if(isLightTheme() !== glLookLight()) applyTheme(glLookLight(), false);
     glThemeNow();
-    if(GL.scene){ GL.scene.move = glMoves() && !matchMedia('(prefers-reduced-motion: reduce)').matches; GL.scene.dirty = 60; }
-    glDraw();
+        glDraw();
     if(mapOpen) mapRender();
   }
   function glLookRead(){

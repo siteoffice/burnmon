@@ -74,14 +74,28 @@ html.look-glass[data-theme="light"],html.look-glass[data-theme="light"] body{bac
 #glass .gl-stage{position:relative;flex:1;min-height:0}
 #glass .gl-still,#glass .gl-3d,#glass .gl-labels,#glass .gl-station{position:absolute;inset:0}
 #glass .gl-stationhost{width:100%;height:100%;border-radius:.75rem}
+/* One canvas behind all panes: the same floor as Street and Home. The pane of
+   the scene only has an edge. */
+#glass>canvas.gl-room{position:fixed;inset:0;width:100%;height:100%;display:block;z-index:-1;pointer-events:none}
+#glass .gl-scene.has3d{background:none;box-shadow:none}
 #glass .gl-3d{pointer-events:none}
-#glass .gl-3d canvas{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:auto}
+#glass .gl-scene.has3d .gl-3d{pointer-events:auto}
+/* In 3D the view buttons lie over the top of the picture, which takes the whole
+   height of the pane. */
+#glass .gl-scene{position:relative}
+#glass .gl-scene.has3d .gl-views{position:absolute;left:8px;top:8px;z-index:1}
 #glass .gl-labels{pointer-events:none;overflow:hidden}
 #glass .gl-labels .lb{font-size:.8rem;max-width:11rem;overflow:hidden;text-overflow:ellipsis;pointer-events:auto;padding:4px}
 #glass .gl-labels .lb>*{display:block;overflow:hidden;text-overflow:ellipsis}
-#glass .gl-labels .lb.box{font-weight:600}
-/* A robot says whose it is: its title, on two lines at most. */
-#glass .gl-labels .lb>.nm{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;overflow-wrap:anywhere;line-height:1.2;color:var(--ink)}
+/* A name is pinned to its place in the picture: it does not slide there. */
+#glass .gl-labels .lb{transition:background-color 80ms,border-color 80ms}
+#glass .gl-labels .lb.box{font-weight:600;max-width:17rem}
+#glass .gl-labels .lb.note{color:var(--mut);max-width:none}
+/* Under a box each robot says whose it is: its title, on two lines at most. */
+#glass .gl-labels .lb>.nm{display:flex;gap:4px;align-items:baseline;text-align:left;font-weight:400;color:var(--ink);cursor:pointer}
+#glass .gl-labels .lb>.nm>.st{flex:none;gap:4px}
+#glass .gl-labels .lb .tx{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;white-space:normal;overflow-wrap:anywhere;line-height:1.2}
+#glass .gl-labels .lb.many .tx{-webkit-line-clamp:1}
 /* Names in more than one row drop the state line: the robot and the list say it. */
 #glass .gl-labels .lb.tight>.state{display:none}
 #glass .gl-labels .lb .who{color:var(--mut)}
@@ -228,12 +242,16 @@ html.gl-away #mapStage .gl-links path.gl-run{animation-play-state:paused}
 
 /* Four layouts, chosen by the window size (data-size), all on one grid of 12
    columns. A list with little in it takes only its own height. */
-#glass[data-size="tall"]{grid-template:3.9rem minmax(0,528fr) 88px 200px fit-content(20%) minmax(0,592fr) 1.9rem / repeat(12,minmax(0,1fr));
+/* On an upright screen the scene takes what the lists and the panels leave. */
+#glass[data-size="tall"]{grid-template:3.9rem minmax(480px,1fr) 88px max-content fit-content(20%) fit-content(30%) 1.9rem / repeat(12,minmax(0,1fr));
   grid-template-areas:"top top top top top top top top top top top top" "scene scene scene scene scene scene scene scene scene scene scene scene" "nums nums nums nums nums nums nums nums nums nums nums nums" "card card card card card card card card card card card card" "list list list list list list list list list list list list" "bench bench bench bench bench bench bench bench bench bench bench bench" "foot foot foot foot foot foot foot foot foot foot foot foot"}
 #glass[data-size="mid1"]{grid-template:3.9rem 480px 88px minmax(200px,max-content) minmax(0,1fr) 1.9rem / repeat(12,minmax(0,1fr));
   grid-template-areas:"top top top top top top top top top top top top" "scene scene scene scene scene scene scene scene scene scene scene scene" "nums nums nums nums nums nums nums nums nums nums nums nums" "card card card card card card card bench bench bench bench bench" "list list list list list list list bench bench bench bench bench" "foot foot foot foot foot foot foot foot foot foot foot foot"}
 #glass[data-size="mid2"]{grid-template:3.9rem minmax(200px,max-content) minmax(0,1fr) minmax(72px,max-content) fit-content(22%) 1.9rem / repeat(12,minmax(0,1fr));
   grid-template-areas:"top top top top top top top top top top top top" "scene scene scene scene scene scene scene card card card card card" "scene scene scene scene scene scene scene bench bench bench bench bench" "nums nums nums nums nums nums nums bench bench bench bench bench" "list list list list list list list bench bench bench bench bench" "foot foot foot foot foot foot foot foot foot foot foot foot"}
+/* A wide window has the numbers over the card, so the scene gets their height. */
+@media(min-width:1300px){#glass[data-size="mid2"]{grid-template:3.9rem 88px minmax(200px,max-content) minmax(0,1fr) fit-content(22%) 1.9rem / repeat(12,minmax(0,1fr));
+  grid-template-areas:"top top top top top top top top top top top top" "scene scene scene scene scene scene scene nums nums nums nums nums" "scene scene scene scene scene scene scene card card card card card" "scene scene scene scene scene scene scene bench bench bench bench bench" "list list list list list list list bench bench bench bench bench" "foot foot foot foot foot foot foot foot foot foot foot foot"}}
 #glass[data-size="low"]{grid-template:48px 160px minmax(0,1fr) 16px / repeat(12,minmax(0,1fr));
   grid-template-areas:"top top top top top top top top top top top top" "scene scene scene scene scene scene scene card card card card card" "scene scene scene scene scene scene scene bench bench bench bench bench" "foot foot foot foot foot foot foot foot foot foot foot foot";gap:8px;padding:8px}
 #glass[data-size="narrow"]{grid-template:auto auto minmax(0,1fr) minmax(0,1fr) auto / repeat(12,minmax(0,1fr));

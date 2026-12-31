@@ -84,7 +84,7 @@ func TestCrewHelpersPerTool(t *testing.T) {
 func TestCrewScene(t *testing.T) {
 	t.Parallel()
 	r := glassRun(t, glassOpts{sessions: 5, full: true, assets: true, helpers: 8, look: "glass", theme: "dark", scene: "crew"}, 1440, 890,
-		`r.canvas=String(qa('#glass .gl-3d canvas').length);r.boxes=String(qa('#glass .gl-labels [data-at^="b"]').length);
+		`r.canvas=String(qa('#glass>canvas').length);r.boxes=String(qa('#glass .gl-labels [data-at^="b"]').length);
 r.robots=String(qa('#glass .gl-labels [data-at^="r"]').length);r.labels=text('#glass .gl-labels');`)
 	for k, want := range map[string]string{"canvas": "1", "boxes": "4", "robots": "5"} {
 		if r[k] != want {
@@ -103,6 +103,8 @@ func TestScenePoolAndDispose(t *testing.T) {
     var o=c[1](cv);if(!o.ok){r[c[0]]='no WebGL';return}
     o.theme('dark');
     function count(){var n=0;o.S.traverse(function(){n++});o.R.render(o.S,o.C);return n+'/'+o.R.info.memory.geometries}
+    // A shape is uploaded when it is first in view, so both pictures come once first.
+    o.set(c[2](14));count();o.set(c[2](0));count();
     o.set(c[2](14));var a=count();o.set(c[2](0));var none=count();o.set(c[2](14));var b=count();o.set(c[2](0));o.set(c[2](14));
     r[c[0]]=a===b&&b===count()&&none!==a?'same':a+' then '+none+' then '+b;
     o.dispose();
