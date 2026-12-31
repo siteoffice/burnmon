@@ -171,7 +171,7 @@ The window has its own icon: the tree. A `controlcentre.icns` exists for a futur
 ## 7. Next steps and backlog
 
 The Mac check of 2026-11-22 is what was seen on a Mac; what it saw and what stays open is in section 6.
-Priority order lives in `02_roadmap\roadmap.md`.
+What changed per version is in `CHANGELOG.md`.
 
 ## 8. Feedback, licence, contact
 

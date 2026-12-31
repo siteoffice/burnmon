@@ -16,8 +16,7 @@ On Windows there is also no server and no open port. On macOS and Linux, `burnmo
 that only this computer can reach (127.0.0.1); see "macOS and Linux" in section 3.
 
 BurnMon is the successor of [claudecost](https://github.com/siteoffice/claudecost), renamed and extended
-from v0.2 onward. Repo: [siteoffice/burnmon](https://github.com/siteoffice/burnmon). Plan:
-`02_roadmap\2026-09-22_burnmon_plan.md`; the spec building the v0.3 release: `02_roadmap\2026-09-23_v0.3_spec.md`.
+from v0.2 onward. Repo: [siteoffice/burnmon](https://github.com/siteoffice/burnmon).
 
 ## 2. Where it fits
 
@@ -402,10 +401,10 @@ you point it at. It comes with no warranty (see `LICENSE`).
 - **Copilot in VS Code** reports every client as "unassigned" until GitHub adds a workspace attribute to its telemetry.
 - **Station CPU climbs while it is open** (BurnMon Dev): see `cmd\burnmon-dev\README.md`.
 
-The full list, with measurements, is in `STATUS.md`.
+What changed per version is in `CHANGELOG.md`.
 ## 7. Next steps and backlog
 
-Priority order lives in `02_roadmap\roadmap.md`; this is the short public version, as of 2026-11-15.
+This is the short version, as of 2026-11-15.
 
 - **Now**: `v0.7.0` is released (2026-12-22), the first release with the Herdr cockpit for Windows (`README.md`,
   section Herdr cockpit; `CHANGELOG.md`). Its Mac builds are built, not tested. The last Mac check of 2026-11-22 ran on `v0.5.0-beta.2`, its arm64 zip on macOS 27.2.1
@@ -429,8 +428,7 @@ drops the failed checks of closed sprints, "Which app do I open?", the age of cl
 default), gate controls that follow Foreman's gate names, and a macOS notifier that waits for the native Mac window.
 `v0.4.0-beta.4`, 2026-11-15: the Control Centre (`controlcentre.exe`), with its root set in Settings and a Git page, and
 BurnMon Dev's section sizes as typed percents, with Stop as its only control. In beta.1 the agent view stayed empty when
-`claude` on `PATH` was a `.cmd` shim; since B8 BurnMon reads an npm `claude.cmd` shim for the `claude.exe` it names. See
-`STATUS.md` for what is true at the current commit and `SESSION_LOG.md` for the session-by-session record.
+`claude` on `PATH` was a `.cmd` shim; since B8 BurnMon reads an npm `claude.cmd` shim for the `claude.exe` it names.
 
 ## 8. Feedback, licence, contact
 

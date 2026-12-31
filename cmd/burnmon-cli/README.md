@@ -105,7 +105,7 @@ The CLI reads `burnmon.json`, the same file as the app: next to the exe, else in
 ## 7. Next steps and backlog
 
 Nothing is planned for the CLI alone. It follows the apps: a new app feature that has a scriptable
-form gets a subcommand. Priority order lives in `02_roadmap\roadmap.md`.
+form gets a subcommand.
 
 ## 8. Feedback, licence, contact
 

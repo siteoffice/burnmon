@@ -42,3 +42,9 @@ __pycache__/
 
 # Rendered page of the working files, made on the laptop (2026-12-30)
 _board/
+# Plans, status and logs live in a private repository since 2026-12-30
+/02_roadmap/
+/STATUS.md
+/SESSION_LOG.md
+/DEADLINES.md
+/03_logs/status_history.md
