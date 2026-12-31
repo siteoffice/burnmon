@@ -31,8 +31,12 @@ func known(exe string) string {
 		return CallerWindow
 	case "herdr":
 		return CallerHerdr
-	case "herdr-core", "windowsterminal", "code", "explorer":
+	case "herdr-core", "windowsterminal", "explorer":
 		return CallerTerminal
+	// An agent of VS Code runs in its terminal, where nobody can tell it from a
+	// person.
+	case "code", "code - insiders":
+		return CallerUnknown
 	}
 	return ""
 }
@@ -50,12 +54,23 @@ func CallerFrom(parents []string, mark bool) string {
 		}
 	}
 	switch {
-	case mark && (who == "" || who == CallerTerminal):
+	case mark && (who == "" || who == CallerTerminal || who == CallerUnknown):
 		return agentPrefix + "claude"
 	case who == "":
 		return CallerUnknown
 	}
 	return who
+}
+
+// Person says whether the console on standard input counts as a person. The
+// terminal of an editor does not.
+func Person(parents []string, console bool) bool {
+	for _, p := range parents {
+		if who := known(p); who != "" {
+			return console && who != CallerUnknown
+		}
+	}
+	return console
 }
 
 // Caller says who started this program. A window passes CallerWindow itself.

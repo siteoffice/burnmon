@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"burnmon/internal/act"
+	"burnmon/internal/testexec"
 )
 
 const (
@@ -63,8 +64,16 @@ func childDeps() deps {
 	ms, _ := strconv.Atoi(os.Getenv(envDelay))
 	exit, _ := strconv.Atoi(os.Getenv(envFail))
 	d := landDeps(os.Getenv(envAudit), time.Duration(ms)*time.Millisecond, exit, "the checks of the repo will run")
+	if os.Getenv(envEngine) != "" {
+		inner := d.git
+		d.git = func() gitEnv {
+			env := inner()
+			env.Runner = childEngine{}
+			return env
+		}
+	}
 	d.spawn = func() *exec.Cmd {
-		c := exec.Command(os.Args[0])
+		c := testexec.Command(os.Args[0])
 		c.Env = append(os.Environ(), envRole+"=worker")
 		return c
 	}
@@ -117,7 +126,7 @@ func actDryHash(t *testing.T, d deps, args ...string) string {
 func startLand(t *testing.T, audit, repo string, delay time.Duration, exit int) (string, time.Duration) {
 	t.Helper()
 	hash := actDryHash(t, landDeps(audit, 0, 0, ""), "git", "land", "--cwd", repo)
-	c := exec.Command(os.Args[0], "git", "land", "--cwd", repo, "--yes", "--seen", hash)
+	c := testexec.Command(os.Args[0], "git", "land", "--cwd", repo, "--yes", "--seen", hash)
 	c.Env = append(os.Environ(), envRole+"=znd", envAudit+"="+audit,
 		envDelay+"="+strconv.Itoa(int(delay/time.Millisecond)), envFail+"="+strconv.Itoa(exit))
 	start := time.Now()
@@ -207,7 +216,7 @@ func TestWorkerOutlivesZnd(t *testing.T) {
 // A refusal of the worker comes back through znd with its own exit code, and leaves no act.
 func TestWorkerRefusalComesBack(t *testing.T) {
 	audit, repo := newAudit(t), madeUpRepo(t)
-	c := exec.Command(os.Args[0], "git", "land", "--cwd", repo, "--yes", "--seen", "0000")
+	c := testexec.Command(os.Args[0], "git", "land", "--cwd", repo, "--yes", "--seen", "0000")
 	c.Env = append(os.Environ(), envRole+"=znd", envAudit+"="+audit)
 	out, err := c.CombinedOutput()
 	var ee *exec.ExitError
@@ -272,7 +281,7 @@ func TestDeadWorkerIsFailed(t *testing.T) {
 		t.Errorf("a live worker reads as %+v", s)
 	}
 	w.Close()
-	if s := actState(t, audit, "1"); s.State != act.StateFailed || s.Reason != act.ErrStopped {
+	if s := actState(t, audit, "1"); s.State != act.StateFailed || !strings.HasPrefix(s.Reason, act.ErrStopped) {
 		t.Errorf("a gone worker reads as %+v", s)
 	}
 }

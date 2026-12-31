@@ -12,3 +12,7 @@ func Detach(c *exec.Cmd, _ bool) { c.SysProcAttr = &syscall.SysProcAttr{Setsid: 
 
 // JobForbidsLeaving is a Windows matter.
 func JobForbidsLeaving() bool { return false }
+
+// TieChildren does nothing off Windows: there a child lives on after a killed
+// worker.
+func TieChildren() error { return nil }

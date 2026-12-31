@@ -63,16 +63,21 @@ setTimeout(function(){
   Array.prototype.forEach.call(qa('#glass .gl-labels .lb'),function(e){tops[Math.round(e.getBoundingClientRect().top)]=1});
   r.rows=String(Object.keys(tops).length<=2);r.fill=String(pic.height>=stage.height*.7);r.share=Math.round(100*pic.height/stage.height)+' percent, '+Object.keys(tops).length+' rows';
   key('c');
-  setTimeout(function(){
-    var l=qa('#glass .gl-labels [data-at^="r"]'),none=[],over=[],b=[];
+  var tries=0;
+  setTimeout(function look(){
+    var l=qa('#glass .gl-labels [data-at^="r"]'),none=[],over=[],b=[],spots={};
+    // The names are placed by a screen frame, which comes late on a busy laptop.
+    Array.prototype.forEach.call(l,function(e){if(e.style.transform)spots[e.style.transform]=1});
+    if(Object.keys(spots).length<2&&tries++<8){setTimeout(look,100);return}
     Array.prototype.forEach.call(l,function(e){var n=e.querySelector('.nm');
       if(!n||!n.textContent.trim()||n.getBoundingClientRect().width<20)none.push(e.textContent);
       if(getComputedStyle(e).visibility==='visible')b.push(e.getBoundingClientRect())});
     b.forEach(function(a,i){b.slice(i+1).forEach(function(c){if(a.left<c.right-1&&c.left<a.right-1&&a.top<c.bottom-1&&c.top<a.bottom-1)over.push(i)})});
     r.robots=String(l.length);r.none=none.join(',');r.over=over.join(',');
-  },700);
+    r.seen=String(b.length);
+  },200);
 },400);`)
-			for k, v := range map[string]string{"rows": "true", "fill": "true", "robots": "8", "none": "", "over": ""} {
+			for k, v := range map[string]string{"rows": "true", "fill": "true", "robots": "8", "seen": "8", "none": "", "over": ""} {
 				if r[k] != v {
 					t.Errorf("%s = %v, want %q (%v)", k, r[k], v, r["share"])
 				}

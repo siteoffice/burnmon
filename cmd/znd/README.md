@@ -18,14 +18,16 @@ commands take it when it is given. A plan that changed gives exit 3, runs nothin
 **Who may approve.** `answer` refuses an agent (exit 5, logged). `git land` and `git tag` from an agent,
 or from a script (caller not known and no console on standard input), need Wilco's ship verdict for
 exactly that commit. No record of verdicts exists yet, so they are refused. A press in a window, in
-Herdr or in a terminal is the verdict.
+Herdr or in a terminal is the verdict. The terminal of VS Code is not: an agent works there too, so it
+reads as "not known", and `git land` and `git tag` are refused there.
 
 **Long work reports back.** `git land`, `run start` and `run quick` with `--yes` start a worker
 (`znd act worker`) and print `# act <n>` within two seconds. The worker does the command, writes both
 audit lines and keeps the state in `act\<n>.json` next to the log. `znd act status <n> --json` reads it:
 `waiting for checks`, `merging` (a land), `running` (a run), then `done` or `failed` with the reason.
 When the engine says checks run, `waiting for checks` stays until the end. A worker that is gone reads
-as `failed`. One land at a time per repo. A state file is never run: the worker takes its job from the
+as `failed`. On Windows the engine of a land ends with its worker; look at the pull request all the same.
+One land at a time per repo. A state file is never run: the worker takes its job from the
 `znd` that starts it, and refuses anything else. In a window that ends its child programs, and off
 Windows, there is no worker and the command runs in the call itself.
 
@@ -58,7 +60,7 @@ Windows, there is no worker and the command runs in the call itself.
   `--tag`, `--subject`, `--expect`, `--runs-in`, `--needs`. The dry run adds `# runs N of M:` lines with the
   exact argv that `--yes` runs (for `land`, the resolved python path, not `py -3`).
 - `git save`: the commit takes the files of `--files` only; what else is staged stays staged. A name that
-  starts with a colon is refused. git takes no such commit while a merge is being finished.
+  starts with a colon is refused, and so are a folder and a name with `*` or `?`. git takes no such commit while a merge is being finished.
 - `audit`: control name `[a-z_]{1,32}`, target cut to 200 characters. It runs nothing: no dry run.
 - `settings`: `show` reads only (exit 5 on a `znd.json` that is not JSON). `set` changes one key
   of the `znd.json` znd reads, keeps the rest, and keeps the old file as `znd.json.prev`.

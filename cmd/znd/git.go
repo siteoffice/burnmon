@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -111,6 +113,12 @@ func runGit(args []string, stdout, stderr io.Writer, d deps) int {
 		fmt.Fprintln(stderr, "refused: "+err.Error())
 		return exitUsage
 	}
+	if req.Recipe == "save" {
+		if f := removedFolder(env.Git, plan.Dir, req.Files); f != "" {
+			fmt.Fprintln(stderr, "refused: --files names a folder: "+f+": list each file")
+			return exitUsage
+		}
+	}
 	shown := make([]string, len(plan.Argv))
 	for i, a := range plan.Argv {
 		shown[i] = strings.Join(a, " ")
@@ -164,6 +172,12 @@ func runGit(args []string, stdout, stderr io.Writer, d deps) int {
 		Seen: seen, Commit: commit,
 		Run: func(context.Context) act.Result {
 			if d.work != nil {
+				if land {
+					if terr := act.TieChildren(); terr != nil {
+						fmt.Fprintln(stderr, "the engine cannot be tied to the worker: "+terr.Error())
+						return act.Result{ExitCode: -1, Refused: "the engine cannot be tied to the worker"}
+					}
+				}
 				// "waiting for checks" until the engine has said what comes.
 				if werr := d.work.started(act.WorkDir(env.AuditPath), "git land", plan.Dir, act.StateChecks); werr != nil {
 					fmt.Fprintln(stderr, "the state file cannot be written: "+werr.Error())
@@ -194,6 +208,32 @@ func runGit(args []string, stdout, stderr io.Writer, d deps) int {
 		return exitFailed
 	}
 	return exitOK
+}
+
+// removedFolder returns the first name that is gone from disk and stood for a
+// folder: git would save every file below it. A file that exists is checked by
+// recipes.Build. Where git cannot say, the save lines themselves fail or not.
+func removedFolder(git, dir string, files []string) string {
+	if dir == "" {
+		return ""
+	}
+	for _, f := range files {
+		if _, err := os.Lstat(filepath.Join(dir, f)); err == nil {
+			continue
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), gitStepTimeout)
+		exit, out, _, err := execCapture(ctx, []string{git, "-C", dir, "--literal-pathspecs", "ls-files", "-z", "--with-tree=HEAD", "--", f})
+		cancel()
+		if err != nil || exit != 0 {
+			continue
+		}
+		for _, held := range strings.Split(out, "\x00") {
+			if held != "" && held != path.Clean(filepath.ToSlash(f)) {
+				return f
+			}
+		}
+	}
+	return ""
 }
 
 // showArgs joins argv for the printed run and step lines. An argument that

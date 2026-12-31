@@ -13,7 +13,7 @@ func TestGlassUsesTheFrame(t *testing.T) {
 	t.Parallel()
 	o := glassOpts{sessions: 2, full: true, look: "glass", theme: "dark", scene: "lanes"}
 	r := glassRun(t, o, 1456, 985, `var x=function(s){return q('#glass '+s).getBoundingClientRect().left;};
-r.order=String(x('.zf-back')<x('.zf-name')&&x('.zf-name')<x('#glSettings')&&x('#glSettings')<x('#glTheme')&&x('#glTheme')<x('.zf-full')&&x('.zf-full')<x('#glMore'));
+r.order=String(x('.zf-back')<x('.zf-name')&&x('.zf-name')<x('#glSettings')&&x('#glSettings')<x('#glMore')&&x('#glMore')<x('#glTheme')&&x('#glTheme')<x('.zf-full'));
 r.apps=String(d.querySelectorAll('.gl-apps,[data-app]').length);
 r.name=q('#glass .zf-name').textContent;
 var top=q('#glass .zf-top').getBoundingClientRect(),root=parseFloat(getComputedStyle(d.documentElement).fontSize);

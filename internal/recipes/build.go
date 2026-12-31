@@ -1,6 +1,10 @@
 package recipes
 
-import "strings"
+import (
+	"path"
+	"path/filepath"
+	"strings"
+)
 
 // Build checks one recipe call and returns its block and argv lines. The
 // checks and the texts are those of snip.py v0.7.0, with one addition: a tag
@@ -38,7 +42,7 @@ func Build(r Request, t Tools) (Plan, error) {
 	var argv [][]string
 	switch r.Recipe {
 	case "save":
-		if body, argv, err = saveLines(target, r, git); err != nil {
+		if body, argv, err = saveLines(target, dir, r, git, t.DirExists); err != nil {
 			return Plan{}, err
 		}
 	case "share":
@@ -78,7 +82,7 @@ func Build(r Request, t Tools) (Plan, error) {
 	return p, nil
 }
 
-func saveLines(target string, r Request, git func(...string) []string) ([]string, [][]string, error) {
+func saveLines(target, dir string, r Request, git func(...string) []string, isDir func(string) bool) ([]string, [][]string, error) {
 	if len(r.Files) == 0 {
 		return nil, nil, refuse("--files is required")
 	}
@@ -99,6 +103,14 @@ func saveLines(target string, r Request, git func(...string) []string) ([]string
 		if strings.HasPrefix(f, "/") || strings.HasPrefix(f, "~/") || winAbsRe.MatchString(f) {
 			return nil, nil, refuse("--files must be relative to the cwd: %s", f)
 		}
+		if strings.ContainsAny(f, "*?") {
+			return nil, nil, refuse("--files names a pattern: %s: list each file", f)
+		}
+		slashed := strings.ReplaceAll(f, `\`, "/")
+		if last := path.Base(slashed); strings.HasSuffix(slashed, "/") || last == "." || last == ".." ||
+			dir != "" && isDir != nil && isDir(filepath.Join(dir, f)) {
+			return nil, nil, refuse("--files names a folder: %s: list each file", f)
+		}
 		qfiles = append(qfiles, q(f))
 	}
 	if err := oneLine("--message", r.Message); err != nil {
@@ -111,7 +123,7 @@ func saveLines(target string, r Request, git func(...string) []string) ([]string
 		return nil, nil, refuse("--message ends with a period")
 	}
 	commit := "git commit -m " + q(r.Message)
-	cargv := git("commit", "-m", r.Message)
+	cargv := git("--literal-pathspecs", "commit", "-m", r.Message)
 	if r.Body != "" {
 		if err := oneLine("--body", r.Body); err != nil {
 			return nil, nil, err
@@ -134,7 +146,8 @@ func saveLines(target string, r Request, git func(...string) []string) ([]string
 	commit += " -- " + strings.Join(qfiles, " ")
 	cargv = append(append(cargv, "--"), r.Files...)
 	body := []string{"git add -- " + strings.Join(qfiles, " "), commit, "git status --short"}
-	argv := [][]string{git(append([]string{"add", "--"}, r.Files...)...), cargv, git("status", "--short")}
+	// Literal: git reads a name such as [ab] as a pattern otherwise.
+	argv := [][]string{git(append([]string{"--literal-pathspecs", "add", "--"}, r.Files...)...), cargv, git("status", "--short")}
 	return body, argv, nil
 }
 

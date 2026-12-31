@@ -35,3 +35,23 @@ func JobForbidsLeaving() bool {
 	return f&windows.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE != 0 &&
 		f&(windows.JOB_OBJECT_LIMIT_BREAKAWAY_OK|windows.JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK) == 0
 }
+
+// TieChildren puts this process in a job of its own that ends with it, so a
+// killed worker takes its engine with it. The handle is left open on purpose:
+// Windows closes it when the process ends.
+func TieChildren() error {
+	job, err := windows.CreateJobObject(nil, nil)
+	if err != nil {
+		return err
+	}
+	var info windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION
+	info.BasicLimitInformation.LimitFlags = windows.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+	if _, err = windows.SetInformationJobObject(job, windows.JobObjectExtendedLimitInformation,
+		uintptr(unsafe.Pointer(&info)), uint32(unsafe.Sizeof(info))); err == nil {
+		err = windows.AssignProcessToJobObject(job, windows.CurrentProcess())
+	}
+	if err != nil {
+		_ = windows.CloseHandle(job)
+	}
+	return err
+}

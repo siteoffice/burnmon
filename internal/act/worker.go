@@ -140,6 +140,10 @@ func ReadStatus(dir string, n int) (State, error) {
 		return s, err
 	}
 	s.State, s.Reason = StateFailed, ErrStopped
+	// The engine may have asked for the merge just before it ended.
+	if s.Command == "git land" {
+		s.Reason += "; look at the pull request before you land again"
+	}
 	return s, nil
 }
 

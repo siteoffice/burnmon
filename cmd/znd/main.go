@@ -108,7 +108,7 @@ func realDeps() deps {
 		fromZnd:    startedByZnd,
 		wait:       time.Sleep,
 		caller:  act.Caller,
-		console: stdinIsConsole,
+		console: func() bool { return act.Person(controls.ParentNames(), stdinIsConsole()) },
 		audit: func() auditEnv {
 			storePath, _ := store.DefaultPath()
 			return auditEnv{Path: controls.AuditPath(storePath), Now: time.Now}

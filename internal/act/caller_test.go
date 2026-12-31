@@ -61,3 +61,24 @@ func TestCallerWalk(t *testing.T) {
 		}
 	}
 }
+
+// An agent of VS Code runs in its terminal, so that terminal is not a person's.
+func TestEditorTerminalIsNotAPerson(t *testing.T) {
+	for _, parents := range [][]string{{"pwsh.exe", "Code.exe", "explorer.exe"}, {"bash.exe", "Code - Insiders.exe"}} {
+		who := CallerFrom(parents, false)
+		if who != CallerUnknown {
+			t.Errorf("%v: %q", parents, who)
+		}
+		if !(Log{Caller: who, Console: Person(parents, true)}).needsVerdict() {
+			t.Errorf("%v may land without a verdict", parents)
+		}
+		if got := CallerFrom(parents, true); got != "agent claude" {
+			t.Errorf("%v with the mark: %q", parents, got)
+		}
+	}
+	for _, parents := range [][]string{{"pwsh.exe", "windowsterminal.exe"}, {"pwsh.exe"}, {"bash.exe", "herdr-core.exe", "code.exe"}} {
+		if !Person(parents, true) || Person(parents, false) {
+			t.Errorf("%v: the console does not count as it stands", parents)
+		}
+	}
+}

@@ -200,10 +200,10 @@ func TestGitFlagValues(t *testing.T) {
 	if code != exitOK {
 		t.Fatalf("exit %d: %s", code, errs)
 	}
-	if got := strings.Join(r.runner.runs[0][1:], "|"); got != "add|--|a b.txt|c.go" {
+	if got := strings.Join(r.runner.runs[0][1:], "|"); got != "--literal-pathspecs|add|--|a b.txt|c.go" {
 		t.Errorf("add argv %s", got)
 	}
-	if got := strings.Join(r.runner.runs[1][1:], "|"); got != "commit|-m|fix it|-m|why|-m|Co-Authored-By: A B <a@b.c>|--|a b.txt|c.go" {
+	if got := strings.Join(r.runner.runs[1][1:], "|"); got != "--literal-pathspecs|commit|-m|fix it|-m|why|-m|Co-Authored-By: A B <a@b.c>|--|a b.txt|c.go" {
 		t.Errorf("commit argv %s", got)
 	}
 }

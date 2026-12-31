@@ -17,6 +17,8 @@ func TestMain(m *testing.M) {
 		os.Exit(run(os.Args[1:], os.Stdout, os.Stderr, childDeps()))
 	case "worker":
 		os.Exit(run([]string{"act", "worker"}, os.Stdout, os.Stderr, childDeps()))
+	case "engine":
+		os.Exit(runEngine())
 	}
 	dir, err := os.MkdirTemp("", "znd-test-localappdata-")
 	if err != nil {
