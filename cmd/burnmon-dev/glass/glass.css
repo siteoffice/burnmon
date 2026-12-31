@@ -13,22 +13,24 @@ html.look-glass[data-theme="light"] #secSettings{background:#fafcff}
 html.look-glass[data-theme="light"] #secSettings .gearpanel,html.look-glass[data-theme="light"] #secSettings .gearsave{background:#fafcff}
 #glass{position:fixed;inset:0;z-index:10;display:grid;gap:16px;padding:16px 16px 4px}
 /* The settings of Glass take the size of the shared settings panel (frame.css). */
-html.look-glass #secSettings{top:calc(3.9rem + 32px)!important;right:calc((100% - var(--pw,100%))/2 + 16px);width:44rem;max-width:92%;height:70vh;max-height:calc(100% - 3.9rem - 48px)}
+html.look-glass #secSettings{top:calc(3.9rem + 32px)!important;right:calc((100% - var(--pw,100%))/2 + 16px);width:44rem;max-width:92%;max-height:min(56rem,calc(100% - 3.9rem - 48px))}
 html.look-glass #secSettings.open{display:flex;flex-direction:column;overflow:hidden}
-html.look-glass #secSettings .gearpanel.on{flex:1;min-height:0;overflow:auto}
+html.look-glass #secSettings .gearpanel.on{flex:0 1 auto;min-height:0;overflow:auto}
 /* The settings of Glass look like the shared panel of frame.css: its letters,
-   round corners, tabs as buttons, Save at the left of a pinned foot. The second
-   click and Esc close it, so it has no Close button of its own. */
+   round corners, tabs as buttons, Close at the top right, Save at the left
+   directly under the content. */
 html.look-glass #secSettings{border-radius:1.15rem;padding:16px;gap:8px;--mono:"IBM Plex Sans","Segoe UI",system-ui,sans-serif}
 html.look-glass #secSettings,html.look-glass #secSettings :not(svg *){font-family:"IBM Plex Sans","Segoe UI",system-ui,sans-serif}
-html.look-glass #secSettings :is(.gearhead,.gearfoot){display:none}
-html.look-glass #secSettings .geartabs{flex-wrap:wrap;gap:8px;border:0;padding:0}
+html.look-glass #secSettings .gearfoot{display:none}
+html.look-glass #secSettings .gearhead{position:absolute;top:16px;right:16px;padding:0;align-items:flex-start}
+html.look-glass #secSettings .gearhead b{display:none}
+html.look-glass #secSettings .geartabs{flex-wrap:wrap;gap:8px;border:0;padding:0 6rem 0 0}
 html.look-glass #secSettings :is(.geartabs button,.setbtn,.histbtn){border:1px solid var(--bd2);border-radius:.65rem;min-height:2.35rem;padding:4px 16px;color:var(--txt);font-weight:500}
 html.look-glass #secSettings .geartabs button[aria-selected="true"]{background:var(--panel2);color:var(--strong);border-color:var(--txt)}
 html.look-glass #secSettings .setin{border-radius:.5rem}
 html.look-glass #secSettings h4{font-size:1rem;font-weight:600;letter-spacing:0;text-transform:none;color:var(--strong)}
 html.look-glass #secSettings .gearpanel{padding:0}
-html.look-glass #secSettings .gearsave{position:sticky;bottom:0;margin:auto 0 0;padding:8px 0 0;border:0;background:inherit;flex-wrap:wrap}
+html.look-glass #secSettings .gearsave{position:sticky;bottom:0;margin:0;padding:8px 0 0;border:0;background:inherit;flex-wrap:wrap}
 html.look-glass #secSettings .gearsave [data-gear-save]{order:-2;background:rgba(62,220,176,.16);border-color:#3EDCB0;color:var(--strong)}
 html.look-glass #secSettings .gearsave [data-gear-discard]{order:-1}
 /* Percent sizes are of Classic only; the look fields and the tabs are of Glass only. */
@@ -36,6 +38,7 @@ html.look-glass #secSizes{display:none}
 #secGlLook,#gtab_tabs{display:none}
 html.look-glass #secGlLook{display:block}
 html.look-glass #gtab_tabs{display:inline-block}
+#secGlTabList{margin:0}
 #secGlTabList li{display:flex;gap:8px;align-items:center;margin:4px 0}
 #secGlTabList label{flex:1}
 #glass [hidden]{display:none!important}
@@ -58,7 +61,6 @@ html.look-glass[data-theme="light"],html.look-glass[data-theme="light"] body{bac
 #glass #pageScroll :is(.secbig,.tododevicecode){font-size:1.12rem!important}
 #glass .g{-webkit-backdrop-filter:none;backdrop-filter:none;min-height:0}
 #glass .gl-top{grid-area:top;display:flex;align-items:center;gap:8px;padding:0 16px;position:relative;z-index:5}
-#glass .gl-menu{position:absolute;right:8px;top:100%;display:flex;flex-direction:column;gap:8px;padding:8px;--ga:.97;z-index:6;max-width:20rem}
 /* The total of today, in the violet of tokens. Nothing in its bar shrinks, so
    a bar without room shows as too wide and the total moves to the numbers. */
 #glass .gl-total{display:flex;align-items:baseline;gap:8px;flex:none;white-space:nowrap}
@@ -166,7 +168,6 @@ html.look-glass[data-theme="light"] #mapOverlay{background:radial-gradient(90% 8
 /* The map stays inside the frame: glass.js puts it under the top bar, whose
    Back closes it, so it has no Close button of its own. */
 html.look-glass #mapOverlay{border-radius:1.15rem;overflow:hidden}
-html.look-glass #mapClose{display:none}
 html.look-glass #mapOverlay button{border-radius:.65rem}
 html.look-glass #mapScroll{perspective:1500px}
 /* The bar under the map takes its own height, the map the rest: nothing to scroll. */

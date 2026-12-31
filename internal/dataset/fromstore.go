@@ -77,7 +77,8 @@ func buildSession(events []schema.Event, cfg *pricing.Config) *scan.Session {
 		if title == "" && e.Title != "" {
 			title = e.Title
 		}
-		if owner == "" && e.Owner != "" {
+		// A stored name counts only while the settings still hold owner rules.
+		if owner == "" && e.Owner != "" && len(cfg.Owners) > 0 {
 			owner = e.Owner
 		}
 		if client == "" && e.Client != "" {

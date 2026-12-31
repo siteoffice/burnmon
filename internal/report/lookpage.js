@@ -64,6 +64,7 @@ function fill(){
   if(!$('look_theme')) return;
   $('look_theme').value = themeName(); $('look_glass').value = look.glass;
   $('look_width').value = look.width; $('look_movement').value = look.movement ? 'on' : 'off';
+  if(window.bmFrame) bmFrame.refresh();
 }
 
 $('btn_theme').addEventListener('click', function(){

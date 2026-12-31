@@ -31,7 +31,7 @@ func TestGlassBarPanelAndNumbers(t *testing.T) {
 			r := glassRun(t, glassOpts{sessions: 8, full: true, width: 80, look: "glass", theme: "dark", scene: "lanes"}, w, h, `
 setTimeout(function(){
   var x=function(s){return q(s).getBoundingClientRect().left};
-  r.order=String(x('#glSettings')<x('#glMore')&&x('#glMore')<x('#glTheme')&&x('#glTheme')<x('#glass .zf-full'));
+  r.order=String(x('#glSettings')<x('#glTheme')&&x('#glTheme')<x('#glass .zf-full'));
   var cut=[];Array.prototype.forEach.call(qa('#glass .gl-nums .s'),function(e){if(e.scrollWidth>e.clientWidth+1||e.scrollHeight>e.clientHeight+1)cut.push(e.textContent)});
   var n=q('#glass .gl-nums');if(n.scrollHeight>n.clientHeight+1)cut.push('the row of numbers, by '+(n.scrollHeight-n.clientHeight));
   r.cut=cut.join('; ');r.rate=text('#glTokSub');r.head=text('#glass .gl-head');

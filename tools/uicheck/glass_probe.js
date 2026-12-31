@@ -17,7 +17,7 @@
     });
   });
   // Every function of today has a control or a place that can be seen and used.
-  var need = ['.gl-total', '.gl-foot', '#glTok', '#glNeed', '#glWork', '#glLimit', '#glSettings', '#glTheme', '#glMore', '#glBack', '.zf-full',
+  var need = ['.gl-total', '.gl-foot', '#glTok', '#glNeed', '#glWork', '#glLimit', '#glSettings', '#glTheme', '#glBack', '.zf-full',
     '[data-view="lanes"]', '[data-view="crew"]', '[data-view="station"]'];
   // A tab whose parts are all off is not shown.
   var on = window.__bdevSections.state().parts || {};
@@ -31,7 +31,7 @@
   });
   if(!shown(q('#glass .gl-list')) && !shown(q('#glass [data-tab-id="sessions"]'))) faults.push('not reachable: the session list');
   if(!shown(q('#glass .gl-card')) && !shown(q('#glass [data-tab-id="card"]'))) faults.push('not reachable: the card');
-  ['#glPlain', '#glExport', '#exportBtn', '#secGear'].forEach(function(s){ if(!q(s)) faults.push('missing: ' + s); });
+  ['#plainToggle', '#exportBtn', '#secGear'].forEach(function(s){ if(!q(s)) faults.push('missing: ' + s); });
   // A number or the total that does not fit its place is cut off.
   Array.prototype.forEach.call(d.querySelectorAll('#glass .gl-nums>div, #glass .gl-total'), function(e){
     var n = e.querySelector('.num') || e;

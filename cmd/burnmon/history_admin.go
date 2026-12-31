@@ -95,8 +95,9 @@ func (a *app) historyBlockHTML() string {
 		owners.WriteString(`<label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" class="cc_h_owner" value="` +
 			escapeAttr(o) + `" style="padding:0"> ` + escapeAttr(o) + `</label>`)
 	}
-	if owners.Len() == 0 {
-		owners.WriteString(`<span style="font-size:12px;color:#9fb4bd">No owner rules in burnmon.json, so no owner is needed.</span>`)
+	ownerRow := ""
+	if owners.Len() > 0 {
+		ownerRow = `<div style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:#c8d4d9">Owners` + owners.String() + `</div>`
 	}
 	return `
   <div id="cc_h_block" style="margin-top:18px;padding-top:14px;border-top:1px solid var(--pine-40)">
@@ -125,7 +126,7 @@ func (a *app) historyBlockHTML() string {
     <label>Since (YYYY-MM-DD)<input id="cc_h_since" type="text" placeholder="first day"></label>
     <label>Until (YYYY-MM-DD)<input id="cc_h_until" type="text" placeholder="last day"></label>
     <label>Label<input id="cc_h_label" type="text" value="dev-1"></label>
-    <div style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:#c8d4d9">Owners` + owners.String() + `</div>
+    ` + ownerRow + `
    </div>
    <div class="row" style="margin-top:10px">
     <button id="cc_h_export" type="button">Export</button>

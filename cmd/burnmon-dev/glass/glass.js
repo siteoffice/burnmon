@@ -194,8 +194,6 @@
     glHTML(gl$('.gl-foot'), [t('hdrClock'), age, t('hdrSnapAge'), open, glLoad(), t('hdrBackfillStatus')].filter(Boolean)
       .map(function(s){ return '<span title="' + esc(s) + '">' + esc(s) + '</span>'; }).join(''));
     glNotice();
-    glText(gl$('#glPlain'), document.getElementById('plainToggle').textContent);
-    glText(gl$('#glExportStatus'), t('exportStatus'));
     var choice = GL.look ? GL.look.theme : document.documentElement.getAttribute('data-uitheme') || 'dark';
     glText(gl$('#glTheme'), 'Theme: ' + choice);
     glFrame.back.disabled = !glBefore.length && !mapOpen && GL.view !== 'station';
@@ -911,9 +909,6 @@
     // The window does full screen; without it the frame uses the browser's.
     fullscreen: function(){ return window.bdevToggleFullscreen ? window.bdevToggleFullscreen() : false; }
   });
-  // More is one of the app's own buttons: Theme and Full screen end the bar.
-  glFrame.own.appendChild(gl$('#glMore'));
-  glFrame.end.appendChild(gl$('#glMenu'));
   glFrame.back.title = 'Back (Esc)';
   // Back closes the Station over the window, then the full map, then goes to the
   // view before.
@@ -939,6 +934,7 @@
       row('Width', 'secGlWidth', [['60','60 percent'],['80','80 percent'],['100','100 percent']]) +
       row('Movement', 'secGlMove', [['on','On'],['off','Off']]) +
       '<div class="sechint">Saved to look.json in the BurnMon data folder, for every app.</div></div>'), sizes);
+    ZSliders(document.getElementById('secGlLook'));
     var tab = make('<button type="button" role="tab" id="gtab_tabs" data-gear-tab="tabs" aria-selected="false" aria-controls="gpanel_tabs">Tabs<i class="gdot"></i></button>');
     document.querySelector('#secSettings .geartabs').appendChild(tab);
     var panel = make('<div class="gearpanel" role="tabpanel" id="gpanel_tabs" data-gear-panel="tabs">' +
@@ -1014,6 +1010,22 @@
     }
     gearRender('layout'); gearRender('tabs');
   }
+  // One height for all tabs of the settings of Glass, that of the longest one.
+  // glass.css holds it inside the window.
+  function glGearSize(){
+    var g = document.getElementById('secSettings');
+    g.style.height = '';
+    if(!GL.on || !g.classList.contains('open')) return;
+    var panels = Array.prototype.slice.call(g.querySelectorAll('[data-gear-panel]'));
+    var now = panels.filter(function(p){ return p.classList.contains('on'); })[0], high = 0;
+    var only = function(x){ panels.forEach(function(p){ p.classList.toggle('on', p === x); }); };
+    panels.forEach(function(p){ only(p); high = Math.max(high, g.offsetHeight); });
+    only(now);
+    g.style.height = high + 'px';
+  }
+  // Runs after the page's own handler has changed the tab.
+  document.querySelector('#secSettings .geartabs').addEventListener('click', function(){ glGearSize(); });
+  window.addEventListener('resize', function(){ glGearSize(); });
   function glSaveLook(){
     var at = function(id){ return document.getElementById(id); };
     var changed = ['secGlTheme', 'secGlGlass', 'secGlWidth', 'secGlMove'].some(function(id){ return at(id).__gs !== undefined && gearVal(at(id)) !== at(id).__gs; });
@@ -1091,12 +1103,6 @@
     // The old handlers close the gear on a click outside it, so this one stops here.
     else if(at('#glSettings')){ e.stopPropagation(); document.getElementById('secGear').click(); }
     else if(at('#glTheme')) glNextTheme();
-    else if(at('#glPlain')) document.getElementById('plainToggle').click();
-    else if(at('#glExport')) document.getElementById('exportBtn').click();
-    var menu = gl$('#glMenu');
-    if(at('#glMore')) menu.hidden = !menu.hidden;
-    else if(!at('#glMenu')) menu.hidden = true;
-    gl$('#glMore').setAttribute('aria-expanded', !menu.hidden);
   });
   function glGo(view){ closeStation(); mapCloseView(); glSetView(view); }
   // Glass keys run before the page's own: L Lanes, C Crew, S Station, T station
@@ -1106,8 +1112,7 @@
     if(!glOn() || e.ctrlKey || e.altKey || e.metaKey) return;
     var t = e.target, tag = t && t.tagName;
     if(tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (t && t.isContentEditable)) return;
-    var k = (e.key || '').toLowerCase(), menu = gl$('#glMenu');
-    if(k === 'escape' && !menu.hidden){ menu.hidden = true; e.stopPropagation(); return; }
+    var k = (e.key || '').toLowerCase();
     // Esc closes a Station over the window, else leaves full screen. It does not
     // leave the Station in the scene: Back does. A turn card or the gear on top
     // closes first, in the page's own handlers.

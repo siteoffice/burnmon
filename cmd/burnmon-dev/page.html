@@ -5120,6 +5120,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     }
     if(open){ histLoadInfo(); loginCall('list', ''); gearSelectTab(gearTab); gearCheckEl().hidden = true; glGearSync(); }
     secSettingsEl.classList.toggle('open', open);
+    glGearSize();
     secGearEl.classList.toggle('on', open);
     secGearEl.setAttribute('aria-expanded', open ? 'true' : 'false');
   }
@@ -5178,6 +5179,8 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
   function gearIsOff(btn){ return btn.getAttribute('aria-disabled') === 'true'; }
   function gearSetOff(btn, off){ btn.setAttribute('aria-disabled', off ? 'true' : 'false'); }
   function gearRender(tab){
+    // A saved or discarded value moves the slider without an input event.
+    if(tab === 'layout' && window.ZSliders) ZSliders(document.getElementById('secGlLook'));
     var n = gearChanges(tab).length, why = n ? gearWhy(tab) : '', busy = !!gearBusy[tab];
     var text = 'No changes', cls = '';
     if(gearFail[tab]){ text = 'Not saved: ' + gearFail[tab]; cls = 'bad'; }
@@ -5679,7 +5682,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
       if(box.getAttribute('data-n') === String(owners.length)) return;
       box.textContent = '';
       box.setAttribute('data-n', String(owners.length));
-      if(!owners.length){ box.textContent = 'No owner rules in burnmon.json, so no owner is needed.'; return; }
+      box.hidden = !owners.length;
       owners.forEach(function(o){
         var l = document.createElement('label'), c = document.createElement('input');
         c.type = 'checkbox'; c.value = o; c.setAttribute('data-gear-act', '');
