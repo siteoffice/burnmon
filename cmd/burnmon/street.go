@@ -57,6 +57,9 @@ type limitsPayload struct {
 	FiveHour       *limitReading `json:"five_hour,omitempty"`
 	FiveHourReason string        `json:"five_hour_reason,omitempty"`
 	Tools          []toolLine    `json:"tools"`
+	// Helps is what would save on the Claude plan, by the stored turns of the
+	// last 7 days.
+	Helps []street.Help `json:"helps"`
 }
 
 const (
@@ -103,6 +106,13 @@ func (a *app) limitsPayload(st *store.Store, now time.Time) limitsPayload {
 		if !slices.Contains(off, tool) {
 			p.Tools = append(p.Tools, toolLine{tool, noToolText})
 		}
+	}
+	events, err := st.EventsSince(now.Add(-7 * 24 * time.Hour))
+	if err != nil {
+		log.Println("bmLimits:", err)
+		p.Helps = []street.Help{{Title: "Not measured", Text: "BurnMon could not read its store."}}
+	} else {
+		p.Helps = street.Helps(events, now)
 	}
 	return p
 }

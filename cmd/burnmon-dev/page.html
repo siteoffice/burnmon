@@ -4784,6 +4784,19 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     html += secList(rows);
     return html;
   }
+  // The plan limits of the meter files, the same reading as the numbers of the
+  // new look. A limit that is not known has a reason and no number.
+  function secPlanLine(snap){
+    var m = (snap && snap.meter) || {}, out = [];
+    [[m.five_hour, '5 hours'], [m.seven_day, 'week']].forEach(function(l){
+      if(!l[0]) return;
+      var at = new Date(l[0].written_at).getTime();
+      out.push(l[1] + ' ' + Math.round(l[0].pct) + '% used' + (at ? ', ' + secDur((Date.now() - at) / 1000) + ' old' : ''));
+    });
+    if(out.length && !m.five_hour && m.five_hour_passed) out.push('the 5 hours have reset');
+    return 'Plan limits: ' + (out.join('; ') || 'not measured, ' + (m.five_hour_passed || m.seven_day_passed ?
+      'the limits have reset since the last reading' : 'no meter file of the last 24 hours'));
+  }
   // Burn leads with tokens, then plan limits, then the price figure.
   function secBodyBurn(snap){
     var b = snap.burn || {};
@@ -4791,7 +4804,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
       esc(secState.plain ? 'tokens a minute' : 'tokens/min') + '</small></div>' +
       '<div class="dim">' + esc(fmtTokensFull(b.tokens_last_5min || 0)) + ' tokens in the last 5 minutes</div>' +
       ((b.tokens_per_minute || 0) || (b.tokens_last_5min || 0) ? '' : '<div class="dim">No session burned tokens in the last 5 minutes.</div>') +
-      '<div class="dim">Plan limits: not in the snapshot yet</div>' +
+      '<div class="dim">' + esc(secPlanLine(snap)) + '</div>' +
       '<div>' + esc(fmtCost(b.cost && b.cost.usd)) + ' <span class="dim">' + esc(secLabel(b.cost)) + ', last 5 minutes</span></div>';
     if(secState.plain) html += '<div class="sechint">' + esc('This is what the tokens would cost at list price. It is not a bill.') + '</div>';
     return html;

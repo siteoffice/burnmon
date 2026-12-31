@@ -130,6 +130,37 @@ type ownTurns struct {
 	tokens, cached int64
 }
 
+// rereads holds for a long session that reads its own text again.
+func (o *ownTurns) rereads() bool {
+	return o.turns >= longTurns && o.cached*100 >= o.tokens*cachedShare
+}
+
+func newFacts() *facts {
+	return &facts{tokens: map[string]int64{}, models: map[string]int64{}, own: map[string]*ownTurns{}}
+}
+
+// add counts one turn.
+func (f *facts) add(e schema.Event) {
+	sk, n := sessionKey(e), tokensOf(e)
+	f.total += n
+	f.tokens[sk] += n
+	f.models[e.Model] += n
+	if e.ParentID != "" {
+		f.helpers += n
+		return
+	}
+	o := f.own[sk]
+	if o == nil {
+		o = &ownTurns{}
+		f.own[sk] = o
+	}
+	o.turns++
+	o.tokens += n
+	if e.CacheRead != nil {
+		o.cached += *e.CacheRead
+	}
+}
+
 func sessionKey(e schema.Event) string {
 	id := e.SessionID
 	if e.ParentID != "" {
@@ -194,27 +225,10 @@ func Build(events []schema.Event, cfg *pricing.Config, now time.Time, src Source
 		key := dayKey(e.At)
 		f := byDay[key]
 		if f == nil {
-			f = &facts{tokens: map[string]int64{}, models: map[string]int64{}, own: map[string]*ownTurns{}}
+			f = newFacts()
 			byDay[key] = f
 		}
-		sk, n := sessionKey(e), tokensOf(e)
-		f.total += n
-		f.tokens[sk] += n
-		f.models[e.Model] += n
-		if e.ParentID != "" {
-			f.helpers += n
-			continue
-		}
-		o := f.own[sk]
-		if o == nil {
-			o = &ownTurns{}
-			f.own[sk] = o
-		}
-		o.turns++
-		o.tokens += n
-		if e.CacheRead != nil {
-			o.cached += *e.CacheRead
-		}
+		f.add(e)
 	}
 
 	rows := map[string]history.Row{}
@@ -396,22 +410,71 @@ func biggestProject(f *facts, heads map[string]schema.Event) (string, int) {
 	return name, f.pct(by[name])
 }
 
-// cause is the first of three rules that holds: one model, a long session that
-// reads its own text again, or subagents. "" when none does.
+// cause is the first of three rules that holds: a long session that reads its
+// own text again, subagents, or one model. One model comes last: for a user of
+// one model it always holds, and would hide the other two. "" when none does.
 func cause(f *facts) string {
 	if f.total <= 0 {
 		return ""
 	}
-	if m := ranked(f.models)[0]; m != "" && f.models[m]*100 >= f.total*modelShare {
-		return fmt.Sprintf("One model took %d percent: %s.", f.pct(f.models[m]), m)
-	}
 	for _, k := range ranked(f.tokens) {
-		if o := f.own[k]; o != nil && o.turns >= longTurns && o.cached*100 >= o.tokens*cachedShare {
+		if o := f.own[k]; o != nil && o.rereads() {
 			return fmt.Sprintf("A long session read its own text again: %d turns, %d percent from cache.", o.turns, o.cached*100/o.tokens)
 		}
 	}
 	if f.helpers*100 >= f.total*helperShare {
 		return fmt.Sprintf("Subagents took %d percent.", f.pct(f.helpers))
 	}
+	if m := ranked(f.models)[0]; m != "" && f.models[m]*100 >= f.total*modelShare {
+		return fmt.Sprintf("One model took %d percent: %s.", f.pct(f.models[m]), m)
+	}
 	return ""
+}
+
+// Help is one thing that would save on the plan limit, with its number.
+type Help struct {
+	Title string `json:"title"`
+	Text  string `json:"text"`
+}
+
+// claudePlan are the tools that use the Claude plan limit.
+var claudePlan = []string{"claude-code", "cowork", cloudAgent}
+
+// Helps names every rule of cause that holds over the last 7 days of the Claude
+// plan. It gives no figure for what a change saves: BurnMon cannot measure it.
+func Helps(events []schema.Event, now time.Time) []Help {
+	f, from := newFacts(), now.AddDate(0, 0, -7)
+	for _, e := range events {
+		if slices.Contains(claudePlan, e.Agent) && e.At.After(from) {
+			f.add(e)
+		}
+	}
+	if f.total <= 0 {
+		return []Help{{"Not measured", "No Claude turns in the last 7 days."}}
+	}
+	var out []Help
+	long, read := 0, int64(0)
+	for k, o := range f.own {
+		if o.rereads() {
+			long++
+			read += f.tokens[k]
+		}
+	}
+	if long > 0 {
+		what := "1 long session read its own text again. It took"
+		if long > 1 {
+			what = fmt.Sprintf("%d long sessions read their own text again. They took", long)
+		}
+		out = append(out, Help{"A new session for a new task", fmt.Sprintf("%s %d percent of the last 7 days.", what, f.pct(read))})
+	}
+	if f.helpers*100 >= f.total*helperShare {
+		out = append(out, Help{"Fewer subagents", fmt.Sprintf("Subagents took %d percent of the last 7 days.", f.pct(f.helpers))})
+	}
+	if m := ranked(f.models)[0]; m != "" && f.models[m]*100 >= f.total*modelShare {
+		out = append(out, Help{"A smaller model for simple work", fmt.Sprintf("%s took %d percent of the last 7 days.", m, f.pct(f.models[m]))})
+	}
+	if out == nil {
+		out = []Help{{"Nothing stands out", "No rule holds for the last 7 days."}}
+	}
+	return out
 }

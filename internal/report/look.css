@@ -32,9 +32,10 @@ html{font-size:clamp(13px,13px + (100vw - 1280px)*.0036,24px)}
    lane A, for the gate), so a more see-through setting stops there. */
 #kit #street{--ga:max(var(--glass,.62),.62)}
 #kit #last{grid-template:minmax(0,1fr)/repeat(12,minmax(0,1fr))}
-/* The line beside the forecast and the limits. */
-#kit #last>.col{grid-column:span 7}
-#kit #last>.col~.col{grid-column:span 5}
+/* The line, beside it the forecast with what helps, then the limits. */
+#kit #last>.col{grid-column:span 5}
+#kit #last>.col~.col{grid-column:span 4}
+#kit #last>.col~.col~.col{grid-column:span 3}
 #kit #street.hidden,#kit #last.hidden{display:none}
 #kit .col{overflow:hidden}
 #kit .p{padding:16px;gap:8px}

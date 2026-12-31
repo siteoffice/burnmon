@@ -788,7 +788,9 @@
   function glSizeName(){
     // The frame decides, not the window: the width setting can make it narrower.
     var w = document.getElementById('glass').clientWidth || window.innerWidth, h = window.innerHeight;
-    if(w < 900) return 'narrow';
+    // An upright screen has the height for the upright layout, also when the
+    // default width makes the frame narrower than 900.
+    if(w < 900) return h >= 1528 && w >= 800 ? 'tall' : 'narrow';
     if(h < 600) return 'low';
     if(w >= 1200) return h >= 1200 ? 'mid1' : 'mid2';
     return h >= 1528 ? 'tall' : 'mid2';

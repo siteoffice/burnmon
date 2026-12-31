@@ -181,6 +181,7 @@ html.look-glass[data-theme="light"],html.look-glass[data-theme="light"] body{bac
 #glass .gl-totals #vendorStripPanel{display:block!important;flex:none!important;height:auto!important;max-height:none!important;margin:0;padding:0;border:0;background:none;box-shadow:none;overflow:visible}
 #glass .gl-totals .panelhead{display:none}
 #glass .gl-totals table{width:100%}
+#glass .gl-totals th:not(:first-child){text-align:right}
 #glass .gl-totals #vendorStripNote{white-space:normal!important}
 #glass .gl-benchbody .gl-totals{padding:0;border:0;background:none;box-shadow:none;overflow:visible}
 #glass .gl-benchbody .gl-totals h3{display:none}
@@ -261,16 +262,16 @@ html.gl-away #mapStage .gl-links path.gl-run{animation-play-state:paused}
 /* Four layouts, chosen by the window size (data-size), all on one grid of 12
    columns. A list with little in it takes only its own height. */
 /* On an upright screen the scene takes what the lists and the panels leave. */
-#glass[data-size="tall"]{grid-template:3.9rem minmax(480px,1fr) 88px max-content fit-content(20%) fit-content(30%) 1.9rem / repeat(12,minmax(0,1fr));
+#glass[data-size="tall"]{grid-template:3.9rem minmax(480px,1fr) minmax(88px,max-content) max-content fit-content(20%) fit-content(30%) 1.9rem / repeat(12,minmax(0,1fr));
   grid-template-areas:"top top top top top top top top top top top top" "scene scene scene scene scene scene scene scene scene scene scene scene" "nums nums nums nums nums nums nums nums nums nums nums nums" "card card card card card card card totals totals totals totals totals" "list list list list list list list list list list list list" "bench bench bench bench bench bench bench bench bench bench bench bench" "foot foot foot foot foot foot foot foot foot foot foot foot"}
-#glass[data-size="mid1"]{grid-template:3.9rem 480px 88px minmax(200px,max-content) minmax(0,1fr) 1.9rem / repeat(12,minmax(0,1fr));
+#glass[data-size="mid1"]{grid-template:3.9rem 480px minmax(88px,max-content) minmax(200px,max-content) minmax(0,1fr) 1.9rem / repeat(12,minmax(0,1fr));
   grid-template-areas:"top top top top top top top top top top top top" "scene scene scene scene scene scene scene scene scene scene scene scene" "nums nums nums nums nums nums nums nums nums nums nums nums" "card card card card card card card totals totals totals totals totals" "list list list list list list list bench bench bench bench bench" "foot foot foot foot foot foot foot foot foot foot foot foot"}
 #glass[data-size="mid2"]{grid-template:3.9rem minmax(200px,max-content) minmax(0,1fr) minmax(72px,max-content) fit-content(22%) 1.9rem / repeat(12,minmax(0,1fr));
   grid-template-areas:"top top top top top top top top top top top top" "scene scene scene scene scene scene scene card card card card card" "scene scene scene scene scene scene scene bench bench bench bench bench" "nums nums nums nums nums nums nums bench bench bench bench bench" "list list list list list list list bench bench bench bench bench" "foot foot foot foot foot foot foot foot foot foot foot foot"}
 /* With the totals switched off the card takes their room. */
 #glass:is([data-size="tall"],[data-size="mid1"]):has(>.gl-totals[hidden])>.gl-card{grid-column:1/-1}
 /* A wide window has the numbers over the card, so the scene gets their height. */
-@media(min-width:1300px){#glass[data-size="mid2"]{grid-template:3.9rem 88px minmax(200px,max-content) minmax(0,1fr) fit-content(22%) 1.9rem / repeat(12,minmax(0,1fr));
+@media(min-width:1300px){#glass[data-size="mid2"]{grid-template:3.9rem minmax(88px,max-content) minmax(200px,max-content) minmax(0,1fr) fit-content(22%) 1.9rem / repeat(12,minmax(0,1fr));
   grid-template-areas:"top top top top top top top top top top top top" "scene scene scene scene scene scene scene nums nums nums nums nums" "scene scene scene scene scene scene scene card card card card card" "scene scene scene scene scene scene scene bench bench bench bench bench" "list list list list list list list bench bench bench bench bench" "foot foot foot foot foot foot foot foot foot foot foot foot"}}
 #glass[data-size="low"]{grid-template:48px 160px minmax(0,1fr) 16px / repeat(12,minmax(0,1fr));
   grid-template-areas:"top top top top top top top top top top top top" "scene scene scene scene scene scene scene card card card card card" "scene scene scene scene scene scene scene bench bench bench bench bench" "foot foot foot foot foot foot foot foot foot foot foot foot";gap:8px;padding:8px}

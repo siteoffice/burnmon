@@ -77,7 +77,10 @@ function renderDay(){
   var max = 1;
   lanes().forEach(function(l){ max = Math.max(max, tokensOf(d, l)); });
   var reasons = [];
-  $('st_tools').innerHTML = !counted ? '' : lanes().map(function(l){
+  // The biggest tool stands first: on a low screen the list scrolls, and what
+  // made the day big stays in view.
+  var byTokens = lanes().slice().sort(function(a, b){ return tokensOf(d, b) - tokensOf(d, a); });
+  $('st_tools').innerHTML = !counted ? '' : byTokens.map(function(l){
     var n = tokensOf(d, l), why = n ? '' : notRead(d, l);
     if(why){
       if(reasons.indexOf(why) < 0) reasons.push(why);
@@ -196,6 +199,9 @@ function renderLimits(){
   $('lw_tools').innerHTML = limits.tools.map(function(t){
     return '<p class="s"><b>'+esc(t.tool)+'</b> <span class="m">'+esc(t.text)+'</span></p>';
   }).join('');
+  $('lw_helps').innerHTML = (limits.helps || []).map(function(h){
+    return '<p class="s"><b>'+esc(h.title)+'</b> <span class="m">'+esc(h.text)+'</span></p>';
+  }).join('');
   graph(w);
 }
 
@@ -211,34 +217,28 @@ function make3D(){
   var zOf = function(i){ return -(data.days.length - 1 - i) * GAP; };
   var xOf = function(j, n){ return (j - (n-1)/2) * WIDE; };
   var labels = [];
-  // A tall bar of the chosen day would hide the lane behind it: it is drawn
-  // see-through, in a group of its own. The days in front of the chosen one
-  // are low and see-through, so the chosen day is free to see.
-  var bars = [], ghost = new T.Group(), front = null, none = new T.Matrix4().makeScale(0, 0, 0);
+  // The days in front of the chosen one are low and see-through, so the chosen
+  // day is free to see. Its own bars are solid, the tall ones too.
+  var bars = [], front = null, none = new T.Matrix4().makeScale(0, 0, 0);
   var LOW = .35, FAINT = .25;
   var faint = new T.MeshStandardMaterial({metalness:.3, roughness:.4, transparent:true, opacity:FAINT, depthWrite:false});
-  o.S.add(ghost);
   function seeThrough(){
-    while(ghost.children.length){ var g = ghost.children[0]; ghost.remove(g); g.material.dispose(); }
     var low = 0, high = 0, m = new T.Matrix4(), pos = new T.Vector3(), q = new T.Quaternion(), size = new T.Vector3();
     bars.forEach(function(b, k){
-      var before = b.i > sel, see = b.i === sel && b.h > 3;
-      mesh.setMatrixAt(k, see || before ? none : b.m);
+      var before = b.i > sel;
+      mesh.setMatrixAt(k, before ? none : b.m);
       if(before){
         b.m.decompose(pos, q, size);
         size.y = Math.min(size.y, LOW);
         low++; high = Math.max(high, size.y);
         front.setMatrixAt(k, m.compose(pos, q, size));
       } else front.setMatrixAt(k, none);
-      if(!see) return;
-      var one = new T.Mesh(box, new T.MeshStandardMaterial({color:b.c, metalness:.3, roughness:.4, transparent:true, opacity:.35, depthWrite:false}));
-      b.m.decompose(one.position, one.quaternion, one.scale);
-      ghost.add(one);
     });
     mesh.instanceMatrix.needsUpdate = front.instanceMatrix.needsUpdate = true;
     // A ray skips an instance outside the box it measured before.
     mesh.boundingSphere = front.boundingSphere = null;
-    cv.setAttribute('data-see', ghost.children.length);
+    // How many bars of the chosen day are not drawn solid.
+    cv.setAttribute('data-see', bars.filter(function(b, k){ mesh.getMatrixAt(k, m); return b.i === sel && !m.elements[5]; }).length);
     cv.setAttribute('data-front', [low, high.toFixed(2), faint.opacity].join(','));
   }
   function build(){
@@ -258,7 +258,7 @@ function make3D(){
       var c = o.K(d.today ? '#F5B445' : '#3A74C8');
       mesh.setColorAt(ids.length, c);
       front.setColorAt(ids.length, c);
-      bars.push({i:i, h:size.y, m:m.clone(), c:c});
+      bars.push({i:i, m:m.clone()});
       ids.push(i);
     }); });
     mesh.count = front.count = ids.length;
@@ -309,13 +309,14 @@ function make3D(){
     }
     o.C.position.set(-shift, 11, z);
     o.C.lookAt(-shift, 0, z - 31);
-    // The street moves up so its bars end above the row of the names.
+    // The street moves up or down so the row of the chosen day ends right above
+    // the names, also on an upright screen.
     if(o.C.view) o.C.clearViewOffset();
     if(data && mid.width){
       o.C.updateMatrixWorld();
       var w = cv.clientWidth || 1, h = cv.clientHeight || 1;
       var up = o.proj(0, 0, o.C.position.z - 18.6)[1] - ($('st_names').getBoundingClientRect().top - 2);
-      if(up > 0) o.C.setViewOffset(w, h, 0, up, w, h);
+      if(Math.abs(up) > 1) o.C.setViewOffset(w, h, 0, up, w, h);
     }
   };
   // One row of names, in the order of the lanes, at least 8 px apart, inside

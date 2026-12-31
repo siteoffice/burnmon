@@ -152,13 +152,16 @@ func TestWhyCause(t *testing.T) {
 	}
 	helper := model("agent-1", "m2", 40)
 	helper.ParentID = "a"
+	sameModel := helper
+	sameModel.Model = "m1"
 	cases := []struct {
 		name   string
 		events []schema.Event
 		cause  string
 	}{
 		{"one model", []schema.Event{model("a", "m1", 70), model("b", "m2", 30)}, "One model took 70 percent: m1."},
-		{"one model wins over a long session", append(long("a", 100, 80), model("b", "m1", 100000)), "One model took 95 percent: m1."},
+		{"a long session wins over one model", append(long("a", 100, 80), model("b", "m1", 100000)), "A long session read its own text again: 100 turns, 80 percent from cache."},
+		{"subagents win over one model", []schema.Event{model("a", "m1", 60), sameModel}, "Subagents took 40 percent."},
 		{"long session", long("a", 100, 80), "A long session read its own text again: 100 turns, 80 percent from cache."},
 		{"99 turns are not long", long("a", 99, 80), ""},
 		{"79 percent is not enough", long("a", 100, 79), ""},
@@ -303,5 +306,45 @@ func TestStreetToolOff(t *testing.T) {
 	}
 	if _, ok := p.Missing["Hermes"]; ok {
 		t.Fatal("a tool that is off is not missing, it is off")
+	}
+}
+
+// TestHelps: what helps names the rules that hold over the last 7 days of the
+// Claude plan, with their share, and nothing from older days or other tools.
+func TestHelps(t *testing.T) {
+	texts := func(events []schema.Event) (out string) {
+		for _, h := range Helps(events, now) {
+			out += h.Title + ": " + h.Text + "\n"
+		}
+		return out
+	}
+	helper := ev("agent-1", at(1, 10, 0), 40)
+	helper.ParentID = "a"
+	codex := ev("c", at(1, 11, 0), 100000)
+	codex.Agent, codex.Model = "codex", "gpt-5-codex"
+	got := texts([]schema.Event{ev("a", at(1, 9, 0), 60), helper, codex, ev("old", at(8, 9, 0), 100000)})
+	for _, want := range []string{"Fewer subagents: Subagents took 40 percent of the last 7 days.",
+		"A smaller model for simple work: claude-sonnet-4-5 took 100 percent of the last 7 days."} {
+		if !strings.Contains(got, want) {
+			t.Errorf("got %q, want %q", got, want)
+		}
+	}
+	var long []schema.Event
+	for i := range longTurns {
+		e := ev("a", at(1, 9, 0).Add(time.Duration(i)*time.Second), 20)
+		read := int64(80)
+		e.CacheRead = &read
+		long = append(long, e)
+	}
+	if got = texts(long); !strings.Contains(got, "A new session for a new task: 1 long session read its own text again. It took 100 percent of the last 7 days.") {
+		t.Errorf("long: %q", got)
+	}
+	other := ev("b", at(1, 9, 0), 50)
+	other.Model = "m2"
+	if got = texts([]schema.Event{ev("a", at(1, 9, 0), 50), other}); got != "Nothing stands out: No rule holds for the last 7 days.\n" {
+		t.Errorf("no rule: %q", got)
+	}
+	if got = texts([]schema.Event{ev("old", at(8, 9, 0), 10)}); got != "Not measured: No Claude turns in the last 7 days.\n" {
+		t.Errorf("no turns: %q", got)
 	}
 }

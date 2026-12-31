@@ -40,6 +40,7 @@ type glassOpts struct {
 	ended    int      // items that ended in the last 24 hours
 	station  bool     // the Station's own script is in the page
 	off      []string // sections switched off
+	on       []string // sections switched on
 	frames   bool     // screen frames come from a timer: headless Chrome hardly fires them
 	frameMS  int      // the time between those frames, 0 means 16
 
@@ -153,6 +154,9 @@ func glassTestPage(t *testing.T, o glassOpts) string {
 	p.Waiting = waitingFor(o.tree, p.Reading, now)
 	for _, id := range o.off {
 		p.Parts[id] = false
+	}
+	for _, id := range o.on {
+		p.Parts[id] = true
 	}
 	if o.helpers > 0 {
 		card := agentmap.Card{ID: "session:v:fixture-00", Children: []agentmap.Card{}}
