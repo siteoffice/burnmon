@@ -1,6 +1,6 @@
 {
   "RT_GROUP_ICON": { "#1": { "0000": [
-    "icon-256.png","icon-128.png","icon-64.png","icon-48.png","icon-32.png","icon-24.png","icon-16.png" ] } },
+    "dev-icon-256.png","dev-icon-128.png","dev-icon-64.png","dev-icon-48.png","dev-icon-32.png","dev-icon-24.png","dev-icon-16.png" ] } },
   "RT_MANIFEST": { "#1": { "0409": {
     "identity": { "name": "burnmon-dev", "version": "0.7.0.0" },
     "description": "BurnMon Dev, AI agent burn and system monitor",

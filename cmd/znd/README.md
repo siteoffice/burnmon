@@ -15,11 +15,11 @@ and `git` print it as the last line on stdout, the other commands on stderr. `an
 commands take it when it is given. A plan that changed gives exit 3, runs nothing and is logged.
 (`browser preview` has its own `--seen`, the hash in its plan JSON.)
 
-**Who may approve.** `answer` refuses an agent (exit 5, logged). `git land` and `git tag` from an agent,
-or from a script (caller not known and no console on standard input), need Wilco's ship verdict for
+**Who may approve.** `answer` refuses an agent or a script (exit 5, logged). `git land` and `git tag` from an agent,
+or from a script (caller not known and no console on standard input), need the owner's ship verdict for
 exactly that commit. No record of verdicts exists yet, so they are refused. A press in a window, in
 Herdr or in a terminal is the verdict. The terminal of VS Code is not: an agent works there too, so it
-reads as "not known", and `git land` and `git tag` are refused there.
+reads as "not known", and `answer`, `git land` and `git tag` are refused there.
 
 **Long work reports back.** `git land`, `run start` and `run quick` with `--yes` start a worker
 (`znd act worker`) and print `# act <n>` within two seconds. The worker does the command, writes both

@@ -17,7 +17,7 @@ type Verdicts interface {
 }
 
 // ErrNoVerdict is the refusal of a land or a tag that nobody approved.
-var ErrNoVerdict = errors.New("no ship verdict of Wilco for this commit: an agent or a script cannot land or tag it")
+var ErrNoVerdict = errors.New("no ship verdict of the owner for this commit: an agent or a script cannot land or tag it")
 
 // shipOnly says whether a command needs the ship verdict.
 func shipOnly(name string) bool { return name == "git land" || name == "git tag" }

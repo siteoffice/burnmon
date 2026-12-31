@@ -4,6 +4,11 @@ Releases up to `v0.6.0` are described on the GitHub releases page.
 
 ## Next version, not released
 
+- A spec gate is not approved or sent back by a script: a caller that is not known and has no console is refused. A
+  press in a window, in Herdr or in a terminal still works.
+- No message names a person; a refusal says "the owner".
+- The file description of BurnMon is "BurnMon, AI usage dashboard", and the icon of BurnMon Dev has a mark, so the
+  two can be told apart on the taskbar.
 - Street: "Why this day" says how the day stands against a normal one, names its three biggest sessions and one cause.
   A click on a session opens Sessions on that day. "What stands out" lists the days highest against normal.
 - Street: the names of the tools stand in one row from 1440 wide, and the days in front of the chosen day are low and

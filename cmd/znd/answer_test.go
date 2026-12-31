@@ -62,6 +62,8 @@ func newAnswerRig(t *testing.T) *answerRig {
 	}
 	r.d = deps{
 		wait: func(d time.Duration) { r.now = r.now.Add(d) },
+		// A person types at this rig; the caller stays not known.
+		console:   func() bool { return true },
 		zndConfig: func() (controlsenv.ZndConfig, error) { return controlsenv.ZndConfig{GateWithoutSnapshot: controls.GateRefuse}, r.zerr },
 		env: func(z controlsenv.ZndConfig) controls.Env {
 			return controls.Env{
@@ -207,5 +209,16 @@ func TestAnswerRefusalExits5(t *testing.T) {
 	code, _, errs := r.run("answer", gateID, "approve", "--dry-run")
 	if code != 5 || !strings.Contains(errs, "the snapshot is not current") {
 		t.Errorf("code %d err %q", code, errs)
+	}
+}
+
+// A caller that is not known and has no console counts as a script.
+func TestAnswerRefusesScript(t *testing.T) {
+	r := newAnswerRig(t)
+	seen := r.seen(gateID, "approve")
+	r.d.console = nil
+	code, _, errs := r.run("answer", gateID, "approve", "--yes", "--seen", seen)
+	if code != exitRefused || len(r.runner.runs) != 0 || !strings.Contains(errs, "use a window or a terminal") {
+		t.Errorf("code %d runs %d err %q", code, len(r.runner.runs), errs)
 	}
 }
