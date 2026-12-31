@@ -83,7 +83,7 @@ Install it from the Herdr cockpit zip of a release; the zip's `README-FIRST.txt`
 
 ## Roadmap, known limits
 
-- Next and not planned: `cmd\burnmon\README.md`, section 7. Priorities: `02_roadmap\roadmap.md`.
+- Next and not planned: `cmd\burnmon\README.md`, section 7.
 - OpenAI charges more for a prompt over 272,000 input tokens. BurnMon uses the short rate, so it counts such a request
   too low.
 - Linux has browser mode only and is untested on real hardware.
@@ -91,7 +91,7 @@ Install it from the Herdr cockpit zip of a release; the zip's `README-FIRST.txt`
 
 ## More
 
-- Status now: `STATUS.md`. Priorities: `02_roadmap\roadmap.md`. Dates: `DEADLINES.md`.
+- What changed per version: `CHANGELOG.md`.
 - The wait contract other tools read (Groundwork's Fleet): `docs\snapshot_schema.md`.
 - Bugs and ideas: https://github.com/siteoffice/burnmon/issues. I read every issue within two working days.
   Security problems: mail info@zerononsense.dev. Licence: see `LICENSE`.

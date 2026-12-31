@@ -565,7 +565,7 @@ The Mac check of 2026-11-22 ran `v0.5.0-beta.2` on macOS 27.2.1. The lane of 202
 lamp row showed one sentence twice) and N7 (a cut line in the Control Centre), both built and tested, not yet looked
 at on a Mac. The scale (D5) stays accepted as it is. Next after that: make Waits on you and the agent view correct and fast against real sessions, and find the cause of the Station
 CPU climb. A decision on whether and how to continue past
-2026-12-19 is open. Priority order lives in `02_roadmap\roadmap.md`.
+2026-12-19 is open.
 
 ## 8. Feedback, licence, contact
 

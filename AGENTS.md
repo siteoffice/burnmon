@@ -16,24 +16,25 @@ Never state status, version, deadlines or priorities from memory. Read the sourc
 
 | Question | Source |
 |---|---|
-| What is true now | `C:\ZND\50_projects\burnmon\STATUS.md` (top block only; older sections are in `C:\ZND\50_projects\burnmon\03_logs\status_history.md`, they can lag, say so) |
-| Priority order | `C:\ZND\50_projects\burnmon\02_roadmap\roadmap.md` |
-| Hard dates | `C:\ZND\50_projects\burnmon\DEADLINES.md` |
-| Last sessions | `C:\ZND\50_projects\burnmon\SESSION_LOG.md` |
+| What is true now | `C:\ZND\50_projects\burnmon-papers\STATUS.md` (top block only; older sections are in `C:\ZND\50_projects\burnmon-papers\03_logs\status_history.md`, they can lag, say so) |
+| Priority order | `C:\ZND\50_projects\burnmon-papers\02_roadmap\roadmap.md` |
+| Hard dates | `C:\ZND\50_projects\burnmon-papers\DEADLINES.md` |
+| Last sessions | `C:\ZND\50_projects\burnmon-papers\SESSION_LOG.md` |
 | Hub view, park state | `C:\ZND\10_holding\01_projects\burnmon.md` |
 | Cross-project decisions | `C:\ZND\10_holding\03_logs\decisions.md` |
-| Plan | `C:\ZND\50_projects\burnmon\02_roadmap\2026-09-22_burnmon_plan.md` |
-| Architecture (decided) | `C:\ZND\50_projects\burnmon\04_assets\2026-09-22_token_monitor_architecture.md` |
+| Plan | `C:\ZND\50_projects\burnmon-papers\02_roadmap\2026-09-22_burnmon_plan.md` |
+| Architecture (decided) | `C:\ZND\50_projects\burnmon-papers\04_assets\2026-09-22_token_monitor_architecture.md` |
 
 If two sources disagree, say so. Do not pick one silently. Before any build work, check
 `DEADLINES.md` and the park decision in the hub one-pager.
 
 ## Where files go
 
-Specs and plans in `02_roadmap`, briefs and proofs in `04_assets`, date-prefixed
+This repository is public: code, tests and texts for users only. All papers go to the private
+folder `C:\ZND\50_projects\burnmon-papers`: specs and plans in `02_roadmap`, briefs and proofs in `04_assets`, date-prefixed
 `YYYY-MM-DD_topic.md`. Never put proposals or analyses in the project root. At session end,
-add one paragraph to the top of `SESSION_LOG.md`. When a session ships or decides something
-the hub should absorb, write one hub agent update brief into `04_assets`
+add one paragraph to the top of its `SESSION_LOG.md`. When a session ships or decides something
+the hub should absorb, write one hub agent update brief into its `04_assets`
 (`hub_agent_update_<date>_<topic>.md`; Claude has the hub-agent-update skill for it).
 
 ## Engineering rules
