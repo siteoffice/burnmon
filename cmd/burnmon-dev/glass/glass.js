@@ -545,6 +545,33 @@
       (frame ? '<span class="cut m">' + esc(frame.label) + '</span>' : '') +
       (ctx === null ? '' : '<span class="bar" title="context used ' + ctx + '%"><i style="width:' + ctx + '%"></i></span>') + '</button>';
   }
+  // A link over a column with cards runs level through a free height between
+  // them, and bends only in the gaps beside the columns. The end of the path is
+  // left to the caller.
+  function glMapAround(at, x1, y1, x2, y2){
+    var lo = Math.min(x1, x2), hi = Math.max(x1, x2), taken = [], left = hi, right = lo;
+    Object.keys(at).forEach(function(id){
+      var e = at[id], x = 0, y = 0;
+      for(var n = e; n && !n.classList.contains('gl-plane'); n = n.offsetParent){ x += n.offsetLeft; y += n.offsetTop; }
+      if(x < lo - 1 || x + e.offsetWidth > hi + 1) return;
+      left = Math.min(left, x); right = Math.max(right, x + e.offsetWidth);
+      taken.push([y - 5, y + e.offsetHeight + 5]);
+    });
+    if(!taken.length) return '';
+    taken.sort(function(a, b){ return a[0] - b[0]; });
+    var want = (y1 + y2) / 2, best = null, free = -1e4;
+    taken.concat([[1e4, 1e4]]).forEach(function(t){
+      if(t[0] > free){
+        var y = Math.max(free, Math.min(t[0], want));
+        if(best === null || Math.abs(y - want) < Math.abs(best - want)) best = y;
+      }
+      free = Math.max(free, t[1]);
+    });
+    var near = x2 > x1 ? left : right, far = x2 > x1 ? right : left;
+    var a = (x1 + near) / 2, b = (far + x2) / 2;
+    return 'C' + a + ' ' + y1 + ' ' + a + ' ' + best + ' ' + near + ' ' + best + ' L' + far + ' ' + best +
+      ' C' + b + ' ' + best + ' ' + b + ' ' + y2;
+  }
   function glMapLinks(plane, L, boxes){
     var at = {}, first = {};
     Array.prototype.forEach.call(plane.querySelectorAll('.gl-node'), function(e){ at[e.getAttribute('data-box')] = e; });
@@ -564,6 +591,7 @@
       if(q.x < p.x){ x1 = p.x; x2 = q.x + q.w; }
       if(q.x === p.x){ x1 = p.x; bend = 'C' + (x1 - 32) + ' ' + p.y + ' ' + (x1 - 32) + ' ' + q.y; }
       else { var m = (x2 - x1) / 2; bend = 'C' + (x1 + m) + ' ' + p.y + ' ' + (x2 - m) + ' ' + q.y; }
+      bend = glMapAround(at, x1, p.y, x2, q.y) || bend;
       var st = ln.you ? glMapState(boxes[from]) || 'done' : glMapState(boxes[ln.to]) || glMapState(boxes[from]);
       var d = 'M' + x1 + ' ' + p.y + ' ' + bend + ' ' + x2 + ' ' + q.y;
       var dim = mapSel && from !== mapSel && ln.to !== mapSel ? ' dim' : '';

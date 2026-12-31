@@ -282,6 +282,31 @@ r.rate=String(st.rate());r.label=S.STAGES.waiting.label;`)
 
 // The full map of Glass stays inside the frame: the top bar with Back stands
 // above it, it has no Close button of its own, and its buttons are round.
+func TestMapLinksPassNoCard(t *testing.T) {
+	t.Parallel()
+	for _, helpers := range []bool{false, true} {
+		w, h := windowFor(1440, 890)
+		r := glassRun(t, glassOpts{sessions: 3, full: true, look: "glass", theme: "dark", scene: "lanes"}, w, h, openMap(madeUpMap(t, helpers))+`
+setTimeout(function(){
+  var plane=q('#mapStage .gl-plane').getBoundingClientRect();
+  var cards=Array.prototype.map.call(qa('#mapStage .gl-node'),function(e){var b=e.getBoundingClientRect();return {id:e.getAttribute('data-box'),l:b.left-plane.left,r:b.right-plane.left,t:b.top-plane.top,b:b.bottom-plane.top}});
+  var hits=[];
+  Array.prototype.forEach.call(qa('#mapStage path.gl-line'),function(p){
+    var n=p.getTotalLength(),a=p.getPointAtLength(0),z=p.getPointAtLength(n);
+    var end=function(c,x){return x.x>=c.l-2&&x.x<=c.r+2&&x.y>=c.t-2&&x.y<=c.b+2};
+    cards.forEach(function(c){
+      if(end(c,a)||end(c,z))return;
+      for(var i=0;i<=n;i+=4){var x=p.getPointAtLength(i);if(x.x>c.l+1&&x.x<c.r-1&&x.y>c.t+1&&x.y<c.b-1){hits.push(c.id);return}}
+    });
+  });
+  r.hits=hits.join(',');
+},300);`)
+		if r["hits"] != "" {
+			t.Errorf("helpers %v: a link passes behind %v", helpers, r["hits"])
+		}
+	}
+}
+
 func TestMapStaysInTheFrame(t *testing.T) {
 	t.Parallel()
 	o := glassOpts{sessions: 3, full: true, look: "glass", theme: "dark", scene: "lanes"}
