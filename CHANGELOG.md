@@ -4,6 +4,11 @@ Releases up to `v0.6.0` are described on the GitHub releases page.
 
 ## Next version, not released
 
+- Street: "Why this day" says how the day stands against a normal one, names its three biggest sessions and one cause.
+  A click on a session opens Sessions on that day. "What stands out" lists the days highest against normal.
+- Street: the names of the tools stand in one row from 1440 wide, and the days in front of the chosen day are low and
+  see-through.
+- Will it last: the forecast and the limits stand beside the line.
 - Settings of BurnMon and BurnMon Dev have a switch per tool. A tool that is off is not read and is in no total, and a
   line under the totals names it. Its stored history stays.
 - Street says when the `burnmon-cloud` plugin delivered last, and marks later days as not read.

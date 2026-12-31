@@ -1,7 +1,7 @@
 // Package street builds the Street page: the last 90 local days, each with its
-// total, split per tool and price as the History tab counts them, and one
-// sentence on why the day looks like it does, made by fixed rules from stored
-// turns. No model call. All numbers of the rules are chosen by lane A, for the
+// total, split per tool and price as the History tab counts them, and what the
+// day was spent on, made by fixed rules from stored turns: against normal, the
+// biggest sessions and one cause. No model call. All numbers of the rules are chosen by lane A, for the
 // gate.
 package street
 
@@ -11,6 +11,7 @@ import (
 	"slices"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 
 	"burnmon/internal/cloudpull"
@@ -27,12 +28,18 @@ const (
 	// OtherTool is the lane of a tool that history.AgentLabel does not name.
 	OtherTool = "Other"
 
-	lookBack     = 28              // days a day is compared with
-	minActive    = 7               // active days rule 4 needs
-	busyTimes    = 2.0             // rule 4: this many times the median
-	slot         = 5 * time.Minute // rule 3
-	minSame      = 3               // rule 3
+	lookBack     = 28 // days of all active days a day is compared with
+	weekdays     = 8  // same weekdays a day is compared with
+	minWeekdays  = 4  // active same weekdays that are enough for that
+	quietFrom    = .67
+	standOutFrom = 1.5 // times normal; a normal day is under it
 	standOutDays = 3
+	topSessions  = 3
+
+	modelShare  = 70  // percent: one model took most of a day
+	longTurns   = 100 // turns of a session that is long
+	cachedShare = 80  // percent of its tokens read from cache
+	helperShare = 40  // percent taken by subagents
 )
 
 const (
@@ -55,16 +62,36 @@ type Day struct {
 	UnpricedTokens int64                        `json:"unpriced_tokens,omitempty"`
 	Tools          map[string]history.VendorAgg `json:"tools,omitempty"`
 	Sessions       int                          `json:"sessions"`
-	Rule           int                          `json:"rule"`
-	Why            string                       `json:"why"`
+	// Rule is 0 for a day that is not measured, 1 for a day without turns and
+	// 2 for a day with turns.
+	Rule int `json:"rule"`
+	// Why says how the day stands against normal, or why it has no number.
+	Why string `json:"why"`
+	// Times is the day against normal, 0 when there is nothing to compare with.
+	Times float64 `json:"times,omitempty"`
+	// Top are the biggest sessions, only the first one on a normal day.
+	Top []Part `json:"top,omitempty"`
+	// Cause says what made the day big, "" when no rule holds.
+	Cause string `json:"cause,omitempty"`
+	// Project took the most of the day, ProjectPct percent of it.
+	Project    string `json:"project,omitempty"`
+	ProjectPct int    `json:"project_pct,omitempty"`
 	// NotRead names the lanes BurnMon did not read on this day, with why.
 	NotRead map[string]string `json:"not_read,omitempty"`
+}
+
+// Part is one session's share of a day.
+type Part struct {
+	ID      string `json:"id"`
+	Title   string `json:"title"`
+	Project string `json:"project"`
+	Pct     int    `json:"pct"`
 }
 
 // Payload is bmStreet's return value. Days is oldest first.
 type Payload struct {
 	Days []Day `json:"days"`
-	// StandOut names the days where rule 2, 3 or 4 fits, highest total first.
+	// StandOut names the days highest against normal.
 	StandOut []string `json:"stand_out"`
 	// Missing names the lanes without any stored turn, with why: their zeros
 	// have no source.
@@ -91,12 +118,16 @@ type Sources struct {
 // facts is what the rules read about one day. A helper counts in the session
 // it works for.
 type facts struct {
-	tokens    map[string]int64
-	titles    map[string]string
-	heads     map[string]schema.Event // the first turn of each session
-	slots    map[int64]map[string]bool
-	peak      int
-	peakStart time.Time
+	total   int64
+	tokens  map[string]int64 // per session
+	models  map[string]int64
+	helpers int64
+	own     map[string]*ownTurns // per session, its subagents left out
+}
+
+type ownTurns struct {
+	turns          int
+	tokens, cached int64
 }
 
 func sessionKey(e schema.Event) string {
@@ -120,6 +151,12 @@ func tokensOf(e schema.Event) int64 {
 
 func dayKey(t time.Time) string { return t.In(time.Local).Format("2006-01-02") }
 
+// projectOf is the last folder of the path a trail gives, of either system.
+func projectOf(path string) string {
+	path = strings.TrimRight(path, `/\`)
+	return sessionname.Project(path[strings.LastIndexAny(path, `/\`)+1:])
+}
+
 // Build makes the street of the DayCount days that end on now's local day.
 // events is the store's whole history, oldest first or not.
 func Build(events []schema.Event, cfg *pricing.Config, now time.Time, src Sources) Payload {
@@ -132,7 +169,7 @@ func Build(events []schema.Event, cfg *pricing.Config, now time.Time, src Source
 	titles := map[string]string{} // by the session's own id, over all days
 	heads := map[string]schema.Event{}
 	stored := map[string]bool{} // lanes with a turn
-	lastCloud := ""               // day of the newest cloud turn
+	lastCloud := ""             // day of the newest cloud turn
 	for _, e := range events {
 		if e.Model == "" && e.Input == 0 && e.Output == 0 {
 			continue // a tool-only event is not a turn
@@ -157,28 +194,26 @@ func Build(events []schema.Event, cfg *pricing.Config, now time.Time, src Source
 		key := dayKey(e.At)
 		f := byDay[key]
 		if f == nil {
-			f = &facts{tokens: map[string]int64{}, slots: map[int64]map[string]bool{}}
+			f = &facts{tokens: map[string]int64{}, models: map[string]int64{}, own: map[string]*ownTurns{}}
 			byDay[key] = f
 		}
-		sk := sessionKey(e)
-		f.tokens[sk] += tokensOf(e)
-		s := e.At.Truncate(slot).Unix()
-		if f.slots[s] == nil {
-			f.slots[s] = map[string]bool{}
+		sk, n := sessionKey(e), tokensOf(e)
+		f.total += n
+		f.tokens[sk] += n
+		f.models[e.Model] += n
+		if e.ParentID != "" {
+			f.helpers += n
+			continue
 		}
-		f.slots[s][sk] = true
-	}
-	for _, f := range byDay {
-		f.titles, f.heads = titles, heads
-		starts := make([]int64, 0, len(f.slots))
-		for s := range f.slots {
-			starts = append(starts, s)
+		o := f.own[sk]
+		if o == nil {
+			o = &ownTurns{}
+			f.own[sk] = o
 		}
-		slices.Sort(starts)
-		for _, s := range starts {
-			if len(f.slots[s]) > f.peak {
-				f.peak, f.peakStart = len(f.slots[s]), time.Unix(s, 0).In(time.Local)
-			}
+		o.turns++
+		o.tokens += n
+		if e.CacheRead != nil {
+			o.cached += *e.CacheRead
 		}
 	}
 
@@ -199,6 +234,7 @@ func Build(events []schema.Event, cfg *pricing.Config, now time.Time, src Source
 			p.Missing[l] = noTurnsText
 		}
 	}
+	against := map[string]float64{} // times normal, not rounded
 	for d := from; !d.After(today); d = d.AddDate(0, 0, 1) {
 		key := dayKey(d)
 		day := Day{Day: key, Today: d.Equal(today), Measured: !first.IsZero() && key >= dayKey(first)}
@@ -222,17 +258,47 @@ func Build(events []schema.Event, cfg *pricing.Config, now time.Time, src Source
 				day.NotRead = map[string]string{history.AgentLabel[cloudAgent]: why}
 			}
 		}
-		f := byDay[key]
-		if f != nil {
-			day.Sessions = len(f.tokens)
-		}
-		day.Rule, day.Why = why(d, f, first, byDay, rows)
-		if day.Rule >= 2 && day.Rule <= 4 {
-			p.StandOut = append(p.StandOut, key)
+		switch f := byDay[key]; {
+		case first.IsZero():
+			day.Why = "Not measured. The store has no turns yet."
+		case key < dayKey(first):
+			day.Why = "Not measured. The store starts on " + first.In(time.Local).Format("2 January 2006") + "."
+		case f == nil:
+			day.Rule, day.Why = 1, "No turns are stored for this day."
+		default:
+			day.Rule, day.Sessions = 2, len(f.tokens)
+			ratio, name, ok := normal(d, f, byDay)
+			if ok {
+				against[key] = ratio
+				day.Times = math.Floor(ratio*10) / 10
+			}
+			quiet := ok && ratio >= quietFrom && ratio < standOutFrom
+			switch {
+			case !ok:
+				day.Why = "No earlier day to compare with."
+			case quiet:
+				day.Why = "A normal day."
+			case day.Times == 0:
+				day.Why = "Far below a normal " + name + "."
+			default:
+				day.Why = strconv.FormatFloat(day.Times, 'f', -1, 64) + " times a normal " + name + "."
+			}
+			day.Top = biggest(f, titles, heads)
+			day.Project, day.ProjectPct = biggestProject(f, heads)
+			if quiet {
+				day.Top = day.Top[:min(1, len(day.Top))]
+			}
+			// Only a day that is big, or cannot be told, has a cause.
+			if !ok || ratio >= standOutFrom {
+				day.Cause = cause(f)
+			}
+			if ok && ratio >= standOutFrom {
+				p.StandOut = append(p.StandOut, key)
+			}
 		}
 		p.Days = append(p.Days, day)
 	}
-	sort.SliceStable(p.StandOut, func(i, j int) bool { return rows[p.StandOut[i]].Tokens > rows[p.StandOut[j]].Tokens })
+	sort.SliceStable(p.StandOut, func(i, j int) bool { return against[p.StandOut[i]] > against[p.StandOut[j]] })
 	p.StandOut = p.StandOut[:min(len(p.StandOut), standOutDays)]
 	return p
 }
@@ -262,55 +328,90 @@ func median(v []float64) float64 {
 	return (v[(len(v)-1)/2] + v[len(v)/2]) / 2
 }
 
-// why returns the first rule that fits the day d and its sentence.
-func why(d time.Time, f *facts, first time.Time, byDay map[string]*facts, rows map[string]history.Row) (int, string) {
-	if first.IsZero() {
-		return 0, "Not measured. The store has no turns yet."
+// normal compares the day d with its normal: the middle value of the same
+// weekday in the last 8 weeks, or of all active days of the last 4 weeks when
+// there are under 4 such days. name is the word for what it was compared with.
+func normal(d time.Time, f *facts, byDay map[string]*facts) (ratio float64, name string, ok bool) {
+	totals := func(step, count int) (out []float64) {
+		for i := 1; i <= count; i++ {
+			if old := byDay[dayKey(d.AddDate(0, 0, -i*step))]; old != nil && old.total > 0 {
+				out = append(out, float64(old.total))
+			}
+		}
+		return out
 	}
-	if dayKey(d) < dayKey(first) {
-		return 0, "Not measured. The store starts on " + first.In(time.Local).Format("2 January 2006") + "."
+	v, name := totals(7, weekdays), d.Weekday().String()
+	if len(v) < minWeekdays {
+		v, name = totals(1, lookBack), "day"
 	}
-	if f == nil {
-		return 1, "No turns are stored for this day."
+	m := median(v)
+	if m <= 0 {
+		return 0, "", false
 	}
+	return float64(f.total) / m, name, true
+}
 
-	var total, top int64
-	topKey := ""
+// ranked are the keys of m, the biggest first.
+func ranked(m map[string]int64) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Slice(keys, func(i, j int) bool {
+		if m[keys[i]] != m[keys[j]] {
+			return m[keys[i]] > m[keys[j]]
+		}
+		return keys[i] < keys[j]
+	})
+	return keys
+}
+
+func (f *facts) pct(n int64) int {
+	if f.total <= 0 {
+		return 0
+	}
+	return int(n * 100 / f.total)
+}
+
+// biggest are the three sessions that took the most of the day.
+func biggest(f *facts, titles map[string]string, heads map[string]schema.Event) []Part {
+	out := []Part{}
+	for _, k := range ranked(f.tokens) {
+		if len(out) == topSessions {
+			break
+		}
+		s := heads[k]
+		out = append(out, Part{ID: s.SessionID, Title: sessionname.Name(titles[k], s.Agent, s.Surface, s.SessionID, s.At),
+			Project: projectOf(s.Project), Pct: f.pct(f.tokens[k])})
+	}
+	return out
+}
+
+func biggestProject(f *facts, heads map[string]schema.Event) (string, int) {
+	by := map[string]int64{}
 	for k, n := range f.tokens {
-		total += n
-		if n > top || (n == top && (topKey == "" || k < topKey)) {
-			top, topKey = n, k
-		}
+		by[projectOf(heads[k].Project)] += n
 	}
-	if len(f.tokens) >= 2 && total > 0 && top*2 >= total {
-		s := f.heads[topKey]
-		title := sessionname.Name(f.titles[topKey], s.Agent, s.Surface, s.SessionID, s.At)
-		return 2, fmt.Sprintf("One session took %d percent: %s.", top*100/total, title)
-	}
+	name := ranked(by)[0]
+	return name, f.pct(by[name])
+}
 
-	var peaks, totals []float64
-	for i := 1; i <= lookBack; i++ {
-		key := dayKey(d.AddDate(0, 0, -i))
-		old := byDay[key]
-		if old == nil {
-			continue
+// cause is the first of three rules that holds: one model, a long session that
+// reads its own text again, or subagents. "" when none does.
+func cause(f *facts) string {
+	if f.total <= 0 {
+		return ""
+	}
+	if m := ranked(f.models)[0]; m != "" && f.models[m]*100 >= f.total*modelShare {
+		return fmt.Sprintf("One model took %d percent: %s.", f.pct(f.models[m]), m)
+	}
+	for _, k := range ranked(f.tokens) {
+		if o := f.own[k]; o != nil && o.turns >= longTurns && o.cached*100 >= o.tokens*cachedShare {
+			return fmt.Sprintf("A long session read its own text again: %d turns, %d percent from cache.", o.turns, o.cached*100/o.tokens)
 		}
-		peaks = append(peaks, float64(old.peak))
-		var sum int64
-		for _, n := range old.tokens {
-			sum += n
-		}
-		totals = append(totals, float64(sum))
 	}
-	if f.peak >= minSame && float64(f.peak) > median(peaks) {
-		return 3, fmt.Sprintf("%d sessions worked at the same time, around %02d:00.", f.peak, f.peakStart.Hour())
+	if f.helpers*100 >= f.total*helperShare {
+		return fmt.Sprintf("Subagents took %d percent.", f.pct(f.helpers))
 	}
-	if m := median(totals); len(totals) >= minActive && m > 0 && float64(total) >= busyTimes*m {
-		times := math.Floor(float64(total)/m*10) / 10
-		return 4, strconv.FormatFloat(times, 'f', -1, 64) + " times a normal day."
-	}
-	if len(f.tokens) == 1 {
-		return 5, "Nothing special. One session."
-	}
-	return 5, "Nothing special. No session took half of it."
+	return ""
 }

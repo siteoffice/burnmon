@@ -19,15 +19,22 @@ html{font-size:clamp(13px,13px + (100vw - 1280px)*.0036,24px)}
 #kit #pages:not(.new) .pg{display:none}
 #kit .pg>.col,#kit .pg>.g{pointer-events:auto}
 /* Every page stands on one grid of 12 columns with a gap of 16 px. */
-#kit #street{grid-template:minmax(0,1fr) 96px/repeat(12,minmax(0,1fr))}
-#kit #street>.col{grid-column:span 3}
-#kit #street>#st_mid{grid-column:span 6}
+/* The names of the lanes have a row of their own under the street. From 1440
+   wide it is as wide as the page, so seven names stand in one row. */
+#kit #street{grid-template:minmax(0,1fr) auto 96px/repeat(12,minmax(0,1fr))}
+#kit #street>.col{grid-column:1/4;grid-row:1/3}
+#kit #street>#st_mid{grid-column:4/10;grid-row:1}
+#kit #street>#st_mid~.col{grid-column:10/13}
+#kit #st_names{grid-column:4/10;grid-row:2;height:40px;pointer-events:none}
+@media(min-width:1440px){#kit #street>.col{grid-row:1}
+#kit #st_names{grid-column:1/-1}}
 /* Text over the 3D street reads from a glass of 62 percent up (chosen by
    lane A, for the gate), so a more see-through setting stops there. */
 #kit #street{--ga:max(var(--glass,.62),.62)}
 #kit #last{grid-template:minmax(0,1fr)/repeat(12,minmax(0,1fr))}
-#kit #last>.col{grid-column:span 8}
-#kit #last>.col~.col{grid-column:span 4}
+/* The line beside the forecast and the limits. */
+#kit #last>.col{grid-column:span 7}
+#kit #last>.col~.col{grid-column:span 5}
 #kit #street.hidden,#kit #last.hidden{display:none}
 #kit .col{overflow:hidden}
 #kit .p{padding:16px;gap:8px}
@@ -45,12 +52,18 @@ html{font-size:clamp(13px,13px + (100vw - 1280px)*.0036,24px)}
 #st_flat .fr i{display:block;height:100%;min-height:8px;background:var(--done)}
 #st_flat .fr.today i{background:var(--work)}
 #st_lbs{position:fixed;inset:0;pointer-events:none}
-/* The names of the lanes show whole on hover. With no room above, a name lies
-   along the floor of its lane, on one line. */
-#st_lbs .lb{pointer-events:auto}
-#st_lbs .lb.floor{transform-origin:0 0;display:flex;gap:8px;text-align:left;line-height:1.15;padding:0 4px;border-radius:.35rem}
-#st_lbs .lb.floor b{overflow:hidden;text-overflow:ellipsis;min-width:0}
-#st_strip{grid-column:1/-1;padding:8px 16px;display:flex;flex-direction:column;gap:4px;pointer-events:auto}
+/* The names of the lanes stand in front of the street, and show why a lane is
+   not read on hover. */
+#st_lbs .lb{pointer-events:auto;padding:2px 6px}
+/* The day keeps its own lines and a few tools. On a low screen "Why this day"
+   gives way and scrolls. */
+#kit #st_whycard{flex:0 1 auto;min-height:5rem}
+#kit #st_whybody{flex:1 1 auto;min-height:0;overflow:auto}
+#kit #street .grow:has(#st_tools){flex:1 0 auto}
+#st_tools{min-height:56px}
+/* A session in "Why this day": title and share, the project under them. */
+#kit .li.wt{grid-template-columns:minmax(0,1fr) auto;column-gap:8px;padding:2px 4px;cursor:pointer;color:inherit;line-height:1.3}
+#st_strip{grid-column:1/-1;grid-row:3;padding:8px 16px;display:flex;flex-direction:column;gap:4px;pointer-events:auto}
 #st_days{flex:1;display:flex;align-items:flex-end;gap:1px;cursor:pointer;touch-action:none}
 #st_days i{flex:1;display:block;min-height:2px;background:var(--mut);opacity:.55;border-radius:2px 2px 0 0}
 #st_days i.today{background:var(--work);opacity:1}
@@ -59,8 +72,8 @@ html{font-size:clamp(13px,13px + (100vw - 1280px)*.0036,24px)}
 #st_days i.nm{background:none;border-bottom:2px dotted var(--mut);border-radius:0}
 #st_days i.nm.on{border-bottom-color:var(--acc)}
 #lw_graph{width:100%;flex:1 1 0;min-height:80px}
-#lw_fc{flex:1 1 0;min-height:0;overflow:auto}
-#lw_fc .chartbox{height:180px}
+#lw_fc{flex:2 1 0;min-height:0;overflow:auto}
+#lw_fc .chartbox{height:160px;flex:none}
 #cc_look label{display:flex;flex-direction:column;gap:4px;margin-bottom:12px}
 #kit .zf-tabs button[aria-pressed=true]{border-color:var(--acc)}
 /* The old pages: the frame holds still, each section scrolls by itself. */

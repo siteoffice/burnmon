@@ -94,6 +94,7 @@ thead th.nosort{cursor:default}
 tbody tr:hover{background:var(--merc-l)}
 tfoot td{font-weight:700;background:var(--merc-l);border-top:2px solid var(--pine-40)}
 tr.flag td:first-child{border-left:3px solid var(--sun)}
+tr.picked td{background:var(--acct)}
 .chartbox{position:relative;height:280px;background:var(--merc-l);border:1px solid var(--merc);border-radius:10px;padding:12px}
 .note{font-size:12.5px;color:var(--muted);background:var(--merc-l);border-left:3px solid var(--pine-40);padding:11px 14px;border-radius:0 6px 6px 0;margin:14px 0}
 .note.warn{border-left-color:var(--sun);background:var(--sun-20);color:var(--ink)}
@@ -364,6 +365,8 @@ code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px
     <div><label>Only marathon sessions</label><select id="f_long"><option value="">No</option><option value="1">Yes</option></select></div>
     <div id="f_owner_wrap" class="hidden"><label>Owner</label><select id="f_owner"><option value="">All</option></select></div>
     <div id="f_client_wrap" class="hidden"><label>Client</label><select id="f_client"><option value="">All</option></select></div>
+    <input type="hidden" id="f_day"><input type="hidden" id="f_sid">
+    <button type="button" id="f_day_chip" class="tglbtn hidden"></button>
     <div style="flex:1"></div>
     <div class="small" id="s_count"></div>
   </div>
@@ -556,10 +559,14 @@ code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px
       <p class="xs m" id="st_off"></p>
       <p class="xs m" id="st_cloud"></p>
     </section>
-    <section class="g p col keep">
+    <section class="g p col" id="st_whycard">
       <h2>Why this day</h2>
-      <p class="s" id="st_why"></p>
-      <p class="xs m" id="st_old"></p>
+      <div id="st_whybody">
+        <p class="s" id="st_why"></p>
+        <div id="st_top"></div>
+        <p class="xs" id="st_cause"></p>
+        <p class="xs m" id="st_old"></p>
+      </div>
     </section>
   </div>
   <div id="st_mid"><div id="st_flat" class="hidden" aria-label="The last 90 days per tool"></div></div>
@@ -581,6 +588,7 @@ code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px
     <div id="st_days" role="slider" tabindex="0" aria-label="Walk to a day" aria-valuemin="0" aria-valuemax="89" aria-valuenow="89"></div>
     <div class="row nw xs m"><span id="st_first"></span><span class="sp"></span><span>today</span></div>
   </section>
+  <div id="st_names" aria-hidden="true"></div>
   <div id="st_lbs"></div>
 </div>
 
@@ -592,14 +600,14 @@ code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px
       <p class="xs m" id="lw_used"></p>
       <svg id="lw_graph" role="img" aria-label="Week limit: used so far, the forecast and an even pace"></svg>
     </section>
+  </div>
+  <div class="col">
     <section class="g p col" id="lw_fc">
       <h2>Forecast</h2>
       <div id="now_forecast_note" class="note">Loading&hellip;</div>
       <div class="chartbox" id="now_forecast_chartbox"><div class="chart-loading" id="ch_forecast_loading">Loading&hellip;</div><canvas id="ch_forecast"></canvas></div>
       <div class="card plain" id="now_forecast"></div>
     </section>
-  </div>
-  <div class="col">
     <section class="g p col keep">
       <h2>Your 5 hours</h2>
       <span class="num" id="lf_head">Not measured</span>
@@ -628,7 +636,7 @@ catch(e){ document.querySelector('.wrap').innerHTML =
 
 var LS = 'claude-cost-user-v1';
 var UI = {cur:'eur', fx:0.92, basis:'sub', sort:'start', dir:-1, theme:'dark',
-  f:{harness:'',surface:'',month:'',q:'',long:'',owner:'',client:''}};
+  f:{harness:'',surface:'',month:'',q:'',long:'',owner:'',client:'',day:'',sid:''}};
 var savedBasis;
 try { var st = JSON.parse(localStorage.getItem(LS)||'null');
   if(st){ UI.cur = st.cur||UI.cur; UI.fx = st.fx>0?st.fx:UI.fx; UI.basis = st.basis||UI.basis;
@@ -1174,9 +1182,15 @@ function renderSessions(){
     if(f.long && !s.long) return false;
     if(f.owner && s.owner !== f.owner) return false;
     if(f.client && s.client !== f.client) return false;
+    if(f.day && !(localStamp(s.start).slice(0,10) <= f.day && f.day <= localStamp(s.end).slice(0,10))) return false;
     if(f.q && [s.title, s.project, AL[s.agent]||s.agent].join('\n').toLowerCase().indexOf(f.q.toLowerCase()) === -1) return false;
     return true;
   });
+  var chip = document.getElementById('f_day_chip');
+  if(chip){
+    chip.classList.toggle('hidden', !f.day);
+    chip.textContent = f.day ? 'Day ' + f.day + ', show all days' : '';
+  }
   var key = UI.sort, dir = UI.dir;
   if(UI.basis !== 'list'){
     if(key === 'cost') key = 'cost_sub';
@@ -1203,6 +1217,8 @@ function renderSessions(){
     if(mkeys.length > 1) models += '<span class="pill">+'+(mkeys.length-1)+'</span>';
     var tr = document.createElement('tr');
     if(s.long) tr.className = 'flag';
+    tr.setAttribute('data-sid', s.session_id);
+    if(UI.f && UI.f.sid === s.session_id){ tr.classList.add('picked'); tr.setAttribute('aria-current', 'true'); }
     var noPrice = !(s.cost||0) && (s.unpriced_tokens||0) > 0;
     tr.innerHTML = '<td title="UTC '+esc(s.start.slice(0,16).replace('T',' '))+'">'+esc(localStamp(s.start))+'</td>'
       + '<td data-full="'+esc((s.project || 'no project')+': '+s.title)+'"><span class="small">'+esc(s.project || 'no project')+'</span> '+esc(s.title)+'</td>'
@@ -1468,6 +1484,24 @@ function fillFilters(){
   applyOwnerColumnVisibility();
 }
 
+// setFilters puts the filters of Sessions on the given values, the rest empty.
+function setFilters(values){
+  Object.keys(UI.f).forEach(function(k){
+    UI.f[k] = values[k] || '';
+    var el = document.getElementById('f_'+k);
+    if(el) el.value = UI.f[k];
+  });
+}
+
+// openSession shows Sessions with one day and one session of it marked.
+function openSession(day, id){
+  setFilters({day:day, sid:id});
+  goToTab('sessions');
+  renderSessions();
+  var row = document.querySelector('#t_sessions tr.picked');
+  if(row) row.scrollIntoView({block:'nearest'});
+}
+
 function buildFilters(){
   fillFilters();
   ['f_harness','f_surface','f_month','f_long','f_owner','f_client'].forEach(function(id){
@@ -1476,6 +1510,8 @@ function buildFilters(){
   });
   document.getElementById('f_q').addEventListener('input', function(){
     UI.f.q = this.value; renderSessions(); });
+  var chip = document.getElementById('f_day_chip');
+  if(chip) chip.addEventListener('click', function(){ setFilters({}); renderSessions(); });
 
   document.querySelectorAll('#t_sessions thead th[data-s]').forEach(function(th){
     th.addEventListener('click', function(){
@@ -2819,7 +2855,7 @@ window.bmPage = {
   rateText: function(){ return UI.cur === 'eur' ? 'US dollar list price times ' + rate() + ' euro, the rate of this page.' : 'US dollar.'; },
   theme: function(){ return UI.theme; },
   setTheme: function(v){ UI.theme = v; persist(); applyTheme(); renderAll(); },
-  current: currentTab, go: goToTab,
+  current: currentTab, go: goToTab, openSession: openSession,
   update: update
 };
 

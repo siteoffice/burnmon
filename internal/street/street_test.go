@@ -79,61 +79,117 @@ func TestUnknownToolGoesToOther(t *testing.T) {
 	}
 }
 
-// history28 is one turn of 100 tokens on each of n days before the day
-// daysAgo.
-func history28(daysAgo, n int) []schema.Event {
-	var out []schema.Event
-	for i := 1; i <= n; i++ {
-		out = append(out, ev(fmt.Sprintf("old%d", i), at(daysAgo+i, 9, 0), 100))
-	}
-	return out
+// past is one turn of n tokens on the day daysAgo.
+func past(daysAgo int, n int64) schema.Event {
+	return ev(fmt.Sprintf("old%d", daysAgo), at(daysAgo, 9, 0), n)
 }
 
-func TestWhyRules(t *testing.T) {
-	three := func(when time.Time, each int64) []schema.Event {
-		return []schema.Event{ev("p", when, each), ev("q", when, each), ev("r", when, each)}
+// TestWhyWeekday: four same weekdays in 8 weeks give normal as their middle
+// value; with three it is the middle of all active days of four weeks. now is
+// a Tuesday.
+func TestWhyWeekday(t *testing.T) {
+	today := ev("a", at(0, 9, 0), 240)
+	four := []schema.Event{today, past(7, 100), past(14, 100), past(35, 100), past(56, 100), past(1, 10), past(2, 10), past(3, 10)}
+	d := day(t, build(four), 0)
+	if d.Why != "2.4 times a normal Tuesday." || d.Times != 2.4 {
+		t.Errorf("four Tuesdays: %q %v", d.Why, d.Times)
 	}
+	// 63 days back is outside the 8 weeks.
+	three := []schema.Event{today, past(7, 100), past(14, 100), past(63, 100), past(1, 10), past(2, 10), past(3, 10)}
+	if d = day(t, build(three), 0); d.Why != "24 times a normal day." {
+		t.Errorf("three Tuesdays: %q", d.Why)
+	}
+	if d = day(t, build([]schema.Event{today}), 0); d.Why != "No earlier day to compare with." || d.Times != 0 {
+		t.Errorf("first day: %q %v", d.Why, d.Times)
+	}
+	if d = day(t, build([]schema.Event{ev("a", at(0, 9, 0), 40), past(1, 100)}), 0); d.Why != "0.4 times a normal day." {
+		t.Errorf("low day: %q", d.Why)
+	}
+}
+
+// TestWhyBiggest: the three biggest sessions with title, project and share; a
+// helper counts for its parent.
+func TestWhyBiggest(t *testing.T) {
+	in := func(sid string, n int64, project string) schema.Event {
+		e := ev(sid, at(0, 9, 0), n)
+		e.Project = project
+		return e
+	}
+	helper := in("agent-1", 20, `C:\w\other`)
+	helper.ParentID, helper.Title = "a", "helper title"
+	d := day(t, build([]schema.Event{in("a", 30, `C:\w\burnmon`), helper, in("b", 25, "/home/x/site"),
+		in("c", 15, ""), in("d", 10, "p"), past(1, 1)}), 0)
+	want := []Part{
+		{ID: "a", Title: "title a", Project: "burnmon", Pct: 50},
+		{ID: "b", Title: "title b", Project: "site", Pct: 25},
+		{ID: "c", Title: "title c", Project: "no project", Pct: 15},
+	}
+	if fmt.Sprint(d.Top) != fmt.Sprint(want) || d.Sessions != 4 {
+		t.Errorf("%d sessions, top %+v", d.Sessions, d.Top)
+	}
+	if d.Project != "burnmon" || d.ProjectPct != 50 {
+		t.Errorf("biggest project %q %d", d.Project, d.ProjectPct)
+	}
+}
+
+func TestWhyCause(t *testing.T) {
+	model := func(sid, m string, n int64) schema.Event {
+		e := ev(sid, at(0, 9, 0), n)
+		e.Model = m
+		return e
+	}
+	long := func(sid string, turns int, cached int64) []schema.Event {
+		var out []schema.Event
+		for i := range turns {
+			e := model(sid, []string{"m1", "m2"}[i%2], 100-cached)
+			e.At = e.At.Add(time.Duration(i) * time.Second)
+			e.RequestID = fmt.Sprint(i)
+			c := cached
+			e.CacheRead = &c
+			out = append(out, e)
+		}
+		return out
+	}
+	helper := model("agent-1", "m2", 40)
+	helper.ParentID = "a"
 	cases := []struct {
 		name   string
 		events []schema.Event
-		ago    int
-		rule   int
-		why    string
+		cause  string
 	}{
-		{"before the store", []schema.Event{ev("a", at(2, 9, 0), 10)}, 3, 0, "Not measured. The store starts on 28 June 2026."},
-		{"no turns", []schema.Event{ev("a", at(2, 9, 0), 10)}, 1, 1, "No turns are stored for this day."},
-		{"one session took half", []schema.Event{ev("a", at(0, 9, 0), 50), ev("b", at(0, 12, 0), 50)}, 0, 2,
-			"One session took 50 percent: title a."},
-		{"under half is not rule 2", []schema.Event{ev("a", at(0, 9, 0), 49), ev("b", at(0, 12, 0), 26), ev("c", at(0, 15, 0), 25)}, 0, 5,
-			"Nothing special. No session took half of it."},
-		{"one session only", []schema.Event{ev("a", at(0, 9, 0), 10)}, 0, 5, "Nothing special. One session."},
-		{"three at the same time", three(at(0, 14, 2), 10), 0, 3, "3 sessions worked at the same time, around 14:00."},
-		{"same as the median peak", append(three(at(0, 14, 0), 10), append(three(at(1, 9, 0), 10), history28(1, 0)...)...), 0, 5,
-			"Nothing special. No session took half of it."},
-		{"one share wins over a busy day", append(history28(0, 7), ev("a", at(0, 9, 0), 100), ev("b", at(0, 12, 0), 100)), 0, 2,
-			"One session took 50 percent: title a."},
-		{"2 times the median", append(history28(0, 7), ev("a", at(0, 9, 0), 80), ev("b", at(0, 12, 0), 60), ev("c", at(0, 15, 0), 60)), 0, 4,
-			"2 times a normal day."},
-		{"just under 2 times", append(history28(0, 7), ev("a", at(0, 9, 0), 80), ev("b", at(0, 12, 0), 60), ev("c", at(0, 15, 0), 59)), 0, 5,
-			"Nothing special. No session took half of it."},
-		{"6 active days are not enough", append(history28(0, 6), ev("a", at(0, 9, 0), 400), ev("b", at(0, 12, 0), 300), ev("c", at(0, 15, 0), 300)), 0, 5,
-			"Nothing special. No session took half of it."},
+		{"one model", []schema.Event{model("a", "m1", 70), model("b", "m2", 30)}, "One model took 70 percent: m1."},
+		{"one model wins over a long session", append(long("a", 100, 80), model("b", "m1", 100000)), "One model took 95 percent: m1."},
+		{"long session", long("a", 100, 80), "A long session read its own text again: 100 turns, 80 percent from cache."},
+		{"99 turns are not long", long("a", 99, 80), ""},
+		{"79 percent is not enough", long("a", 100, 79), ""},
+		{"subagents", []schema.Event{model("a", "m1", 60), helper}, "Subagents took 40 percent."},
+		{"none holds", []schema.Event{model("a", "m1", 50), model("b", "m2", 50)}, ""},
 	}
 	for _, c := range cases {
-		d := day(t, build(c.events), c.ago)
-		if d.Rule != c.rule || d.Why != c.why {
-			t.Errorf("%s: rule %d %q, want rule %d %q", c.name, d.Rule, d.Why, c.rule, c.why)
+		if d := day(t, build(c.events), 0); d.Cause != c.cause {
+			t.Errorf("%s: %q, want %q", c.name, d.Cause, c.cause)
 		}
 	}
 }
 
-func TestWhyCountsHelperInParent(t *testing.T) {
-	parent := ev("a", at(0, 9, 0), 30)
-	helper := ev("agent-1", at(0, 11, 0), 30)
-	helper.ParentID, helper.Title = "a", "helper title"
-	d := day(t, build([]schema.Event{parent, helper, ev("b", at(0, 13, 0), 40)}), 0)
-	if d.Why != "One session took 60 percent: title a." || d.Sessions != 2 {
-		t.Errorf("%d sessions, %q", d.Sessions, d.Why)
+func TestQuietDay(t *testing.T) {
+	two := []schema.Event{ev("a", at(0, 9, 0), 70), ev("b", at(0, 12, 0), 30)}
+	for _, c := range []struct {
+		before int64
+		normal bool
+	}{{100, true}, {149, true}, {67, true}, {66, false}, {151, false}} {
+		d := day(t, build(append([]schema.Event{past(1, c.before)}, two...)), 0)
+		if got := d.Why == "A normal day."; got != c.normal {
+			t.Errorf("against %d: %q", c.before, d.Why)
+		}
+		if c.normal && (len(d.Top) != 1 || d.Top[0].Title != "title a" || d.Cause != "") {
+			t.Errorf("against %d: top %+v, cause %q", c.before, d.Top, d.Cause)
+		}
+	}
+	for ago, want := range map[int]string{3: "Not measured. The store starts on 28 June 2026.", 1: "No turns are stored for this day."} {
+		if d := day(t, build([]schema.Event{ev("a", at(2, 9, 0), 10)}), ago); d.Why != want || d.Top != nil {
+			t.Errorf("%d days ago: %q", ago, d.Why)
+		}
 	}
 }
 
@@ -151,13 +207,13 @@ func TestDayBeforeStoreIsNotMeasured(t *testing.T) {
 	}
 }
 
+// TestStandOutHighestFirst: the three days highest against normal, from 1.5
+// times.
 func TestStandOutHighestFirst(t *testing.T) {
-	var events []schema.Event
-	for i, size := range []int64{10, 40, 30, 20} {
-		events = append(events, ev(fmt.Sprintf("a%d", i), at(i, 9, 0), size), ev(fmt.Sprintf("b%d", i), at(i, 12, 0), 1))
-	}
+	events := []schema.Event{past(20, 100), ev("a", at(3, 9, 0), 200), ev("b", at(2, 9, 0), 900),
+		ev("c", at(1, 9, 0), 1000), ev("d", at(0, 9, 0), 300)}
 	got := build(events).StandOut
-	want := []string{"2026-06-29", "2026-06-28", "2026-06-27"}
+	want := []string{"2026-06-28", "2026-06-29", "2026-06-27"}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Errorf("stand out %v, want %v", got, want)
 	}
@@ -208,9 +264,9 @@ func TestBuildNamesLanesWithoutASource(t *testing.T) {
 func TestStreetWhyNamesANightTurn(t *testing.T) {
 	night := ev("a", at(1, 9, 0), 600)
 	night.Title = "You run alone. Run mode: Unattended."
-	d := day(t, build([]schema.Event{night, ev("b", at(1, 11, 0), 100)}), 1)
-	if d.Why != "One session took 85 percent: lane-a night turn 09:00." {
-		t.Errorf("why = %q", d.Why)
+	d := day(t, build([]schema.Event{night}), 1)
+	if len(d.Top) != 1 || d.Top[0].Title != "lane-a night turn 09:00" {
+		t.Errorf("top = %+v", d.Top)
 	}
 }
 
