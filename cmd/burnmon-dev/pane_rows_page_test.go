@@ -187,6 +187,9 @@ func paneRowsPageWith(t *testing.T, o paneRowsOpts) string {
 	return strings.Replace(page, "</head>", stub+"</head>", 1)
 }
 
+// chromeSlots holds the page tests that run side by side to four Chromes.
+var chromeSlots = make(chan struct{}, 4)
+
 // headlessChrome runs Chrome with a temp profile on one file of page and
 // returns what it printed. It skips when Chrome is not installed.
 func headlessChrome(t *testing.T, page string, extra ...string) []byte {
@@ -218,6 +221,8 @@ func headlessChrome(t *testing.T, page string, extra ...string) []byte {
 	if err := os.WriteFile(f, []byte(page), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	chromeSlots <- struct{}{}
+	defer func() { <-chromeSlots }()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 	u := url.URL{Scheme: "file", Path: "/" + filepath.ToSlash(f)}
@@ -233,6 +238,7 @@ func headlessChrome(t *testing.T, page string, extra ...string) []byte {
 // TestPaneRowsShots writes the shots of the default window when BURNMON_SHOTS
 // names a folder; BURNMON_SHOT_NAME is the file name prefix.
 func TestPaneRowsShots(t *testing.T) {
+	t.Parallel()
 	out := os.Getenv("BURNMON_SHOTS")
 	if out == "" {
 		t.Skip("set BURNMON_SHOTS to a folder to write the shots")
@@ -382,6 +388,7 @@ next();
 // the ticks paint it again: the layout pass measures the same room whether
 // the page is scrolled or not.
 func TestPageKeepsItsScrollAcrossTicks(t *testing.T) {
+	t.Parallel()
 	const probe = `<script>
 setTimeout(function(){ window.__bdevEnterFakeMode(); window.__bdevPaintFake(window.__fixtureSnap); }, 1500);
 setTimeout(function(){
@@ -437,6 +444,7 @@ setTimeout(function(){
 // strip shows its Total row, every pane with data shows a row or stands on the
 // fold line with its row count, no row is cut and no two panes overlap.
 func TestPaneRowsAtSixtySizes(t *testing.T) {
+	t.Parallel()
 	var sizes [][2]int
 	for _, w := range []int{1024, 1152, 1264, 1280, 1599, 1600, 1904} {
 		for _, h := range []int{480, 560, 700, 860, 1000, 1150, 1300} {
@@ -503,6 +511,7 @@ func paneRowsCheck(t *testing.T, o paneRowsOpts, sizes [][2]int) {
 // waiting question, lines about a settings mistake above the page, and every
 // part switched on.
 func TestPaneRowsInTheHardCases(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name  string
 		o     paneRowsOpts
@@ -522,6 +531,7 @@ func TestPaneRowsInTheHardCases(t *testing.T) {
 // The vendor strip is as high with the Total row only as with vendors under
 // it, so no pane moves when the first vendor comes in.
 func TestVendorStripMinimumDoesNotFollowItsRows(t *testing.T) {
+	t.Parallel()
 	const probe = `<script>
 setTimeout(function(){ window.__bdevEnterFakeMode(); window.__bdevPaintFake(window.__fixtureSnap); }, 1500);
 setTimeout(function(){

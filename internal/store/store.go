@@ -5,6 +5,7 @@ package store
 
 import (
 	"database/sql"
+	"errors"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -47,7 +48,7 @@ func Open(path string) (*Store, error) {
 			return nil, fmt.Errorf("store: create %s: %w", dir, err)
 		}
 	}
-	db, err := sql.Open("sqlite", path)
+	db, err := sql.Open("sqlite", path+busyParam+"&_txlock=immediate")
 	if err != nil {
 		return nil, fmt.Errorf("store: open %s: %w", path, err)
 	}
@@ -75,7 +76,7 @@ func Open(path string) (*Store, error) {
 	// several bound functions (bmLive, bmSessionInsight per session, ...)
 	// can be in flight from the UI thread inside the same second, and WAL
 	// lets them all read concurrently with each other and with the writer.
-	readDB, err := sql.Open("sqlite", path)
+	readDB, err := sql.Open("sqlite", path+busyParam)
 	if err != nil {
 		db.Close()
 		return nil, fmt.Errorf("store: open read pool for %s: %w", path, err)
@@ -89,19 +90,27 @@ func Open(path string) (*Store, error) {
 	return &Store{db: db, readDB: readDB}, nil
 }
 
+// busyParam makes every connection of a pool wait up to five seconds for a
+// busy file, also one that the pool opens later.
+const busyParam = "?_pragma=busy_timeout(5000)"
+
 // setPragmas puts conn in WAL mode (readers and the one writer stop
 // blocking each other) with a five-second busy timeout (so a reader that
 // still lands mid-checkpoint retries instead of erroring SQLITE_BUSY
 // straight away). Idempotent: safe to call on every connection opened
 // against the same file, including the read pool's four connections.
 func setPragmas(conn *sql.DB) error {
-	if _, err := conn.Exec(`PRAGMA journal_mode=WAL;`); err != nil {
-		return fmt.Errorf("journal_mode=WAL: %w", err)
+	// The change to WAL can answer "busy" without waiting, when a second
+	// program opens the same new file, so it is tried again.
+	var err error
+	for until := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		if _, err = conn.Exec(`PRAGMA journal_mode=WAL;`); err == nil {
+			return nil
+		}
+		if !strings.Contains(err.Error(), "SQLITE_BUSY") || time.Now().After(until) {
+			return fmt.Errorf("journal_mode=WAL: %w", err)
+		}
 	}
-	if _, err := conn.Exec(`PRAGMA busy_timeout=5000;`); err != nil {
-		return fmt.Errorf("busy_timeout: %w", err)
-	}
-	return nil
 }
 
 // runMigrations ensures the schema_version table exists, reads the store's
@@ -138,6 +147,14 @@ func runMigrations(db *sql.DB) (from, to int, err error) {
 		return from, from, err
 	}
 	defer tx.Rollback()
+	// Read again under the write lock: another program may have migrated since.
+	var held int
+	if err = tx.QueryRow(`SELECT version FROM schema_version LIMIT 1`).Scan(&held); err != nil && err != sql.ErrNoRows {
+		return from, from, err
+	}
+	if held != current {
+		return held, held, nil
+	}
 	for _, m := range pending {
 		if err = m.Up(tx); err != nil {
 			return from, from, fmt.Errorf("migration %d (%s): %w", m.Version, m.Name, err)
@@ -1113,7 +1130,8 @@ ON CONFLICT (path) DO UPDATE SET offset = excluded.offset, mtime = excluded.mtim
 // file produced (same SessionID as its filename, per the claude adapter).
 // A transcript that no longer exists (deleted, renamed, moved) therefore
 // has its cursor removed here, and its events removed by SessionID in the
-// same call, so it stops contributing to every future report. A path below
+// same call, so it stops contributing to every future report, unless a kept
+// path has the same session id. A path below
 // one of keepFolders stays: the caller could not open that folder.
 func (s *Store) DeleteEventsForOtherPaths(keepPaths []string, keepFolders ...string) error {
 	rows, err := s.db.Query(`SELECT path FROM cursors`)
@@ -1121,8 +1139,12 @@ func (s *Store) DeleteEventsForOtherPaths(keepPaths []string, keepFolders ...str
 		return fmt.Errorf("store: list cursor paths: %w", err)
 	}
 	keep := make(map[string]bool, len(keepPaths))
+	// kept holds the sessions that another file still carries, such as a copy of
+	// the transcript in a second login.
+	kept := make(map[string]bool, len(keepPaths))
 	for _, p := range keepPaths {
 		keep[p] = true
+		kept[sessionIDFromPath(p)] = true
 	}
 	var stale []string
 	for rows.Next() {
@@ -1150,7 +1172,7 @@ func (s *Store) DeleteEventsForOtherPaths(keepPaths []string, keepFolders ...str
 	defer tx.Rollback()
 	for _, p := range stale {
 		sessionID := sessionIDFromPath(p)
-		if sessionID != "" {
+		if sessionID != "" && !kept[sessionID] {
 			if _, err := tx.Exec(`DELETE FROM events WHERE session_id = ?`, sessionID); err != nil {
 				return fmt.Errorf("store: delete events for %s: %w", p, err)
 			}
@@ -1708,4 +1730,17 @@ func (s *Store) PurgePullCopies(projectDir string) (events, toolCalls, cursors i
 		return 0, 0, 0, err
 	}
 	return events, toolCalls, cursors, nil
+}
+
+// FirstTitle returns the first non-empty title of a session, "" when it has
+// none. The title is the user's cleaned first message, so it stays on this
+// computer.
+func (s *Store) FirstTitle(vendor, sessionID string) (string, error) {
+	var t string
+	err := s.readDB.QueryRow(`SELECT title FROM events WHERE vendor = ? AND session_id = ? AND title <> '' ORDER BY at LIMIT 1`,
+		vendor, sessionID).Scan(&t)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return t, err
 }

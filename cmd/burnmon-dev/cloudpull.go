@@ -5,10 +5,12 @@ package main
 import (
 	"context"
 	"log"
+	"sync"
 	"time"
 
 	"burnmon/internal/cloudpull"
 	"burnmon/internal/pricing"
+	"burnmon/internal/scan"
 	"burnmon/internal/snapshotwriter"
 )
 
@@ -19,6 +21,29 @@ const (
 	cloudPullReadyAfter    = 60 * time.Second
 	cloudPullReadyFallback = 5 * time.Minute
 )
+
+// cloudDelivered is the newest request the burnmon-cloud plugin delivered. A
+// var so tests can fix it without drop folders.
+var cloudDelivered = func() (time.Time, bool) { return scan.CloudLastMeasured(scan.CloudDropDirs()) }
+
+// The drop files are read in whole, so their newest time is kept for a minute.
+var (
+	cloudSeenMu   sync.Mutex
+	cloudSeenRead time.Time
+	cloudSeen     time.Time
+)
+
+// cloudLine is the one line of the Cowork (Cloud) block in the settings.
+func cloudLine(now time.Time, on bool) string {
+	cloudSeenMu.Lock()
+	if now.Sub(cloudSeenRead) >= time.Minute {
+		cloudSeen, _ = cloudDelivered() // zero when the plugin delivered nothing
+		cloudSeenRead = now
+	}
+	plugin := cloudSeen
+	cloudSeenMu.Unlock()
+	return cloudpull.Line(now, plugin, on, cloudpull.ReadStatus(cloudpull.StatePath()))
+}
 
 // firstRenderChan is the channel markFirstRender closes.
 func (a *app) firstRenderChan() chan struct{} {

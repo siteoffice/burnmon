@@ -16,25 +16,19 @@ func cssRule(t *testing.T, sel string) string {
 	return m[1]
 }
 
-// TestSessionsTableColumnsAllHaveAWidth pins D10 of the Mac test. The Sessions table has a fixed
-// layout, and the widths were written by column position when the Owner and Client columns
-// (hidden unless used) sat before Findings. The Findings column, the 11th, had no width, so it
-// shared the free width with "What it was" and both were cut. Every column must now have one,
-// "What it was" is the only one left to take the free width, and the table has no minimum width
-// that would force a horizontal scrollbar (UI standard rule 11).
-func TestSessionsTableColumnsAllHaveAWidth(t *testing.T) {
-	for n := 1; n <= 11; n++ {
-		sel := `#t_sessions th:nth-child(` + itoa(n) + `),#t_sessions td:nth-child(` + itoa(n) + `)`
-		rule := cssRule(t, sel)
-		if n == 2 {
-			if !strings.Contains(rule, "width:auto") {
-				t.Errorf("column 2 (What it was) must take the free width: %q", rule)
-			}
-			continue
-		}
-		if !regexp.MustCompile(`width:\d+px`).MatchString(rule) {
-			t.Errorf("column %d has no fixed width: %q", n, rule)
-		}
+// TestSessionsColumnsFollowTheirData: no column has a fixed width, "What it was" takes what is
+// left and keeps 200 px, and the table has no minimum width that would force a horizontal
+// scrollbar (UI standard rules 11 and 12). The drawn widths are measured in cmd\burnmon.
+func TestSessionsColumnsFollowTheirData(t *testing.T) {
+	if !strings.Contains(cssRule(t, "#t_sessions"), "table-layout:auto") {
+		t.Error("#t_sessions does not size its columns by their data")
+	}
+	title := cssRule(t, "#t_sessions th:nth-child(2),#t_sessions td:nth-child(2)")
+	if !strings.Contains(title, "width:100%") || !strings.Contains(title, "min-width:200px") {
+		t.Errorf("column 2 (What it was) must take the free width and keep 200 px: %q", title)
+	}
+	if regexp.MustCompile(`#t_sessions [^{}]*nth-child\([^{}]*\{[^}]*[;{]width:\d+px`).MatchString(tpl) {
+		t.Error("a Sessions column has a fixed width")
 	}
 	if strings.Contains(cssRule(t, "#t_sessions"), "min-width") {
 		t.Error("#t_sessions has a min-width: it forces a horizontal scrollbar in a narrow window (rule 11)")
@@ -79,55 +73,9 @@ func TestFilterRowFieldsShareOneHeight(t *testing.T) {
 	}
 }
 
-func itoa(n int) string {
-	if n < 10 {
-		return string(rune('0' + n))
-	}
-	return string(rune('0'+n/10)) + string(rune('0'+n%10))
-}
-
-// sessionsColumnWidths returns the fixed px width of every Sessions column but "What it was"
-// (column 2), keyed by its position.
-func sessionsColumnWidths(t *testing.T) map[int]int {
-	t.Helper()
-	w := map[int]int{}
-	for n := 1; n <= 11; n++ {
-		if n == 2 {
-			continue
-		}
-		sel := `#t_sessions th:nth-child(` + itoa(n) + `),#t_sessions td:nth-child(` + itoa(n) + `)`
-		m := regexp.MustCompile(`width:(\d+)px`).FindStringSubmatch(cssRule(t, sel))
-		if m == nil {
-			t.Fatalf("column %d has no px width", n)
-		}
-		v := 0
-		for _, c := range m[1] {
-			v = v*10 + int(c-'0')
-		}
-		w[n] = v
-	}
-	return w
-}
-
-// TestSessionsWhatItWasKeepsRoomAtANarrowWindow pins D10 of the Mac retest. In a 960 px window
-// the pane is 920 px (.wrap padding is 20 px a side), 905 px with the vertical scrollbar, and "What it was" must keep at least
-// 200 px of it with the usual columns (Owner and Client hidden). Owner and Client (columns 9
-// and 10) are hidden below 1100 px of window width so that, when both are in use, the pane
-// of a window at 1101 px still leaves "What it was" its 200 px.
+// TestSessionsWhatItWasKeepsRoomAtANarrowWindow pins D10 of the Mac retest: Owner and Client
+// are hidden below 1100 px of window width, so the title keeps its room there.
 func TestSessionsWhatItWasKeepsRoomAtANarrowWindow(t *testing.T) {
-	w := sessionsColumnWidths(t)
-	base := 0
-	for n, v := range w {
-		if n != 9 && n != 10 {
-			base += v
-		}
-	}
-	if free := 905 - base; free < 200 {
-		t.Errorf("at a 960 px window (905 px pane, 920 less a 15 px scrollbar) What it was keeps %d px, want 200 or more (fixed columns add up to %d)", free, base)
-	}
-	if free := (1101 - 40 - 15) - (base + w[9] + w[10]); free < 200 {
-		t.Errorf("with Owner and Client shown at a 1101 px window What it was keeps %d px, want 200 or more", free)
-	}
 	if !regexp.MustCompile(`@media\(max-width:1100px\)\{[^}]*#t_sessions \.col-owner[^}]*display:none`).MatchString(tpl) {
 		t.Error("Owner and Client are not hidden at 1100 px of window width and below")
 	}

@@ -145,6 +145,8 @@ main{flex:1; min-height:0; min-width:0; display:flex; flex-direction:column; pad
   font:700 12px/1 var(--mono); letter-spacing:.1em; padding:6px 10px; text-transform:uppercase;
 }
 .zonebody{flex:1; min-height:0; padding:4px; display:flex; flex-direction:column; gap:4px; overflow:hidden; position:relative}
+/* O and I: a Station taller than its section, or than the view, scrolls in the section (D28). */
+.zone.burn .zonebody.station-scroll{overflow-x:hidden; overflow-y:auto; scrollbar-width:thin; scrollbar-color:var(--sb) transparent}
 /* overflow:hidden is a blanket no-scroll patch section 3 backstop: any
    panel squeezed below its own content's natural size (a genuinely tiny
    window, after every droppable panel is already gone) clips silently
@@ -575,6 +577,9 @@ body.plain #mapOverlay{font-size:13.5px}
 #secSettings .setstation{display:flex; gap:14px; align-items:center}
 .setbtn{background:none; border:1px solid var(--bd); color:var(--blu); font:inherit; padding:3px 8px; cursor:pointer}
 .setbtn.primary{border-color:var(--amber); color:var(--amber)}
+#secLogins{list-style:none; margin:4px 0; padding:0}
+#secLogins li{display:flex; gap:8px; align-items:center; margin-top:4px}
+#secLogins span{flex:1; overflow-wrap:anywhere}
 /* One look for every gear input and select; color-scheme follows the theme so an open list is dark in the dark theme. */
 #secSettings .setin{background:var(--bg); color:inherit; border:1px solid var(--bd); font:inherit; color-scheme:dark}
 :root[data-theme="light"] #secSettings .setin{color-scheme:light}
@@ -670,6 +675,7 @@ tr.pct-more td{padding-top:1px; padding-bottom:1px; height:auto !important}
 </style>
 <style id="bm-uistyle">/*BM_UISTYLE*/</style>
 <style id="bm-skin"></style>
+<!--BM_GLASS_CSS-->
 <script>/*BM_STATEWORDS*/
 function stateWord(s){ return (typeof BM_STATE_WORDS === 'object' && BM_STATE_WORDS[s]) || s; }
 function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase() + w.slice(1); }
@@ -822,6 +828,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     <button type="button" role="tab" id="gtab_history" data-gear-tab="history" aria-selected="false" aria-controls="gpanel_history">History<i class="gdot"></i></button>
   </div>
   <div class="gearpanel on" role="tabpanel" id="gpanel_layout" data-gear-panel="layout">
+  <!--look-row--><div class="setrow" id="secLook">Look <button type="button" class="setbtn" data-look="glass" aria-pressed="false">Glass</button> <button type="button" class="setbtn" data-look="classic" aria-pressed="false">Classic</button><div class="sechint">Works at once. Percent sizes and Overall scrollbar are used by Classic only.</div></div><!--/look-row-->
   <div id="secSizes">
     <div class="sechint">Saved in burnmon-dev-view.json, next to burnmon.json.</div>
     <div class="sechint">Tick what each mode shows. A section is a percent of the window height, a pane a percent of its section. An empty box shares what is left. Nothing is saved until you press Save layout.</div>
@@ -848,6 +855,14 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     <div class="sechint">Starts your Claude Code CLI to copy your cloud sessions to this computer.</div>
     <div class="sechint">Needs Claude Code installed and signed in to the same account.</div>
     <div class="sechint">Reads cloud sessions you start in the Claude app on this computer. Sessions started from your phone, the browser or another computer are not read, and neither is subagent usage inside a cloud session.</div>
+  </div>
+  <div class="setrow setlogins">Further Claude logins
+    <div class="sechint">The config folder of another Claude login, read like .claude. Saved at once. The history follows at the next read, the live chart and the sessions list after a restart.</div>
+    <div class="sechint">Questions from Claude's agent view are read for your main login only.</div>
+    <ul id="secLogins"></ul>
+    <input type="text" id="secLoginDir" class="setin" data-gear-act="login" placeholder="Full path of the folder" aria-label="Folder of a further Claude login">
+    <button type="button" class="setbtn" id="secLoginAdd" data-gear-act="login">Add</button>
+    <div class="sechint" id="secLoginNote" role="status"></div>
   </div>
   <div class="setrow setstation">Station starts as
     <label><input type="radio" name="secStationStart" value="space"> space</label>
@@ -968,6 +983,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
   </div>
 </div>
 <!--BM_STATION-->
+<!--BM_GLASS-->
 <script>
 (function(){
   // HARNESS_HUE (no-scroll patch section 2) is the one fixed categorical
@@ -1018,7 +1034,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
   Object.keys(HARNESS_HUE).forEach(function(k){ LIGHT_OF_HUE[HARNESS_HUE[k]] = HARNESS_HUE_LIGHT[k]; });
   function isLightTheme(){ return document.documentElement.getAttribute('data-theme') === 'light'; }
   function themed(hex){ return isLightTheme() ? (LIGHT_OF_HUE[hex] || hex) : hex; }
-  function agentColor(agent){ return themed(AGENT_COLOR[agent] || HARNESS_HUE.other); }
+  function agentColor(agent){ if(isGlass()) return glassInk(); return themed(AGENT_COLOR[agent] || HARNESS_HUE.other); }
 
   // hexToHSL/hslToHex (WS2 follow-up, 2026-09-28): shared hex<->HSL math,
   // used by sessionColor below to hold a vendor's own hue and saturation
@@ -1095,7 +1111,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     'burnmon-dev-webview2': HARNESS_HUE.burnmonDev,
     'node': HARNESS_HUE.other
   };
-  function harnessColor(h){ return themed(HARNESS_COLOR[h] || HARNESS_HUE.other); }
+  function harnessColor(h){ if(isGlass()) return glMeasure('--c1');return themed(HARNESS_COLOR[h] || HARNESS_HUE.other); }
 
   // sessionColor (WS2 follow-up, 2026-09-28, supersedes the 2026-09-24
   // "distinct colours per session" decision): a session's colour is now its
@@ -1210,6 +1226,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
   // (same vendor hue and shade slot, darkened) in the light one. The Station
   // keeps its own scene colours and is fed sessionColorDark.
   function sessionColor(sid, agent){
+    if(isGlass()) return glMeasure('--c5');
     var dark = sessionColorDark(sid, agent);
     if(!isLightTheme()) return dark;
     var info = sessionShadeInfo[sid];
@@ -1601,6 +1618,8 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     // label that collides with another one in this same legend, so the
     // dot colour is not the only thing telling them apart.
     var labels = sids.map(function(sid){
+      var name = typeof glSessionName === 'function' ? glSessionName(sid) : '';
+      if(name) return esc(name.length > 32 ? name.slice(0, 31) + '\u2026' : name);
       return esc(agentBySession[sid] || 'other') + ' ' + esc(shortSessionLabel(projectBySession[sid], sid));
     });
     var labelCounts = {};
@@ -2078,7 +2097,9 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
   function feedStation(){
     if(station && station.isMounted() && lastBurnSnap && snapHasStages(lastBurnSnap)) {
       var file = bdevFakeMode ? window.__bdevStationFile || null : secReading.status === 'ok' ? secReading.snapshot : null, w = agentWords(file);
-      station.update(BMStation.fromSnapshot(lastBurnSnap, sessionColorDark, file, w.subs ? w.open + ', ' + w.subs : secReading.status === 'ok' ? w.tip : secNoSnap()));
+      var model = BMStation.fromSnapshot(lastBurnSnap, sessionColorDark, file, w.subs ? w.open + ', ' + w.subs : secReading.status === 'ok' ? w.tip : secNoSnap()), r = burnRate(lastBurnSnap);
+      model.rate = r.minutes > 0 ? r.tokens / r.minutes : 0;
+      station.update(model);
     }
   }
   // The card from a Station click sits next to the click and always inside
@@ -2137,6 +2158,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
   function stationPeek(on){
     if(!stationPanel) return;
     if(on){
+      stationUnclip();
       stationPanel.hidden.forEach(function(el){ el.style.display = ''; });
       stationPanel.box.style.display = 'none';
     } else stationSettle();
@@ -2148,7 +2170,31 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     kids.forEach(function(el){ el.style.display = 'none'; });
     stationPanel.hidden = kids;
     stationPanel.box.style.display = '';
-    stationPanel.box.style.flex = S > 0 ? '0 0 ' + Math.round(S) + 'px' : '1';
+    stationPanel.box.style.flex = S > 0 ? '0 0 ' + Math.floor(S) + 'px' : '1';
+    stationClip();
+  }
+  // The section body is no taller than the view and scrolls what does not fit.
+  // The zone keeps its height, so nothing around it moves. A Station that fits
+  // gets no scrollbar. The wheel stays the Station's zoom, so the body takes
+  // focus for the keys.
+  function stationClip(){
+    var zb = stationPanel.box.parentNode, zone = zb.parentNode, ps = document.getElementById('pageScroll');
+    var z = zone.getBoundingClientRect(), b = zb.getBoundingClientRect(), around = z.height - b.height;
+    stationPanel.zoneMin = zone.style.minHeight;
+    zone.style.minHeight = z.height + 'px';
+    zb.classList.add('station-scroll');
+    if(ps) zb.style.maxHeight = Math.max(0, Math.floor(ps.clientHeight - around)) + 'px';
+    zb.tabIndex = 0;
+    zb.scrollTop = stationPanel.top || 0;
+  }
+  function stationUnclip(){
+    var zb = stationPanel.box.parentNode;
+    if(!zb.classList.contains('station-scroll')) return;
+    stationPanel.top = zb.scrollTop;
+    zb.parentNode.style.minHeight = stationPanel.zoneMin;
+    zb.classList.remove('station-scroll');
+    zb.style.maxHeight = '';
+    zb.removeAttribute('tabindex');
   }
   function mountStation(){
     if(station.isMounted()) return;
@@ -2156,20 +2202,24 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
       var ov = document.getElementById('stationOverlay');
       ov.classList.add('on');
       station.mount(ov, 'full');
+    } else if(typeof glOn === 'function' && glOn()){
+      // Glass: the flat or iso Station sits inside the scene.
+      station.mount(document.querySelector('#glass .gl-stationhost'), 'panel', stationMode === 'iso' ? 'iso' : 'top');
     } else {
       // B7.1: O swaps the parts, not the zone. The visible parts of the burn
       // zonebody (chart, vendor strip, activity row, turn ticker) are hidden
       // and the box takes exactly the span they occupied, measured right
       // before the swap, so nothing around it moves. The zone label stays.
       var host = document.querySelector('.zone.burn .zonebody');
-      var kids = Array.prototype.slice.call(host.children);
+      var kids = Array.prototype.slice.call(host.children), before = host.scrollTop;
       var S = stationSpan(kids);
       kids.forEach(function(el){ el.style.display = 'none'; });
       var box = document.createElement('div');
       box.id = 'stationPanel';
-      box.style.cssText = S > 0 ? 'flex:0 0 ' + Math.round(S) + 'px;min-height:0' : 'flex:1;min-height:0';
+      box.style.cssText = S > 0 ? 'flex:0 0 ' + Math.floor(S) + 'px;min-height:0' : 'flex:1;min-height:0';
       host.appendChild(box);
-      stationPanel = {box: box, hidden: kids};
+      stationPanel = {box: box, hidden: kids, before: before};
+      stationClip();
       station.mount(box, 'panel', stationMode === 'iso' ? 'iso' : 'top');
     }
     feedStation();
@@ -2179,7 +2229,9 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     station.unmount();
     document.getElementById('stationOverlay').classList.remove('on');
     if(stationPanel){
-      stationPanel.box.parentNode.removeChild(stationPanel.box);
+      var zb = stationPanel.box.parentNode, before = stationPanel.before;
+      stationUnclip();
+      zb.removeChild(stationPanel.box);
       stationPanel.hidden.forEach(function(el){ el.style.display = ''; });
       stationPanel = null;
       // The parts were hidden, so the heatmaps may have drawn at width 0:
@@ -2187,6 +2239,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
       applyPanelFit();
       renderHeatmap(lastHeatmapPayload);
       renderHarnessHeatmap(lastProcessGroupsHistory);
+      zb.scrollTop = before;
     }
   }
   function closeStation(){
@@ -2273,7 +2326,9 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     if(line){ line.textContent = st.line; line.title = st.line; }
     gearSync(document.getElementById('secSkinFollow'), st.follow ? '1' : '0');
     skinOn = !!st.applied;
-    var light = st.applied ? !!st.light : !!st.own_light;
+    var light = st.applied ? !!st.light : (st.own_system ? matchMedia('(prefers-color-scheme: light)').matches : !!st.own_light);
+    // In the Glass look, look.json decides light or dark.
+    if(glOn() && GL.look) light = glLookLight();
     if(el.textContent === css && isLightTheme() === light) return;
     el.textContent = css;
     applyTheme(light, false);
@@ -2448,30 +2503,30 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     el.title = ok ? w.tip : secNoSnap();
   }
 
-  function renderHeaderBurn(snap){
+  // burnRate is the one rate of the last 5 minutes, per minute, for both looks.
+  function burnRate(snap){
     var chart = snap.chart || [];
     var bucketSeconds = snap.bucket_seconds || 60;
     var recent = recentBuckets(chart, 300, bucketSeconds);
     var minutes = recent.length * bucketSeconds / 60;
-
-    var rateEl = document.getElementById('hdrBurnRate');
-    if(rateEl){
-      var cost = recent.reduce(function(sum, b){ return sum + (b.cost || 0); }, 0);
-      rateEl.textContent = fmtCost(minutes > 0 ? cost / minutes : 0);
-    }
-
-    var tokMinEl = document.getElementById('hdrTokMin');
-    if(tokMinEl){
-      var tokens = 0;
-      recent.forEach(function(bucket){
-        var bySession = bucket.by_session || {};
-        Object.keys(bySession).forEach(function(sid){
-          var c = bySession[sid];
-          tokens += (c.fresh || 0) + (c.cache_write || 0) + (c.cache_read || 0) + (c.output || 0);
-        });
+    var cost = recent.reduce(function(sum, b){ return sum + (b.cost || 0); }, 0);
+    var tokens = 0;
+    recent.forEach(function(bucket){
+      var bySession = bucket.by_session || {};
+      Object.keys(bySession).forEach(function(sid){
+        var c = bySession[sid];
+        tokens += (c.fresh || 0) + (c.cache_write || 0) + (c.cache_read || 0) + (c.output || 0);
       });
-      tokMinEl.textContent = fmtTokens(minutes > 0 ? tokens / minutes : 0);
-    }
+    });
+    return { cost: cost, tokens: tokens, minutes: minutes };
+  }
+
+  function renderHeaderBurn(snap){
+    var rate = burnRate(snap), cost = rate.cost, minutes = rate.minutes;
+    var rateEl = document.getElementById('hdrBurnRate');
+    if(rateEl) rateEl.textContent = fmtCost(minutes > 0 ? cost / minutes : 0);
+    var tokMinEl = document.getElementById('hdrTokMin');
+    if(tokMinEl) tokMinEl.textContent = fmtTokens(minutes > 0 ? rate.tokens / minutes : 0);
   }
 
   // renderBurnPanels (section 5): the burn zone's per-tick render, fed
@@ -2525,7 +2580,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     if(grid){
       var html = '';
       (sm.Cores || []).forEach(function(v, i){
-        var color = v < 45 ? 'var(--grn)' : v < 75 ? 'var(--yel)' : 'var(--red)';
+        var color = isGlass() || v < 45 ? 'var(--grn)' : v < 75 ? 'var(--yel)' : 'var(--red)';
         html += '<div class="coreitem"><span class="corelabel-l">C' + i + '</span>' +
           '<div class="corebar"><i style="width:' + Math.min(100, v).toFixed(0) + '%;background:' + color + '"></i></div>' +
           '<span class="corelabel-r">' + Math.round(v) + '%</span></div>';
@@ -2557,9 +2612,12 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     { key: 'NetDownBps', key2: 'NetUpBps', label: 'net', tok: '--mag', ownPeak: true, fmt: fmtBytes },
     { key: 'GPUPct', label: 'gpu', tok: '--red', fmt: function(v){ return Math.round(v) + '%'; } }
   ];
+  // In the new look red and amber mean a state, so there the lines differ by
+  // shade and dash instead of by colour.
+  var HIST_GLASS = { cpu: ['--txt', 'solid'], ram: ['--blu', 'solid'], disk: ['--txt', 'dashed'], net: ['--blu', 'dashed'], gpu: ['--txt', 'dotted'] };
   function seriesValue(s, def){
     var v = def.key2 != null ? (s[def.key] || 0) + (s[def.key2] || 0) : s[def.key];
-    return v == null || v < 0 ? 0 : v;
+    return v == null || v < 0 ? null : v; // null: not measured, never drawn as 0
   }
   // HIST_WINDOW_MS mirrors internal\live\live.go's own ChartWindow (30 min),
   // the burn chart's own window - both charts share one timeline. A gap
@@ -2632,12 +2690,14 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     var legendHtml = '';
     HIST_SERIES.forEach(function(def, defIdx){
       var vals = samples.map(function(s){ return seriesValue(s, def); });
-      var peak = def.ownPeak ? Math.max.apply(null, vals.concat([1])) : 100;
+      var peak = def.ownPeak ? Math.max.apply(null, vals.concat([1])) : 100; // null counts as 0 here
+      var look = isGlass() ? HIST_GLASS[def.label] : null;
       ctx.beginPath();
       var prevT = null;
       var segs = defIdx === 0 ? [] : null;
       var curSeg = null;
       samples.forEach(function(s, i){
+        if(vals[i] === null){ prevT = null; return; }
         var x = xFor(s.t);
         var y = h - Math.min(1, vals[i] / peak) * h;
         var isBreak = prevT === null || (s.t - prevT) > HIST_GAP_MS;
@@ -2649,11 +2709,13 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
         prevT = s.t;
       });
       if(segs) debugSegments = segs;
-      ctx.strokeStyle = tokenColor(def.tok);
+      ctx.strokeStyle = look ? getComputedStyle(document.documentElement).getPropertyValue(look[0]).trim() : tokenColor(def.tok);
       ctx.lineWidth = 1.4;
+      ctx.setLineDash(look ? { solid: [], dashed: [7, 4], dotted: [2, 3] }[look[1]] : []);
       ctx.stroke();
       var current = vals[vals.length - 1];
-      legendHtml += '<span><span class="dot" style="background:var(' + def.tok + ')"></span>' + def.label + ' <b>' + def.fmt(current) + '</b></span>';
+      var mark = look ? 'width:18px;height:0;border-radius:0;border-top:2px ' + look[1] + ' var(' + look[0] + ')' : 'background:var(' + def.tok + ')';
+      legendHtml += '<span><span class="dot" style="' + mark + '"></span>' + def.label + ' <b>' + (current === null ? 'not measured' : def.fmt(current)) + '</b></span>';
     });
     legendHtml += '<span class="note">disk and net scaled to own peak</span>';
     legend.innerHTML = legendHtml;
@@ -2703,7 +2765,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     var html = '';
     disks.forEach(function(d){
       html += '<div class="line">' + esc(d.Mount) + ' <b>' + Math.round(d.UsedPercent) + '%</b></div>' +
-        '<div class="sysbar"><i style="width:' + Math.min(100, d.UsedPercent).toFixed(0) + '%;background:var(--yel)"></i></div>' +
+        '<div class="sysbar"><i style="width:' + Math.min(100, d.UsedPercent).toFixed(0) + '%;background:var(' + (isGlass() ? '--grn' : '--yel') + ')"></i></div>' +
         '<div class="line dim">' + d.FreeGB.toFixed(0) + 'G free &middot; R ' + fmtBytes(d.ReadBps) + ', W ' + fmtBytes(d.WriteBps) + '</div>';
     });
     el.innerHTML = html;
@@ -3313,6 +3375,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     renderHarnessHeatmap(lastProcessGroupsHistory, snap.now, (snap.burn && snap.burn.turns) || []); paintMark('harnessHeatmap');
     renderTodoPanel(snap.todo, snap.todo_tasks); paintMark('todo');
     applyPanelFit();
+    glassTick(snap);
     paintMark('tickEnd');
   }
 
@@ -3387,7 +3450,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     var mySeq = ++tickSeq;
     var startedAt = performance.now();
     tickInFlightSince = startedAt;
-    return window.bdevSnapshotNow({ sys_since: ringNewestMs(sysRing), groups_since: ringNewestMs(groupsRing), stages: !!stationMode && !document.hidden }).then(function(snap){
+    return window.bdevSnapshotNow({ sys_since: ringNewestMs(sysRing), groups_since: ringNewestMs(groupsRing), stages: !!stationMode && !document.hidden, glass: isGlass(), titles_for: glassTitlesFor() }).then(function(snap){
       if(mySeq === tickSeq) tickInFlight = false;
       if(mySeq === abandonedSeq) abandonedSeq = 0;
       perfWin.rts.push(performance.now() - startedAt);
@@ -3396,7 +3459,9 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
       // Merged even when the paint below is skipped: the rings, and so the
       // next cursor, always hold everything received.
       absorbHistory(snap);
-      if(snap.refresh_ms && snap.refresh_ms !== tickRefreshMs) scheduleTick(snap.refresh_ms);
+      // Glass ticks every 2 s at the fastest, as the other apps do.
+      var beat = isGlass() ? Math.max(2000, snap.refresh_ms || 0) : snap.refresh_ms;
+      if(beat && beat !== tickRefreshMs) scheduleTick(beat);
       if(!firstTickDone){
         firstTickDone = true;
         if(window.bdevMarkFirstRender) window.bdevMarkFirstRender();
@@ -4056,6 +4121,8 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     return Math.ceil(m.chrome + Math.max(0, need));
   }
   function applyPanelFit(){
+    // Glass lays the old panels out itself: undo the sizes of Classic and stop.
+    if(isGlass()){ if(pctWholeObs) pctWholeObs.disconnect(); pctWholeReset(); pctFoldReset(); pctUndo(); return; }
     var sp = stationPanel; if(sp) stationPeek(true);
     // A pass changes list and page heights; each goes back where the user scrolled it.
     var tops = secListTops();
@@ -4337,7 +4404,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     sec = Math.max(0, Math.round(sec || 0));
     if(sec < 60) return sec + ' s';
     if(sec < 3600) return Math.floor(sec / 60) + ' min';
-    if(sec < 86400) return Math.floor(sec / 3600) + ' h';
+    if(sec < 172800) return Math.floor(sec / 3600) + ' h';
     return Math.floor(sec / 86400) + ' d';
   }
   function secDurExact(sec){
@@ -4482,7 +4549,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
       'target ' + p.label + ', press Confirm again within 5 s';
   }
   function ctlFill(){
-    Array.prototype.forEach.call(document.querySelectorAll('#secPanels [data-ctlfill]'), function(el){
+    Array.prototype.forEach.call(document.querySelectorAll('#secPanels [data-ctlfill], #glass [data-ctlfill]'), function(el){
       var key = el.getAttribute('data-ctlid') || (el.parentNode && el.parentNode.getAttribute('data-ctlid')), f = el.getAttribute('data-ctlfill');
       var p = ctlPending[key], r = ctlResult[key];
       if(f === 'cmd' && p) el.textContent = p.command;
@@ -4665,7 +4732,11 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     if(secAgentViewLine) html = '<div class="dim secagentview">' + esc(secAgentViewLine) + '</div>' + html;
     html = secSourceFaults(snap) + html;
     if(!ctlState.foreman) html = '<div class="dim secforeman">' + esc('Foreman gates are not read: set "foreman_root" in burnmon.json to your Foreman folder.') + '</div>' + html;
-    if(!w.length) html += '<div>' + esc(secState.plain ? 'Nothing is waiting for you.' : 'Nothing waits on you.') + '</div>';
+    // Glass counts the waiting list too, so it never says "nothing" over a
+    // list it did not read or over decisions that stand in it.
+    var wl = document.documentElement.classList.contains('look-glass') ? secState.waiting : null;
+    var none = wl && wl.note ? wl.note : wl && wl.decisions ? wl.decisions + ' decisions wait in your waiting list.' : secState.plain ? 'Nothing is waiting for you.' : 'Nothing waits on you.';
+    if(!w.length) html += '<div>' + esc(none) + '</div>';
     var rows = '';
     SEC_TIERS.forEach(function(t){
       var part = '', n = 0, head = t[secState.plain ? 2 : 1], co = 0;
@@ -4937,6 +5008,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     secApplyParts();
     secFit();
     secListRestore(tops);
+    glassRender();
   }
   // The render keeps the Waits list where it was, so the header the user just
   // used can sit outside the list's visible part; it is scrolled into view
@@ -5001,7 +5073,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     secDrawNotes(notes);
     secState = { plain:!!p.plain_mode, scrollbar:p.overall_scrollbar !== false, parts:p.parts || {}, standard:p.parts_standard || {},
       plainSet:p.parts_plain || {}, groups:p.groups || [], stationTheme:p.station_theme === 'site' ? 'site' : 'space',
-      toast:p.toast_enabled !== false, cloudPull:!!p.cloud_pull, lamp:p.lamp || { enabled:false, position:'top-center', language:'en', lines:true, foreman_items:true, ticker_rows:1, size:150, monitor:'' }, sectionsPct:p.sections_pct || pctDefaults(PCT_DEFAULT_SECTIONS), panesPct:p.panes_pct || pctDefaults(PCT_DEFAULT_PANES), defaults:p.defaults || null, notes:notes.length };
+      toast:p.toast_enabled !== false, cloudPull:!!p.cloud_pull, cloudLine:p.cloud_line || '', waiting:p.waiting || null, lamp:p.lamp || { enabled:false, position:'top-center', language:'en', lines:true, foreman_items:true, ticker_rows:1, size:150, monitor:'' }, sectionsPct:p.sections_pct || pctDefaults(PCT_DEFAULT_SECTIONS), panesPct:p.panes_pct || pctDefaults(PCT_DEFAULT_PANES), defaults:p.defaults || null, notes:notes.length };
     if(p.panes && p.panes.length) PCT_PANES = p.panes;
     secReading = p.reading || { status:'missing', age_seconds:0 };
     secLine = p.snapshot_line || null;
@@ -5046,7 +5118,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
       var r = secGearEl.getBoundingClientRect();
       secSettingsEl.style.top = Math.round(r.bottom + 6) + 'px';
     }
-    if(open){ histLoadInfo(); gearSelectTab(gearTab); gearCheckEl().hidden = true; }
+    if(open){ histLoadInfo(); loginCall('list', ''); gearSelectTab(gearTab); gearCheckEl().hidden = true; glGearSync(); }
     secSettingsEl.classList.toggle('open', open);
     secGearEl.classList.toggle('on', open);
     secGearEl.setAttribute('aria-expanded', open ? 'true' : 'false');
@@ -5064,8 +5136,8 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
   // control that nobody changed and leaves one that was changed. Save writes the changes of
   // its tab, Discard puts every control of the tab back. The History tab stores nothing: it has
   // no Save, and its acts and fields carry data-gear-act, so none of them is a change.
-  var GEAR_TABS = ['layout', 'controls', 'lamp', 'history'];
-  var GEAR_TAB_NAME = { layout:'Layout', controls:'Controls', lamp:'Lamp', history:'History' };
+  var GEAR_TABS = ['layout', 'controls', 'lamp', 'history', 'tabs'];
+  var GEAR_TAB_NAME = { layout:'Layout', controls:'Controls', lamp:'Lamp', history:'History', tabs:'Tabs' };
   var gearTab = 'layout', gearFlash = {}, gearFlashTimer = {}, gearBusy = {}, gearFail = {}, gearCloseTab = '';
   try{ var gearT0 = window.localStorage.getItem('bdev_gear_tab'); if(GEAR_TABS.indexOf(gearT0) >= 0) gearTab = gearT0; }catch(e0){}
   function gearVal(el){ return (el.type === 'checkbox' || el.type === 'radio') ? (el.checked ? '1' : '0') : String(el.value); }
@@ -5181,6 +5253,28 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     gearRender(tab);
   }
   // A binding takes exactly the arguments it was bound with, so no undefined one is passed along.
+  // Further Claude logins. Add and Remove save at once, apart from Save controls.
+  function loginCall(op, dir){
+    var f = window.bdevClaudeLogin, ul = document.getElementById('secLogins'), note = document.getElementById('secLoginNote');
+    if(typeof f !== 'function' || !ul) return;
+    note.textContent = '';
+    Promise.resolve(f(op, dir)).then(function(list){
+      if(op === 'add') document.getElementById('secLoginDir').value = '';
+      ul.textContent = '';
+      (list || []).forEach(function(l){
+        var li = document.createElement('li'), name = document.createElement('span'), off = document.createElement('button');
+        name.textContent = l.path + (l.found ? '' : ' (' + l.note + ')');
+        off.type = 'button';
+        off.className = 'setbtn';
+        off.textContent = 'Remove';
+        off.addEventListener('click', function(){ loginCall('remove', l.path); });
+        li.appendChild(name);
+        li.appendChild(off);
+        ul.appendChild(li);
+      });
+    }).catch(function(e){ note.textContent = String(e && e.message || e); });
+  }
+  document.getElementById('secLoginAdd').addEventListener('click', function(){ loginCall('add', document.getElementById('secLoginDir').value); });
   function gearCall(name){
     var f = window[name];
     return typeof f === 'function' ? Promise.resolve(f.apply(window, Array.prototype.slice.call(arguments, 1))) : Promise.resolve();
@@ -5211,10 +5305,14 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     secRender();
   }
   var GEAR_SAVE = {
+    tabs: function(){ return glSaveTabs(); },
     layout: function(){
+      // The percent sizes are written when one of them changed; the look of Glass has its own file.
+      var sizes = gearChanges('layout').some(function(el){ return el.closest('#secSizes'); });
+      if(!sizes) return glSaveLook();
       var c = gearCollectLayout();
       if(c.why) return Promise.reject(new Error(c.why));
-      return gearCall('bdevSetSections', { layout: { parts: c.parts, pct: c.pct } });
+      return gearCall('bdevSetSections', { layout: { parts: c.parts, pct: c.pct } }).then(glSaveLook);
     },
     controls: function(){
       var chain = Promise.resolve();
@@ -5275,6 +5373,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     if(!btn || gearIsOff(btn)) return;
     gearControls(tab).forEach(function(el){ if(el.__gs !== undefined) gearSetVal(el, el.__gs); });
     if(tab === 'layout') pctSyncSectionTicks();
+    if(tab === 'tabs') glTabList();
     if(tab === 'lamp'){ gearLampLabels(); gearCall('bdevPreviewLamp', {}).catch(function(e5){ console.log('bdevPreviewLamp:', e5); }); }
     gearFail[tab] = '';
     gearFlash[tab] = false;
@@ -5663,7 +5762,11 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     if(L && L.counts){
       var c = L.counts;
       count = c.sessions + (c.sessions === 1 ? ' session, ' : ' sessions, ') + c.subagents + (plain ? (c.subagents === 1 ? ' helper' : ' helpers') : (c.subagents === 1 ? ' subagent' : ' subagents'));
-      count += ', ' + (c.waiting || 0) + (plain ? ' waiting for you, ' : ' waiting on you, ') + (c.your_turn || 0) + ' your turn';
+      // In Glass the red number counts decisions and the map counts sessions,
+      // so the map says which of the two it counts.
+      var one = c.waiting === 1, all = glOn() && secState.waiting ? secState.waiting.decisions : null;
+      count += ', ' + (c.waiting || 0) + (glOn() ? (one ? ' session' : ' sessions') : '') + (plain ? ' waiting for you' : (one ? ' needs you' : ' need you')) +
+        (all !== null && all !== (c.waiting || 0) ? ' (' + all + (all === 1 ? ' decision' : ' decisions') + ' in all)' : '') + ', ' + (c.your_turn || 0) + ' your turn';
     }
     document.getElementById('mapSrc').textContent = src;
     document.getElementById('mapCount').textContent = count;
@@ -5679,8 +5782,15 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     }
     var boxes = L.boxes || [], sel = null;
     boxes.forEach(function(b){ if(b.id === mapSel) sel = b; });
+    if(typeof glOn === 'function' && glOn()) glMapNames(L);
     // The side panel changes the scroll area's width, so it is drawn first.
     mapRenderPanel(sel, L);
+    // Glass draws the same layout its own way (glass.js).
+    if(typeof glOn === 'function' && glOn()){
+      glMapDraw(stage, L);
+      document.getElementById('mapIdleBar').innerHTML = mapIdleHTML(L);
+      return;
+    }
     var scrollEl = document.getElementById('mapScroll');
     // The idle table widens the panel and narrows this area, so the map reflows
     // tight and then scales to the width left: every box stays fully visible and
@@ -5835,6 +5945,34 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     };
   }
 
+  // The two control calls work the same way: a decision or a Stop can take
+  // seconds, so the Start bindings return at once. bdevControlPreview and
+  // bdevControlRun keep their promise shape.
+  var CTL_PENDING = {}, ctlCallSeq = 0;
+  window.__bdevControlResolve = function(key, r){
+    var p = CTL_PENDING[key];
+    if(!p) return;
+    delete CTL_PENDING[key];
+    if(r && r.error) p.reject(r.error); else p.resolve(r.value);
+  };
+  function ctlCall(start, arg){
+    return new Promise(function(resolve, reject){
+      var key = String(++ctlCallSeq);
+      CTL_PENDING[key] = { resolve: resolve, reject: reject };
+      start(key, arg).catch(function(e){ delete CTL_PENDING[key]; reject(e); });
+    });
+  }
+  if(typeof window.bdevControlPreviewStart === 'function'){
+    window.bdevControlPreview = function(req){
+      return ctlCall(function(k, a){ return window.bdevControlPreviewStart(k, a); }, req);
+    };
+  }
+  if(typeof window.bdevControlRunStart === 'function'){
+    window.bdevControlRun = function(token){
+      return ctlCall(function(k, a){ return window.bdevControlRunStart(k, a); }, token);
+    };
+  }
+
   function mapFetch(){
     var token = ++mapToken;
     if(typeof window.bdevAgentMap !== 'function'){
@@ -5882,7 +6020,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     if(b) mapChoose(b.getAttribute('data-src'));
   });
   document.getElementById('mapStage').addEventListener('click', function(e){
-    var b = e.target.closest ? e.target.closest('.mapbox') : null;
+    var b = e.target.closest ? e.target.closest('.mapbox, .gl-node') : null;
     if(!b){ if(mapSel){ mapSel = ''; mapRender(); } return; }
     var id = b.getAttribute('data-box');
     if(id.indexOf('fold:') === 0){
@@ -5957,6 +6095,17 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
   setInterval(secPoll, 5000);
   setInterval(secStampPoll, 1000);
   setupExportButton();
+  // The page without the new look: glass.js replaces these nine when it is put in below.
+  function isGlass(){ return false; }
+  function glassInk(){ return ''; }
+  function glassTick(){}
+  function glassRender(){}
+  function glassTitlesFor(){ return []; }
+  function glGearSync(){}
+  function glTabList(){}
+  function glSaveLook(){ return Promise.resolve(); }
+  function glSaveTabs(){ return Promise.resolve(); }
+/*BM_GLASS_JS*/
 })();
 </script>
 </body>

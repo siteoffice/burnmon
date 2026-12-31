@@ -39,3 +39,6 @@ herdr-app/mods/*/stamp.json
 tools/uicheck/uicheck
 # Python writes these next to the art scripts
 __pycache__/
+
+# Rendered page of the working files, made on the laptop (2026-12-30)
+_board/

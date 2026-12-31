@@ -19,14 +19,13 @@ import (
 	"sync"
 	"time"
 
-	"burnmon/internal/adapter/codex"
 	"burnmon/internal/fatalbox"
 	"burnmon/internal/forecast"
 	"burnmon/internal/history"
 	"burnmon/internal/historyadmin"
 	"burnmon/internal/live"
+	"burnmon/internal/look"
 	"burnmon/internal/pricing"
-	"burnmon/internal/scan"
 	"burnmon/internal/store"
 	"burnmon/internal/vendorstrip"
 	"burnmon/internal/winbind"
@@ -44,7 +43,7 @@ func init() {
 }
 
 func main() {
-	interval := flag.Duration("interval", 15*time.Minute, "how often to re-read transcripts while the window is open")
+	interval := flag.Duration("interval", defaultInterval, "how often to re-read transcripts while the window is open")
 	wslInterval := flag.Duration("wsl-interval", 4*time.Hour, "how often to re-read WSL transcripts while the window is open (native transcripts stay on -interval)")
 	monthsN := flag.Int("months", 2, "how many months to include, counting the current one")
 	seat := flag.String("seat", "Standard", "your own seat tier (Standard or Premium)")
@@ -213,8 +212,7 @@ func main() {
 	// v0.1.1) still holds: the live watcher is registered before Collect is
 	// called below, in the same order as before, just one goroutine later.
 	go func() {
-		nativeClaudeRoots := scan.DefaultSourcesWithOptions(false)
-		nativeCodexRoots := codex.NativeSources()
+		nativeClaudeRoots, nativeCodexRoots := a.nativeRoots()
 		a.cache.SeedNativeRoots(nativeClaudeRoots, nativeCodexRoots)
 		a.startLiveWatch(nativeClaudeRoots, nativeCodexRoots)
 		startProfiling(dataDir, func() int {
@@ -252,12 +250,12 @@ func main() {
 			} else {
 				w.Dispatch(func() { w.Eval(staleDashboardFailureJS(msg)) })
 			}
-		}, firstCollectionRetry, time.Sleep)
+		}, firstCollectionRetry, time.Sleep, a.cfg.ClaudeConfigDirs...)
 		// The backfill above has now resolved the WSL roots (if any); add
 		// them to the watcher already running on native roots.
 		a.extendLiveWatchWSL(nativeClaudeRoots, nativeCodexRoots)
 		if hadDashboard {
-			w.Dispatch(func() { w.Eval("window.ccReloadTimed ? ccReloadTimed() : location.reload()") })
+			w.Dispatch(func() { w.Eval(updatePageJS) })
 			return
 		}
 		fileURL := toFileURL(a.htmlPath)
@@ -288,20 +286,21 @@ func main() {
 	startUICheckServer(w)
 
 	go func() {
-		ticker := time.NewTicker(*interval)
-		defer ticker.Stop()
-		for range ticker.C {
-			// The 15-minute (or whatever -interval is) tier never touches
+		timer := time.NewTimer(*interval)
+		defer timer.Stop()
+		for range timer.C {
+			// The -interval tier never touches
 			// WSL: RefreshSlow false, so Collect reuses the last full
 			// pass's slow-tier file list instead of walking it again.
-			if _, err := a.rebuild(false, progressReporter(w)); err != nil {
+			start := time.Now()
+			_, err := a.rebuild(false, progressReporter(w))
+			timer.Reset(pauseBeforeNextRead(*interval, time.Since(start)))
+			if err != nil {
 				log.Println("scheduled collection failed:", err)
 				continue
 			}
-			// Reload the page so the new snapshot shows without a click.
-			// ccReload (app chrome) stashes the active tab first so the
-			// reload lands back on the same tab, not on Overview.
-			w.Dispatch(func() { w.Eval("window.ccReloadTimed ? ccReloadTimed() : location.reload()") })
+			// The new snapshot shows without a click, in place.
+			w.Dispatch(func() { w.Eval(updatePageJS) })
 		}
 	}()
 
@@ -313,7 +312,7 @@ func main() {
 					log.Println("scheduled WSL collection failed:", err)
 					continue
 				}
-				w.Dispatch(func() { w.Eval("window.ccReloadTimed ? ccReloadTimed() : location.reload()") })
+				w.Dispatch(func() { w.Eval(updatePageJS) })
 			}
 		}()
 	}
@@ -332,7 +331,7 @@ func bindApp(w winbind.Window, a *app, st *store.Store, resetWSLTicker func()) {
 				return
 			}
 			resetWSLTicker()
-			w.Dispatch(func() { w.Eval("window.ccReload ? ccReload() : location.reload()") })
+			w.Dispatch(func() { w.Eval(updatePageJS) })
 		}()
 	}); err != nil {
 		log.Println("could not bind ccRefresh:", err)
@@ -454,6 +453,41 @@ func bindApp(w winbind.Window, a *app, st *store.Store, resetWSLTicker func()) {
 		log.Println("could not bind bmForecast:", err)
 	}
 
+	// bmStreet reads the whole store, so like bmHistory it resolves later.
+	if err := w.Bind("bmStreet", func(reqID string) {
+		go func() {
+			var data any
+			p, err := a.streetPayload(st)
+			if data = p; err != nil {
+				log.Println("bmStreet:", err)
+				data = map[string]string{"error": err.Error()}
+			}
+			js, err := asyncResolveJS("__bmStreetResolve", reqID, data)
+			if err != nil {
+				log.Println("bmStreet: encode result:", err)
+				return
+			}
+			w.Dispatch(func() { w.Eval(js) })
+		}()
+	}); err != nil {
+		log.Println("could not bind bmStreet:", err)
+	}
+	if err := w.Bind("bmLimits", func() (limitsPayload, error) {
+		return a.limitsPayload(st, time.Now()), nil
+	}); err != nil {
+		log.Println("could not bind bmLimits:", err)
+	}
+	if err := w.Bind("bmLook", func() (look.Settings, error) { return a.lookSettings(), nil }); err != nil {
+		log.Println("could not bind bmLook:", err)
+	}
+	if err := w.Bind("bmSaveLook", func(s look.Settings) error { return a.saveLook(s) }); err != nil {
+		log.Println("could not bind bmSaveLook:", err)
+	}
+	if err := w.Bind("bmPageData", func() (*pageData, error) { return a.pageDataNow(), nil }); err != nil {
+		log.Println("could not bind bmPageData:", err)
+	}
+	bindFullscreen(w)
+
 	if err := w.Bind("ccSaveSettings", func(p settingsPayload) error {
 		if err := a.applySettings(p); err != nil {
 			return err
@@ -465,11 +499,18 @@ func bindApp(w winbind.Window, a *app, st *store.Store, resetWSLTicker func()) {
 				return
 			}
 			resetWSLTicker()
-			w.Dispatch(func() { w.Eval("window.ccReload ? ccReload() : location.reload()") })
+			w.Dispatch(func() { w.Eval(updatePageJS) })
 		}()
 		return nil
 	}); err != nil {
 		log.Println("could not bind ccSaveSettings:", err)
+	}
+
+	// bmClaudeLogin: the settings list of further Claude logins.
+	if err := w.Bind("bmClaudeLogin", func(op, dir string) ([]pricing.ClaudeLogin, error) {
+		return a.claudeLogins(op, dir)
+	}); err != nil {
+		log.Println("could not bind bmClaudeLogin:", err)
 	}
 
 	// bmDeleteHistory and bmExportHistory (B1): the settings dialog's History

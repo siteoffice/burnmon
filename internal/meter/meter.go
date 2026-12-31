@@ -155,6 +155,10 @@ type Block struct {
 	FiveHour *Limit        `json:"five_hour,omitempty"`
 	SevenDay *Limit        `json:"seven_day,omitempty"`
 	Sessions []SessionFill `json:"sessions"`
+	// FiveHourPassed and SevenDayPassed say that a window has no value because
+	// its reset is over, not because no file ever held one. Not part of the JSON.
+	FiveHourPassed bool `json:"-"`
+	SevenDayPassed bool `json:"-"`
 }
 
 func lastFolder(p string) string {
@@ -210,6 +214,8 @@ func Read(dir string, now time.Time) *Block {
 		if b.SevenDay == nil && r.SevenDayPct != nil && r.SevenDayResets != nil && *r.SevenDayResets > now.Unix() {
 			b.SevenDay = &Limit{Pct: *r.SevenDayPct, ResetsAt: *r.SevenDayResets, WrittenAt: w}
 		}
+		b.FiveHourPassed = b.FiveHourPassed || (r.FiveHourPct != nil && r.FiveHourResetsAt != nil && *r.FiveHourResetsAt <= now.Unix())
+		b.SevenDayPassed = b.SevenDayPassed || (r.SevenDayPct != nil && r.SevenDayResets != nil && *r.SevenDayResets <= now.Unix())
 		if r.ContextPct != nil {
 			folder := r.ProjectDir
 			if folder == "" {

@@ -33,9 +33,11 @@ import (
 )
 
 const (
-	version        = "0.7.0"
-	minInterval    = 5 * time.Minute
-	minWSLInterval = 15 * time.Minute
+	version     = "0.7.0"
+	minInterval = time.Minute
+	// defaultInterval is how old History, limits and totals may get.
+	defaultInterval = time.Minute
+	minWSLInterval  = 15 * time.Minute
 )
 
 func init() {
@@ -127,6 +129,7 @@ type app struct {
 
 	cache      dataset.Cache
 	wslDistros []string
+	pageBlob   []byte // the dataset of the last collection, for bmPageData
 	mu         sync.Mutex
 	building   atomic.Bool
 
@@ -231,6 +234,9 @@ func (a *app) rebuild(refreshSlow bool, progress func(done, total int)) (time.Ti
 		return time.Time{}, errRebuildBusy
 	}
 	defer a.building.Store(false)
+	// A rebuild reads every row and renders the whole page: the peak goes back
+	// to Windows now and does not stay in the working set.
+	defer debug.FreeOSMemory()
 
 	// F2: copy the config and take everything else Collect needs under a
 	// brief lock, then run Collect (the long part: it lists, reads and
@@ -269,6 +275,7 @@ func (a *app) rebuild(refreshSlow bool, progress func(done, total int)) (time.Ti
 	// installed, or found nothing.
 	wslDistros := scan.WSLDistroNames()
 	logSourceScan(a.cache.Sources, a.cache.Files)
+	nameProjects(payload.Sessions)
 	marshalStart := time.Now()
 	blob, err := json.Marshal(payload)
 	if err != nil {
@@ -276,7 +283,7 @@ func (a *app) rebuild(refreshSlow bool, progress func(done, total int)) (time.Ti
 	}
 	log.Printf("stage json.Marshal: %v, %d bytes", time.Since(marshalStart), len(blob))
 	renderStart := time.Now()
-	html, err := report.Render(blob)
+	html, err := report.RenderApp(blob)
 	if err != nil {
 		return time.Time{}, err
 	}
@@ -284,6 +291,7 @@ func (a *app) rebuild(refreshSlow bool, progress func(done, total int)) (time.Ti
 
 	a.mu.Lock()
 	a.wslDistros = wslDistros
+	a.pageBlob = blob
 	built := time.Now()
 	html = a.applyAppChrome(html)
 	a.mu.Unlock()
@@ -386,8 +394,13 @@ func (a *app) applySettings(p settingsPayload) error {
 	return nil
 }
 
-// cloudPullBlockHTML is the switch "Read Cowork (Cloud) sessions" in the
-// settings overlay, saved with the rest by Save (cloud_pull in burnmon.json).
+// cloudDelivered is the newest request the burnmon-cloud plugin delivered. A
+// var so tests can fix it without drop folders.
+var cloudDelivered = func() (time.Time, bool) { return scan.CloudLastMeasured(scan.CloudDropDirs()) }
+
+// cloudPullBlockHTML is the Cowork (Cloud) block of the settings overlay: one
+// line that says how the numbers arrive, and under Advanced the copy switch,
+// saved with the rest by Save (cloud_pull in burnmon.json).
 func (a *app) cloudPullBlockHTML() string {
 	checked := ""
 	if a.cfg.CloudPull {
@@ -397,38 +410,33 @@ func (a *app) cloudPullBlockHTML() string {
 	for _, l := range cloudpull.SwitchLines {
 		lines.WriteString(`<p style="margin:4px 0 0 26px;color:#9fb4bd;font-size:12px">` + escapeAttr(l) + `</p>`)
 	}
-	state := `<p style="margin:4px 0 0 26px;color:#9fb4bd;font-size:12px">` + escapeAttr(cloudPullStateWords(a.cfg.CloudPull, cloudpull.ReadStatus(cloudpull.StatePath()))) + `</p>`
+	plugin, _ := cloudDelivered() // zero when the plugin delivered nothing
+	line := cloudpull.Line(time.Now(), plugin, a.cfg.CloudPull, cloudpull.ReadStatus(cloudpull.StatePath()))
 	return `
   <div style="margin-top:16px;border-top:1px solid var(--pine-40);padding-top:12px">
-   <label style="flex-direction:row;align-items:center;gap:8px;font-size:13px;color:#fff"><input id="cc_s_cloudPull" type="checkbox"` + checked + `> ` + cloudpull.SwitchLabel + `</label>
-   ` + lines.String() + state + `
+   <p id="cc_cloud_line" style="margin:0;font-size:13px">` + escapeAttr(line) + `</p>
+   <details id="cc_cloud_adv" style="margin-top:8px">
+    <summary style="cursor:pointer;color:#9fb4bd;font-size:12px">Advanced</summary>
+    <label style="flex-direction:row;align-items:center;gap:8px;font-size:13px;margin-top:8px"><input id="cc_s_cloudPull" type="checkbox"` + checked + `> ` + cloudpull.CopyLabel + `</label>
+    ` + lines.String() + `
+   </details>
   </div>`
 }
 
-// cloudPullStateWords is the one-line state of the cloud pull for the
-// settings dialog (rule 20, row BM11): off, on with its last copy, partly
-// read, or failed with what to check.
-func cloudPullStateWords(on bool, s cloudpull.Status) string {
-	switch {
-	case !on:
-		return "Status: off. Nothing is pulled from Anthropic's cloud."
-	case !s.OK:
-		reason := s.Reason
-		if reason == "" {
-			reason = "no reason was recorded"
-		}
-		return "Status: failed. " + reason + ". Check that Claude Code is installed and signed in on this laptop."
-	case s.Unread > 0:
-		noun := "sessions are"
-		if s.Unread == 1 {
-			noun = "session is"
-		}
-		return fmt.Sprintf("Status: on, but %d %s not read: %s.", s.Unread, noun, s.UnreadReason)
-	case s.LastPulledAt.IsZero():
-		return "Status: on, no copy made yet. The first pull runs soon."
-	}
-	return "Status: on. Last copy: " + s.LastPulledAt.In(time.Local).Format("2006-01-02 15:04") + "."
-}
+// claudeLoginsBlockHTML is the list of further Claude logins
+// (claude_config_dirs); the script of the overlay fills it.
+const claudeLoginsBlockHTML = `
+  <div style="margin-top:16px;border-top:1px solid var(--pine-40);padding-top:12px;font-size:13px">
+   <div style="color:#fff">Further Claude logins</div>
+   <p style="margin:4px 0 0;color:#9fb4bd;font-size:12px">The config folder of another Claude login, read like .claude. Saved at once. The history follows at the next read, the live chart and the sessions list after a restart.</p>
+   <p style="margin:4px 0 0;color:#9fb4bd;font-size:12px">Questions from Claude's agent view are read for your main login only.</p>
+   <ul id="cc_logins" style="list-style:none;margin:4px 0;padding:0;font-size:12px"></ul>
+   <div style="display:flex;gap:8px">
+    <input id="cc_login_dir" type="text" placeholder="Full path of the folder" aria-label="Folder of a further Claude login" style="flex:1">
+    <button id="cc_login_add" type="button">Add</button>
+   </div>
+   <div id="cc_login_note" role="status" style="color:#ff8a65;font-size:12px"></div>
+  </div>`
 
 // escapeAttr is a minimal HTML attribute escape for the couple of text
 // fields (CalibratedOn, Window) that land inside a value="..." attribute.
@@ -488,12 +496,12 @@ const cliRebuildNotice = `<b>This page is rebuilt every time you run the burnmon
 // current than the WSL half of the numbers actually is.
 func appRebuildNotice(interval, wslInterval time.Duration, wslDistros []string) string {
 	if len(wslDistros) == 0 {
-		return fmt.Sprintf(`<b>This window keeps itself current.</b> It opens straight to your last snapshot and quietly catches up in the background within moments. It also re-reads your session transcripts every %d minutes while open, whenever you press Refresh now (top right), and right after you save changes in Settings (the gear icon).`,
-			int(interval/time.Minute))
+		return fmt.Sprintf(`<b>This window keeps itself current.</b> It opens straight to your last snapshot and quietly catches up in the background within moments. It also re-reads your session transcripts %s while open, whenever you press Refresh now (bottom line), and right after you save changes in Settings (last in the menu).`,
+			everyMinutes(interval))
 	}
 	names := strings.Join(wslDistros, ", ")
-	return fmt.Sprintf(`<b>This window keeps itself current.</b> It opens straight to your last snapshot and quietly catches up in the background within moments. Windows transcripts are re-read every %d minutes while open. WSL transcripts (%s) are re-read every %s, because reading Linux files from Windows is slow. Refresh now (top right) and saving Settings re-read everything, WSL included.`,
-		int(interval/time.Minute), names, formatHours(wslInterval))
+	return fmt.Sprintf(`<b>This window keeps itself current.</b> It opens straight to your last snapshot and quietly catches up in the background within moments. Windows transcripts are re-read %s while open. WSL transcripts (%s) are re-read every %s, because reading Linux files from Windows is slow. Refresh now (bottom line) and saving Settings re-read everything, WSL included.`,
+		everyMinutes(interval), names, formatHours(wslInterval))
 }
 
 // formatHours renders a duration the way the header text wants it: whole
@@ -516,34 +524,33 @@ func formatHours(d time.Duration) string {
 // own at the bottom.
 const stampAnchor = `<div class="stamp" id="stamp"></div>`
 
-func (a *app) stampAreaHTML() string {
-	wslStamp := ""
-	if len(a.wslDistros) > 0 && !a.cache.SlowScannedAt.IsZero() {
-		wslStamp = ` <span style="color:var(--muted);font-size:11px;white-space:nowrap" title="WSL transcripts are re-read on a slower, ` +
-			formatHours(a.wslInterval) +
-			` cycle because reading Linux files from Windows is slow; native Windows transcripts are current as of the main snapshot time.">WSL data as of ` +
-			a.cache.SlowScannedAt.Format("15:04") + `</span>`
+func (a *app) wslStampHTML() string {
+	if len(a.wslDistros) == 0 || a.cache.SlowScannedAt.IsZero() {
+		return ""
 	}
+	return ` <span style="color:var(--muted);font-size:.8rem;white-space:nowrap" title="WSL transcripts are re-read on a slower, ` +
+		formatHours(a.wslInterval) +
+		` cycle because reading Linux files from Windows is slow; native Windows transcripts are current as of the main snapshot time.">WSL data as of ` +
+		a.cache.SlowScannedAt.Format("15:04") + `</span>`
+}
+
+func (a *app) stampAreaHTML() string {
 	return `<div style="display:flex;align-items:center;gap:12px">
- <span style="color:var(--sun);font-size:11px;white-space:nowrap">v` + version + `</span>` + wslStamp + `
- <span id="cc_progress" style="display:none;color:var(--muted);font-size:12px;white-space:nowrap"></span>
- <button id="cc_settings_btn" class="act ghost" type="button" title="Subscription settings" style="padding:6px 10px;white-space:nowrap">&#9881;</button>
+ <span style="color:var(--sun);font-size:.8rem;white-space:nowrap">v` + version + `</span><span id="cc_wsl">` + a.wslStampHTML() + `</span>
+ <span id="cc_progress" style="display:none;color:var(--muted);font-size:.8rem;white-space:nowrap"></span>
  <button id="cc_btn" class="act" type="button" style="padding:6px 12px;white-space:nowrap">Refresh now</button>
  ` + stampAnchor + `
 </div>`
 }
 
-// appChromeStyle is a small CSS override, not a template edit: the Sessions
-// tab's own scrollable table (".scroll.tall.with-filters", template.html's
-// class, unique to that tab) is sized for a generic browser viewport. In our
-// fixed 1280x860 window that leaves the page slightly taller than the
-// window, so a second, outer scrollbar appears alongside the table's own
-// one. Shrinking just that box's max-height keeps everything on one screen.
-// Only the Sessions tab is affected; Months/Weeks/Days are untouched.
-const appChromeStyle = `
-<style>
-.scroll.tall.with-filters{max-height:calc(100vh - 500px) !important}
-</style>`
+// nameProjects gives each session the last folder name of where it ran, as the
+// Now cards show it. Never the full path.
+func nameProjects(sessions []*scan.Session) {
+	for _, s := range sessions {
+		p := strings.TrimRight(strings.ReplaceAll(s.CWD, `\`, "/"), "/")
+		s.Project = p[strings.LastIndex(p, "/")+1:]
+	}
+}
 
 const appChromeScript = `
 <script>
@@ -564,11 +571,10 @@ const appChromeScript = `
     }
   };
 
-  // ccReload: reload the page for a fresh snapshot, landing back on the tab
-  // and the session filter the user had. Both are in memory only (see
-  // template.html's tab navigation notes), so ccStash keeps them in
-  // localStorage across the reload. Refresh now and Settings save call
-  // ccReload at once.
+  // ccReload: load the page again, landing back on the tab and the session
+  // filter the user had. Only a page of another build needs it, see ccUpdate.
+  // Both are in memory only (see template.html's tab navigation notes), so
+  // ccStash keeps them in localStorage across the reload.
   window.ccStash = function(){
     try{
       localStorage.setItem('cc_tab', window.currentTab ? currentTab() : 'now');
@@ -580,24 +586,37 @@ const appChromeScript = `
     location.reload();
   };
 
-  // ccReloadTimed is the reload nobody asked for. It waits while the settings
-  // dialog or the turn drawer is open: a reload would drop what was typed.
-  // Cancel puts the old values back, so a closed dialog holds nothing back.
-  var waiting = null;
-  function somethingOpen(){
+  // The settings dialog holds the values of the last collection. A closed
+  // one takes the values of now; an open one keeps what is in it.
+  function freshSettings(html){
     var dialog = document.getElementById('cc_settings_overlay');
-    var drawer = document.getElementById('turn_drawer_overlay');
-    return (dialog && dialog.style.display !== 'none') || (drawer && !drawer.classList.contains('hidden'));
+    if(!dialog || dialog.style.display !== 'none') return;
+    var doc = new DOMParser().parseFromString(html, 'text/html');
+    doc.querySelectorAll('input[id], select[id]').forEach(function(from){
+      var to = document.getElementById(from.id);
+      if(!to) return;
+      if(from.tagName === 'SELECT'){
+        Array.prototype.forEach.call(to.options, function(o){ o.selected = o.defaultSelected = o.value === from.value; });
+      } else if(from.type === 'checkbox') to.checked = to.defaultChecked = from.defaultChecked;
+      else to.value = to.defaultValue = from.defaultValue;
+    });
   }
-  window.ccReloadTimed = function(){
-    if(!somethingOpen()){ window.ccReload(); return; }
-    if(waiting) return;
-    waiting = setInterval(function(){
-      if(somethingOpen()) return;
-      clearInterval(waiting);
-      waiting = null;
-      window.ccReload();
-    }, 1000);
+
+  // ccUpdate puts the last collection in the page. Nothing loads again, so the
+  // scroll place, the filters and what is open stay.
+  window.ccUpdate = function(){
+    return Promise.resolve(window.bmPageData()).then(function(p){
+      if(p && p.version !== "__CC_VERSION__"){ window.ccReload(); return; }
+      if(p){
+        window.bmPage.update(p.data);
+        freshSettings(p.modal);
+        document.getElementById('cc_wsl').innerHTML = p.wsl;
+      }
+      btn.disabled = false;
+      btn.textContent = 'Refresh now';
+      if(window.bmFrame){ bmFrame.say(''); bmFrame.refresh(); }
+      document.body.style.opacity = '';
+    }).catch(function(e){ window.ccRefreshFailed(e && e.message ? e.message : e); });
   };
 
   // Restore the stashed filter and tab after a ccReload-driven reload.
@@ -644,7 +663,8 @@ func (a *app) applyAppChrome(html string) string {
 		log.Println("warning: no </body> in the rendered template; chrome not injected")
 		return html
 	}
-	return strings.Replace(html, "</body>", appChromeStyle+appChromeScript+a.settingsModalHTML()+"</body>", 1)
+	script := strings.Replace(appChromeScript, "__CC_VERSION__", version, 1)
+	return strings.Replace(html, "</body>", script+a.settingsModalHTML()+"</body>", 1)
 }
 
 // settingsModalHTML renders the Settings overlay, pre-filled with the
@@ -667,17 +687,11 @@ func (a *app) settingsModalHTML() string {
 	f := func(v float64) string { return fmt.Sprintf("%v", v) }
 	n := func(v int) string { return fmt.Sprintf("%d", v) }
 
+	saved := `<p class="small">Saved to ` + escapeAttr(a.cfgPath) + `.</p>`
+	// The page moves these tabs into the settings panel of the shared frame.
 	return `
-<div id="cc_settings_overlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:1000;align-items:center;justify-content:center;font-family:'Inter','Segoe UI',sans-serif">
- <div style="background:#1f2733;color:#eee;border-radius:10px;padding:22px 26px;width:480px;max-height:86vh;overflow:auto;box-shadow:0 12px 40px rgba(0,0,0,.5)">
-  <h3 style="margin:0 0 4px;font-size:16px">Subscription settings</h3>
-  <p style="margin:0 0 16px;color:#9fb4bd;font-size:12px">Saved to ` + escapeAttr(a.cfgPath) + `.</p>
-  <div id="cc_settings_error" style="display:none;margin-bottom:12px;color:#ff8a65;font-size:12px"></div>
-  <style>
-   #cc_settings_overlay label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#c8d4d9}
-   #cc_settings_overlay input,#cc_settings_overlay select{background:#111a24;border:1px solid var(--pine-40);border-radius:6px;color:#fff;padding:6px 8px;font-size:13px}
-   #cc_settings_overlay .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px}
-  </style>
+<div id="bm_settings_src" style="display:none">
+  <div data-tab="sub">` + saved + `
   <div class="grid">
    <label>Your seat
     <select id="cc_s_yourSeat">
@@ -706,42 +720,50 @@ func (a *app) settingsModalHTML() string {
     <label>Window<input id="cc_s_window" type="text" value="` + escapeAttr(sub.Window) + `"></label>
    </div>
   </details>
-` + a.cloudPullBlockHTML() + a.historyBlockHTML() + `
-  <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:20px">
-   <button id="cc_s_cancel" style="padding:6px 14px;border:1px solid var(--pine-40);border-radius:6px;background:transparent;color:#fff;font:13px 'Inter','Segoe UI',sans-serif;cursor:pointer">Cancel</button>
-   <button id="cc_s_save" style="padding:6px 14px;border:1px solid #FFDD32;border-radius:6px;background:transparent;color:#FFDD32;font:13px 'Inter','Segoe UI',sans-serif;cursor:pointer">Save and reload</button>
   </div>
- </div>
+  <div data-tab="src">` + saved + a.cloudPullBlockHTML() + claudeLoginsBlockHTML + `</div>
+  <div data-tab="hist">` + a.historyBlockHTML() + `</div>
 </div>
 <script>
 (function(){
-  var btn = document.getElementById('cc_settings_btn');
-  var overlay = document.getElementById('cc_settings_overlay');
-  if(!btn || !overlay) return;
-  var errEl = document.getElementById('cc_settings_error');
-  var saveBtn = document.getElementById('cc_s_save');
+  if(!document.getElementById('bm_settings_src')) return;
+  function say(text, bad){ if(window.bmFrame) bmFrame.say(text, bad); }
 
-  btn.onclick = function(){ if(errEl) errEl.style.display='none'; overlay.style.display='flex'; };
-  var cancelBtn = document.getElementById('cc_s_cancel');
-  // Cancel puts every field back, or a cancelled value would still be shown and
-  // go along with the next Save.
-  var fields = function(){ return Array.prototype.slice.call(overlay.querySelectorAll('input, select option')); };
-  if(cancelBtn) cancelBtn.onclick = function(){
-    fields().forEach(function(f){
-      if(f.tagName === 'OPTION') f.selected = f.defaultSelected;
-      else if(f.type === 'checkbox') f.checked = f.defaultChecked;
-      else f.value = f.defaultValue;
-    });
-    overlay.style.display='none';
-  };
+  // Further Claude logins. Add and Remove save at once, apart from Save below.
+  var logins = document.getElementById('cc_logins');
+  var loginNote = document.getElementById('cc_login_note');
+  var loginBox = document.getElementById('cc_login_dir');
+  function loginCall(op, dir){
+    if(!window.bmClaudeLogin || !logins) return;
+    loginNote.textContent = '';
+    window.bmClaudeLogin(op, dir).then(function(list){
+      if(op === 'add') loginBox.value = '';
+      logins.textContent = '';
+      (list || []).forEach(function(l){
+        var row = document.createElement('li'), name = document.createElement('span'), off = document.createElement('button');
+        row.style.cssText = 'display:flex;gap:8px;align-items:center;margin-top:4px';
+        name.textContent = l.path + (l.found ? '' : ' (' + l.note + ')');
+        name.style.cssText = 'flex:1;overflow-wrap:anywhere';
+        off.type = 'button';
+        off.textContent = 'Remove';
+        off.onclick = function(){ loginCall('remove', l.path); };
+        row.appendChild(name);
+        row.appendChild(off);
+        logins.appendChild(row);
+      });
+    }).catch(function(err){ loginNote.textContent = String(err); });
+  }
+  var loginAdd = document.getElementById('cc_login_add');
+  if(loginAdd) loginAdd.onclick = function(){ loginCall('add', loginBox.value); };
+  // The settings that Save writes; the logins and the history act at once.
+  var fields = function(){ return Array.prototype.slice.call(document.querySelectorAll('[data-tab="sub"] input, [data-tab="sub"] select option, #cc_s_cloudPull')); };
 
   window.ccSettingsRebuildFailed = function(msg){
     document.body.style.opacity = '';
-    if(saveBtn){ saveBtn.disabled = false; saveBtn.textContent = 'Save and reload'; }
-    if(errEl){ errEl.textContent = msg || 'Rebuild failed after saving; your numbers were kept, try Refresh now.'; errEl.style.display = 'block'; }
+    say(msg || 'Rebuild failed after saving; your numbers were kept, try Refresh now.', true);
   };
 
-  if(saveBtn) saveBtn.onclick = function(){
+  function save(){
     var num = function(id){ var v = parseFloat(document.getElementById(id).value); return isNaN(v) ? 0 : v; };
     var int = function(id){ var v = parseInt(document.getElementById(id).value, 10); return isNaN(v) ? 0 : v; };
     var cloudBox = document.getElementById('cc_s_cloudPull');
@@ -763,23 +785,30 @@ func (a *app) settingsModalHTML() string {
       window: document.getElementById('cc_s_window').value,
       cloudPull: cloudBox.checked !== cloudBox.defaultChecked ? cloudBox.checked : null
     };
-    saveBtn.disabled = true;
-    saveBtn.textContent = 'Saving…';
-    if(errEl) errEl.style.display = 'none';
-    window.ccSaveSettings(payload).then(function(){
+    return window.ccSaveSettings(payload).then(function(){
       // The page stays when the rebuild fails: the saved values are the new defaults.
       fields().forEach(function(f){
         if(f.tagName === 'OPTION') f.defaultSelected = f.selected;
         else if(f.type === 'checkbox') f.defaultChecked = f.checked;
         else f.defaultValue = f.value;
       });
-      saveBtn.textContent = 'Rebuilding…';
+      say('Saved. Rebuilding…');
       document.body.style.opacity = '.6';
-    }).catch(function(err){
-      saveBtn.disabled = false;
-      saveBtn.textContent = 'Save and reload';
-      if(errEl){ errEl.textContent = String(err); errEl.style.display = 'block'; }
     });
+  }
+
+  // What the settings panel of the frame asks of these tabs.
+  window.bmSettings = {
+    open: function(){ loginCall('list', ''); },
+    draft: function(){ return fields().some(function(f){
+      if(f.tagName === 'OPTION') return f.selected !== f.defaultSelected;
+      return f.type === 'checkbox' ? f.checked !== f.defaultChecked : f.value !== f.defaultValue; }); },
+    save: save,
+    discard: function(){ fields().forEach(function(f){
+      if(f.tagName === 'OPTION') f.selected = f.defaultSelected;
+      else if(f.type === 'checkbox') f.checked = f.defaultChecked;
+      else f.value = f.defaultValue;
+    }); }
   };
 })();
 </script>`
@@ -801,10 +830,10 @@ func toFileURL(path string) string {
 // transcripts... Starting..." forever: exactly what a chat-only user, or
 // anyone whose Cowork sessions all run in Anthropic's cloud, hits, since
 // neither leaves a local transcript for this machine to find.
-func startupFailureMessage(err error) string {
+func startupFailureMessage(err error, logins ...string) string {
 	switch {
 	case errors.Is(err, dataset.ErrNoSources):
-		return "No session folders were found on this machine: BurnMon has nothing to read yet. Cowork sessions that run in Anthropic's cloud leave no local transcript. BurnMon keeps looking and shows your sessions once a folder appears." + "\n" + sourceFoldersLine(runtime.GOOS)
+		return "No session folders were found on this machine: BurnMon has nothing to read yet. Cowork sessions that run in Anthropic's cloud leave no local transcript. BurnMon keeps looking and shows your sessions once a folder appears." + "\n" + sourceFoldersLine(runtime.GOOS, logins...)
 	case errors.Is(err, dataset.ErrNoFiles):
 		return "Claude's folders exist but contain no transcript files. Cloud Cowork sessions and claude.ai browser chats leave no local transcript. Start a session in Claude Code or Codex on this computer; BurnMon shows it once it has written a turn."
 	case errors.Is(err, dataset.ErrNoSessions):
@@ -812,4 +841,19 @@ func startupFailureMessage(err error) string {
 	default:
 		return "Could not read usage data: " + err.Error() + ". Close BurnMon and start it again; if this stays, report it with this message."
 	}
+}
+
+// pauseBeforeNextRead is the wait after a timed read that took the given time:
+// the interval, or ten times the read when that is longer, so that reading
+// never takes more than a tenth of the time.
+func pauseBeforeNextRead(interval, took time.Duration) time.Duration {
+	return max(interval, 10*took)
+}
+
+// everyMinutes words an interval of whole minutes.
+func everyMinutes(d time.Duration) string {
+	if d == time.Minute {
+		return "every minute"
+	}
+	return fmt.Sprintf("every %d minutes", int(d/time.Minute))
 }

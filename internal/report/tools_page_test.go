@@ -25,6 +25,7 @@ function esc(s){ return String(s==null?'':s); }
 function t(k){ return k; }
 function chartFallback(){}
 function chartPalette(){ return {accent:'a', text:'t', grid:'g'}; }
+function fs(rem){ return rem*16; }
 function Chart(canvas, cfg){ drawn = cfg; this.destroy = function(){}; }
 var rows = [], line = {textContent:'', style:{display:'none'}};
 var box = {style:{display:'none'}};

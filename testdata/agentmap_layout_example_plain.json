@@ -18,7 +18,7 @@
       "id": "harness:claude",
       "kind": "harness",
       "title": "Claude Code",
-      "pill": "running",
+      "pill": "open",
       "line": "1 session",
       "column": 0,
       "row": 0,

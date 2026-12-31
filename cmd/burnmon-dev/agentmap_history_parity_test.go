@@ -196,8 +196,8 @@ func TestHistoryMapDropsStaleStoredWaitsOn(t *testing.T) {
 	if p.Layout.Counts.Waiting != 2 {
 		t.Errorf("header Blocked %d, want 2", p.Layout.Counts.Waiting)
 	}
-	if y, ok := boxIn(p.Layout, "you"); !ok || !strings.HasPrefix(y.Line, "2 waiting") {
-		t.Errorf("You box %q (found %v), want 2 waiting", y.Line, ok)
+	if y, ok := boxIn(p.Layout, "you"); !ok || !strings.HasPrefix(y.Line, "2 need you") {
+		t.Errorf("You box %q (found %v), want 2 need you", y.Line, ok)
 	}
 	for _, i := range p.Layout.Idle {
 		if i.WaitsOnYou {

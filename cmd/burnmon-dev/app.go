@@ -12,6 +12,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -188,6 +189,10 @@ type app struct {
 	slowMu           sync.Mutex
 	vendorStripCache vendorstrip.Payload
 	heatmapRowsCache []history.Row
+	// stripMu lets one vendor strip build run at a time; stripBuild is nil
+	// outside tests, which means vendorstrip.Build.
+	stripMu    sync.Mutex
+	stripBuild func(*store.Store, *pricing.Config, time.Time) (vendorstrip.Payload, error)
 	// vendorStripFault and heatmapFault hold the words of the last failed
 	// build, "" after a good one, so the page shows the failure (rule 20).
 	vendorStripFault string
@@ -697,11 +702,20 @@ func (a *app) startRetentionPrune(retentionDays int) {
 // refreshVendorStrip rebuilds the vendor strip cache now. The slow refresher
 // calls it every minute; the cloud pull switch calls it at once, so the
 // Cowork (Cloud) marker follows the switch without waiting for that minute.
+// One build runs at a time, so an older build never overwrites a newer one.
 func (a *app) refreshVendorStrip(st *store.Store) {
+	a.stripMu.Lock()
+	defer a.stripMu.Unlock()
+	// It reads every row: give the peak back to Windows, not keep it.
+	defer debug.FreeOSMemory()
 	a.mu.Lock()
 	cfg := a.cfg
 	a.mu.Unlock()
-	payload, err := vendorstrip.Build(st, &cfg, time.Now())
+	build := a.stripBuild
+	if build == nil {
+		build = vendorstrip.Build
+	}
+	payload, err := build(st, &cfg, time.Now())
 	if err != nil {
 		log.Println("vendor strip:", err)
 		a.slowMu.Lock()
@@ -715,8 +729,16 @@ func (a *app) refreshVendorStrip(st *store.Store) {
 	a.slowMu.Unlock()
 }
 
+// awaitFirstRead waits for the startup read and then builds the strip again,
+// so what the read added shows at once.
+func (a *app) awaitFirstRead(st *store.Store) {
+	<-a.initialCollectDone
+	a.refreshVendorStrip(st)
+}
+
 // refreshHeatmap rebuilds the activity heatmap cache now.
 func (a *app) refreshHeatmap(st *store.Store) {
+	defer debug.FreeOSMemory()
 	a.mu.Lock()
 	cfg := a.cfg
 	a.mu.Unlock()

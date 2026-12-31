@@ -78,7 +78,9 @@ func ReadPidFiles(dir string) ([]PidFile, error) {
 // agent type and model are read; the description is prompt text and stays
 // out.
 type SubagentMeta struct {
-	root  string
+	// Skip, when set, leaves out a login folder that does not answer.
+	Skip  func(login string) bool
+	roots []string
 	mu    sync.Mutex
 	cache map[string]SubagentInfo
 	// subDir is the subagents folder a parent was found in; a session's
@@ -86,8 +88,9 @@ type SubagentMeta struct {
 	subDir map[string]string
 }
 
-func NewSubagentMeta(projectsRoot string) *SubagentMeta {
-	return &SubagentMeta{root: projectsRoot, cache: map[string]SubagentInfo{}, subDir: map[string]string{}}
+// NewSubagentMeta looks below every projects root, one per Claude login.
+func NewSubagentMeta(projectsRoots ...string) *SubagentMeta {
+	return &SubagentMeta{roots: projectsRoots, cache: map[string]SubagentInfo{}, subDir: map[string]string{}}
 }
 
 // metaPath finds agent-<id>.meta.json under <root>\<project>\<parent>\subagents.
@@ -101,18 +104,23 @@ func (m *SubagentMeta) metaPath(parent, id string) string {
 			return filepath.Join(dir, file)
 		}
 	}
-	entries, err := os.ReadDir(m.root)
-	if err != nil {
-		return ""
-	}
-	for _, e := range entries {
-		if !e.IsDir() {
+	for _, root := range m.roots {
+		if m.Skip != nil && m.Skip(filepath.Dir(root)) {
 			continue
 		}
-		dir := filepath.Join(m.root, e.Name(), parent, "subagents")
-		if fi, err := os.Stat(filepath.Join(dir, file)); err == nil && !fi.IsDir() {
-			m.subDir[parent] = dir
-			return filepath.Join(dir, file)
+		entries, err := os.ReadDir(root)
+		if err != nil {
+			continue
+		}
+		for _, e := range entries {
+			if !e.IsDir() {
+				continue
+			}
+			dir := filepath.Join(root, e.Name(), parent, "subagents")
+			if fi, err := os.Stat(filepath.Join(dir, file)); err == nil && !fi.IsDir() {
+				m.subDir[parent] = dir
+				return filepath.Join(dir, file)
+			}
 		}
 	}
 	return ""
@@ -187,14 +195,16 @@ type cachedFile struct {
 // from ~/.claude.json, and a project's .mcp.json. Each file is parsed again
 // only when it changes.
 type MCPConfig struct {
-	path  string
+	// Skip, when set, leaves out a login folder that does not answer.
+	Skip  func(login string) bool
+	paths []string // .claude.json, one per Claude login
 	mu    sync.Mutex
 	files map[string]cachedFile
 	err   error
 }
 
-func NewMCPConfig(claudeJSON string) *MCPConfig {
-	return &MCPConfig{path: claudeJSON, files: map[string]cachedFile{}}
+func NewMCPConfig(claudeJSON ...string) *MCPConfig {
+	return &MCPConfig{paths: claudeJSON, files: map[string]cachedFile{}}
 }
 
 // Err is the last error reading ~/.claude.json, nil when it read fine or
@@ -234,34 +244,56 @@ type claudeJSON struct {
 	projects map[string][]MCPServer
 }
 
+func parseClaudeJSON(b []byte) (any, error) {
+	var raw struct {
+		MCPServers map[string]mcpEntry `json:"mcpServers"`
+		Projects   map[string]struct {
+			MCPServers map[string]mcpEntry `json:"mcpServers"`
+		} `json:"projects"`
+	}
+	if err := json.Unmarshal(b, &raw); err != nil {
+		return nil, err
+	}
+	cj := claudeJSON{global: mcpServers(raw.MCPServers), projects: map[string][]MCPServer{}}
+	for p, pv := range raw.Projects {
+		if s := mcpServers(pv.MCPServers); len(s) > 0 {
+			cj.projects[pathKey(p)] = s
+		}
+	}
+	return cj, nil
+}
+
 // For returns the servers a Claude Code session in cwd can start.
 func (c *MCPConfig) For(cwd string) []MCPServer {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	var out []MCPServer
-	v, err := c.load(c.path, func(b []byte) (any, error) {
-		var raw struct {
-			MCPServers map[string]mcpEntry `json:"mcpServers"`
-			Projects   map[string]struct {
-				MCPServers map[string]mcpEntry `json:"mcpServers"`
-			} `json:"projects"`
+	var errs []error
+	seen := map[string]bool{}
+	for _, path := range c.paths {
+		if c.Skip != nil && c.Skip(filepath.Dir(path)) {
+			continue
 		}
-		if err := json.Unmarshal(b, &raw); err != nil {
-			return nil, err
+		v, err := c.load(path, parseClaudeJSON)
+		if err != nil {
+			if len(c.paths) > 1 {
+				err = fmt.Errorf("%s: %w", path, err)
+			}
+			errs = append(errs, err)
 		}
-		cj := claudeJSON{global: mcpServers(raw.MCPServers), projects: map[string][]MCPServer{}}
-		for p, pv := range raw.Projects {
-			if s := mcpServers(pv.MCPServers); len(s) > 0 {
-				cj.projects[pathKey(p)] = s
+		cj, ok := v.(claudeJSON)
+		if !ok {
+			continue
+		}
+		for _, srv := range append(append([]MCPServer{}, cj.global...), cj.projects[pathKey(cwd)]...) {
+			// The same server in two logins is one server.
+			if k := srv.Name + "\x00" + srv.Token; !seen[k] {
+				seen[k] = true
+				out = append(out, srv)
 			}
 		}
-		return cj, nil
-	})
-	c.err = err
-	if cj, ok := v.(claudeJSON); ok {
-		out = append(out, cj.global...)
-		out = append(out, cj.projects[pathKey(cwd)]...)
 	}
+	c.err = errors.Join(errs...)
 	if cwd != "" {
 		v, _ := c.load(filepath.Join(cwd, ".mcp.json"), func(b []byte) (any, error) {
 			var raw struct {

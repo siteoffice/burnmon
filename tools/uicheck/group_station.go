@@ -1040,10 +1040,11 @@ func caseD27(hwnd uintptr, args []string) error {
 // pointer is moved with synthetic mousemove events on the Station canvas (the
 // real cursor is left alone), first to find the agent, then a few px around
 // its centre. Each of P, O and I is checked on the site and space Station
-// themes. Before the O and I hovers the page is scrolled so the whole Station
-// is in view (scope 8 of the B7.2 spec): the app keeps the card inside the
-// part of the Station the window shows, and a Station cut off by the fold is
-// not what this case tests. Screenshots: d28-<view>-<theme>.
+// themes. Before the O and I hovers the page is scrolled so the Station is in
+// view (scope 8 of the B7.2 spec). A Station taller than the view passes only
+// when its section scrolls to the last pixel of the Station; the agent is then
+// scrolled into view and hovered. The app keeps the card inside the part of
+// the Station the window shows. Screenshots: d28-<view>-<theme>.
 const (
 	// d28MaxCardW matches the click card (d25MaxCardW is its looser bound):
 	// "about 320 px", measured as the card's own border box.
@@ -1137,6 +1138,10 @@ const d28HoverJS = `(function(x, y){
   if(!t) return {shown: false};
   var r = t.getBoundingClientRect(), clipped = 0;
   var hp = t.offsetParent ? t.offsetParent.getBoundingClientRect() : {left: 0, top: 0, right: innerWidth, bottom: innerHeight};
+  if(t.offsetParent && t.offsetParent.id === 'stationPanel'){ // only the part its section shows
+    var zr = t.offsetParent.parentNode.getBoundingClientRect();
+    hp = {left: Math.max(hp.left, zr.left), top: Math.max(hp.top, zr.top), right: Math.min(hp.right, zr.right), bottom: Math.min(hp.bottom, zr.bottom)};
+  }
   t.querySelectorAll('*').forEach(function(el){
     var b = el.getBoundingClientRect();
     if(!b.width && !b.height) return;
@@ -1148,30 +1153,54 @@ const d28HoverJS = `(function(x, y){
 })`
 
 // d28ScrollJS scrolls #pageScroll so the top of #stationPanel sits at its
-// top (spec 2026-10-28-burnmon-b7-2-uicheck-hygiene, scope 8, option b) and
-// answers the rects. With argument false it only reads, so the caller can
-// wait for the scroll to settle. The visible area is #pageScroll's box cut to
-// the window.
+// top (spec 2026-10-28-burnmon-b7-2-uicheck-hygiene, scope 8, option b), with
+// the section at its own start, and answers the rects. With argument false it
+// only reads, so the caller can wait for the scroll to settle. The visible area
+// is #pageScroll's box cut to the window and to the section.
 const d28ScrollJS = `(function(move){
   var ps = document.getElementById('pageScroll'), box = document.getElementById('stationPanel');
   if(!ps || !box) return null;
-  if(move) ps.scrollTop += box.getBoundingClientRect().top - ps.getBoundingClientRect().top;
-  var b = box.getBoundingClientRect(), p = ps.getBoundingClientRect();
-  return {scrollTop: ps.scrollTop, top: b.top, bottom: b.bottom, visTop: Math.max(p.top, 0), visBottom: Math.min(p.bottom, innerHeight)};
+  var zb = box.parentNode;
+  if(move){ zb.scrollTop = 0; ps.scrollTop += box.getBoundingClientRect().top - ps.getBoundingClientRect().top; }
+  var b = box.getBoundingClientRect(), p = ps.getBoundingClientRect(), z = zb.getBoundingClientRect();
+  var o = getComputedStyle(zb).overflowY;
+  return {scrollTop: ps.scrollTop, top: b.top, bottom: b.bottom, scrolls: (o === 'auto' || o === 'scroll') && zb.scrollHeight > zb.clientHeight,
+    visTop: Math.max(p.top, z.top, 0), visBottom: Math.min(p.bottom, z.bottom, innerHeight)};
+})`
+
+// d28EndJS scrolls the section to its end and answers whether the last pixel
+// of the Station is then the Station's own and inside what shows.
+const d28EndJS = `(function(){
+  var ps = document.getElementById('pageScroll'), box = document.getElementById('stationPanel'), zb = box.parentNode;
+  zb.scrollTop = zb.scrollHeight;
+  var b = box.getBoundingClientRect(), y = b.bottom - 2, hit = document.elementFromPoint(b.left + b.width / 2, y);
+  var ok = !!hit && box.contains(hit) && b.bottom <= Math.min(ps.getBoundingClientRect().bottom, zb.getBoundingClientRect().bottom, innerHeight) + 0.5;
+  zb.scrollTop = 0;
+  return ok;
+})()`
+
+// d28AgentJS scrolls the section so the point at y is in the middle of what shows.
+const d28AgentJS = `(function(y){
+  var ps = document.getElementById('pageScroll'), zb = document.getElementById('stationPanel').parentNode;
+  var z = zb.getBoundingClientRect(), p = ps.getBoundingClientRect();
+  zb.scrollTop += y - (Math.max(p.top, z.top, 0) + Math.min(p.bottom, z.bottom, innerHeight)) / 2;
+  return true;
 })`
 
 type d28Scroll struct {
 	ScrollTop float64 `json:"scrollTop"`
 	Top       float64 `json:"top"`
 	Bottom    float64 `json:"bottom"`
+	Scrolls   bool    `json:"scrolls"`
 	VisTop    float64 `json:"visTop"`
 	VisBottom float64 `json:"visBottom"`
 }
 
-// d28StationInView scrolls the Station fully into view, waits until two reads
-// 100 ms apart agree and answers "" when the whole Station is in the visible
-// area, else why not. The card is then judged against the Station, not
-// against however much of it the live page height above it left on screen.
+// d28StationInView scrolls the Station into view, waits until two reads 100 ms
+// apart agree and answers "" when the whole Station is in the visible area, or
+// when it is taller and its section scrolls to its last pixel; else why not.
+// The card is then judged against the Station, not against however much of it
+// the live page height above it left on screen.
 func d28StationInView() (string, error) {
 	var last *d28Scroll
 	if err := evalInto(d28ScrollJS+"(true)", &last); err != nil {
@@ -1196,9 +1225,18 @@ func d28StationInView() (string, error) {
 		}
 	}
 	r := *last
-	fmt.Printf("uicheck: d28: Station scrolled to scrollTop %.0f, Station %.0f..%.0f, visible %.0f..%.0f\n", r.ScrollTop, r.Top, r.Bottom, r.VisTop, r.VisBottom)
+	fmt.Printf("uicheck: d28: Station scrolled to scrollTop %.0f, Station %.0f..%.0f, visible %.0f..%.0f, section scrolls %v\n", r.ScrollTop, r.Top, r.Bottom, r.VisTop, r.VisBottom, r.Scrolls)
 	if h, vh := r.Bottom-r.Top, r.VisBottom-r.VisTop; h > vh+0.5 {
-		return fmt.Sprintf("the Station is %.0f px tall, taller than the %.0f px of #pageScroll in view, so it cannot be scrolled fully into view (not hovered)", h, vh), nil
+		var end bool
+		if r.Scrolls {
+			if err := evalInto(d28EndJS, &end); err != nil {
+				return "", err
+			}
+		}
+		if !end {
+			return fmt.Sprintf("the Station is %.0f px tall, taller than the %.0f px in view, and its section cannot scroll to the bottom of it (not hovered)", h, vh), nil
+		}
+		return "", nil
 	}
 	if r.Top < r.VisTop-0.5 || r.Bottom > r.VisBottom+0.5 {
 		return fmt.Sprintf("the Station %.0f..%.0f is not fully in the visible %.0f..%.0f after scrolling (not hovered)", r.Top, r.Bottom, r.VisTop, r.VisBottom), nil
@@ -1273,6 +1311,20 @@ func caseD28(hwnd uintptr, args []string) error {
 		if spot == nil {
 			errs = append(errs, where+": no agent with the long project found under the pointer")
 			return nil
+		}
+		if scroll { // a tall Station: the agent may be below the section's edge
+			if _, err := evalRaw(fmt.Sprintf("%s(%.0f)", d28AgentJS, spot.Y)); err != nil {
+				return fmt.Errorf("%s: scroll to the agent: %w", where, err)
+			}
+			time.Sleep(200 * time.Millisecond)
+			spot = nil
+			if err := evalInto(d28ScanJS, &spot); err != nil {
+				return fmt.Errorf("%s: scan: %w", where, err)
+			}
+			if spot == nil {
+				errs = append(errs, where+": the agent was lost after scrolling it into view")
+				return nil
+			}
 		}
 		var tips []d28Tip
 		for _, o := range d28Wiggle {

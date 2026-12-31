@@ -80,13 +80,13 @@ func TestLastUsageIgnoresSyntheticRows(t *testing.T) {
 // "from a checkout of" entries sat in "other" and the cut at 90 characters ended inside the repo
 // name, "checkout of w"). The reason follows the words, and no repo name reaches the screen.
 func TestReasonOfClassifiesCheckoutByTheWords(t *testing.T) {
-	e := &Entry{LastError: "cloudpull: the CLI exited with exit status 1: Run claude --teleport session_01G9gfXpysDJkVjFMxWRDJAA from a checkout of wilcodetree/znd-skills.", FailedAt: t0, Failures: 1}
+	e := &Entry{LastError: "cloudpull: the CLI exited with exit status 1: Run claude --teleport session_01G9gfXpysDJkVjFMxWRDJAA from a checkout of madeupuser/znd-skills.", FailedAt: t0, Failures: 1}
 	kind, _ := reasonOf(e)
 	if kind != ReasonCheckout {
 		t.Fatalf("kind = %q, want %q", kind, ReasonCheckout)
 	}
 	plain := Reason{Kind: kind, N: 3}.Plain()
-	if plain != "3 need a checkout of their repo" || strings.Contains(plain, "wilcodetree") || strings.Contains(plain, "/") {
+	if plain != "3 need a checkout of their repo" || strings.Contains(plain, "madeupuser") || strings.Contains(plain, "/") {
 		t.Errorf("plain = %q, want no repo or organisation name", plain)
 	}
 }
@@ -142,7 +142,7 @@ func TestStatusOfTheScreenshotState(t *testing.T) {
 		id := fmt.Sprintf("session_nf%02d", i)
 		st.Sessions[id] = &Entry{LastError: "cloudpull: the CLI exited with exit status 1: Couldn't load the history of cloud session " + id + ". Check it at https://claude.ai/code/" + id + "?from=cli", FailedAt: t0, Failures: 1}
 	}
-	for _, repo := range []string{"zero-nonsense-dev/burnrate-private", "wilcodetree/znd-skills", "someorg/their-repo"} {
+	for _, repo := range []string{"zero-nonsense-dev/burnrate-private", "madeupuser/znd-skills", "someorg/their-repo"} {
 		id := "session_co_" + strings.ReplaceAll(repo, "/", "_")
 		st.Sessions[id] = &Entry{LastError: "cloudpull: the CLI exited with exit status 1: Run claude --teleport " + id + " from a checkout of " + repo + ".", FailedAt: t0, Failures: 1}
 	}

@@ -6,6 +6,8 @@ package snapshotwriter
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io/fs"
 	"log"
 	"os"
 	"path/filepath"
@@ -18,6 +20,7 @@ import (
 	"burnmon/internal/live"
 	"burnmon/internal/meter"
 	"burnmon/internal/pricing"
+	"burnmon/internal/scan"
 	"burnmon/internal/schema"
 	"burnmon/internal/snapshot"
 	"burnmon/internal/store"
@@ -46,7 +49,9 @@ const AgentViewFirstPoll = "no poll has finished yet"
 // Every reader is local disk or the Windows process and TCP tables: no port,
 // no network, no model call.
 type GraphReaders struct {
-	PidDir      string
+	PidDir string
+	// MorePidDirs are the process file folders of further Claude logins.
+	MorePidDirs []string
 	ForemanRoot string
 	Rows        func() ([]sysmon.ProcRow, time.Time)
 	Listen      func() ([]graph.Listen, error)
@@ -76,20 +81,35 @@ type GraphReaders struct {
 	sprints    []graph.Sprint
 	flows      []graph.Flow
 	foremanErr error
+
+	gate loginGate
+	// down holds the logins that did not answer at the last read.
+	down map[string]bool
 }
 
 // NewGraphReaders reads Claude Code's files under home (the user's profile
-// folder) and Foreman's state under foremanRoot ("" for none).
-func NewGraphReaders(home, foremanRoot string) *GraphReaders {
-	return &GraphReaders{
-		PidDir:      filepath.Join(home, ".claude", "sessions"),
+// folder) and Foreman's state under foremanRoot ("" for none). logins are the
+// folders of claude_config_dirs, read next to home's .claude and
+// CLAUDE_CONFIG_DIR.
+func NewGraphReaders(home, foremanRoot string, logins ...string) *GraphReaders {
+	dirs := pidDirs(home, logins)
+	// The default login keeps .claude.json next to its folder, any other inside.
+	claudeJSON := []string{filepath.Join(home, ".claude.json")}
+	for _, d := range scan.LoginDirs(home, logins)[1:] {
+		claudeJSON = append(claudeJSON, filepath.Join(d, ".claude.json"))
+	}
+	gr := &GraphReaders{
+		PidDir:      dirs[0],
+		MorePidDirs: dirs[1:],
 		ForemanRoot: foremanRoot,
-		mcp:         graph.NewMCPConfig(filepath.Join(home, ".claude.json")),
-		meta:        graph.NewSubagentMeta(filepath.Join(home, ".claude", "projects")),
+		mcp:         graph.NewMCPConfig(claudeJSON...),
+		meta:        graph.NewSubagentMeta(scan.ProjectsDirs(home, logins)...),
 		repos:       graph.NewRepoLocator(),
 		merged:      gitrefs.NewChecker(),
 		Listen:      graph.Listening,
 	}
+	gr.mcp.Skip, gr.meta.Skip = gr.skipLogin, gr.skipLogin
+	return gr
 }
 
 func (gr *GraphReaders) foreman(now time.Time) ([]graph.Sprint, []graph.Flow, time.Time, error) {
@@ -122,7 +142,7 @@ func (gr *GraphReaders) machine() (agentcount.Machine, time.Time) {
 		rows, at = gr.Rows()
 		m.Procs = procsOf(rows)
 	}
-	readPids(&m, gr.PidDir, gr.IgnoreDir)
+	gr.down = readPids(&m, append([]string{gr.PidDir}, gr.MorePidDirs...), &gr.gate, gr.IgnoreDir)
 	return m, at
 }
 
@@ -135,25 +155,131 @@ func procsOf(rows []sysmon.ProcRow) []graph.Proc {
 	return out
 }
 
-func readPids(m *agentcount.Machine, dir, ignoreDir string) {
-	if _, err := os.Stat(dir); errors.Is(err, os.ErrNotExist) {
-		m.NoPidDir = true
-		return
+func pidDirs(home string, logins []string) []string {
+	var out []string
+	for _, d := range scan.LoginDirs(home, logins) {
+		out = append(out, filepath.Join(d, "sessions"))
 	}
-	pids, err := graph.ReadPidFiles(dir)
-	m.PidErr = err
-	for _, pf := range pids {
-		if ignoreDir == "" || !waits.SameDir(pf.Cwd, ignoreDir) {
-			m.Pids = append(m.Pids, pf)
+	return out
+}
+
+var statLogin = os.Stat
+
+// loginWait bounds the look at one login: a share that is offline can hold a
+// stat for many seconds, and the snapshot is written every few seconds.
+const loginWait = 500 * time.Millisecond
+
+// loginGate asks whether a login folder answers. A look that still runs is not
+// started again, so an offline share costs one wait and not one per tick.
+type loginGate struct{ pending map[string]chan struct{} }
+
+func (g *loginGate) answers(dir string) bool {
+	if done, ok := g.pending[dir]; ok {
+		select {
+		case <-done:
+			delete(g.pending, dir)
+		default:
+			return false
 		}
+	}
+	done := make(chan struct{})
+	go func(stat func(string) (fs.FileInfo, error)) {
+		_, _ = stat(dir)
+		close(done)
+	}(statLogin)
+	select {
+	case <-done:
+		return true
+	case <-time.After(loginWait):
+		if g.pending == nil {
+			g.pending = map[string]chan struct{}{}
+		}
+		g.pending[dir] = done
+		return false
 	}
 }
 
-// ReadMachine is one read of the process files under home and one process walk,
-// for a command that runs once.
-func ReadMachine(home, ignoreDir string) agentcount.Machine {
+// skipLogin reports whether dir is a login that did not answer, so that no
+// other reader of this tick waits on it.
+func (gr *GraphReaders) skipLogin(dir string) bool { return gr.down[filepath.Clean(dir)] }
+
+// readPids reads each login's process files on its own, so a bad file in one
+// folder drops that folder only. A folder that does not exist says nothing about
+// the sessions of its login, and m.Unseen names those. It returns the logins
+// that did not answer.
+func readPids(m *agentcount.Machine, dirs []string, gate *loginGate, ignoreDir string) map[string]bool {
+	found := false
+	var errs []error
+	var logins []string
+	down, noFolder := map[string]bool{}, map[string]bool{}
+	for _, dir := range dirs {
+		login := filepath.Dir(dir)
+		if !gate.answers(login) {
+			found, down[login] = true, true
+			errs = append(errs, fmt.Errorf("%s: the folder does not answer", login))
+			continue
+		}
+		logins = append(logins, login)
+		if _, err := statLogin(dir); errors.Is(err, os.ErrNotExist) {
+			noFolder[login] = true
+			continue
+		}
+		found = true
+		pids, err := graph.ReadPidFiles(dir)
+		if err != nil {
+			if len(dirs) > 1 {
+				err = fmt.Errorf("%s: %w", login, err)
+			}
+			errs = append(errs, err)
+		}
+		for _, pf := range pids {
+			if ignoreDir == "" || !waits.SameDir(pf.Cwd, ignoreDir) {
+				m.Pids = append(m.Pids, pf)
+			}
+		}
+	}
+	m.NoPidDir = !found
+	m.PidErr = errors.Join(errs...)
+	if found && len(noFolder) > 0 {
+		m.Unseen = unseenSessions(logins, noFolder)
+	}
+	return down
+}
+
+// unseenSessions reports whether the login that holds the newest transcript of a
+// session is one without process files.
+func unseenSessions(logins []string, noFolder map[string]bool) func(id string) bool {
+	projects := map[string][]string{}
+	return func(id string) bool {
+		var newest time.Time
+		unseen := false
+		for _, login := range logins {
+			dirs, listed := projects[login]
+			if !listed {
+				root := filepath.Join(login, "projects")
+				entries, _ := os.ReadDir(root)
+				for _, e := range entries {
+					if e.IsDir() {
+						dirs = append(dirs, filepath.Join(root, e.Name()))
+					}
+				}
+				projects[login] = dirs
+			}
+			for _, d := range dirs {
+				if fi, err := os.Stat(filepath.Join(d, id+".jsonl")); err == nil && fi.ModTime().After(newest) {
+					newest, unseen = fi.ModTime(), noFolder[login]
+				}
+			}
+		}
+		return unseen
+	}
+}
+
+// ReadMachine is one read of the process files of each login and one process
+// walk, for a command that runs once.
+func ReadMachine(home, ignoreDir string, logins ...string) agentcount.Machine {
 	var m agentcount.Machine
-	readPids(&m, filepath.Join(home, ".claude", "sessions"), ignoreDir)
+	readPids(&m, pidDirs(home, logins), &loginGate{}, ignoreDir)
 	ps := sysmon.NewProcessSampler()
 	if _, err := ps.Tick(false); err == nil {
 		rows, _ := ps.Procs()

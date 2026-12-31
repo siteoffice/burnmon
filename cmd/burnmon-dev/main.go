@@ -25,7 +25,6 @@ import (
 	"strings"
 	"time"
 
-	"burnmon/internal/adapter/codex"
 	"burnmon/internal/controls"
 	"burnmon/internal/devexport"
 	"burnmon/internal/fatalbox"
@@ -33,7 +32,6 @@ import (
 	"burnmon/internal/historyadmin"
 	"burnmon/internal/live"
 	"burnmon/internal/pricing"
-	"burnmon/internal/scan"
 	"burnmon/internal/snapshot"
 	"burnmon/internal/store"
 	"burnmon/internal/sysmon"
@@ -65,6 +63,7 @@ func assemblePage(theme, uiTheme string) string {
 		// Light is set in the markup, so it is there before the first paint.
 		page = strings.Replace(page, `<html lang="en">`, `<html lang="en" data-theme="light">`, 1)
 	}
+	page = withGlass(page)
 	return strings.Replace(page, stationMarker,
 		"<script>\n"+stationAtlasJS+"\n</script>\n<script>\n"+stationAtlasSiteJS+"\n</script>\n"+
 			`<script>window.BM_STATION_THEME = "`+theme+`";</script>`+"\n"+
@@ -249,9 +248,9 @@ func main() {
 	// Dispatch heartbeat (alpha.7): why it exists is in winbind.StartHeartbeat.
 	winbind.StartHeartbeat(w)
 
-	startUICheckServer(w, func() string { return assemblePage(devCfg.StationTheme, loadUITheme(setDir)) })
+	startUICheckServer(w, func() string { return startPage(setDir, devCfg.StationTheme) })
 
-	w.SetHtml(assemblePage(devCfg.StationTheme, loadUITheme(setDir)))
+	w.SetHtml(startPage(setDir, devCfg.StationTheme))
 	go startBackgroundIngest(a, st, w)
 	if !uicheckActive() {
 		startLampAsync(setDir, lampKid)
@@ -282,8 +281,9 @@ func bindDev(e devBindEnv) {
 	w, a, st, sys := e.w, e.a, e.st, e.sys
 	setDir, snapPath := e.setDir, e.snapPath
 	ctlSvc, devCfg, hooks := e.ctlSvc, e.devCfg, e.hooks
-	if err := w.Bind("bdevToggleFullscreen", func() {
-		hooks.toggleFullscreen()
+	// True tells the page that the window did it; false makes it use the browser's.
+	if err := w.Bind("bdevToggleFullscreen", func() bool {
+		return hooks.toggleFullscreen()
 	}); err != nil {
 		log.Println("could not bind bdevToggleFullscreen:", err)
 	}
@@ -410,6 +410,16 @@ func bindDev(e devBindEnv) {
 	}); err != nil {
 		log.Println("could not bind bdevSetCloudPull:", err)
 	}
+	// bdevClaudeLogin: the gear list of further Claude logins.
+	if err := w.Bind("bdevClaudeLogin", func(op, dir string) ([]pricing.ClaudeLogin, error) {
+		list, err := a.claudeLogins(op, dir)
+		if err != nil {
+			log.Println("bdevClaudeLogin:", err)
+		}
+		return list, err
+	}); err != nil {
+		log.Println("could not bind bdevClaudeLogin:", err)
+	}
 	// bdevSetLamp saves one of the twelve keys of the gear's Lamp group
 	// (lamp_enabled, lamp_position, lamp_language, lamp_lines,
 	// lamp_foreman_items, lamp_ticker_rows, lamp_size, lamp_theme,
@@ -442,8 +452,10 @@ func bindDev(e devBindEnv) {
 	if err := w.Bind("bdevSections", func() sectionsPayload {
 		p := sectionsPayloadWith(setDir, snapPath, time.Now(), ctlSvc.Availability, a.snapStatus.View)
 		p.CloudPull = pricing.ReadCloudPull(a.cloudCfgPath)
+		p.CloudLine = cloudLine(time.Now(), p.CloudPull)
 		p.ConfigNotes = a.configNotes(setDir)
 		p.Lamp = lampGear(setDir)
+		p.Waiting = waitingFor(a.cfgSnapshot().ForemanRoot, p.Reading, time.Now())
 		return p
 	}); err != nil {
 		log.Println("could not bind bdevSections:", err)
@@ -468,15 +480,17 @@ func bindDev(e devBindEnv) {
 	// bdevControlPreview and bdevControlRun (R10): the page sends a control name
 	// plus a target id, then only the preview token. Everything else (argv,
 	// checks, audit) stays in internal/controls. The page input is untrusted.
-	if err := w.Bind("bdevControlPreview", func(req controls.PreviewRequest) (controls.PreviewResult, error) {
-		return bdevControlPreview(ctlSvc, req)
+	// Both return at once: a decision or a Stop can take seconds, and a binding
+	// runs on the window thread. The page's wrappers keep the promise shape.
+	if err := w.Bind("bdevControlPreviewStart", func(key string, req controls.PreviewRequest) {
+		bdevControlStart(w.Dispatch, w.Eval, key, func() (any, error) { return bdevControlPreview(ctlSvc, req) })
 	}); err != nil {
-		log.Println("could not bind bdevControlPreview:", err)
+		log.Println("could not bind bdevControlPreviewStart:", err)
 	}
-	if err := w.Bind("bdevControlRun", func(token string) (controls.RunResult, error) {
-		return bdevControlRun(ctlSvc, token)
+	if err := w.Bind("bdevControlRunStart", func(key, token string) {
+		bdevControlStart(w.Dispatch, w.Eval, key, func() (any, error) { return bdevControlRun(ctlSvc, token) })
 	}); err != nil {
-		log.Println("could not bind bdevControlRun:", err)
+		log.Println("could not bind bdevControlRunStart:", err)
 	}
 	// bdevOpenItemFile (R9): opens a spec or result file only when the current
 	// snapshot lists that exact path (item_files.go). The page input is untrusted.
@@ -500,7 +514,7 @@ func bindDev(e devBindEnv) {
 		root := a.cfg.ForemanRoot
 		a.mu.Unlock()
 		go func() {
-			p, err := agentMapFor(agentMapEnv{DataDir: setDir, SnapPath: snapPath, St: st, ForemanRoot: root, Writer: a.snapStatus.View}, req, time.Now())
+			p, err := agentMapFor(agentMapEnv{DataDir: setDir, SnapPath: snapPath, St: st, ForemanRoot: root, Writer: a.snapStatus.View, Logins: a.cfgSnapshot().ClaudeConfigDirs}, req, time.Now())
 			if err != nil {
 				log.Println("bdevAgentMap:", err)
 			}
@@ -582,7 +596,11 @@ func bindDev(e devBindEnv) {
 		// never make this dip. The header no longer waits on vendorStrip's
 		// own 60s refresh to move.
 		HeadlineToday int64 `json:"headline_today"`
+		// Lanes and Titles are for the new look only and never leave the page.
+		Lanes  map[string][]int64 `json:"lanes"`
+		Titles map[string]string  `json:"titles,omitempty"`
 	}
+	var titles titleCache
 	var startFolders live.StartFolders // a session keeps the project it started in
 	if err := w.Bind("bdevSnapshotNow", func(cursor snapshotCursor) (snapshotPayload, error) {
 		now := time.Now()
@@ -633,7 +651,7 @@ func bindDev(e devBindEnv) {
 		}
 		// Only while the Station is open (the page sets cursor.Stages), so a
 		// closed Station adds no store read to the tick.
-		if cursor.Stages {
+		if cursor.Stages || cursor.Glass {
 			if err := live.ApplyStages(burn.Sessions, st, now); err != nil {
 				log.Println("bdevSnapshotNow: stages:", err)
 			}
@@ -663,6 +681,10 @@ func bindDev(e devBindEnv) {
 			TodoTasks:            todoTasks,
 			Faults:               a.slowFaults(),
 			HeadlineToday:       a.headlineTodayMonotonic(vendorStrip.Total, vendorStrip.GeneratedAt, events, now),
+		}
+		if cursor.Glass {
+			payload.Lanes = laneSums(burn.Chart, burn.WindowStart, parentsOf(events))
+			payload.Titles = titles.get(st, cursor.TitlesFor)
 		}
 		if a.perf.record(time.Since(now), tBurn.Sub(tEvents), tTotals.Sub(tBurn), tDone.Sub(tTotals), len(sysHistory), len(groupsHistory)) {
 			a.perf.setSize(payload)
@@ -908,6 +930,8 @@ func bindDev(e devBindEnv) {
 	// startSlowRefreshers' own 300s background loop (app.go); either way,
 	// the page just paints whatever bdevSnapshotNow's own todo_tasks field
 	// carries on its next tick.
+
+	bindGlass(e)
 }
 
 // startBackgroundIngest is section 11 steps 2-3: everything that used to run
@@ -935,8 +959,7 @@ func startBackgroundIngest(a *app, st *store.Store, w winbind.Window) {
 	startCopilotVSCPoll(a, st)
 
 	pushLoadingStep(w, "Starting watchers", 30)
-	nativeClaudeRoots := scan.DefaultSourcesWithOptions(false)
-	nativeCodexRoots := codex.NativeSources()
+	nativeClaudeRoots, nativeCodexRoots := a.nativeRoots()
 	a.cache.SeedNativeRoots(nativeClaudeRoots, nativeCodexRoots)
 	a.startLiveWatch(nativeClaudeRoots, nativeCodexRoots)
 	startupMark("watcher and pollers started")
@@ -963,7 +986,7 @@ func startBackgroundIngest(a *app, st *store.Store, w winbind.Window) {
 		pushHeaderStatus(w, fmt.Sprintf("backfilling: %d of %d files", done, total))
 		pushLoadingStep(w, fmt.Sprintf("Reading sessions: %d of %d files", done, total), pct)
 	})
-	<-a.initialCollectDone
+	a.awaitFirstRead(st)
 	startupMark("initial collect and backfill done")
 	pushLoadingStep(w, "Ready", 100)
 	pushHeaderStatus(w, "")

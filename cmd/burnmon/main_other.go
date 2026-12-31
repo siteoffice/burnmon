@@ -21,17 +21,15 @@ import (
 	"runtime"
 	"time"
 
-	"burnmon/internal/adapter/codex"
 	"burnmon/internal/fatalbox"
 	"burnmon/internal/pricing"
-	"burnmon/internal/scan"
 	"burnmon/internal/store"
 )
 
 func main() {
 	port := flag.Int("port", 47615, "localhost port the dashboard is served on")
 	noOpen := flag.Bool("no-open", false, "do not open the dashboard in the browser")
-	interval := flag.Duration("interval", 15*time.Minute, "how often to re-read transcripts and rewrite the dashboard")
+	interval := flag.Duration("interval", defaultInterval, "how often to re-read transcripts and rewrite the dashboard")
 	monthsN := flag.Int("months", 2, "how many months to include, counting the current one")
 	seat := flag.String("seat", "Standard", "your own seat tier (Standard or Premium)")
 	cfgPath := flag.String("config", "", "config file overriding the compiled-in prices and subscription (default: burnmon.json in the app's data folder, if present)")
@@ -99,7 +97,7 @@ func main() {
 
 	// Serve the page before the first collection: the browser opens on the
 	// last snapshot (or the warming page on a first run) straight away, and
-	// the page reloads itself once the collection below rewrites it. A port
+	// the page updates itself once the collection below rewrites it. A port
 	// already in use most likely means another instance: open that one.
 	// A port already in use is opened only if it answers as BurnMon with
 	// the token the running instance wrote; anything else is another
@@ -137,8 +135,7 @@ func main() {
 		openInBrowser(bridge.url())
 	}
 
-	nativeClaudeRoots := scan.DefaultSourcesWithOptions(false)
-	nativeCodexRoots := codex.NativeSources()
+	nativeClaudeRoots, nativeCodexRoots := a.nativeRoots()
 	a.cache.SeedNativeRoots(nativeClaudeRoots, nativeCodexRoots)
 	a.startLiveWatch(nativeClaudeRoots, nativeCodexRoots)
 	startHermesPoll(a, st)
@@ -154,18 +151,21 @@ func main() {
 			log.Println("initial collection failed:", err)
 		}
 		return err
-	}, bridge.setStartErr, firstCollectionRetry, time.Sleep)
+	}, bridge.setStartErr, firstCollectionRetry, time.Sleep, a.cfg.ClaudeConfigDirs...)
 	bridge.setStartErr("")
 	a.extendLiveWatchWSL(nativeClaudeRoots, nativeCodexRoots)
 
 	// Re-collect on -interval; the open page notices the rewritten
-	// dashboard.html (bridgeScript polls /api/built) and reloads itself. No
+	// dashboard.html (bridgeScript polls /api/built) and updates itself. No
 	// WSL ticker: scan's own wsl_other.go stub already makes WSL detection a
 	// no-op off Windows.
-	ticker := time.NewTicker(*interval)
-	defer ticker.Stop()
-	for range ticker.C {
-		if _, err := a.rebuild(false, nil); err != nil {
+	timer := time.NewTimer(*interval)
+	defer timer.Stop()
+	for range timer.C {
+		start := time.Now()
+		_, err := a.rebuild(false, nil)
+		timer.Reset(pauseBeforeNextRead(*interval, time.Since(start)))
+		if err != nil {
 			log.Println("rebuild failed:", err)
 		}
 	}

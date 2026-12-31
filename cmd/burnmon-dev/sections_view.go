@@ -17,6 +17,7 @@ import (
 	"burnmon/internal/sections"
 	"burnmon/internal/snapshot"
 	"burnmon/internal/snapshotwriter"
+	"burnmon/internal/waitlist"
 )
 
 // sectionsPayload is bdevSections' return value. The embedded state carries
@@ -41,12 +42,18 @@ type sectionsPayload struct {
 	// CloudPull is the saved cloud_pull for the gear's "Read Cowork (Cloud)
 	// sessions" switch, read from burnmon.json by the bdevSections binding.
 	CloudPull bool `json:"cloud_pull"`
+	// CloudLine is the one line of the Cowork (Cloud) block in the settings of
+	// Glass, filled by the bdevSections binding.
+	CloudLine string `json:"cloud_line,omitempty"`
 	// ConfigNotes is one line per settings file with a mistake, never null.
 	ConfigNotes []string `json:"config_notes"`
 	// Lamp is the saved lamp keys for the gear's Lamp group, filled by the
 	// bdevSections binding.
 	Lamp lampGearPayload `json:"lamp"`
 	Reading      snapshot.Reading `json:"reading"`
+	// Waiting is the red number and the small things of Glass (waiting.go),
+	// filled by the bdevSections binding.
+	Waiting *waitlist.Count `json:"waiting,omitempty"`
 	// AgentMap is the live map for the Agents map section, nil unless the
 	// snapshot is current. History is a separate call (agentmap_view.go).
 	AgentMap *agentmap.View `json:"agent_map"`

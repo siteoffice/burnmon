@@ -41,7 +41,7 @@ Error state: without the token file the view names the missing file and reads it
 - **Single click** on a desk selects it. **Back** returns to Terminals and keeps the selection. **Esc** clears the confirm strip. **Tab** moves the focus ring over the desks in room order, **Enter** selects.
 - **Open terminal** runs the Herdr commands `space.select`, `tab.select` and `pane.focus` for the terminal of the desk. It is the primary button for every item that is not a spec gate.
 - **Approve and Send back** show only for a spec gate item. They go through the same dry run and Confirm strip as the Waits view and call `znd answer`.
-  - Confirm text: the strip prints the dry run of `znd answer` first.
+  - Confirm text: the strip prints the dry run of `znd answer` first, without its `# plan <hash>` line. Confirm passes that hash as `--seen`.
   - Audit line: `znd answer` writes its one audit line, as in the Waits view.
 - **Redraw.** Herdr redraws the view when `agents()` or `spaces()` change. The question text comes from the BurnMon snapshot on a folder watch, else from `znd waits --json` no more often than every 15 s. A desk never moves between redraws.
 - **Motion** is native and runs only while a desk is drawn. One setting, off today because Herdr exposes no reduced motion value, removes all of it. The states still differ by shape and word.

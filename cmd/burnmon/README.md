@@ -112,7 +112,7 @@ Neither platform has WebView2, so there is no app window there. `burnmon` serves
 localhost-only web server (`http://127.0.0.1:47615/?t=<key>`, change the port with `-port`), prints that link and
 opens it in the system default browser (`-no-open` to skip). That server provides the same live functions the
 Windows window binds (Now, History, the vendor strip, the forecast, session findings, the turn drawer, Refresh now
-and Settings). It refuses requests from any other host or origin. The page reloads itself whenever the `-interval`
+and Settings). It refuses requests from any other host or origin. The page updates in place whenever the `-interval`
 re-collection rewrites it. Run on macOS (Apple Silicon) since 2026-10-20; Linux is still untested on real hardware.
 
 **The one open port.** On macOS and Linux, `burnmon` listens on `127.0.0.1:47615`. Other computers cannot reach it.
@@ -141,7 +141,7 @@ Please leave out prompts, project names and client names from anything you paste
 ## 4. Use
 
 Double-click `burnmon.exe`. One window opens, no console, no tray icon, no browser tab. It collects on startup,
-again every 15 minutes (`-interval`, floor 5 minutes) while the window stays open, and whenever you press "Refresh
+again every minute (`-interval`, floor 1 minute) while the window stays open, and whenever you press "Refresh
 now". Close the window and the app is gone; nothing keeps running in the background. It opens no ports on Windows
 and needs no admin rights (`asInvoker`). It needs the WebView2 runtime (it ships with Edge on Windows 10 and 11);
 without it, the app writes the report once and opens it in your default browser instead.
@@ -318,6 +318,11 @@ Put your own numbers in it; any subset of fields overrides the defaults. `burnmo
 including `owners` (empty by default). Three keys are the ones a tester is likely to touch: `agent_view` (anyone who
 wants background agents and the agent map), `foreman_root` (Foreman users only) and `claude_path` (only when BurnMon
 cannot start `claude`). Their meaning is in `cmd\burnmon-dev\README.md`, section 5.
+
+`claude_config_dirs` (default empty) lists the config folders of further Claude logins, as full paths. Each counts as a
+second `.claude` folder: history, live chart, sessions list, agent map and helper names. Both apps add and remove folders
+in their settings. The history follows at the next read, the live chart and the sessions list after a restart. Questions
+from the agent view (`agent_view`) are read for your main login only. The cloud pull keeps its own folder.
 
 `cloud_pull` (default `false`) is the switch Read Cowork (Cloud) sessions, saved by either app's settings and read by
 both every 30 seconds (see Cowork (Cloud) sessions above).

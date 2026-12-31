@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -17,6 +18,40 @@ import (
 // warm distro and short enough that a cold-start stall does not hold up the
 // window's first paint.
 const wslDeadline = 5 * time.Second
+
+// LoginDirs lists the Claude config folders: home's .claude, CLAUDE_CONFIG_DIR
+// and logins, each once. The folders need not exist.
+func LoginDirs(home string, logins []string) []string {
+	var out []string
+	seen := map[string]bool{}
+	add := func(d string) {
+		if d == "" {
+			return
+		}
+		d = filepath.Clean(d)
+		if k := strings.ToLower(d); !seen[k] {
+			seen[k] = true
+			out = append(out, d)
+		}
+	}
+	if home != "" {
+		add(filepath.Join(home, ".claude"))
+	}
+	add(os.Getenv("CLAUDE_CONFIG_DIR"))
+	for _, d := range logins {
+		add(d)
+	}
+	return out
+}
+
+// ProjectsDirs is the transcripts folder of each of LoginDirs.
+func ProjectsDirs(home string, logins []string) []string {
+	var out []string
+	for _, d := range LoginDirs(home, logins) {
+		out = append(out, filepath.Join(d, "projects"))
+	}
+	return out
+}
 
 // DefaultSources lists every place Cowork or Claude Code is known to write
 // JSONL transcripts, keeping only those that exist on this machine,
@@ -33,7 +68,8 @@ func DefaultSources() []string {
 // any UNC probing entirely. The option is threaded through as a plain bool
 // rather than read from config here, so this package never needs to import
 // the pricing config types.
-func DefaultSourcesWithOptions(scanWSL bool) []string {
+// logins are the folders of claude_config_dirs.
+func DefaultSourcesWithOptions(scanWSL bool, logins ...string) []string {
 	var out []string
 	add := func(p string) {
 		if fi, err := os.Stat(p); err == nil && fi.IsDir() {
@@ -42,16 +78,10 @@ func DefaultSourcesWithOptions(scanWSL bool) []string {
 	}
 	home, _ := os.UserHomeDir()
 
-	// Claude Code CLI
-	if home != "" {
-		add(filepath.Join(home, ".claude", "projects"))
-	}
-	// A moved CLAUDE_CONFIG_DIR relocates the whole .claude tree, transcripts
-	// included. Honouring it here is a native-side bug fix independent of
-	// WSL: a user who moved it currently sees the same empty report a WSL
-	// tester with a moved config dir sees. Costs one env lookup when unset.
-	if ccd := os.Getenv("CLAUDE_CONFIG_DIR"); ccd != "" {
-		add(filepath.Join(ccd, "projects"))
+	// Claude Code CLI, one projects folder per login. A moved
+	// CLAUDE_CONFIG_DIR relocates the whole .claude tree, transcripts included.
+	for _, p := range ProjectsDirs(home, logins) {
+		add(p)
 	}
 
 	// The two session folder names Claude Desktop has used. Cowork and Chat
@@ -115,13 +145,34 @@ func FindJSONL(sources []string) []string {
 }
 
 // FindJSONLWithFailed is FindJSONL that also returns the folders that gave an
-// error during the walk, so what lies below them is unknown.
-func FindJSONLWithFailed(sources []string) (paths, failed []string) {
+// error during the walk, so what lies below them is unknown. logins are the
+// projects folders of the Claude logins: a name that is in two of them is read
+// from each, since a session can be continued in both. The store counts a turn
+// that is in both once.
+func FindJSONLWithFailed(sources []string, logins ...string) (paths, failed []string) {
 	type pick struct {
 		path  string
 		mtime time.Time
 	}
 	best := map[string]pick{}
+	perLogin := map[string]map[string]pick{} // name, then the login folder
+	inLogin := func(p string, mtime time.Time) {
+		low := strings.ToLower(filepath.Clean(p))
+		for _, l := range logins {
+			root := strings.ToLower(filepath.Clean(l))
+			if !strings.HasPrefix(low, root+string(filepath.Separator)) {
+				continue
+			}
+			name := filepath.Base(p)
+			if perLogin[name] == nil {
+				perLogin[name] = map[string]pick{}
+			}
+			if prev, ok := perLogin[name][root]; !ok || mtime.After(prev.mtime) {
+				perLogin[name][root] = pick{p, mtime}
+			}
+			return
+		}
+	}
 	for _, src := range sources {
 		fi, err := os.Stat(src)
 		if err != nil {
@@ -159,6 +210,7 @@ func FindJSONLWithFailed(sources []string) (paths, failed []string) {
 			if err != nil {
 				return nil
 			}
+			inLogin(p, info.ModTime())
 			prev, ok := best[d.Name()]
 			if !ok || info.ModTime().After(prev.mtime) {
 				best[d.Name()] = pick{p, info.ModTime()}
@@ -167,8 +219,21 @@ func FindJSONLWithFailed(sources []string) (paths, failed []string) {
 		})
 	}
 	paths = make([]string, 0, len(best))
+	taken := map[string]bool{}
 	for _, v := range best {
+		taken[strings.ToLower(filepath.Clean(v.path))] = true
 		paths = append(paths, v.path)
+	}
+	for _, copies := range perLogin {
+		if len(copies) < 2 {
+			continue
+		}
+		for _, v := range copies {
+			if k := strings.ToLower(filepath.Clean(v.path)); !taken[k] {
+				taken[k] = true
+				paths = append(paths, v.path)
+			}
+		}
 	}
 	sort.Strings(paths)
 	return paths, failed

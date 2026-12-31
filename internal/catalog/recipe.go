@@ -7,10 +7,17 @@ import (
 )
 
 // actingCommands are the znd commands that change something or write an audit
-// line. "settings set" and the three "meter" commands have two words; "settings
-// show" reads. "meter write" writes a file, so no panel may name it.
-var actingCommands = []string{"answer", "git", "update-mods", "audit", "settings set",
-	"meter write", "meter install", "meter uninstall"}
+// line. Most have two words, because the first word also names a read command:
+// "settings show" and "run list" read. "meter write" writes a file, and
+// "browser serve" and "browser mcp" start programs, so no panel may name them.
+var actingCommands = []string{"answer", "git", "audit", "settings set",
+	"meter write", "meter install", "meter uninstall", "act worker",
+	"rules disable", "rules enable", "skills disable", "skills enable", "run start", "run quick",
+	"browser start", "browser stop", "browser preview", "browser preview-stop", "browser serve", "browser mcp"}
+
+// twoWords are the commands whose second word says whether they act.
+var twoWords = map[string]bool{"settings": true, "meter": true, "act": true,
+	"rules": true, "skills": true, "run": true, "browser": true}
 
 // checkRecipe reads the RECIPE.md of a mod row and applies the runs and acts
 // rules. It reads only the two lines and never starts a program.
@@ -75,7 +82,7 @@ func isZnd(word string) bool {
 }
 
 // actingIn returns the first acting znd command in a "runs:" value, or "".
-// It compares the first word after znd, and the first two for settings set.
+// It compares the first word after znd, and the first two for the twoWords.
 func actingIn(runs string) string {
 	for _, c := range strings.Split(runs, ",") {
 		f := strings.Fields(c)
@@ -83,7 +90,7 @@ func actingIn(runs string) string {
 			continue
 		}
 		cmd := f[1]
-		if (f[1] == "settings" || f[1] == "meter") && len(f) > 2 {
+		if twoWords[f[1]] && len(f) > 2 {
 			cmd = f[1] + " " + f[2]
 		}
 		for _, a := range actingCommands {

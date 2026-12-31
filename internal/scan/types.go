@@ -69,6 +69,9 @@ type Session struct {
 	Agent          string               `json:"agent,omitempty"`
 	Surface        string               `json:"surface"`
 	CWD            string               `json:"-"`
+	// Project is the last folder name of CWD. Only the app window fills it, for
+	// its Sessions list; a saved report and an export never carry it.
+	Project string `json:"project,omitempty"`
 	Start          string               `json:"start"`
 	End            string               `json:"end"`
 	Calls          int64                `json:"calls"`

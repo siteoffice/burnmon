@@ -386,6 +386,23 @@ function actNotice(rules, kind, res, runner) {
   return { ok: false, text: errorText(rules, res), token: "warn", refresh: res.code === 4, stop: res.code === 4 ? line : "" };
 }
 
+// A confirmed start or quick job answers at once with the number of its act.
+function actNumber(stdout) {
+  const m = String(stdout || "").replace(/\r/g, "").match(/^# act (\d+)$/m);
+  return m ? Number(m[1]) : 0;
+}
+
+// actEnd: from a status read, the answer actNotice takes once the act has ended; null while it has not, or when
+// the read did not work.
+function actEnd(res) {
+  if (!res || res.rejected || res.code !== 0) return null;
+  let doc = null;
+  try { doc = JSON.parse(res.stdout); } catch (e) { return null; }
+  if (!doc || (doc.state !== "done" && doc.state !== "failed")) return null;
+  if (doc.state === "done") return { code: 0, stdout: "", stderr: "" };
+  return { code: doc.exit_code > 0 ? doc.exit_code : -1, stdout: "", stderr: String(doc.reason || "") };
+}
+
 // viewerSteps: what runs before pane.split opens the viewer. The viewer opens beside a terminal, so while a
 // centre view covers the terminals the mod shows Terminals first and keeps this view in znd.view.before, so Back
 // returns to it. Each mod holds its copy of this function: a mod cannot call another.
@@ -676,10 +693,33 @@ export default class Run extends View {
       if (!this.wasShown) return;
       cx2.spawn(async (cx3) => {
         if (!this.tokensOk) await this.loadStatic();
+        await this.pollAct();
         await this.maybeRun(false);
         cx3.notify();
       });
     });
+  }
+
+  // pollAct asks znd how far the confirmed act is. Once it has ended the notice says how, and the list reads again.
+  async pollAct() {
+    const act = this.act;
+    if (!act || !this.rules) return;
+    const res = actEnd(await znd(this.rules, ["act", "status", String(act.n), "--json"], this.rules.timeout_ms));
+    if (!res) {
+      this.notice = { text: this.rules.words.act_running, token: "text" };
+      return;
+    }
+    this.act = null;
+    this.actEnded(act.kind, res);
+    if (res.code === 0 || res.code === 4) await this.maybeRun(true);
+  }
+
+  // actEnded: the notice of an ended start or quick job.
+  actEnded(kind, res) {
+    const n = actNotice(this.rules, kind, res, this.st && this.st.doc ? this.st.doc.runner : "");
+    this.notice = { text: n.text, token: n.token };
+    this.stop = n.stop ? { line: n.stop, atMs: Date.now() } : this.stop;
+    return n;
   }
 
   tok(name) {
@@ -801,10 +841,13 @@ export default class Run extends View {
     cx.spawn(async (cx2) => {
       const res = await znd(this.rules, argvOf(c.kind, "--yes", c.p), this.rules.act_timeout_ms);
       this.acting = false;
-      const n = actNotice(this.rules, c.kind, res, this.st && this.st.doc ? this.st.doc.runner : "");
       this.confirm = null;
-      this.notice = { text: n.text, token: n.token };
-      this.stop = n.stop ? { line: n.stop, atMs: Date.now() } : this.stop;
+      const act = !res.rejected && res.code === 0 ? actNumber(res.stdout) : 0;
+      let n = { ok: true, refresh: false };
+      if (act) {
+        this.act = { n: act, kind: c.kind };
+        this.notice = { text: this.rules.words.act_running, token: "text" };
+      } else n = this.actEnded(c.kind, res);
       if (n.ok && c.kind === "quick") {
         this.fieldText = "";
         if (this.field) this.field.set_value("");
@@ -824,7 +867,7 @@ export default class Run extends View {
     // A read starts when the view opens, not only when the mod loads (a read in flight makes this a no-op).
     const vo = viewOpened(String(shared("znd.view") || "terminals"), this.wasShown, this.kind, String(shared("znd.panel") || ""));
     this.wasShown = vo.shown;
-    if (vo.open) cx.spawn(async (cx2) => { await this.maybeRun(true); cx2.notify(); });
+    if (vo.open) cx.spawn(async (cx2) => { await this.pollAct(); await this.maybeRun(true); cx2.notify(); });
     if (!this.tokensOk) return this.renderNoTokens();
     if (!this.rules) return v_flex().size_full().bg(this.tok("surface")).p(8).child(div().text_size(13).text_color(this.tok("text_dim")).child("Loading"));
     const lists = this.lists();

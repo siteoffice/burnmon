@@ -86,6 +86,8 @@ type Env struct {
 	Spawn            func(argv []string) (pid int, err error)
 	Kill             func(pid int) error
 	StartChrome      func(argv []string) (Proc, error)
+	// GuardDownloads denies downloads until stop; lost closes when that ends by itself. nil in tests without Chrome.
+	GuardDownloads func(port int) (lost <-chan struct{}, stop func(), err error)
 	Job              func() error // puts the supervisor in a job that ends all children with it
 	HerdrRunning     func() bool
 	Targets          func(port int) (pages, attached int, err error)
@@ -513,6 +515,17 @@ func (m Manager) Serve() error {
 	}
 	chromePort = port
 	defer pv.stopAll(m, port) // the job ends them too; this ends them at once and in order
+	// Before "live", so no page is opened while a download would still be taken.
+	var unguarded <-chan struct{}
+	if m.E.GuardDownloads != nil {
+		lost, stopGuard, err := m.E.GuardDownloads(port)
+		if err != nil {
+			proc.Kill()
+			return fail("downloads could not be switched off: " + err.Error())
+		}
+		defer stopGuard()
+		unguarded = lost
+	}
 	mem := m.E.MemoryMB(proc.Pid())
 	set("live", "", port, mem)
 	// the control server is fetched now, not at the first session start (Wilco's look, 2026-12-18)
@@ -544,6 +557,9 @@ func (m Manager) Serve() error {
 		select {
 		case <-proc.Done():
 			return fail("Chrome ended by itself")
+		case <-unguarded:
+			proc.Kill()
+			return fail("the connection that switches downloads off was lost")
 		default:
 		}
 		if stop, replies := m.handleRequests(pv, port); stop {

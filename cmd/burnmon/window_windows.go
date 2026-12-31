@@ -7,10 +7,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"unsafe"
 
 	webview2 "github.com/jchv/go-webview2"
 	"golang.org/x/sys/windows"
 
+	"burnmon/internal/fullscreen"
 	"burnmon/internal/instance"
 	"burnmon/internal/winbind"
 )
@@ -50,6 +52,23 @@ func newAppWindow(dataDir string) winbind.Window {
 		return nil
 	}
 	return w
+}
+
+// bindFullscreen binds the Full screen button and Esc, and takes F11 while the
+// window is in front. Call it on the window's thread, before w.Run. A true
+// answer tells the page that the window did it.
+func bindFullscreen(w winbind.Window) {
+	var hwnd uintptr
+	if hw, ok := w.(interface{ Window() unsafe.Pointer }); ok {
+		hwnd = uintptr(hw.Window())
+	}
+	fs := fullscreen.New(hwnd)
+	fs.InstallF11()
+	for name, f := range map[string]func(){"bmToggleFullscreen": fs.Toggle, "bmExitFullscreen": fs.Exit} {
+		if err := w.Bind(name, func() bool { f(); return true }); err != nil {
+			log.Println("could not bind "+name+":", err)
+		}
+	}
 }
 
 // ---------------------------------------------------------------------------

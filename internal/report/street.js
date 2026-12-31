@@ -1,0 +1,435 @@
+/* The pages Street and Will it last. All numbers come from bmStreet and
+   bmLimits; a number without a source is "not measured" with the reason. */
+(function(){
+"use strict";
+var $ = function(id){ return document.getElementById(id); };
+var APP = typeof window.bmStreet === 'function';
+var LANES = ['Claude Code','Cowork','Cowork (Cloud)','Codex','Copilot CLI','Copilot (VS Code)','Hermes'];
+var NEEDS = 'This page needs the app. A saved report has no live data.';
+var data = null, limits = null, sel = -1, scene = null, asked = 0, chosen = null;
+try{ chosen = localStorage.getItem('bm_day'); }catch(e){}
+
+function esc(s){ return String(s == null ? '' : s).replace(/[&<>"]/g, function(c){
+  return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+function tok(n){ return bmPage.tok(n); }
+function onPage(){ return !$('street').classList.contains('hidden'); }
+function date(key){ var p = key.split('-'); return new Date(+p[0], +p[1]-1, +p[2]); }
+function dayName(d){
+  var n = date(d.day).toLocaleDateString('en-GB', {weekday:'short', day:'numeric', month:'short'});
+  return d.today ? 'Today, ' + n : n;
+}
+function when(unix){
+  return new Date(unix*1000).toLocaleString('en-GB', {weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'});
+}
+function span(sec){
+  var h = Math.round(Math.abs(sec)/3600), d = Math.floor(h/24);
+  var parts = [];
+  if(d) parts.push(d + (d === 1 ? ' day' : ' days'));
+  if(h%24 || !d) parts.push((h%24) + (h%24 === 1 ? ' hour' : ' hours'));
+  return parts.join(' and ');
+}
+function lanes(){
+  var other = data && data.days.some(function(d){ return d.tools && d.tools.Other; });
+  return other ? LANES.concat('Other') : LANES;
+}
+function tokensOf(d, lane){ return d.tools && d.tools[lane] ? d.tools[lane].tokens : 0; }
+// Why a lane of day d has no number, or '' when its number is measured.
+function notRead(d, lane){
+  if(data.missing && data.missing[lane]) return data.missing[lane];
+  return (d.not_read && d.not_read[lane]) || '';
+}
+// Rule 1: the store holds no turn of this day.
+function empty(d){ return d.measured && d.rule === 1; }
+
+// ---------- the chosen day ----------
+function select(i, keep){
+  if(!data) return;
+  sel = Math.max(0, Math.min(data.days.length - 1, i));
+  var d = data.days[sel];
+  chosen = d.today ? null : d.day;
+  if(!keep) try{ if(chosen) localStorage.setItem('bm_day', chosen); else localStorage.removeItem('bm_day'); }catch(e){}
+  renderDay(); renderStrip(); renderFlat(); renderStand();
+  if(scene) scene.show();
+}
+
+function renderDay(){
+  var d = data.days[sel];
+  $('st_name').textContent = dayName(d);
+  $('st_sofar').textContent = d.today ? 'so far' : '';
+  $('st_sofar').classList.toggle('hidden', !d.today);
+  var counted = d.measured && !empty(d);
+  $('st_total').textContent = counted ? tok(d.tokens) : d.measured ? 'No turns stored' : 'Not measured';
+  $('st_total').title = counted ? d.tokens.toLocaleString('en-US') + ' tokens' : '';
+  $('st_unit').textContent = counted ? 'tokens' : '';
+  var price = '';
+  if(counted && d.tokens){
+    price = d.cost_usd == null ? 'Tokens only: no price for this day.'
+      : bmPage.money(d.cost_usd) + ' at the API list price, not your bill.';
+    if(d.unpriced_tokens) price += ' ' + tok(d.unpriced_tokens) + ' tokens have no price.';
+  }
+  $('st_price').textContent = price;
+  $('st_price').title = bmPage.rateText();
+  var max = 1;
+  lanes().forEach(function(l){ max = Math.max(max, tokensOf(d, l)); });
+  var reasons = [];
+  $('st_tools').innerHTML = !counted ? '' : lanes().map(function(l){
+    var n = tokensOf(d, l), why = n ? '' : notRead(d, l);
+    if(why){
+      if(reasons.indexOf(why) < 0) reasons.push(why);
+      return '<div class="tr s"><span class="cut" title="'+esc(l)+'">'+esc(l)+'</span><span class="m r" title="'+esc(why)+'">not measured</span></div>';
+    }
+    return '<div class="tr s"><span class="cut" title="'+esc(l)+'">'+esc(l)+'</span><span class="mono r" title="'+n.toLocaleString('en-US')+' tokens">'+tok(n)+'</span>' +
+      '<span class="bar"><i class="'+(d.today ? 'work' : 'done')+'" style="width:'+(n/max*100).toFixed(1)+'%"></i></span></div>';
+  }).join('') + reasons.map(function(r){ return '<p class="xs m">Not measured: '+esc(r)+'</p>'; }).join('');
+  $('st_why').textContent = d.why;
+  $('st_why').title = d.why;
+  var old = (Date.now() - date(d.day)) > 30*864e5;
+  $('st_old').textContent = d.measured && old ? 'An old day can be low when session files were removed.' : '';
+}
+
+// The hover text of one day in the strip.
+function amount(d){
+  if(!d.measured) return 'not measured';
+  if(empty(d)) return 'no turns stored';
+  return tok(d.tokens) + ' tokens';
+}
+
+function renderStrip(){
+  var max = 1;
+  data.days.forEach(function(d){ max = Math.max(max, d.tokens); });
+  $('st_days').innerHTML = data.days.map(function(d, i){
+    return '<i class="'+(i === sel ? 'on' : d.today ? 'today' : '')+(d.measured ? '' : ' nm')+'" style="height:'+(d.tokens/max*100).toFixed(1)+'%" title="' +
+      esc(dayName(d) + ', ' + amount(d)) + '"></i>';
+  }).join('');
+  var s = $('st_days'), d = data.days[sel];
+  s.setAttribute('aria-valuenow', sel); s.setAttribute('aria-valuemax', data.days.length - 1);
+  s.setAttribute('aria-valuetext', dayName(d));
+  $('st_first').textContent = date(data.days[0].day).toLocaleDateString('en-GB', {day:'numeric', month:'short'});
+}
+
+function renderStand(){
+  var items = (data.stand_out || []).map(function(key){
+    var i = data.days.findIndex(function(d){ return d.day === key; }), d = data.days[i];
+    return '<button type="button" class="li" data-i="'+i+'" aria-current="'+(i === sel)+'" title="'+esc(d.why)+'">' +
+      '<b>'+esc(dayName(d))+', '+tok(d.tokens)+'</b><span class="s m cut">'+esc(d.why)+'</span></button>';
+  });
+  $('st_stand').innerHTML = items.join('') || '<p class="s m">No day stands out.</p>';
+}
+
+// Without WebGL: a flat grid, one row per day, one column per tool.
+function renderFlat(){
+  var flat = $('st_flat');
+  if(flat.classList.contains('hidden')) return;
+  var names = lanes(), max = 1;
+  data.days.forEach(function(d){ names.forEach(function(l){ max = Math.max(max, tokensOf(d, l)); }); });
+  flat.style.setProperty('--n', names.length);
+  var rows = data.days.map(function(d, i){
+    return '<button type="button" class="fr'+(d.today ? ' today' : '')+'" data-i="'+i+'" aria-current="'+(i === sel)+'" aria-label="'+esc(dayName(d))+'">' +
+      '<span>'+esc(date(d.day).toLocaleDateString('en-GB', {day:'numeric', month:'short'}))+'</span>' +
+      names.map(function(l){ var n = tokensOf(d, l);
+        return '<span title="'+esc(l+': '+tok(n))+'"><i style="width:'+(n ? Math.max(3, n/max*100) : 0)+'%"></i></span>'; }).join('') + '</button>';
+  }).reverse();
+  flat.innerHTML = '<div class="fr"><span></span>'+names.map(function(l){ return '<span class="cut" title="'+esc(l)+'">'+esc(l)+'</span>'; }).join('')+'</div>' + rows.join('');
+}
+
+// ---------- will it last ----------
+function headline(r){
+  var e = r.end;
+  if(e.state === 'empty') return {head:when(e.empty_at), sub:'Then your limit is empty, ' + span(r.resets_at - e.empty_at) + ' before it resets.'};
+  if(e.state === 'lasts') return {head:'It lasts', sub:Math.round(e.left_pct) + '% is left at the reset, ' + when(r.resets_at) + '.'};
+  if(e.state === 'early') return {head:'Too early to say', sub:'The window has just started.'};
+  if(e.state === 'unused') return {head:'Nothing used yet', sub:'It resets ' + when(r.resets_at) + '.'};
+  return {head:'Not measured', sub:'The last reading is too old to use.'};
+}
+// A moment that is over is not told as one that still comes.
+function over(r){
+  var e = r.end;
+  if(e.state === 'passed') return {head:'May be empty now', sub:'At the pace of the last reading it ran out ' + when(e.empty_at) + '. Use Claude Code for a new reading.'};
+  if(e.state === 'empty' && e.empty_at*1000 <= Date.now()) return {head:'Empty', sub:'It was full at the last reading. It resets ' + when(r.resets_at) + '.'};
+  return null;
+}
+function card(prefix, r, reason, pace){
+  var h = r ? over(r) || headline(r) : {head:'Not measured', sub:reason.replace(/^Not measured\. /, '')};
+  $(prefix+'_head').textContent = h.head;
+  $(prefix+'_sub').textContent = h.sub;
+  $(prefix+'_bar').classList.toggle('hidden', !r);
+  $(prefix+'_used').textContent = r ? 'Used ' + Math.round(r.pct) + '%, read ' + when(Date.parse(r.written_at)/1000) + '. ' + pace : '';
+  if(r) $(prefix+'_bar').firstElementChild.style.width = Math.min(100, r.pct) + '%';
+}
+
+// The past is a straight line: BurnMon keeps only the newest reading.
+function graph(r){
+  var svg = $('lw_graph');
+  if(!r || !r.end.start){ svg.innerHTML = ''; return; }
+  var W = svg.clientWidth || 600, H = svg.clientHeight || 240;
+  var t0 = r.end.start, t1 = r.resets_at, read = Date.parse(r.written_at)/1000;
+  var x = function(t){ return 40 + (W-52) * (t - t0) / (t1 - t0); };
+  var y = function(p){ return 8 + (H-32) * p / 100; };
+  var line = function(a, b, c, d, extra){ return '<line x1="'+a+'" y1="'+b+'" x2="'+c+'" y2="'+d+'" '+extra+'/>'; };
+  var text = function(a, b, s, anchor){ return '<text x="'+a+'" y="'+b+'" fill="var(--mut)" font-size=".8rem" text-anchor="'+anchor+'">'+s+'</text>'; };
+  var out = [0,50,100].map(function(p){ return line(40, y(p), W-12, y(p), 'stroke="var(--line)"') + text(34, y(p)+4, (100-p)+'%', 'end'); });
+  out.push(line(x(t0), y(0), x(t1), y(100), 'stroke="var(--mut)" stroke-dasharray="2 5"'));
+  out.push(line(x(t0), y(0), x(read), y(r.pct), 'stroke="var(--work)" stroke-width="3"'));
+  if(r.end.state === 'empty' || r.end.state === 'passed') out.push(line(x(read), y(r.pct), x(r.end.empty_at), y(100), 'stroke="var(--need)" stroke-width="3" stroke-dasharray="8 6"'));
+  if(r.end.state === 'lasts') out.push(line(x(read), y(r.pct), x(t1), y(100 - r.end.left_pct), 'stroke="var(--acc)" stroke-width="3" stroke-dasharray="8 6"'));
+  out.push(text(x(t0), H-6, when(t0).split(',')[0], 'start') + text(x(t1), H-6, 'reset', 'end'));
+  svg.innerHTML = out.join('');
+}
+
+function renderLimits(){
+  if(!limits) return;
+  var w = limits.week, f = limits.five_hour;
+  card('rw', w, limits.week_reason || '', 'At your average pace of this week.');
+  card('lw', w, limits.week_reason || '', 'At your average pace of this week, for the login that was used last.');
+  card('lf', f, limits.five_hour_reason || '', 'At your average pace of this window.');
+  $('lw_tools').innerHTML = limits.tools.map(function(t){
+    return '<p class="s"><b>'+esc(t.tool)+'</b> <span class="m">'+esc(t.text)+'</span></p>';
+  }).join('');
+  graph(w);
+}
+
+// ---------- the 3D street ----------
+function make3D(){
+  var cv = $('st_cv'), o = window.ZBase ? ZBase(cv, 38) : {ok:false};
+  if(!o.ok){ $('st_flat').classList.remove('hidden'); if(data) renderFlat(); return null; }
+  var T = o.T, GAP = 1.15, WIDE = 1.3, mesh = null, ids = [], camZ = 0;
+  var frameBox = new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(1, .1, 1.05)), new T.LineBasicMaterial({color:'#3EDCB0'}));
+  o.S.add(frameBox);
+  var box = new T.BoxGeometry(.9, 1, .8); box.translate(0, .5, 0);
+  var mat = new T.MeshStandardMaterial({metalness:.3, roughness:.4});
+  var zOf = function(i){ return -(data.days.length - 1 - i) * GAP; };
+  var xOf = function(j, n){ return (j - (n-1)/2) * WIDE; };
+  var labels = [];
+  // A tall bar of the chosen day would hide the lane behind it: it is drawn
+  // see-through, in a group of its own.
+  var bars = [], ghost = new T.Group(), none = new T.Matrix4().makeScale(0, 0, 0);
+  o.S.add(ghost);
+  function seeThrough(){
+    while(ghost.children.length){ var g = ghost.children[0]; ghost.remove(g); g.material.dispose(); }
+    bars.forEach(function(b, k){
+      var see = b.i === sel && b.h > 3;
+      mesh.setMatrixAt(k, see ? none : b.m);
+      if(!see) return;
+      var one = new T.Mesh(box, new T.MeshStandardMaterial({color:b.c, metalness:.3, roughness:.4, transparent:true, opacity:.35, depthWrite:false}));
+      b.m.decompose(one.position, one.quaternion, one.scale);
+      ghost.add(one);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    cv.setAttribute('data-see', ghost.children.length);
+  }
+  function build(){
+    if(mesh){ o.S.remove(mesh); }
+    bars = [];
+    var names = lanes(), max = 1;
+    data.days.forEach(function(d){ names.forEach(function(l){ max = Math.max(max, tokensOf(d, l)); }); });
+    mesh = new T.InstancedMesh(box, mat, data.days.length * names.length);
+    ids = [];
+    var m = new T.Matrix4(), q = new T.Quaternion(), pos = new T.Vector3(), size = new T.Vector3();
+    data.days.forEach(function(d, i){ names.forEach(function(l, j){
+      var n = tokensOf(d, l);
+      if(!n) return;
+      m.compose(pos.set(xOf(j, names.length), 0, zOf(i)), q, size.set(1, Math.max(.08, n/max*7), 1));
+      mesh.setMatrixAt(ids.length, m);
+      var c = o.K(d.today ? '#F5B445' : '#3A74C8');
+      mesh.setColorAt(ids.length, c);
+      bars.push({i:i, h:size.y, m:m.clone(), c:c});
+      ids.push(i);
+    }); });
+    mesh.count = ids.length;
+    o.S.add(mesh);
+    o.dirty = 60;
+  }
+  function show(){
+    if(!data || sel < 0) return;
+    var names = lanes();
+    camZ = zOf(sel);
+    frameBox.scale.set(names.length * WIDE, 1, 1);
+    frameBox.position.set(0, .02, camZ);
+    seeThrough();
+    var d = data.days[sel];
+    $('st_lbs').innerHTML = '';
+    labels = names.map(function(l, j){
+      var n = tokensOf(d, l);
+      // Every lane has its name: without tokens it says "0", or "not read".
+      var why = n ? '' : notRead(d, l) || (d.measured && !empty(d) ? '' : amount(d));
+      var v = n ? tok(n) : why ? 'not read' : '0';
+      var el = document.createElement('div');
+      el.className = 'lb xs';
+      el.title = l + ': ' + (why ? 'not read. ' + why : v + ' tokens');
+      el.innerHTML = '<b>'+esc(l)+'</b><span class="mono m">'+v+'</span>';
+      $('st_lbs').appendChild(el);
+      return {el:el, x:xOf(j, names.length), n:n};
+    });
+    o.dirty = 60;
+  }
+  var half = function(){ return (lanes().length - 1) / 2 * WIDE + .45; };
+  o.frame = function(){
+    var z = o.C.position.z + (camZ + 19 - o.C.position.z) * .12;
+    // The lanes fit in the open middle: zoom out when it is narrow, and move
+    // the camera so the middle of the street is the middle of that room.
+    var mid = $('st_mid').getBoundingClientRect(), shift = 0;
+    if(data && mid.width){
+      var depth = (121 + 31 * (z - camZ - .4)) / Math.hypot(11, 31);
+      var px = (cv.clientHeight || 1) / 2 / Math.tan(o.C.fov * Math.PI / 360);
+      o.C.zoom = Math.min(1, (mid.width - 16) * depth / (2 * half() * px));
+      o.C.updateProjectionMatrix();
+      shift = ((mid.left + mid.right) / 2 - (cv.clientWidth || 1) / 2) * depth / (px * o.C.zoom);
+    }
+    o.C.position.set(-shift, 11, z);
+    o.C.lookAt(-shift, 0, z - 31);
+  };
+  o.onframe = function(){
+    var top = 1;
+    if(!data || sel < 0) return;
+    lanes().forEach(function(l){ data.days.forEach(function(d){ top = Math.max(top, tokensOf(d, l)); }); });
+    var mid = $('st_mid').getBoundingClientRect(), placed = [];
+    $('st_lbs').setAttribute('data-span', [-half(), half()].map(function(x){ return Math.round(o.proj(x, 0, camZ + .4)[0]); }).join(','));
+    // A name stays in the open middle and moves up past a name it would cover.
+    // With no room for one of them above its lane, all names lie along the
+    // floor of their lanes. A name is never hidden.
+    var lying = !labels.every(function(b){
+      b.el.classList.remove('floor');
+      b.el.style.width = '';
+      var p = o.proj(b.x, Math.max(.08, b.n/top*7) + .6, camZ);
+      var w = b.el.offsetWidth, h = b.el.offsetHeight;
+      var x = Math.max(mid.left + w/2, Math.min(mid.right - w/2, p[0]));
+      var y = Math.max(mid.top + h, Math.min(mid.bottom, p[1])), hit;
+      do{
+        hit = placed.filter(function(q){ return Math.abs(q.x - x) < (q.w + w)/2 + 2 && y - h < q.y + 2 && q.y - q.h < y + 2; })[0];
+        if(hit) y = hit.y - hit.h - 3;
+      } while(hit);
+      if(w > mid.width || y - h < mid.top) return false;
+      placed.push({x:x, y:y, w:w, h:h});
+      b.el.style.visibility = 'visible';
+      b.el.style.transform = 'translate(-50%,-100%) translate('+x+'px,'+y+'px)';
+      return true;
+    });
+    if(!lying) return;
+    labels.forEach(function(b){
+      b.el.classList.add('floor');
+      // From the front of the chosen day back over the lane, kept in the middle.
+      var a = o.proj(b.x, 0, camZ + .5), z = o.proj(b.x, 0, camZ - 12);
+      var half = b.el.offsetHeight / 2 + 1, dx = z[0] - a[0], dy = z[1] - a[1];
+      var from = dy ? Math.max(0, (mid.bottom - half - a[1]) / dy) : 0;
+      var to = dy ? Math.min(1, (mid.top + half - a[1]) / dy) : 1;
+      var x = a[0] + dx * from, y = a[1] + dy * from;
+      x = Math.max(mid.left + half, Math.min(mid.right - half, x));
+      b.el.style.width = Math.max(48, Math.hypot(dx, dy) * (to - from)) + 'px';
+      b.el.style.visibility = 'visible';
+      b.el.setAttribute('data-x', Math.round(x));
+      b.el.style.transform = 'translate('+x+'px,'+y+'px) rotate('+Math.atan2(dy, dx)+'rad) translate(0,-50%)';
+    });
+  };
+  o.C.position.set(0, 11, 19);
+  var ray = new T.Raycaster(), ptr = new T.Vector2();
+  cv.addEventListener('click', function(e){
+    if(!mesh) return;
+    var r = cv.getBoundingClientRect();
+    ptr.set((e.clientX - r.left)/r.width*2 - 1, 1 - (e.clientY - r.top)/r.height*2);
+    ray.setFromCamera(ptr, o.C);
+    var hit = ray.intersectObject(mesh)[0];
+    if(hit) select(ids[hit.instanceId]);
+  });
+  var run = {
+    build:function(){ build(); show(); },
+    show:show,
+    look:function(){
+      o.theme(bmLook3D.theme);
+      o.move = bmLook3D.movement && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+      o.off = !onPage();
+      $('st_lbs').classList.toggle('hidden', o.off);
+    }
+  };
+  // A still street is drawn again when its free middle changes size.
+  new ResizeObserver(function(){ o.dirty = 60; }).observe($('st_mid'));
+  run.look();
+  if(data) run.build();
+  o.start();
+  cv.classList.add('on');
+  return run;
+}
+
+// ---------- reading ----------
+var pending = {};
+window.__bmStreetResolve = function(id, payload){
+  if(!pending[id]) return;
+  delete pending[id];
+  if(!payload || payload.error){
+    var fault = 'BurnMon could not read its store: ' + (payload ? payload.error : 'no answer');
+    $('st_why').textContent = fault;
+    if(!data){
+      $('st_name').textContent = 'No data';
+      $('st_total').textContent = 'Not measured';
+      $('st_sofar').classList.add('hidden');
+      $('st_stand').innerHTML = '<p class="s m">'+esc(fault)+'</p>';
+    }
+    return;
+  }
+  data = payload;
+  var i = data.days.findIndex(function(d){ return d.day === chosen; });
+  if(scene) scene.build();
+  select(i < 0 ? data.days.length - 1 : i, true);
+};
+function ask(){
+  if(!APP) return;
+  asked = Date.now();
+  var id = 'st' + asked;
+  pending = {}; pending[id] = true;
+  window.bmStreet(id);
+  if(typeof window.bmLimits === 'function') Promise.resolve(window.bmLimits()).then(function(l){
+    limits = l; renderLimits();
+  }).catch(function(e){
+    var fault = 'Not measured. BurnMon could not read the limits: ' + (e && e.message ? e.message : e);
+    limits = {week_reason:fault, five_hour_reason:fault, tools:[{tool:'Other tools', text:fault}]};
+    renderLimits();
+  });
+}
+
+window.onShowPage = function(id){
+  var fresh = id === 'street' || id === 'last';
+  $('pages').classList.toggle('new', fresh);
+  $('street').classList.toggle('hidden', id !== 'street');
+  $('last').classList.toggle('hidden', id !== 'last');
+  $('kit').querySelector('.sky').classList.toggle('hidden', id !== 'street');
+  if(scene) scene.look();
+  if(fresh && Date.now() - asked > 5000) ask();
+  if(id === 'last'){ renderLimits(); if(window.drawForecastNow) drawForecastNow(); }
+};
+
+// After a collection, read the street and the limits again if they are on screen.
+window.onUpdate = function(){ asked = 0; if(onPage() || !$('last').classList.contains('hidden')) ask(); };
+
+function start(){
+  if(!APP){
+    $('st_why').textContent = NEEDS;
+    $('rw_sub').textContent = NEEDS; $('lw_sub').textContent = NEEDS;
+  }
+  setInterval(function(){
+    if(!document.hidden && (onPage() || !$('last').classList.contains('hidden'))) ask();
+  }, 60000);
+  window.addEventListener('bm3d', function(){ scene = make3D(); });
+  bmLook3D.listeners.push(function(){ if(scene) scene.look(); });
+  var strip = $('st_days'), dragging = false;
+  function at(e){
+    var r = strip.getBoundingClientRect();
+    if(data) select(Math.floor((e.clientX - r.left)/r.width*data.days.length));
+  }
+  strip.addEventListener('pointerdown', function(e){ dragging = true; strip.setPointerCapture(e.pointerId); at(e); });
+  strip.addEventListener('pointermove', function(e){ if(dragging) at(e); });
+  strip.addEventListener('pointerup', function(){ dragging = false; });
+  strip.addEventListener('keydown', function(e){
+    var step = {ArrowLeft:-1, ArrowDown:-1, ArrowRight:1, ArrowUp:1, PageDown:-7, PageUp:7, Home:-1e3, End:1e3}[e.key];
+    if(step){ e.preventDefault(); select(sel + step); }
+  });
+  [$('st_stand'), $('st_flat')].forEach(function(el){
+    el.addEventListener('click', function(e){
+      var b = e.target.closest('[data-i]');
+      if(b) select(+b.getAttribute('data-i'));
+    });
+  });
+  $('st_open').addEventListener('click', function(){ bmPage.go('last'); });
+  window.onShowPage(bmPage.current());
+}
+if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+else start();
+})();

@@ -257,13 +257,16 @@ func TestBindingsAreRegistered(t *testing.T) {
 		t.Fatal(err)
 	}
 	src := strings.ReplaceAll(string(b), "\r\n", "\n")
-	for _, want := range []string{`w.Bind("bdevControlPreview"`, `w.Bind("bdevControlRun"`} {
+	// Both go off the window thread through bdevControlStart.
+	for _, want := range []string{`w.Bind("bdevControlPreviewStart"`, `w.Bind("bdevControlRunStart"`,
+		`bdevControlStart(w.Dispatch, w.Eval, key, func() (any, error) { return bdevControlPreview(ctlSvc, req) })`,
+		`bdevControlStart(w.Dispatch, w.Eval, key, func() (any, error) { return bdevControlRun(ctlSvc, token) })`} {
 		if !strings.Contains(src, want) {
 			t.Errorf("main.go has no %s", want)
 		}
 	}
 	// Registered next to bdevSetSections, and only in this Windows-only file.
-	i, j := strings.Index(src, `w.Bind("bdevSetSections"`), strings.Index(src, `w.Bind("bdevControlPreview"`)
+	i, j := strings.Index(src, `w.Bind("bdevSetSections"`), strings.Index(src, `w.Bind("bdevControlPreviewStart"`)
 	if i < 0 || j < i || j-i > 3000 {
 		t.Errorf("bindings are not next to bdevSetSections (%d, %d)", i, j)
 	}

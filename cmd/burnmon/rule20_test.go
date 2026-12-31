@@ -3,6 +3,8 @@ package main
 import (
 	"errors"
 	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -60,29 +62,27 @@ func TestRule20SourceWords(t *testing.T) {
 	}
 }
 
-// T-BM11 (run B20): the cloud pull block of the settings dialog shows the
-// state of the pull in words, with what to do when it failed.
-func TestCloudPullStateWords(t *testing.T) {
-	at := time.Date(2026, 12, 3, 9, 30, 0, 0, time.Local)
-	cases := []struct {
-		name string
-		on   bool
-		s    cloudpull.Status
-		want []string
-	}{
-		{"off", false, cloudpull.Status{}, []string{"off"}},
-		{"ok", true, cloudpull.Status{OK: true, LastPulledAt: at}, []string{"on", "2026-12-03 09:30"}},
-		{"ok no copy", true, cloudpull.Status{OK: true}, []string{"on", "no copy made yet"}},
-		{"partial", true, cloudpull.Status{OK: true, Unread: 3, UnreadReason: "sign in again"}, []string{"3 sessions", "sign in again"}},
-		{"failed", true, cloudpull.Status{Reason: "claude: not found"}, []string{"failed", "claude: not found", "Claude Code"}},
+// The settings show one Cowork (Cloud) block: one line that says how the numbers
+// arrive, and the copy switch under Advanced.
+func TestCloudBlockOneLine(t *testing.T) {
+	old := cloudDelivered
+	defer func() { cloudDelivered = old }()
+	cloudDelivered = func() (time.Time, bool) { return time.Now(), true }
+	a := &app{cfgPath: filepath.Join(t.TempDir(), "burnmon.json"), seat: "Standard"}
+	html := a.settingsModalHTML()
+	if n := strings.Count(html, `id="cc_cloud_line"`); n != 1 {
+		t.Fatalf("%d cloud lines, want 1", n)
 	}
-	for _, c := range cases {
-		got := cloudPullStateWords(c.on, c.s)
-		for _, w := range c.want {
-			if !strings.Contains(got, w) {
-				t.Errorf("%s: %q lacks %q", c.name, got, w)
-			}
-		}
+	if !strings.Contains(html, "Cowork (Cloud): works, delivered by the plugin, last at ") {
+		t.Error("the line does not say who delivers")
+	}
+	adv := regexp.MustCompile(`(?s)<details[^>]*>\s*<summary[^>]*>Advanced</summary>.*?</details>`).FindAllString(html, -1)
+	found := false
+	for _, d := range adv {
+		found = found || strings.Contains(d, `id="cc_s_cloudPull"`) && strings.Contains(d, cloudpull.CopyLabel)
+	}
+	if !found {
+		t.Error("the copy switch with its new name is not under Advanced")
 	}
 }
 

@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"burnmon/internal/controls"
+	"burnmon/internal/act"
 	"burnmon/internal/fsutil"
 	"burnmon/internal/meter"
 	"burnmon/internal/settings"
@@ -209,6 +209,11 @@ func runMeterInstall(install bool, args []string, stdout, stderr io.Writer, env 
 	if install {
 		verb = "install"
 	}
+	args, hash, ok := takeSeen(args)
+	if !ok {
+		fmt.Fprintln(stderr, seenNeedsValue)
+		return exitUsage
+	}
 	var rest []string
 	claudeFile := env.ClaudeSettings
 	for i := 0; i < len(args); i++ {
@@ -305,43 +310,32 @@ func runMeterInstall(install bool, args []string, stdout, stderr io.Writer, env 
 	if note != "" {
 		fmt.Fprintln(stdout, note)
 	}
+	// The planned bytes of every file are the plan.
+	var facts []string
+	for _, c := range changes {
+		facts = append(facts, c.path, string(c.next))
+	}
+	p := act.Plan{Control: "meter_" + verb, Target: claudeFile, Command: "meter " + verb, Facts: facts}
 	if dry {
+		showPlan(stderr, p)
 		return exitOK
 	}
 
-	a := d.audit()
-	af, err := controls.OpenAudit(a.Path)
+	res, err := act.Do(d.logTo(d.auditTo()), act.Action{Name: "meter " + verb, Plan: p, Yes: true, Seen: hash,
+		Run: func(context.Context) act.Result {
+			for _, c := range changes {
+				if err := writeSettings(c.path, c.seen, c.next); err != nil {
+					fmt.Fprintln(stderr, "refused: "+err.Error())
+					return act.Result{ExitCode: exitRefused, Refused: err.Error()}
+				}
+			}
+			fmt.Fprintln(stdout, "saved: "+verb+"ed the meter in "+claudeFile)
+			return act.Result{}
+		}})
 	if err != nil {
-		fmt.Fprintln(stderr, "refused: the audit line cannot be written, nothing is written: "+err.Error())
-		return exitRefused
+		return actExit(stderr, "nothing is written", err)
 	}
-	defer af.Close()
-	control := "meter_" + verb
-	command := "meter " + verb
-	start := controls.AuditLine{Time: a.Now().UTC().Format(time.RFC3339), Control: control, Target: claudeFile, Command: command, Phase: "start"}
-	if err := controls.WriteAudit(af, start); err != nil {
-		fmt.Fprintln(stderr, "refused: the audit line cannot be written, nothing is written: "+err.Error())
-		return exitRefused
-	}
-	result := controls.AuditLine{Time: start.Time, Control: control, Target: claudeFile, Command: command}
-	code := exitOK
-	for _, c := range changes {
-		if err := writeSettings(c.path, c.seen, c.next); err != nil {
-			result.ExitCode, result.Refused = exitRefused, err.Error()
-			fmt.Fprintln(stderr, "refused: "+err.Error())
-			code = exitRefused
-			break
-		}
-	}
-	if code == exitOK {
-		fmt.Fprintln(stdout, "saved: "+verb+"ed the meter in "+claudeFile)
-	}
-	result.Time = a.Now().UTC().Format(time.RFC3339)
-	if err := controls.WriteAudit(af, result); err != nil {
-		fmt.Fprintln(stderr, "the result line could not be written: "+err.Error())
-		return exitFailed
-	}
-	return code
+	return res.ExitCode
 }
 
 func zndFilePath(env meterEnv) string {

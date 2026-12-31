@@ -58,7 +58,7 @@
     running:    {room: 'test',     label: 'Running checks',color: '#34d399'},
     thinking:   {room: 'think',    label: 'Thinking',      color: '#c084fc'},
     delegating: {room: 'brief',    label: 'Delegating',    color: '#f472b6'},
-    waiting:    {room: 'lounge',   label: 'Waiting on you',color: '#fb923c'},
+    waiting:    {room: 'lounge',   label: 'Waiting',       color: '#fb923c'},
     dormant:    {room: 'cryo',     label: 'Dormant',       color: '#7dd3fc'},
     compacting: {room: 'recycler', label: 'Compacting',    color: '#facc15'}
   };
@@ -353,9 +353,10 @@
   }
   function fmtAgo(ms){
     var s = Math.max(0, Math.round(ms / 1000));
-    if(s < 60) return s + 's';
-    if(s < 3600) return Math.floor(s / 60) + 'm ' + (s % 60) + 's';
-    return Math.floor(s / 3600) + 'h ' + Math.floor(s % 3600 / 60) + 'm';
+    if(s < 60) return s + ' s';
+    if(s < 3600) return Math.floor(s / 60) + ' min';
+    if(s < 172800) return Math.floor(s / 3600) + ' h';
+    return Math.floor(s / 86400) + ' d';
   }
   function esc(s){ return String(s == null ? '' : s).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
 
@@ -465,6 +466,8 @@
     function sx(x, y){ return view === 'top' ? cam.ox + (x + 1) * 16 * cam.s : cam.ox + (x * PA + y * PB) * cam.s; }
     function sy(x, y){ return view === 'top' ? cam.oy + (y + 1) * 16 * cam.s : cam.oy + (x * PC + y * PD) * cam.s; }
 
+    function inGlass(){ return !!(host && host.closest && host.closest('#glass')); }
+
     function fit(){
       if(view === 'top'){
         var top = 44; // room for the HUD strip above the deck
@@ -479,9 +482,13 @@
       var y0 = Math.min.apply(null, cy), y1 = Math.max.apply(null, cy);
       var worldW = x1 - x0, worldH = y1 - y0 + SLAB + 110;
       var pad = mode === 'full' ? 0.92 : 0.98;
-      cam.s = Math.min(W * pad / worldW, H * pad / worldH);
+      // In the Glass scene the counts stand over the deck, so the deck starts
+      // below them.
+      var head = inGlass() ? 46 : 0;
+      cam.s = Math.min(W * pad / worldW, (H - head) * pad / worldH);
       cam.ox = W / 2 - (x0 + x1) / 2 * cam.s;
-      cam.oy = (H - (worldH - 110) * cam.s) / 2 + 55 * cam.s - y0 * cam.s;
+      cam.oy = head + (H - head - (worldH - 110) * cam.s) / 2 + 55 * cam.s - y0 * cam.s;
+      canvas.setAttribute('data-deck', Math.round(cam.oy + (y0 - 55) * cam.s));
       cam.user = false; dirtyFloor = true;
     }
 
@@ -767,7 +774,9 @@
       // times, so a session that docks does not spike the reactor
       var prev = burn.prev || {}, cur = {}, delta = 0;
       (model.sessions || []).forEach(function(s){ cur[s.id] = s.tokens || 0; if(prev[s.id] != null && cur[s.id] > prev[s.id]) delta += cur[s.id] - prev[s.id]; });
-      if(burn.at && now > burn.at){
+      // The page gives its own rate, so the Station and the numbers around it agree.
+      if(model.rate !== undefined) burn.rate = model.rate;
+      else if(burn.at && now > burn.at){
         var inst = delta / ((now - burn.at) / 60000);
         burn.rate = burn.rate ? burn.rate * 0.8 + inst * 0.2 : inst;
       }
@@ -1726,7 +1735,24 @@
     function drawLabel(a, t, now){
       if(!a.head || a.alpha < 0.3) return;
       var compact = mode === 'panel' || cam.s < 0.33;
-      if(compact && hoverId !== a.id) return;
+      if(compact && hoverId !== a.id){
+        // In the Glass scene every session keeps a small name over its robot.
+        if(!inGlass() || a.sub) return;
+        var nm = shortProject((a.data || {}).project);
+        ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
+        var tw = ctx.measureText(nm).width + 10, tx = a.head[0] - tw / 2, ty = a.head[1] - 22;
+        for(var k = 0; k < placed.length; k++){
+          var o = placed[k];
+          if(tx < o[0] + o[2] && tx + tw > o[0] && ty < o[1] + o[3] && ty + 16 > o[1]){ ty = o[1] - 18; k = -1; }
+        }
+        placed.push([tx, ty, tw, 16]);
+        ctx.fillStyle = 'rgba(6,10,18,0.82)'; ctx.fillRect(tx, ty, tw, 16);
+        ctx.fillStyle = a.color; ctx.fillRect(tx, ty, 2, 16);
+        ctx.fillStyle = '#e6edf6'; ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillText(nm, tx + 6, ty + 1);
+        ctx.textBaseline = 'alphabetic';
+        canvas.setAttribute('data-names', placed.length);
+        return;
+      }
       var d = a.data || {};
       var line1 = shortProject(d.project) + (a.sub ? ' (sub)' : '');
       var stg = STAGES[a.stage] || STAGES.waiting;
@@ -1807,15 +1833,23 @@
         (opts.onAgentClick ? '<div class="bms-tt-f">click for the latest turn</div>' : '');
       tip.style.display = 'block';
       tip.style.left = '0px'; // the width of an absolute box follows its left, so measure from a fixed one
-      var tw = tip.offsetWidth, th = tip.offsetHeight;
+      tip.classList.remove('bms-tight');
       // Keep the card on the part of the Station the window shows: in O and I
       // the Station box can run below the fold while the page scrolls, and the
       // card must stay inside the window (roadmap 2026-10-03 item F).
       var r = canvas.getBoundingClientRect();
       var vr = Math.min(W, window.innerWidth - r.left), vb = Math.min(H, window.innerHeight - r.top);
       var vl = Math.max(0, -r.left), vt = Math.max(0, -r.top);
+      if(mode === 'panel' && host.parentNode){ // and inside the section, which may scroll the Station
+        var c = host.parentNode.getBoundingClientRect();
+        vr = Math.min(vr, c.right - r.left); vb = Math.min(vb, c.bottom - r.top);
+        vl = Math.max(vl, c.left - r.left); vt = Math.max(vt, c.top - r.top);
+      }
+      // A section lower than the card: one line per value, cut at its end.
+      if(tip.offsetHeight > vb - vt - 8) tip.classList.add('bms-tight');
+      var tw = tip.offsetWidth, th = tip.offsetHeight;
       tip.style.left = clamp(mx + 14, vl + 4, vr - tw - 4) + 'px';
-      tip.style.top = clamp(my + 14, vt + 4, vb - th - 4) + 'px';
+      tip.style.top = Math.max(vt + 4, Math.min(my + 14, vb - th - 4)) + 'px'; // the first line wins
     }
 
     function hit(mx, my){
@@ -1948,7 +1982,7 @@
       if(host) kick();
     }
 
-    return {mount: mount, unmount: unmount, update: update, setTheme: setTheme, theme: function(){ return themeName; },
+    return {mount: mount, unmount: unmount, update: update, setTheme: setTheme, theme: function(){ return themeName; }, rate: function(){ return burn.rate; },
             isMounted: function(){ return !!host; }, mode: function(){ return host ? mode : null; },
             view: function(){ return host ? view : null; }};
   }
@@ -2016,7 +2050,9 @@
     '.bms-tip{position:absolute;display:none;pointer-events:none;background:rgba(6,10,18,.94);border:1px solid #1c2532;color:#cbd5e1;font:12px "Segoe UI",system-ui,sans-serif;padding:8px 10px;border-radius:4px;min-width:190px;max-width:320px;box-sizing:border-box;overflow-wrap:anywhere;z-index:5}' +
     '.bms-tip div{line-height:18px}.bms-tip span{display:inline-block;width:58px;color:#64748b}' +
     '.bms-tt-h{font-weight:700;color:#e2e8f0;border-left:3px solid;padding-left:6px;margin-bottom:4px}' +
-    '.bms-tt-f{color:#64748b;font-size:11px;margin-top:4px}';
+    '.bms-tt-f{color:#64748b;font-size:11px;margin-top:4px}' +
+    '.bms-tip.bms-tight{padding:3px 8px}.bms-tight div{line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+    '.bms-tight .bms-tt-h{margin-bottom:0}.bms-tight .bms-tt-f{display:none}';
   var styleEl = document.createElement('style'); styleEl.textContent = css;
   (document.head || document.documentElement).appendChild(styleEl);
 

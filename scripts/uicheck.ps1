@@ -27,7 +27,7 @@ Set-Location $PSScriptRoot\..
 
 # Same order as devGroups in tools\uicheck\groups.go. Matched by name, not by
 # prefix: "waits" starts with "w".
-$devGroups = @("fit", "charts", "station", "layout", "pct", "panes", "map", "waits", "gear", "rule19", "shell")
+$devGroups = @("fit", "charts", "station", "layout", "pct", "panes", "map", "waits", "gear", "rule19", "glass", "shell")
 # The Control Centre group (controlcentre.exe, port 9335): tools\uicheck\group_gitpage.go.
 $centreGroups = @("gitpage", "centre/boxpress", "centre/unitpress", "centre/backfile")
 function Test-CentreCheck([string]$name) {

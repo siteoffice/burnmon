@@ -18,6 +18,7 @@ import (
 	"burnmon/internal/cloudpull"
 	"burnmon/internal/scan"
 	"burnmon/internal/schema"
+	"burnmon/internal/sessionname"
 )
 
 // Adapter implements adapter.Adapter for Claude Code and Cowork transcripts.
@@ -59,6 +60,10 @@ func truncRunes(s string, n int) string {
 func cleanTitle(text string) string {
 	if text == "" {
 		return ""
+	}
+	// A night turn is named by its card, which stands past the length kept here.
+	if name := sessionname.FromFirstMessage(text); name != "" {
+		return name
 	}
 	cmd := cmdNameRe.FindStringSubmatch(text)
 	stripped := text

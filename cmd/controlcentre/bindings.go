@@ -122,11 +122,17 @@ func bindAll(e bindEnv) {
 	bind("ccComment", func(req centre.CommentRequest) (centre.CommentResult, error) {
 		return commentWrite(e, req)
 	})
-	bind("ccPreview", func(req DecisionRequest) (controls.PreviewResult, error) {
-		return previewDecision(e, req)
+	// A preview and a decision can take seconds, and a binding runs on the
+	// window thread. Both return at once; the page gets the answer by key.
+	bind("ccPreviewStart", func(key string, req DecisionRequest) {
+		winbind.Background(e.w.Dispatch, e.w.Eval, "__ccResolve", key, func() (any, error) {
+			return previewDecision(e, req)
+		})
 	})
-	bind("ccRun", func(token string) (RunView, error) {
-		return runBinding(e, token)
+	bind("ccRunStart", func(key, token string) {
+		winbind.Background(e.w.Dispatch, e.w.Eval, "__ccResolve", key, func() (any, error) {
+			return runBinding(e, token)
+		})
 	})
 	bind("ccAgents", func(rows int) AgentsView {
 		return agentsView(e, rows)

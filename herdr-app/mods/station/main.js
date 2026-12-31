@@ -57,6 +57,19 @@ function firstLine(text) {
   return String(text || "").split("\n").map((l) => l.trim()).filter((l) => l.length > 0)[0] || "";
 }
 
+// cutPlan: a dry run of znd answer ends with "# plan <hash>". The strip shows the text without that line
+// and Confirm passes the hash back.
+function cutPlan(stdout) {
+  const lines = String(stdout || "").trim().split("\n").map((l) => l.replace(/\s+$/, ""));
+  const plan = lines.filter((l) => l.indexOf("# plan ") === 0)[0];
+  return { text: lines.filter((l) => l !== plan).join("\n"), seen: plan ? plan.slice(7) : "" };
+}
+
+// withSeen: the argument list with the hash of the plan that was shown, unchanged without one.
+function withSeen(argv, seen) {
+  return seen ? argv.concat(["--seen", seen]) : argv;
+}
+
 async function readJson(path) {
   try {
     const text = await readTextFile(path);
@@ -2717,7 +2730,9 @@ export default class Station extends View {
       else if (r.code !== 0) s.text = this.exitText(r);
       else {
         s.phase = "dry";
-        s.text = String(r.stdout).trim();
+        const plan = cutPlan(r.stdout);
+        s.text = plan.text;
+        s.seen = plan.seen;
         s.ok = true;
       }
       this.strip = s;
@@ -2732,7 +2747,7 @@ export default class Station extends View {
     this.strip = { phase: "running", text: "", title: s.title, id: s.id, addr: s.addr, verdict: s.verdict, ok: true };
     cx.notify();
     cx.spawn(async (cx2) => {
-      const r = await zndRun(this.rules.confirm_argv.map((x) => fill(x, { id: s.id, verdict: s.verdict })));
+      const r = await zndRun(withSeen(this.rules.confirm_argv.map((x) => fill(x, { id: s.id, verdict: s.verdict })), s.seen));
       if (seq !== this.stripSeq) return;
       let text;
       if (r === null) text = this.rules.words.not_run;

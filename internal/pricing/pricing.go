@@ -176,6 +176,11 @@ type Config struct {
 	// share.
 	ExtraSources []string `json:"extra_sources"`
 
+	// ClaudeConfigDirs lists the config folders of further Claude logins. Each
+	// counts as a second .claude folder: history, live chart, sessions list,
+	// Agents map and helper names. The cloud pull keeps its own folder.
+	ClaudeConfigDirs []string `json:"claude_config_dirs,omitempty"`
+
 	// WSLIntervalHours sets the slow (WSL) refresh cadence in the app, in
 	// hours; zero or absent means the compiled-in 4-hour default. The app's
 	// -wsl-interval flag wins over this when both are present.

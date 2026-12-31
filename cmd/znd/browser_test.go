@@ -127,14 +127,14 @@ func TestBrowserStartYesAuditsOneLineWithoutEnvOrPaths(t *testing.T) {
 		t.Fatalf("exit %d out %q", code, out)
 	}
 	lines := r.auditLines()
-	if len(lines) != 1 || !strings.Contains(lines[0], `"control":"browser.start"`) || !strings.Contains(lines[0], `"exit_code":0`) {
+	if len(lines) != 2 || !strings.Contains(lines[0], `"phase":"start"`) || !strings.Contains(lines[1], `"control":"browser.start"`) || !strings.Contains(lines[1], `"exit_code":0`) {
 		t.Fatalf("audit %q", lines)
 	}
-	if strings.Contains(strings.ToLower(lines[0]), "env") || strings.Contains(lines[0], "profile") {
-		t.Errorf("the audit line holds more than it should: %s", lines[0])
+	if strings.Contains(strings.ToLower(lines[1]), "env") || strings.Contains(lines[1], "profile") {
+		t.Errorf("the audit line holds more than it should: %s", lines[1])
 	}
 	r2 := newBrowserRig(t)
-	if code, _, _ := r2.do("stop", "--yes"); code != exitOK || len(r2.auditLines()) != 1 || !strings.Contains(r2.auditLines()[0], `"control":"browser.stop"`) {
+	if code, _, _ := r2.do("stop", "--yes"); code != exitOK || len(r2.auditLines()) != 2 || !strings.Contains(r2.auditLines()[1], `"control":"browser.stop"`) {
 		t.Errorf("stop: %d %q", code, r2.auditLines())
 	}
 }
@@ -146,7 +146,7 @@ func TestBrowserRefusalIsExit5AndFailureIsExit1(t *testing.T) {
 	if code != exitRefused || !strings.Contains(errs, "Chrome not found") {
 		t.Errorf("exit %d %q", code, errs)
 	}
-	if l := r.auditLines(); len(l) != 1 || !strings.Contains(l[0], `"exit_code":5`) {
+	if l := r.auditLines(); len(l) != 2 || !strings.Contains(l[1], `"exit_code":5`) {
 		t.Errorf("audit %q", l)
 	}
 	r2 := newBrowserRig(t)
@@ -262,11 +262,13 @@ func TestBrowserPreviewYesPassesTheSeenHashAndAuditsOneLine(t *testing.T) {
 		t.Errorf("request %+v seen %q", r.fake.reqs, r.fake.seen)
 	}
 	lines := r.auditLines()
-	if len(lines) != 1 || !strings.Contains(lines[0], `"control":"browser.preview"`) || !strings.Contains(lines[0], `"exit_code":0`) {
+	if len(lines) != 2 || !strings.Contains(lines[1], `"control":"browser.preview"`) || !strings.Contains(lines[1], `"exit_code":0`) {
 		t.Fatalf("audit %q", lines)
 	}
-	if strings.Contains(strings.ToLower(lines[0]), "env") || strings.Contains(lines[0], "abc123") {
-		t.Errorf("the audit line holds more than it should: %s", lines[0])
+	for _, line := range lines {
+		if strings.Contains(strings.ToLower(line), "env") || strings.Contains(line, "abc123") {
+			t.Errorf("the audit line holds more than it should: %s", line)
+		}
 	}
 	if code, _, _ := r.do("preview", "--folder", `C:\w`, "--url", "https://example.org/", "--yes", "--seen", "h"); code != exitOK || r.fake.reqs[1].URL != "https://example.org/" {
 		t.Errorf("url preview: %d %+v", code, r.fake.reqs)
@@ -280,7 +282,7 @@ func TestBrowserPreviewChangedFileIsExit3(t *testing.T) {
 	if code != exitChanged || !strings.Contains(errs, "look again") {
 		t.Errorf("exit %d %q", code, errs)
 	}
-	if l := r.auditLines(); len(l) != 1 || !strings.Contains(l[0], `"exit_code":3`) {
+	if l := r.auditLines(); len(l) != 2 || !strings.Contains(l[1], `"exit_code":3`) {
 		t.Errorf("audit %q", l)
 	}
 }
@@ -296,7 +298,7 @@ func TestBrowserPreviewStopAuditsItsOwnControl(t *testing.T) {
 	if len(r.fake.stopped) != 1 {
 		t.Errorf("stopped %v", r.fake.stopped)
 	}
-	if l := r.auditLines(); len(l) != 1 || !strings.Contains(l[0], `"control":"browser.preview-stop"`) {
+	if l := r.auditLines(); len(l) != 2 || !strings.Contains(l[1], `"control":"browser.preview-stop"`) {
 		t.Errorf("audit %q", l)
 	}
 }
@@ -315,7 +317,7 @@ func TestBrowserPreviewAuditNamesTheWorktreeAsTarget(t *testing.T) {
 	r.do("preview", "--folder", `C:\w`, "--yes", "--seen", "h", "--config", "web")
 	r.do("preview-stop", "--folder", `C:\w`, "--yes")
 	l := r.auditLines()
-	if len(l) != 2 {
+	if len(l) != 4 {
 		t.Fatalf("audit %q", l)
 	}
 	for _, line := range l {

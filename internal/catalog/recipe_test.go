@@ -62,8 +62,8 @@ func TestRunsActsPresent(t *testing.T) {
 }
 
 func TestActsNoWithActingCommand(t *testing.T) {
-	for _, cmd := range []string{"znd git", "znd answer", "znd update-mods", "znd audit", "znd settings set",
-		"znd meter write", "znd meter install", "znd meter uninstall"} {
+	for _, cmd := range []string{"znd git", "znd answer", "znd audit", "znd settings set",
+		"znd meter write", "znd meter install", "znd meter uninstall", "znd act worker"} {
 		base := recipeIn(t, "runs: "+cmd+" --json\nacts: no\n")
 		fs := CheckJSON(modCat("RECIPE.md"), base)
 		if !hasFailure(fs, "panel", "acts: no") {
@@ -82,6 +82,14 @@ func TestActsNoReadOnly(t *testing.T) {
 		if fs := CheckJSON(modCat(name), "testdata"); len(fs) != 0 {
 			t.Fatalf("%s must pass, got %v", name, fs)
 		}
+	}
+}
+
+// znd act status reads the state of a land or a run.
+func TestActsNoWithActStatusPasses(t *testing.T) {
+	ok := recipeIn(t, "runs: znd act status 3 --json\nacts: no\n")
+	if fs := CheckJSON(modCat("RECIPE.md"), ok); len(fs) != 0 {
+		t.Fatalf("act status with acts: no must pass, got %v", fs)
 	}
 }
 
@@ -144,5 +152,22 @@ func TestRunsActsInMarkdownForms(t *testing.T) {
 	base := recipeIn(t, "- runs: znd git\n- acts: no\n")
 	if fs := CheckJSON(modCat("RECIPE.md"), base); !hasFailure(fs, "panel", "acts: no") {
 		t.Fatalf("a bullet runs line with an acting command must still fail, got %v", fs)
+	}
+}
+
+// run, browser, rules and skills change something with their second word only.
+func TestActingListKnowsNewCommands(t *testing.T) {
+	for _, cmd := range []string{"run start", "run quick", "rules disable", "rules enable", "skills disable", "skills enable",
+		"browser start", "browser stop", "browser preview", "browser preview-stop", "browser serve", "browser mcp"} {
+		base := recipeIn(t, "runs: znd "+cmd+" --json\nacts: no\n")
+		if fs := CheckJSON(modCat("RECIPE.md"), base); !hasFailure(fs, "panel", "acts: no") {
+			t.Errorf("znd %s with acts: no must fail, got %v", cmd, fs)
+		}
+	}
+	for _, cmd := range []string{"rules --json", "skills --json", "run list --json", "browser status --json"} {
+		base := recipeIn(t, "runs: znd "+cmd+"\nacts: no\n")
+		if fs := CheckJSON(modCat("RECIPE.md"), base); len(fs) != 0 {
+			t.Errorf("znd %s reads, got %v", cmd, fs)
+		}
 	}
 }

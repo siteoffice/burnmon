@@ -54,6 +54,7 @@ Redraw: `znd run list --json` runs when the view opens, at once after Refresh or
 
 ```text
 runs: znd run list --json, znd run start, znd run quick
+also reads: znd act status <number> --json. A confirmed Start flow or Quick job answers at once with a number and a worker does it, so closing the panel does not stop it. The notice says how it ended while the panel stays loaded; after that the list shows the flow.
 acts: yes
 ```
 

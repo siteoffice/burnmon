@@ -53,7 +53,7 @@ per-person comparison; code signing; NL README (v1.1); a paid tier before a firm
 ## 3. Roles
 
 - Wilco: product owner, builder, first user, price-book keeper (15 minutes per vendor per month).
-- ClientB (Martijn, Bart, Jeroen): receive BurnMon through the Groundwork Kit slot claudecost
+- ClientB (three people): receive BurnMon through the Groundwork Kit slot claudecost
   holds today; supply one export per laptop for the PoC closing number.
 - Claude sessions: Fable or Opus for adapter design and forecast method, Sonnet for
   adapter mechanics and the dashboard, Haiku or a script for price-book refresh.
@@ -110,7 +110,7 @@ PRs.
 | A4 | Claude Pro/Max plan prices as listed | aggregators | read claude.com/pricing in week 42 | VERIFY |
 | A5 | 6 to 10 sessions reach v0.3 | note section 7 | week 46 kill check | ASSUMED |
 | A6 | burnmon.com / .dev / .app are free | sandbox probe gave no answer | registrar lookup this week | VERIFY |
-| A7 | ClientB accepts BurnMon in place of claudecost in the Kit | ClientB PoC plan :50 | ask Martijn when v0.3 exists | ASSUMED |
+| A7 | ClientB accepts BurnMon in place of claudecost in the Kit | ClientB PoC plan :50 | ask ClientB when v0.3 exists | ASSUMED |
 | A8 | Transcript timestamps give usable active time | Claude and Codex JSONL have per-message timestamps (HELD) | week 47 spot check against Wilco's own time log | ASSUMED |
 
 ## 8. Why not the nearest alternatives

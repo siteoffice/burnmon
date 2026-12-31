@@ -16,6 +16,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"burnmon/internal/act"
 	"burnmon/internal/controls"
 	"burnmon/internal/controlsenv"
 )
@@ -155,7 +156,16 @@ func runZnd(args []string, stdout, stderr io.Writer, d deps) int {
 		return exitUsage
 	}
 	sub := args[0]
-	f, bad := parseRunFlags(args[1:])
+	rest, hash, ok := takeSeen(args[1:])
+	if !ok {
+		fmt.Fprintln(stderr, seenNeedsValue)
+		return exitUsage
+	}
+	if sub == "list" && hash != "" {
+		fmt.Fprintln(stderr, "znd run list is a read command: it takes no --seen")
+		return exitUsage
+	}
+	f, bad := parseRunFlags(rest)
 	if bad != "" {
 		fmt.Fprintf(stderr, "%s\n%s\n", bad, runUsage)
 		return exitUsage
@@ -224,9 +234,49 @@ func runZnd(args []string, stdout, stderr io.Writer, d deps) int {
 		fmt.Fprintln(stderr, "znd run has nothing to run here")
 		return exitFailed
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), runTimeout)
-	defer cancel()
-	code, out, errs, err := env.Exec(ctx, runArgv(env, sub, f))
+	argv := runArgv(env, sub, f)
+	var code int
+	var out, errs string
+	var err error
+	call := func(ctx context.Context) { code, out, errs, err = env.Exec(ctx, argv) }
+	// The plan is what --yes runs, also in a dry run, so both have one hash.
+	confirmed := f
+	confirmed.dry = false
+	p := runActPlan(sub, f, runArgv(env, sub, confirmed))
+	if f.yes && d.work == nil {
+		if code, handled := startWorker(append([]string{"run"}, args...), stdout, stderr, d); handled {
+			return code
+		}
+	}
+	if f.yes {
+		var werr error
+		res, aerr := runAct(d, sub, p, hash, func(ctx context.Context) act.Result {
+			if d.work != nil {
+				if werr = d.work.started(act.WorkDir(d.auditTo().Path), "run "+sub, p.Target, act.StateRunning); werr != nil {
+					err = werr
+					return act.Result{ExitCode: -1, Refused: "the state file cannot be written"}
+				}
+			}
+			call(ctx)
+			if err != nil {
+				return act.Result{ExitCode: -1, Refused: "Foreman could not be run: " + err.Error()}
+			}
+			return act.Result{ExitCode: code, Target: runSpecOf(sub, code, out)}
+		})
+		if errors.Is(aerr, act.ErrResultLine) {
+			fmt.Fprintln(stderr, aerr)
+		} else if aerr != nil {
+			return actExit(stderr, "nothing runs", aerr)
+		}
+		if err == nil && res.Refused != "" {
+			fmt.Fprintln(stderr, "Foreman "+res.Refused)
+			return exitFailed
+		}
+	} else {
+		ctx, cancel := context.WithTimeout(context.Background(), runTimeout)
+		defer cancel()
+		call(ctx)
+	}
 	if err != nil {
 		fmt.Fprintln(stderr, "Foreman could not be run: "+err.Error())
 		return exitFailed
@@ -234,14 +284,14 @@ func runZnd(args []string, stdout, stderr io.Writer, d deps) int {
 	if sub == "list" {
 		return runFinishList(stdout, stderr, env, code, out, errs)
 	}
-	if f.yes {
-		runAuditAct(stderr, d, sub, f, code, out)
-	}
 	switch {
 	case code == 0:
 		fmt.Fprint(stdout, out)
 		if !strings.HasSuffix(out, "\n") {
 			fmt.Fprintln(stdout)
+		}
+		if f.dry {
+			showPlan(stderr, p)
 		}
 		return exitOK
 	case code == 1 || code == 4:
@@ -274,37 +324,42 @@ func runFinishList(stdout, stderr io.Writer, env runEnv, code int, out, errs str
 	return exitOK
 }
 
-// runAuditAct writes the one audit line of a confirmed act: the control, the spec path, the text length and the
-// exit code. It never holds the text. A line that cannot be written is said on stderr; the act already ran.
-func runAuditAct(stderr io.Writer, d deps, sub string, f runFlags, code int, out string) {
-	if d.audit == nil {
-		return
+// cutTarget keeps a target of the log short.
+func cutTarget(s string) string {
+	if r := []rune(s); len(r) > 300 {
+		return string(r[:300])
 	}
+	return s
+}
+
+// runSpecOf is the spec file that a quick job made, "" when it is not known.
+func runSpecOf(sub string, code int, out string) string {
+	var res struct {
+		Spec string `json:"spec"`
+	}
+	if sub != "quick" || code != 0 || json.Unmarshal([]byte(out), &res) != nil {
+		return ""
+	}
+	return cutTarget(res.Spec)
+}
+
+// runActPlan is the plan of a start or a quick. The log holds the control, the
+// spec path or project and the text length, never the text.
+func runActPlan(sub string, f runFlags, argv []string) act.Plan {
 	target, command := f.spec, "znd run start --yes"
 	if sub == "quick" {
-		command = fmt.Sprintf("znd run quick --yes, text length %d", utf8.RuneCountInString(f.text))
-		target = ""
-		var res struct {
-			Spec string `json:"spec"`
-		}
-		if code == 0 && json.Unmarshal([]byte(out), &res) == nil {
-			target = res.Spec
-		}
+		target, command = f.project, fmt.Sprintf("znd run quick --yes, text length %d", utf8.RuneCountInString(f.text))
 	}
-	if r := []rune(target); len(r) > 300 {
-		target = string(r[:300])
+	return act.Plan{Control: "run." + sub, Target: cutTarget(target), Command: command, Argv: [][]string{argv}}
+}
+
+// runAct runs a confirmed start or quick through internal\act.
+func runAct(d deps, sub string, p act.Plan, seen string, run func(context.Context) act.Result) (act.Result, error) {
+	timeout := runTimeout
+	if d.work != nil {
+		timeout = workerTimeout
 	}
-	env := d.audit()
-	af, err := controls.OpenAudit(env.Path)
-	if err != nil {
-		fmt.Fprintln(stderr, "the audit line cannot be written: "+err.Error())
-		return
-	}
-	defer af.Close()
-	line := controls.AuditLine{Time: env.Now().UTC().Format(time.RFC3339), Control: "run." + sub, Target: target, Command: command, ExitCode: code}
-	if err := controls.WriteAudit(af, line); err != nil {
-		fmt.Fprintln(stderr, "the audit line cannot be written: "+err.Error())
-	}
+	return act.Do(d.logTo(d.auditTo()), act.Action{Name: "run " + sub, Plan: p, Yes: true, Seen: seen, Timeout: timeout, Run: run})
 }
 
 // execCapture runs argv with no shell and returns the exit code and up to 1 MiB of each stream.

@@ -94,6 +94,10 @@ func main() {
 			if err := ensureWindowSize(hwnd); err != nil {
 				fatal("%v", err)
 			}
+			// The app opens on the street; the w checks start from Now.
+			if _, err := evalString(`(function(){document.querySelector('.tab[data-t="now"]').click();return 'now';})()`); err != nil {
+				fatal("open Now: %v", err)
+			}
 		}
 	}
 

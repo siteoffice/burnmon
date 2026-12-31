@@ -11,7 +11,7 @@ import (
 )
 
 // fixedWeek is the week the goldens show: 4 h 12 min of waiting (25 bricks),
-// a longest wait of 38 min, the lamp on for 1 d 7 h (shown as 1 d).
+// a longest wait of 38 min, the lamp on for 1 d 7 h (shown as 31 h).
 var fixedWeek = Week{Year: 2026, Number: 10, WaitSeconds: 15120, LongestSeconds: 2280, OnSeconds: 111600}
 
 func cardGolden(t *testing.T, name, got string) {
@@ -72,7 +72,7 @@ func TestCardSizesAndContent(t *testing.T) {
 			t.Errorf("%s: no %s", name, c.w)
 		}
 		for _, want := range []string{
-			"My agents waited on me.", ">4 h<", ">38 min<", ">1 d<",
+			"My agents waited on me.", ">4 h<", ">38 min<", ">31 h<",
 			"<title>4 h 12 min</title>", "<title>38 min</title>", "<title>1 d 7 h</title>",
 			"BurnMon Dev, measured while the lamp was on", "github.com/siteoffice/burnmon",
 		} {

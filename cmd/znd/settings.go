@@ -1,14 +1,14 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
-	"time"
 
-	"burnmon/internal/controls"
+	"burnmon/internal/act"
 	"burnmon/internal/fsutil"
 	"burnmon/internal/settings"
 )
@@ -83,6 +83,11 @@ func settingsShowRefusal(err error) string {
 // (next to the exe wins). The audit start line is written before any file is
 // touched, so no start line means no write.
 func runSettingsSet(args []string, stdout, stderr io.Writer, env settingsEnv, d deps) int {
+	args, hash, ok := takeSeen(args)
+	if !ok {
+		fmt.Fprintln(stderr, seenNeedsValue)
+		return exitUsage
+	}
 	pos, dry, yes, bad := splitFlags(args)
 	if bad != "" {
 		fmt.Fprintf(stderr, "unknown flag %s\n%s\n", bad, settingsUsage)
@@ -118,7 +123,11 @@ func runSettingsSet(args []string, stdout, stderr io.Writer, env settingsEnv, d 
 		old = e.Raw // show the value that is in the file, not the default znd falls back to
 	}
 	fmt.Fprintf(stdout, "# runs in: znd\n# file: %s\n# change: %s: %s -> %s\n# expect: znd settings show prints %s\n", file, key, old, value, value)
+	target := key + "=" + value
+	p := act.Plan{Control: "settings_set", Target: target, Command: "settings set " + key + " " + value,
+		Argv: [][]string{{key, value}}, Facts: []string{file, old}}
 	if dry {
+		showPlan(stderr, p)
 		return exitOK
 	}
 	// The change is made again on the bytes under the lock, so what another program
@@ -145,36 +154,19 @@ func runSettingsSet(args []string, stdout, stderr io.Writer, env settingsEnv, d 
 		}
 	}
 
-	a := d.audit()
-	af, err := controls.OpenAudit(a.Path)
+	res, err := act.Do(d.logTo(d.auditTo()), act.Action{Name: "settings set", Plan: p, Yes: true, Seen: hash,
+		Run: func(context.Context) act.Result {
+			if err := fsutil.UpdateFile(file, fsutil.Options{}, change); err != nil {
+				fmt.Fprintln(stderr, "refused: "+err.Error())
+				return act.Result{ExitCode: exitRefused, Refused: err.Error()}
+			}
+			fmt.Fprintln(stdout, "saved "+target)
+			return act.Result{}
+		}})
 	if err != nil {
-		fmt.Fprintln(stderr, "refused: the audit line cannot be written, nothing is written: "+err.Error())
-		return exitRefused
+		return actExit(stderr, "nothing is written", err)
 	}
-	defer af.Close()
-	target := key + "=" + value
-	command := "settings set " + key + " " + value
-	start := controls.AuditLine{Time: a.Now().UTC().Format(time.RFC3339), Control: "settings_set", Target: target, Command: command, Phase: "start"}
-	if err := controls.WriteAudit(af, start); err != nil {
-		fmt.Fprintln(stderr, "refused: the audit line cannot be written, nothing is written: "+err.Error())
-		return exitRefused
-	}
-	result := controls.AuditLine{Time: start.Time, Control: "settings_set", Target: target, Command: command}
-	code := exitOK
-	if err := fsutil.UpdateFile(file, fsutil.Options{}, change); err != nil {
-		result.ExitCode = exitRefused
-		result.Refused = err.Error()
-		fmt.Fprintln(stderr, "refused: "+err.Error())
-		code = exitRefused
-	} else {
-		fmt.Fprintln(stdout, "saved "+target)
-	}
-	result.Time = a.Now().UTC().Format(time.RFC3339)
-	if err := controls.WriteAudit(af, result); err != nil {
-		fmt.Fprintln(stderr, "the result line could not be written: "+err.Error())
-		return exitFailed
-	}
-	return code
+	return res.ExitCode
 }
 
 // writeSettings replaces the file that a plan was made from with next, and

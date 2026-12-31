@@ -1,0 +1,33 @@
+/* The one frame of every app: top bar, side menu, foot line and settings panel.
+   The colours and parts come from look.css; every class here starts with zf-.
+   --pw, set by the app, is the width of the frame. */
+.zf{position:absolute;top:0;bottom:0;left:calc((100% - var(--pw,100%))/2);right:calc((100% - var(--pw,100%))/2);display:grid;grid-template:3.9rem minmax(0,1fr) 1.9rem/auto minmax(0,1fr);gap:16px;padding:16px 16px 4px;pointer-events:none}
+.zf>*{pointer-events:auto}
+.zf-top{grid-column:1/-1;display:flex;align-items:center;gap:8px;padding:0 16px;white-space:nowrap}
+.zf-name{font-weight:600;font-size:1.12rem;white-space:nowrap}
+.zf-mid,.zf-own,.zf-end{display:flex;align-items:center;gap:8px}
+.zf-sp{flex:1}
+.zf-menu{grid-column:1;grid-row:2;display:flex;flex-direction:column;gap:4px;padding:8px;width:12.2rem;overflow-y:auto}
+.zf-menu button{display:flex;flex:none;align-items:center;gap:8px;border:0;background:none;border-radius:.75rem;min-height:2.75rem;padding:0 16px;margin:0;color:var(--mut);font-weight:500;text-align:left;white-space:nowrap}
+.zf-menu button:hover{background:var(--in);color:var(--ink)}
+.zf-menu button[aria-current=page]{background:var(--acct);color:var(--ink)}
+.zf-menu .zf-icon{flex:none;width:1.35em;text-align:center}
+.zf-menu.zf-sm{width:4rem}
+.zf-menu.zf-sm .zf-label{display:none}
+.zf-menu.zf-sm button{justify-content:center;padding:0}
+.zf-main{grid-column:2;grid-row:2;min-width:0;min-height:0}
+.zf-nomenu .zf-main{grid-column:1/-1}
+.zf-foot{grid-column:1/-1;display:flex;gap:24px;align-items:center;font-size:.8rem;color:var(--mut);padding:0 8px;white-space:nowrap;overflow:hidden}
+.zf-foot b{font-weight:500;color:var(--ink)}
+/* The settings panel: one size for all tabs, it lies over the page. */
+.zf-size{width:44rem;max-width:92%;height:70vh;max-height:calc(100% - 3.9rem - 48px)}
+.zf-panel{position:absolute;right:calc((100% - var(--pw,100%))/2 + 16px);top:calc(3.9rem + 32px);z-index:1000;display:flex;flex-direction:column;gap:8px;padding:16px;pointer-events:auto;--ga:.98}
+.zf-tabs{display:flex;flex-wrap:wrap;gap:8px;flex:none}
+.zf-tabs [aria-selected=true]{background:var(--acct);border-color:var(--acc);color:var(--ink)}
+.zf-body{flex:1;min-height:0;overflow:auto}
+.zf-pfoot{display:flex;flex-wrap:wrap;align-items:center;gap:8px;flex:none}
+.zf-pfoot [aria-disabled=true]{opacity:.42;cursor:not-allowed}
+.zf-state{flex:1;font-size:.86rem;color:var(--mut)}
+.zf-state.zf-bad{color:var(--need)}
+.zf-adopted{white-space:nowrap}
+@media(max-width:1000px){.zf{left:0;right:0}.zf-panel{right:16px}}

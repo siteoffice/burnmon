@@ -188,7 +188,7 @@ func TestOnlyBlockedDrawsToYou(t *testing.T) {
 		t.Errorf("your turn box = wait %q pill %q waits_on_you %v", yb.Wait, yb.Pill, yb.WaitsOnYou)
 	}
 	bb, _ := boxByID(l, b)
-	if bb.Wait != "blocked" || bb.Pill != "waits on you" || !bb.WaitsOnYou {
+	if bb.Wait != "blocked" || bb.Pill != "needs you" || !bb.WaitsOnYou {
 		t.Errorf("blocked box = wait %q pill %q waits_on_you %v", bb.Wait, bb.Pill, bb.WaitsOnYou)
 	}
 }
@@ -197,7 +197,7 @@ func TestYouBoxUsesCount(t *testing.T) {
 	nodes := []graph.Node{sess(pID, "p", "coding")}
 	l := BuildLayout(LayoutInput{Nodes: nodes, Counts: &waits.Counts{Blocked: 2, YourTurn: 3}})
 	y, ok := boxByID(l, "you")
-	if !ok || y.Line != "2 waiting on you, 3 your turn" {
+	if !ok || y.Line != "2 need you, 3 your turn" {
 		t.Fatalf("You box = %+v (found %v)", y, ok)
 	}
 	if l.Counts.Waiting != 2 || l.Counts.YourTurn != 3 {
@@ -263,11 +263,11 @@ func TestYouBoxAmberOnlyWhenBlocked(t *testing.T) {
 	if !ok || y.WaitsOnYou || y.Pill != "" {
 		t.Errorf("your-turn-only You box = %+v (found %v), want no waits_on_you and no pill", y, ok)
 	}
-	if y.Line != "0 waiting on you, 2 your turn" {
+	if y.Line != "0 need you, 2 your turn" {
 		t.Errorf("your-turn-only You line %q", y.Line)
 	}
 	l = BuildLayout(LayoutInput{Nodes: nodes, Counts: &waits.Counts{Blocked: 1, YourTurn: 2}})
-	if y, _ := boxByID(l, "you"); !y.WaitsOnYou || y.Pill != "waits on you" {
+	if y, _ := boxByID(l, "you"); !y.WaitsOnYou || y.Pill != "needs you" {
 		t.Errorf("blocked You box = %+v, want waits_on_you and the pill", y)
 	}
 }

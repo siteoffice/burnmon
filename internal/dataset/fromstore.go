@@ -8,6 +8,7 @@ import (
 	"burnmon/internal/pricing"
 	"burnmon/internal/scan"
 	"burnmon/internal/schema"
+	"burnmon/internal/sessionname"
 )
 
 // SessionsFromEvents groups events by (Vendor, SessionID) and rebuilds the
@@ -86,9 +87,11 @@ func buildSession(events []schema.Event, cfg *pricing.Config) *scan.Session {
 			agent = e.Agent
 		}
 	}
-	if title == "" {
-		title = "(untitled session)"
+	var first time.Time
+	if len(times) > 0 {
+		first = times[0]
 	}
+	title = sessionname.Name(title, agent, surface, sessionID, first)
 
 	perModel := map[string]*scan.PerModel{}
 	daily := map[string]*scan.PerModel{}

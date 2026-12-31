@@ -1,15 +1,15 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
+	"burnmon/internal/act"
 	"burnmon/internal/browser"
 	"burnmon/internal/controls"
 	"burnmon/internal/store"
@@ -38,24 +38,25 @@ type browserSvc interface {
 func realBrowser() browserSvc {
 	e := browser.RealEnv(browser.DefaultHome(), false)
 	storePath, _ := store.DefaultPath()
-	e.Audit = supervisorAudit(auditEnv{Path: controls.AuditPath(storePath), Now: time.Now})
+	e.Audit = supervisorAudit(auditEnv{Path: controls.AuditPath(storePath), Now: time.Now}, act.Caller)
 	return browser.Manager{E: e}
 }
 
 // supervisorAudit writes the start line of the supervisor. Every start passes there, also one that a request file
 // asks for without a znd command.
-func supervisorAudit(env auditEnv) func(browser.AuditRecord) error {
+func supervisorAudit(env auditEnv, caller func() string) func(browser.AuditRecord) error {
 	return func(r browser.AuditRecord) error {
-		if err := os.MkdirAll(filepath.Dir(env.Path), 0o755); err != nil {
-			return err
-		}
 		af, err := controls.OpenAudit(env.Path)
 		if err != nil {
 			return err
 		}
 		defer af.Close()
-		return controls.WriteAudit(af, controls.AuditLine{Time: env.Now().UTC().Format(time.RFC3339), Control: r.Control, Target: r.Target,
-			Command: r.Command, Via: r.Via, Phase: r.Phase})
+		line := controls.AuditLine{Time: env.Now().UTC().Format(time.RFC3339), Control: r.Control, Target: r.Target,
+			Command: r.Command, Via: r.Via, Phase: r.Phase, Caller: caller()}
+		if line.Phase == "start" {
+			line.ExitCode = -1
+		}
+		return controls.WriteAudit(af, line)
 	}
 }
 
@@ -122,7 +123,12 @@ func runBrowser(args []string, stdout, stderr io.Writer, d deps) int {
 	if sub == "preview" || sub == "preview-stop" {
 		return runPreview(sub, rest, stdout, stderr, d)
 	}
-	// start and stop: exactly one of --dry-run and --yes, nothing else.
+	// start and stop: exactly one of --dry-run and --yes, and --seen with --yes.
+	rest, hash, ok := takeSeen(rest)
+	if !ok {
+		fmt.Fprintln(stderr, seenNeedsValue)
+		return exitUsage
+	}
 	var dry, yes bool
 	for _, a := range rest {
 		switch a {
@@ -147,40 +153,38 @@ func runBrowser(args []string, stdout, stderr io.Writer, d deps) int {
 			return browserExit(err)
 		}
 		fmt.Fprintln(stdout, text)
+		showPlan(stderr, browserPlan(sub, "", nil))
 		return exitOK
 	}
-	var err error
-	if sub == "start" {
-		var st browser.Status
-		st, err = svc.Start()
+	return browserAct(stderr, d, browserPlan(sub, "", nil), sub, hash, func() error {
+		if sub == "stop" {
+			if err := svc.Stop(); err != nil {
+				return err
+			}
+			fmt.Fprintln(stdout, "the browser is off")
+			return nil
+		}
+		st, err := svc.Start()
 		if err == nil {
 			b, _ := json.Marshal(st)
 			fmt.Fprintln(stdout, string(b))
 		}
-	} else {
-		err = svc.Stop()
-		if err == nil {
-			fmt.Fprintln(stdout, "the browser is off")
-		}
-	}
-	code := exitOK
-	refused := ""
-	if err != nil {
-		code = browserExit(err)
-		fmt.Fprintln(stderr, err)
-		if code == exitRefused {
-			refused = err.Error()
-		}
-	}
-	browserAuditAct(stderr, d, sub, "", code, refused)
-	return code
+		return err
+	})
 }
 
 // runPreview is "preview" and "preview-stop": --folder, one of --dry-run and --yes, and for preview --yes also
 // --seen, the hash the dry run printed. A changed launch.json gives exit 3 and starts nothing.
 func runPreview(sub string, rest []string, stdout, stderr io.Writer, d deps) int {
 	var dry, yes bool
-	var folder, config, url, seen string
+	var folder, config, url, seen, hash string
+	if sub == "preview-stop" {
+		var ok bool
+		if rest, hash, ok = takeSeen(rest); !ok {
+			fmt.Fprintln(stderr, seenNeedsValue)
+			return exitUsage
+		}
+	}
 	for i := 0; i < len(rest); i++ {
 		a := rest[i]
 		val := func(into *string) bool {
@@ -235,6 +239,7 @@ parsed:
 	if dry {
 		if sub == "preview-stop" {
 			fmt.Fprintf(stdout, "would end the dev server and close the page of %s\n", folder)
+			showPlan(stderr, browserPlan(sub, folder, []string{folder, "", "", ""}))
 			return exitOK
 		}
 		plan, err := svc.PreviewPlan(req)
@@ -250,26 +255,22 @@ parsed:
 		fmt.Fprintln(stdout, string(b))
 		return exitOK
 	}
-	var err error
-	if sub == "preview" {
-		var st browser.Status
-		if st, err = svc.Preview(req, seen); err == nil {
+	// The seen hash of a preview is checked by internal\browser, against the launch file it reads.
+	return browserAct(stderr, d, browserPlan(sub, folder, []string{folder, config, url, seen}), sub, hash, func() error {
+		if sub == "preview-stop" {
+			if err := svc.PreviewStop(folder); err != nil {
+				return err
+			}
+			fmt.Fprintln(stdout, "the preview is off")
+			return nil
+		}
+		st, err := svc.Preview(req, seen)
+		if err == nil {
 			b, _ := json.Marshal(st)
 			fmt.Fprintln(stdout, string(b))
 		}
-	} else if err = svc.PreviewStop(folder); err == nil {
-		fmt.Fprintln(stdout, "the preview is off")
-	}
-	code, refused := exitOK, ""
-	if err != nil {
-		code = browserExit(err)
-		fmt.Fprintln(stderr, err)
-		if code == exitRefused {
-			refused = err.Error()
-		}
-	}
-	browserAuditAct(stderr, d, sub, folder, code, refused)
-	return code
+		return err
+	})
 }
 
 func browserExit(err error) int {
@@ -284,22 +285,31 @@ func browserExit(err error) int {
 	return exitFailed
 }
 
-// browserAuditAct writes the one audit line of a confirmed act: the control, the worktree for a preview and the exit
-// code. Nothing else.
-func browserAuditAct(stderr io.Writer, d deps, sub, target string, code int, refused string) {
-	if d.audit == nil {
-		return
-	}
-	env := d.audit()
-	af, err := controls.OpenAudit(env.Path)
+// browserPlan is the plan of one acting browser command.
+func browserPlan(sub, target string, args []string) act.Plan {
+	return act.Plan{Control: "browser." + sub, Target: target, Command: "znd browser " + sub + " --yes", Argv: [][]string{args}}
+}
+
+// browserAct runs one confirmed act through internal\act. The log holds the
+// control, the worktree for a preview and the exit code.
+func browserAct(stderr io.Writer, d deps, p act.Plan, sub, seen string, do func() error) int {
+	code := exitOK
+	_, err := act.Do(d.logTo(d.auditTo()), act.Action{Name: "browser " + sub, Plan: p, Yes: true, Seen: seen,
+		Run: func(context.Context) act.Result {
+			err := do()
+			if err == nil {
+				return act.Result{}
+			}
+			code = browserExit(err)
+			fmt.Fprintln(stderr, err)
+			r := act.Result{ExitCode: code}
+			if code == exitRefused {
+				r.Refused = err.Error()
+			}
+			return r
+		}})
 	if err != nil {
-		fmt.Fprintln(stderr, "the audit line cannot be written: "+err.Error())
-		return
+		return actExit(stderr, "nothing runs", err)
 	}
-	defer af.Close()
-	line := controls.AuditLine{Time: env.Now().UTC().Format("2006-01-02T15:04:05Z"), Control: "browser." + sub, Target: target,
-		Command: "znd browser " + sub + " --yes", ExitCode: code, Refused: refused}
-	if err := controls.WriteAudit(af, line); err != nil {
-		fmt.Fprintln(stderr, "the audit line cannot be written: "+err.Error())
-	}
+	return code
 }

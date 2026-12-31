@@ -44,6 +44,8 @@ type Env struct {
 	// on with the fresh Foreman read alone. Only znd sets it; BurnMon Dev and
 	// the Control Centre leave it empty.
 	GateWithoutSnapshot string
+	// Caller is who asked, for the log lines. A window sets "window".
+	Caller string
 }
 
 // Values of Env.GateWithoutSnapshot.
@@ -72,7 +74,13 @@ type Service struct {
 
 // NewService builds a Service. env.Now also drives the preview clock.
 func NewService(env Env) *Service {
-	s := &Service{Env: env, openAudit: openAuditFile}
+	s := &Service{Env: env, openAudit: func(path string) (io.WriteCloser, error) {
+		f, err := OpenAudit(path)
+		if err != nil {
+			return nil, err
+		}
+		return f, nil
+	}}
 	s.previews.Now = s.now
 	return s
 }
@@ -527,28 +535,6 @@ func auditCommand(pe Pending) string {
 	return pe.Command
 }
 
-// openAuditFile opens the audit file for append. A partial last line left by
-// an earlier failed write is closed with a newline first, so the next line is
-// never glued to it.
-func openAuditFile(path string) (io.WriteCloser, error) {
-	f, err := os.OpenFile(path, os.O_RDWR|os.O_APPEND|os.O_CREATE, 0o600)
-	if err != nil {
-		return nil, err
-	}
-	fi, err := f.Stat()
-	if err == nil && fi.Size() > 0 {
-		var last [1]byte
-		if _, err = f.ReadAt(last[:], fi.Size()-1); err == nil && last[0] != '\n' {
-			_, err = f.Write([]byte{'\n'})
-		}
-	}
-	if err != nil {
-		f.Close()
-		return nil, err
-	}
-	return f, nil
-}
-
 // writeLine writes one line. After a failed write it tries to end a partial
 // line with a newline; the caller must treat the error as fatal for the run.
 func writeLine(w io.Writer, l AuditLine) error {
@@ -565,7 +551,7 @@ func auditErr(err error) error {
 
 func (s *Service) line(pe Pending) AuditLine {
 	return AuditLine{Time: s.now().UTC().Format(time.RFC3339), Control: pe.Target.Control,
-		Target: auditTarget(pe.Target), Command: auditCommand(pe), Via: pe.Target.Via}
+		Target: auditTarget(pe.Target), Command: auditCommand(pe), Via: pe.Target.Via, Caller: s.Env.Caller}
 }
 
 // refuseAudited writes a refusal line (best effort: nothing runs either way)

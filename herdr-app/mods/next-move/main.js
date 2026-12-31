@@ -270,6 +270,19 @@ function firstLine(text) {
   return String(text || "").split("\n").map((l) => l.trim()).filter((l) => l.length > 0)[0] || "";
 }
 
+// cutPlan: a dry run of znd answer ends with "# plan <hash>". The strip shows the text without that line
+// and Confirm passes the hash back.
+function cutPlan(stdout) {
+  const lines = String(stdout || "").trim().split("\n").map((l) => l.replace(/\s+$/, ""));
+  const plan = lines.filter((l) => l.indexOf("# plan ") === 0)[0];
+  return { text: lines.filter((l) => l !== plan).join("\n"), seen: plan ? plan.slice(7) : "" };
+}
+
+// withSeen: the argument list with the hash of the plan that was shown, unchanged without one.
+function withSeen(argv, seen) {
+  return seen ? argv.concat(["--seen", seen]) : argv;
+}
+
 // pickSource: a fresh snapshot is the source. A missing, unreadable or stale one
 // (older than stale_factor ticks, BurnMon's own IsStale rule) sends the mod to
 // znd waits --json.
@@ -954,7 +967,8 @@ export default class NextMove extends View {
       } else if (r.code !== 0) {
         this.strip = { phase: "result", text: this.exitText(r), title: this.strip.title, id: item.id, verdict: v.id, ok: false };
       } else {
-        this.strip = { phase: "dry", text: String(r.stdout).trim(), title: this.strip.title, id: item.id, verdict: v.id, ok: true };
+        const plan = cutPlan(r.stdout);
+        this.strip = { phase: "dry", text: plan.text, seen: plan.seen, title: this.strip.title, id: item.id, verdict: v.id, ok: true };
       }
       cx2.notify();
     });
@@ -967,7 +981,7 @@ export default class NextMove extends View {
     this.strip = { phase: "running", text: "", title: s.title, id: s.id, verdict: s.verdict, ok: true };
     cx.notify();
     cx.spawn(async (cx2) => {
-      const r = await zndRun(this.rules, this.rules.confirm_argv.map((x) => fill(x, { id: s.id, verdict: s.verdict })));
+      const r = await zndRun(this.rules, withSeen(this.rules.confirm_argv.map((x) => fill(x, { id: s.id, verdict: s.verdict })), s.seen));
       if (seq !== this.stripSeq) return;
       let text;
       if (r === null) text = "not run while herdr-app check loads the mod";

@@ -59,7 +59,7 @@ const switchSettings = `{"model":"opus","enabledPlugins":{"groundwork@mkt":true}
 func TestSkillsSwitchDryRunChangesNothing(t *testing.T) {
 	r := newSwitchRig(t, switchSettings)
 	code, out, errs := runSkillsCmd(r.d, "disable", "graphify", "--dry-run")
-	if code != exitOK || errs != "" {
+	if code != exitOK || !onlyPlanLine(errs) {
 		t.Fatalf("exit %d, stderr %q", code, errs)
 	}
 	for _, want := range []string{"settings.json", "skillOverrides", "graphify", "off"} {

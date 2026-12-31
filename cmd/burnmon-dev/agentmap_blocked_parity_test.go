@@ -114,7 +114,7 @@ func checkBlockedAgainstCount(t *testing.T, tab string, ly agentmap.Layout, item
 		t.Errorf("%s: %d amber lines into You, Blocked count %d", tab, amber, c.Blocked)
 	}
 	y, ok := boxIn(ly, "you")
-	if want := fmt.Sprintf("%d waiting", c.Blocked); !ok || !strings.HasPrefix(y.Line, want) {
+	if want := fmt.Sprintf("%d need", c.Blocked); !ok || !strings.HasPrefix(y.Line, want) {
 		t.Errorf("%s: You box %q (found %v), want it to start with %q", tab, y.Line, ok, want)
 	}
 	for _, it := range items {

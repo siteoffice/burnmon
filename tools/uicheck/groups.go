@@ -62,6 +62,8 @@ var devGroups = []devGroup{
 	// The settings gear with four tabs and a Save per tab, and rule 19 (lane A run U, U.3).
 	{"gear", gearCases(), sizedStart(1600, 900)},
 	{"rule19", []devCase{{"size", caseRule19Size}}, sizedStart(1600, 900)},
+	// The new look (Glass); its cases switch to it and back to Classic.
+	{"glass", glassCases(), sizedStart(1440, 890)},
 	{"shell", []devCase{
 		{"d0", caseD0}, {"d1", caseD1}, {"d24", caseD24}, {"d32", caseD32},
 	}, sizedStart(1152, 2048)}, // size as in check_d0.go:17

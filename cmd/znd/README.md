@@ -9,11 +9,33 @@ Every acting command takes exactly one of `--dry-run` (print, change nothing) or
 (act). A button press equals `--yes`. Every act writes a start line and a result line to
 `controls-audit.ndjson` next to the BurnMon store file. No start line, nothing runs.
 
+**Confirm what you saw.** A dry run gives the hash of its plan in the line `# plan <hash>`. `answer`
+and `git` print it as the last line on stdout, the other commands on stderr. `answer`, `git land` and
+`git tag` need `--seen <hash>` next to `--yes`: without it exit 2, "update the mods". The other acting
+commands take it when it is given. A plan that changed gives exit 3, runs nothing and is logged.
+(`browser preview` has its own `--seen`, the hash in its plan JSON.)
+
+**Who may approve.** `answer` refuses an agent (exit 5, logged). `git land` and `git tag` from an agent,
+or from a script (caller not known and no console on standard input), need Wilco's ship verdict for
+exactly that commit. No record of verdicts exists yet, so they are refused. A press in a window, in
+Herdr or in a terminal is the verdict. The terminal of VS Code is not: an agent works there too, so it
+reads as "not known", and `git land` and `git tag` are refused there.
+
+**Long work reports back.** `git land`, `run start` and `run quick` with `--yes` start a worker
+(`znd act worker`) and print `# act <n>` within two seconds. The worker does the command, writes both
+audit lines and keeps the state in `act\<n>.json` next to the log. `znd act status <n> --json` reads it:
+`waiting for checks`, `merging` (a land), `running` (a run), then `done` or `failed` with the reason.
+When the engine says checks run, `waiting for checks` stays until the end. A worker that is gone reads
+as `failed`. On Windows the engine of a land ends with its worker; look at the pull request all the same.
+One land at a time per repo. A state file is never run: the worker takes its job from the
+`znd` that starts it, and refuses anything else. In a window that ends its child programs, and off
+Windows, there is no worker and the command runs in the call itself.
+
 ## Commands
 
-    znd answer <gate-wait-id> approve|send-back (--dry-run | --yes)
-    znd git save|share|land|tag|sync --cwd <repo> [recipe flags] (--dry-run | --yes)
-    znd update-mods --from <folder> --to <mod folder> (--dry-run | --yes)
+    znd answer <gate-wait-id> approve|send-back (--dry-run | --yes --seen <hash>)
+    znd git save|share|land|tag|sync --cwd <repo> [recipe flags] (--dry-run | --yes [--seen <hash>])
+    znd act status <number> --json
     znd audit --control <name> --target <text> --exit <code>
     znd waits [--json] [-foreman <dir>] [-config <file>] [-snapshot <file>]
     znd live [--json] [-config <file>]
@@ -37,10 +59,8 @@ Every acting command takes exactly one of `--dry-run` (print, change nothing) or
 - `git`: the five recipes of snip.py v0.7.0. Flags: `--message`, `--body`, `--co-author`, `--files <f>...`,
   `--tag`, `--subject`, `--expect`, `--runs-in`, `--needs`. The dry run adds `# runs N of M:` lines with the
   exact argv that `--yes` runs (for `land`, the resolved python path, not `py -3`).
-- `update-mods`: `--from` is a local folder holding `herdr-app\mods.json` (mod names and a SHA-256 per
-  file) and one folder per mod. `--to` is the mod folder of the app. A file you edited moves to
-  `znd-kept\<UTC stamp>\<mod>\`, the old folder to `znd-old\<UTC stamp>\<mod>\`, both next to `--to`.
-  Nothing is deleted. Hashes installed last time: `znd-installed.json`.
+- `git save`: the commit takes the files of `--files` only; what else is staged stays staged. A name that
+  starts with a colon is refused, and so are a folder and a name with `*` or `?`. git takes no such commit while a merge is being finished.
 - `audit`: control name `[a-z_]{1,32}`, target cut to 200 characters. It runs nothing: no dry run.
 - `settings`: `show` reads only (exit 5 on a `znd.json` that is not JSON). `set` changes one key
   of the `znd.json` znd reads, keeps the rest, and keeps the old file as `znd.json.prev`.
@@ -74,7 +94,7 @@ Every acting command takes exactly one of `--dry-run` (print, change nothing) or
 | 0 | done, or the dry run printed |
 | 1 | a step failed (git line, update step, audit write) |
 | 2 | usage error, bad `znd.json`, or a recipe that refuses its input |
-| 3 | `answer`: the gate changed or was already decided |
+| 3 | the plan changed since its dry run; `answer`: the gate changed or was already decided |
 | 4 | `answer`: the verdict is not valid. `settings set`: the value is not allowed |
 | 5 | refused: a precondition is not met, with the reason on stderr |
 

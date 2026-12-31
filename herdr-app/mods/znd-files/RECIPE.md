@@ -146,7 +146,7 @@ Row results of the first turn of run B10 (2026-12-09), each from a test on this 
 
 ### Chosen by lane A, for the gate
 
-- L1 The mod folder is `znd-files`; the rail id, the panel block and the centre view keep the id `files`. The catalog id is `znd-files`, because the Views list and `znd update-mods` take the id as the folder name.
+- L1 The mod folder is `znd-files`; the rail id, the panel block and the centre view keep the id `files`. The catalog id is `znd-files`, because the Views list takes the id as the folder name.
 - L2 The Files list uses the `folder` of each space on this computer; an empty folder counts as the home folder. With no space folder the list shows the button "Pick a folder", and the picked folder is kept in `shared`, not in a file.
 - L3 Two lists with their own scroll area, as the spec says; the tab strip of the spec is the fallback if Wilco's look fails.
 - L4 `list` and `peek` refuse every link or reparse point below the root, found by `os.Lstat`; no native resolve call, so the code is the same on the Mac.

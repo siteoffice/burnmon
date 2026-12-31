@@ -45,7 +45,7 @@ type Env struct {
 	// Machine reads the process files and the process walk for the agent count. Nil
 	// reads neither, so every open session is estimated and a test never reads this
 	// laptop's own sessions.
-	Machine func() agentcount.Machine
+	Machine func(logins ...string) agentcount.Machine
 	// CurrentFolder also looks for burnmon.json in the current folder, last.
 	CurrentFolder bool
 	// Collect is the one pass that brings the store up to date. Nil means the
@@ -82,12 +82,12 @@ func (e Env) warn() io.Writer {
 }
 
 // RealMachine is Env.Machine for this computer.
-func RealMachine() agentcount.Machine {
+func RealMachine(logins ...string) agentcount.Machine {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return agentcount.Machine{PidErr: err}
 	}
-	return snapshotwriter.ReadMachine(home, cloudpull.PullDir())
+	return snapshotwriter.ReadMachine(home, cloudpull.PullDir(), logins...)
 }
 
 // document is what "live --json" prints: every field the alias printed before
@@ -190,7 +190,7 @@ func Run(w io.Writer, args []string, env Env) int {
 
 	var machine agentcount.Machine
 	if env.Machine != nil {
-		machine = env.Machine()
+		machine = env.Machine(cfg.ClaudeConfigDirs...)
 	}
 	var folders live.StartFolders
 	tick, err := agentcount.Gather(st, &cfg, now, events, &snap, machine, &folders)

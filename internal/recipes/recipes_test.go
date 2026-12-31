@@ -124,7 +124,7 @@ func TestRecipesGolden(t *testing.T) {
 		{"tag win", Request{Recipe: "tag", OS: "win", Cwd: `C:\w\r`, Tag: "v1.0", Message: "it's v1"},
 			block("win", `C:\w\r`, "tag", "git tag -a 'v1.0' -m 'it''s v1'\ngit push origin 'v1.0'\ngit ls-remote --tags origin 'v1.0'\n", "git ls-remote prints one line ending in refs/tags/v1.0")},
 		{"save mac", Request{Recipe: "save", OS: "mac", Cwd: "/w/r", Files: []string{"a b.txt", "c.go"}, Message: "fix it", Body: "why", CoAuthor: "A B <a@b.c>"},
-			block("mac", "/w/r", "save", "git add -- 'a b.txt' 'c.go'\ngit commit -m 'fix it' -m 'why' -m 'Co-Authored-By: A B <a@b.c>'\ngit status --short\n", DefaultExpect["save"])},
+			block("mac", "/w/r", "save", "git add -- 'a b.txt' 'c.go'\ngit commit -m 'fix it' -m 'why' -m 'Co-Authored-By: A B <a@b.c>' -- 'a b.txt' 'c.go'\ngit status --short\n", DefaultExpect["save"])},
 		{"land win", Request{Recipe: "land", OS: "win", Cwd: `C:\w\r`, Engine: `C:\g\git_flow.py`, Subject: "ship"},
 			block("win", `C:\w\r`, "land", "py -3 'C:\\g\\git_flow.py' land --apply --repo 'C:\\w\\r' --subject 'ship'\n", DefaultExpect["land"])},
 		{"land mac home", Request{Recipe: "land", OS: "mac", Cwd: "~/r", Engine: "/g/git_flow.py"},
@@ -250,5 +250,42 @@ func TestArgvLines(t *testing.T) {
 	}
 	if got := strings.Join(l.Argv[0], "|"); got != "/x/python3|/g/git_flow.py|land|--apply|--repo|/w/r|--subject|s" {
 		t.Errorf("land argv %s", got)
+	}
+}
+
+// snipSaveNamesFiles says whether the save of snip.py names the files at the
+// commit as well as at the add.
+func snipSaveNamesFiles(src string) bool {
+	_, body, found := strings.Cut(src, "def _build_save(")
+	body, _, _ = strings.Cut(body, "\ndef ")
+	return found && strings.Count(body, "-- ") >= 2
+}
+
+func TestSnipSaveNamesFiles(t *testing.T) {
+	old := "def _build_save(t, a):\n    commit = \"git commit -m \" + m\n    body = [\"git add -- \" + f, commit]\n\ndef x():\n    \"-- \"\n"
+	if snipSaveNamesFiles(old) {
+		t.Error("a commit without names passes")
+	}
+	if !snipSaveNamesFiles(strings.Replace(old, "+ m\n", "+ m + \" -- \" + f\n", 1)) {
+		t.Error("a commit with names fails")
+	}
+}
+
+// The save text of BurnMon and of snip.py is one text. It is skipped, and says
+// so, while snip.py is behind.
+func TestSaveTextMatchesSnip(t *testing.T) {
+	raw, err := os.ReadFile(snipPath)
+	if err != nil {
+		t.Skip("snip.py not found: " + snipPath)
+	}
+	p, err := Build(Request{Recipe: "save", OS: "mac", Cwd: "/w/r", Files: []string{"a.txt"}, Message: "m"}, tools())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(p.Block, `git commit -m "m" -- "a.txt"`) && !strings.Contains(p.Block, "git commit -m 'm' -- 'a.txt'") {
+		t.Fatalf("the save of BurnMon does not name its files at the commit:\n%s", p.Block)
+	}
+	if !snipSaveNamesFiles(string(raw)) {
+		t.Skip("snip.py commits all that is staged: the two save texts differ until Groundwork changes it")
 	}
 }

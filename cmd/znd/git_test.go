@@ -140,7 +140,9 @@ func TestGitNoShell(t *testing.T) {
 	if code, _, errs := r.run("save", "--cwd", r.cwd, "--files", "a.txt", "--message", "msg", "--yes"); code != exitOK {
 		t.Fatalf("exit %d: %s", code, errs)
 	}
-	if code, _, errs := r.run("land", "--cwd", r.cwd, "--yes"); code != exitOK {
+	r.fakeRepo(commitNow)
+	r.d.caller = func() string { return "terminal" }
+	if code, _, errs := r.run("land", "--cwd", r.cwd, "--yes", "--seen", r.seen("land", "--cwd", r.cwd)); code != exitOK {
 		t.Fatalf("land exit %d: %s", code, errs)
 	}
 	for _, argv := range r.runner.runs {
@@ -158,7 +160,7 @@ func TestGitNoShell(t *testing.T) {
 
 func TestGitAuditUnwritableRunsNothing(t *testing.T) {
 	r := newGitRig(t)
-	r.audit = filepath.Join(t.TempDir(), "no", "such", "dir", "controls-audit.ndjson")
+	r.audit = t.TempDir() // a folder cannot be opened as the log
 	code, _, _ := r.run("sync", "--cwd", r.cwd, "--yes")
 	if code != exitRefused {
 		t.Errorf("exit %d, want %d", code, exitRefused)
@@ -198,10 +200,10 @@ func TestGitFlagValues(t *testing.T) {
 	if code != exitOK {
 		t.Fatalf("exit %d: %s", code, errs)
 	}
-	if got := strings.Join(r.runner.runs[0][1:], "|"); got != "add|--|a b.txt|c.go" {
+	if got := strings.Join(r.runner.runs[0][1:], "|"); got != "--literal-pathspecs|add|--|a b.txt|c.go" {
 		t.Errorf("add argv %s", got)
 	}
-	if got := strings.Join(r.runner.runs[1][1:], "|"); got != "commit|-m|fix it|-m|why|-m|Co-Authored-By: A B <a@b.c>" {
+	if got := strings.Join(r.runner.runs[1][1:], "|"); got != "--literal-pathspecs|commit|-m|fix it|-m|why|-m|Co-Authored-By: A B <a@b.c>|--|a b.txt|c.go" {
 		t.Errorf("commit argv %s", got)
 	}
 }

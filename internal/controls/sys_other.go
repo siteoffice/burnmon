@@ -17,6 +17,9 @@ func CurrentSelf() (Self, error) {
 	return Self{PID: os.Getpid(), ExeDir: d}, err
 }
 
+// ParentNames has no process table walk off Windows.
+func ParentNames() []string { return nil }
+
 // consoleAttr has nothing to hide off Windows.
 func consoleAttr(*exec.Cmd) {}
 

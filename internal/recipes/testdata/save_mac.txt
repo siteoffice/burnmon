@@ -5,7 +5,7 @@
 # recipe: git save
 cd -- '/w/r'
 git add -- 'a.txt'
-git commit -m 'msg'
+git commit -m 'msg' -- 'a.txt'
 git status --short
 # expect: one new commit, and git status --short no longer lists the saved files
 ```

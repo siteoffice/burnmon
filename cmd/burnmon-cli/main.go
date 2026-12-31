@@ -34,6 +34,7 @@ import (
 	"burnmon/internal/mergereport"
 	"burnmon/internal/pricing"
 	"burnmon/internal/report"
+	"burnmon/internal/scan"
 	"burnmon/internal/schema"
 	"burnmon/internal/store"
 	"burnmon/internal/waits"
@@ -231,7 +232,7 @@ func runGraph(args []string) int {
 	now := time.Now()
 	hi := graph.HistoryInput{From: now.Add(-d), To: now, Now: now, RepoFor: graph.NewRepoLocator().For}
 	if home, err := os.UserHomeDir(); err == nil {
-		hi.SubagentFor = graph.NewSubagentMeta(filepath.Join(home, ".claude", "projects")).Lookup
+		hi.SubagentFor = graph.NewSubagentMeta(scan.ProjectsDirs(home, cfg.ClaudeConfigDirs)...).Lookup
 	}
 	if root != "" {
 		sprints, _, err := graph.ReadForeman(root)

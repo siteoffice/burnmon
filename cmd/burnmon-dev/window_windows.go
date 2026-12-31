@@ -9,21 +9,11 @@ import (
 
 	webview2 "github.com/jchv/go-webview2"
 
+	"burnmon/internal/fullscreen"
 	"burnmon/internal/winbind"
 )
 
 var _ winbind.Window = webview2.WebView(nil)
-
-// windowHooks carries what the Win32 side keeps of the window: the handle and
-// the fullscreen state, so the fullscreen bindings and the toast click need
-// no webview2 type.
-type windowHooks struct {
-	hwnd uintptr
-	fs   *fullscreenState
-}
-
-func (h windowHooks) toggleFullscreen() { toggleFullscreen(h.hwnd, h.fs) }
-func (h windowHooks) exitFullscreen()   { exitFullscreen(h.hwnd, h.fs) }
 
 // openDevWindow creates the WebView2 window with its saved state, the window
 // state saver and the F11 hotkey. It returns false after logging when the
@@ -75,21 +65,12 @@ func openDevWindow(setDir string) (winbind.Window, windowHooks, bool) {
 		applyWindowState(hwnd, savedState)
 	}
 
-	// F11 toggles fullscreen, Esc also leaves it (section 10). fs is this
-	// window's own fullscreen state (windowstate.go), declared before
-	// startWindowStateSaver so that goroutine can skip saving while
-	// fullscreen (its own doc comment explains why). Esc reaches
-	// bdevExitFullscreen through the page's own keydown handler, same as any
-	// other binding; F11 does not, since WebView2/Chromium reserves it as a
-	// default browser accelerator key and never lets the DOM see it at all
-	// (found empirically this session) - installF11Hotkey works around that
-	// with a global hotkey plus a thread-local message hook instead (see its
-	// own doc comment, windowstate.go), so bdevToggleFullscreen below is
-	// only reachable from the uicheck dev eval channel, not from a real F11
-	// keypress.
-	fs := &fullscreenState{}
+	// The Full screen button and Esc go through the bindings; F11 is a hotkey
+	// (internal/fullscreen). fs is made before startWindowStateSaver so that
+	// goroutine can skip saving while the window is full screen.
+	fs := fullscreen.New(hwnd)
 	startWindowStateSaver(hwnd, setDir, fs)
 
-	installF11Hotkey(hwnd, fs)
+	fs.InstallF11()
 	return w, windowHooks{hwnd: hwnd, fs: fs}, true
 }
