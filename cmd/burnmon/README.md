@@ -268,7 +268,7 @@ in `burnmon-dev.exe`. It is off by default, and without it the Cowork (Cloud) ro
 
 ### Cowork in the cloud
 
-The `burnmon-cloud` plugin returns as a mod, version 2.3.0, in `plugins\burnmon-cloud`. It runs when it is published to
+The `burnmon-cloud` plugin returns as a mod, version 2.3.1, in `plugins\burnmon-cloud`. It runs when it is published to
 your Claude organization (measured 2026-12-16). Added as a personal plugin only, it delivers nothing. Until the first file
 lands, the line under the vendor strip says "cloud mod: no delivery yet" while it shows a pull reason. Once a file has
 landed, the line says "cloud mod: newest delivery" with its local date and time.
@@ -329,6 +329,10 @@ both every 30 seconds (see Cowork (Cloud) sessions above).
 If no `burnmon.json` is found, both binaries still read a `claudecost.json` in the same two locations: the pre-rename
 config name, kept working for anyone who has not renamed their file yet. `burnmon.json` always wins when both are
 present. Rename to `burnmon.json` when convenient; there is no reason to keep using the old name once you have.
+
+Settings has a switch per tool (`tools_off` in `burnmon.json`, shared by both apps, all on at the start). A tool that is
+off is not read and is in no screen or total of the two apps, and a line under the totals names it. Its stored history
+stays. What it did meanwhile is read when the switch goes on, as far as its files are still there.
 
 `keep_history` (default `true`) goes in `burnmon.json` and is read by both apps. It does not go in `burnmon-dev.json`.
 While `keep_history` is on, deleting a transcript does not delete BurnMon's copy of it: its events stay in the store and

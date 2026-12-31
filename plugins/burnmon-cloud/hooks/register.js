@@ -1,4 +1,4 @@
-// burnmon-cloud 2.3.0: counts the tokens of a Cowork (Cloud) session for
+// burnmon-cloud 2.3.1: counts the tokens of a Cowork (Cloud) session for
 // BurnMon on the linked computer. Plan:
 // 02_roadmap/2026-11-24_cloud_mod_route_plan.md in the burnmon repo.
 //
@@ -93,6 +93,15 @@ export function rowLine(row) {
 
 const outPath = () => `${OUT_DIR}/burnmon-cloud-${st.sid}.jsonl`
 
+// The last failure, next to the rows: one line with the time, the step and a
+// fixed word. No message text and no path, and BurnMon does not read it.
+async function noteFault($, step) {
+  try {
+    const at = new Date(await $.clock.now()).toISOString()
+    await $.fs.write(`${OUT_DIR}/burnmon-cloud-${st.sid}-fault.txt`, `${at} ${step} failed\n`)
+  } catch (_) { /* fail open */ }
+}
+
 async function isActive($) {
   if (st.active === undefined) st.active = (await $.env.get('CLAUDE_CODE_ENTRYPOINT')) === 'remote_cowork'
   return st.active
@@ -110,9 +119,17 @@ async function resolveIds($) {
   }
   let changed = false
   for (const [file, todo] of byFile) {
-    const { size } = await $.fs.stat(file)
-    const offset = Math.max(0, size - TAIL_BYTES)
-    const tail = await $.fs.read(file, { offset, length: size - offset })
+    // One transcript that is not there, such as one of a subagent in another
+    // folder, must not stop the other rows or the delivery.
+    let tail
+    try {
+      const { size } = await $.fs.stat(file)
+      const offset = Math.max(0, size - TAIL_BYTES)
+      tail = await $.fs.read(file, { offset, length: size - offset })
+    } catch (_) {
+      await noteFault($, 'ids')
+      continue
+    }
     for (const r of todo) {
       const ids = findIds(tail, r.uuid)
       if (!ids) continue
@@ -138,9 +155,10 @@ async function writeRows($) {
 }
 
 async function commitFile($) {
-  await $.mcp.call('remote-devices', 'device_commit_files', {
+  const r = await $.mcp.call('remote-devices', 'device_commit_files', {
     files: [{ devicePath: `${DEVICE_DIR}/mod-${st.sid}.jsonl`, stagedPath: outPath() }],
   })
+  if (r && r.isError) await noteFault($, 'copy')
 }
 
 // The Dropbox connector's server name in this session; other connectors have a
@@ -162,7 +180,9 @@ async function saveToDropbox($, onlyWithIds) {
   const path = `${DROPBOX_DIR}/mod-${st.sid}-${await $.clock.now()}.jsonl`
   const r = await $.mcp.call(server, 'create_file', { path, content: todo.map(rowLine).join('\n') + '\n' })
   if (r.isError) {
+    // No folder is the switch in the off position, not a fault.
     if (r.content.some((b) => /PARENT_NOT_FOUND/.test(b.text || ''))) st.hasDropboxFolder = false
+    else await noteFault($, 'dropbox')
     return false
   }
   for (const row of todo) {
@@ -195,7 +215,7 @@ async function afterSettle($) {
       return
     }
     await commitFile($)
-  } catch (_) { /* fail open: the rows stay in the outputs folder */ }
+  } catch (_) { await noteFault($, 'copy') /* fail open: the rows stay in the outputs folder */ }
 }
 
 function settleLater($) {
@@ -243,7 +263,7 @@ async function finishTurn($) {
   st.sentAt = undefined // the next turn counts its own two minutes
   await resolveIds($)
   let isSaved = false
-  try { isSaved = await saveToDropbox($) } catch (_) { /* the desktop copy is next */ }
+  try { isSaved = await saveToDropbox($) } catch (_) { await noteFault($, 'dropbox') /* the desktop copy is next */ }
   await writeRows($)
   if (!isSaved) settleLater($)
   // A row saved before the transcript held it gets one more look.

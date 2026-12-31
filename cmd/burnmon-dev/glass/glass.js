@@ -145,11 +145,14 @@
     var c = secCounts(snap);
     if(c) glNumber('glWork', String(c.working), 'working', c.working ? 'work' : '');
     else glNumber('glWork', null, 'working: ' + (why || 'needs a newer BurnMon'));
-    var five = snap && snap.meter && snap.meter.five_hour;
-    if(five){
-      var at = new Date(five.written_at).getTime();
-      glNumber('glLimit', Math.round(five.pct) + '%', 'of your 5 hours used' + (at ? ', ' + secDur((Date.now() - at) / 1000) + ' old' : ''));
-    } else glNumber('glLimit', null, '5 h and week: ' + (why || 'no meter file of the last 24 hours'));
+    // The 5 hours when known, else the week: the same reading as BurnMon and the Control Centre.
+    var m = (snap && snap.meter) || {}, five = m.five_hour, lim = five || m.seven_day;
+    if(lim){
+      var at = new Date(lim.written_at).getTime();
+      glNumber('glLimit', Math.round(lim.pct) + '%', 'of your ' + (five ? '5 hours' : 'week') + ' used' + (at ? ', ' + secDur((Date.now() - at) / 1000) + ' old' : '') +
+        (!five && m.five_hour_passed ? ', the 5 hours have reset' : ''));
+    } else glNumber('glLimit', null, '5 h and week: ' + (why || (m.five_hour_passed || m.seven_day_passed ?
+      'the limits have reset since the last reading' : 'no meter file of the last 24 hours')));
   }
   function glLoad(){
     var t = function(id){ return document.getElementById(id).textContent; };
@@ -191,7 +194,7 @@
     // The open count and the load stand here too, so a section that is off takes neither away.
     var snap = glSnap(), open = snap ? agentWords(snap).open : 'open sessions not measured: no current snapshot';
     var age = GL.at ? ZLook.updated(GL.at, 'session files on this computer') : '';
-    glHTML(gl$('.gl-foot'), [t('hdrClock'), age, t('hdrSnapAge'), open, glLoad(), t('hdrBackfillStatus')].filter(Boolean)
+    glHTML(gl$('.gl-foot'), [(snap && snap.off_line) || '', t('hdrClock'), age, t('hdrSnapAge'), open, glLoad(), t('hdrBackfillStatus')].filter(Boolean)
       .map(function(s){ return '<span title="' + esc(s) + '">' + esc(s) + '</span>'; }).join(''));
     glNotice();
     var choice = GL.look ? GL.look.theme : document.documentElement.getAttribute('data-uitheme') || 'dark';
@@ -256,13 +259,19 @@
         '<span class="mono s r" title="' + (GL.lanes ? 'tokens in the last 30 minutes' : 'tokens not measured: no tick yet') + '">' + esc(tok) + '</span></button>';
     }).join('') : '<p class="m">No session.</p>') + glEnded());
   }
+  // Sprints and failed checks, and the unattended runs, newest first.
+  var GL_ENDED = 8;
   function glEnded(){
-    var items = glSnap().outcome_items || [];
-    return '<div class="gl-ended"><h3 class="s">Ended in the last 24 hours</h3>' + (items.length ? items.map(function(it){
-      var t = it.title || it.id;
-      return '<div class="gl-end s"><span class="st done">' + esc(it.kind) + '</span><span title="' + esc(t) + '">' + esc(t) + '</span>' +
-        '<span class="m r">' + esc(secDur((it.age_seconds || 0) + (secReading.age_seconds || 0))) + ' ago</span></div>';
-    }).join('') : '<p class="s m">Nothing finished or failed in the last 24 hours.</p>') +
+    var snap = glSnap() || {};
+    var items = (snap.outcome_items || []).map(function(it){
+      return {kind: it.kind, title: it.title || it.id, age: (it.age_seconds || 0) + (secReading.age_seconds || 0)};
+    }).concat((snap.ended_runs || []).map(function(r){
+      return {kind: 'run', title: (r.project || 'no project') + ', ' + r.turns + ' turns', age: (Date.now() - Date.parse(r.ended)) / 1000};
+    })).sort(function(a, b){ return a.age - b.age; });
+    return '<div class="gl-ended"><h3 class="s">Ended in the last 24 hours: sprints and unattended runs</h3>' + (items.length ? items.slice(0, GL_ENDED).map(function(it){
+      return '<div class="gl-end s"><span class="st done">' + esc(it.kind) + '</span><span title="' + esc(it.title) + '">' + esc(it.title) + '</span>' +
+        '<span class="m r">' + esc(secDur(it.age)) + ' ago</span></div>';
+    }).join('') + (items.length > GL_ENDED ? '<p class="s m">and ' + (items.length - GL_ENDED) + ' more</p>' : '') : '<p class="s m">Nothing ended in the last 24 hours.</p>') +
       '<p class="s m">Other ended chats show for 30 minutes only.</p></div>';
   }
 

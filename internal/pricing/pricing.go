@@ -279,6 +279,10 @@ type Config struct {
 	// to copy their cloud sessions to this computer (internal\cloudpull). Both
 	// apps re-read it from the file every 30 seconds.
 	CloudPull bool `json:"cloud_pull,omitempty"`
+
+	// ToolsOff names the tools that are switched off (the Settings switch per
+	// tool, shared by both apps): they are not read and not counted.
+	ToolsOff []string `json:"tools_off,omitempty"`
 }
 
 // DefaultClaudeCodeCacheTTLMinutes is the compiled-in cache-lifetime

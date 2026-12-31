@@ -95,11 +95,13 @@ func hashOf(s string) string {
 }
 
 // classicParts are the style block and the body markup of page.html, without
-// the Look row of the gear.
+// the Look row of the gear and the parts of the switch per tool.
 func classicParts(t *testing.T) (style, body string) {
 	t.Helper()
 	p := strings.ReplaceAll(pageHTML, "\r\n", "\n")
 	p = regexp.MustCompile(`(?s)[ ]*<!--look-row-->.*?<!--/look-row-->\n`).ReplaceAllString(p, "")
+	p = regexp.MustCompile(`(?s)[ ]*<!--tools-row-->.*?<!--/tools-row-->\n`).ReplaceAllString(p, "")
+	p = regexp.MustCompile(`(?s)/\*tools-row\*/\n.*?/\*/tools-row\*/\n`).ReplaceAllString(p, "")
 	a, b := strings.Index(p, "<style>"), strings.Index(p, "</style>")
 	c, d := strings.Index(p, "<body>"), strings.Index(p, stationMarker)
 	if a < 0 || b < a || c < 0 || d < c {

@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -33,6 +34,8 @@ import (
 type Store struct {
 	db     *sql.DB
 	readDB *sql.DB
+	// hidden lists the tools that are switched off (SetHidden).
+	hidden atomic.Pointer[[]string]
 }
 
 const schemaVersionDDL = `CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL);`
@@ -453,11 +456,12 @@ func (s *Store) LatestToolCalls(keys []SessionKey) (map[SessionKey]schema.ToolCa
 		clauses[i] = "(vendor = ? AND session_id = ?)"
 		args = append(args, k.Vendor, k.SessionID)
 	}
+	off, offArgs := s.shown("agent")
 	rows, err := s.readDB.Query(`
 SELECT vendor, agent, session_id, call_id, turn, tool, at, input_bytes, result_bytes, path, MAX(julianday(at))
 FROM tool_calls
-WHERE `+strings.Join(clauses, " OR ")+`
-GROUP BY vendor, session_id`, args...)
+WHERE (`+strings.Join(clauses, " OR ")+`)`+off+`
+GROUP BY vendor, session_id`, append(args, offArgs...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -500,13 +504,14 @@ type ToolCallTotal struct {
 // orphaned call_id, see schema.ToolCall) still gets a row, with
 // result_bytes 0.
 func (s *Store) ToolCallTotals(since time.Time) ([]ToolCallTotal, error) {
+	off, offArgs := s.shown("agent")
 	rows, err := s.readDB.Query(`
 SELECT tool, COUNT(*) AS calls, COUNT(DISTINCT session_id) AS sessions,
 	SUM(input_bytes) AS input_bytes, SUM(COALESCE(result_bytes, 0)) AS result_bytes
 FROM tool_calls
-WHERE at >= ?
+WHERE at >= ?`+off+`
 GROUP BY tool
-ORDER BY calls DESC`, since.UTC().Format(time.RFC3339Nano))
+ORDER BY calls DESC`, append([]any{since.UTC().Format(time.RFC3339Nano)}, offArgs...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -548,16 +553,17 @@ func (s *Store) VendorStripTotals(day, week, month time.Time) ([]VendorStripTota
 	if month.Before(from) {
 		from = month
 	}
+	off, offArgs := s.shown("agent")
 	rows, err := s.readDB.Query(`
 SELECT agent,
 	SUM(CASE WHEN at >= ? THEN input + COALESCE(cache_write,0) + COALESCE(cache_read,0) + output ELSE 0 END) AS today,
 	SUM(CASE WHEN at >= ? THEN input + COALESCE(cache_write,0) + COALESCE(cache_read,0) + output ELSE 0 END) AS week,
 	SUM(CASE WHEN at >= ? THEN input + COALESCE(cache_write,0) + COALESCE(cache_read,0) + output ELSE 0 END) AS month
 FROM events
-WHERE at >= ?
+WHERE at >= ?`+off+`
 GROUP BY agent`,
-		day.UTC().Format(time.RFC3339Nano), week.UTC().Format(time.RFC3339Nano),
-		month.UTC().Format(time.RFC3339Nano), from.UTC().Format(time.RFC3339Nano))
+		append([]any{day.UTC().Format(time.RFC3339Nano), week.UTC().Format(time.RFC3339Nano),
+			month.UTC().Format(time.RFC3339Nano), from.UTC().Format(time.RFC3339Nano)}, offArgs...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -737,6 +743,8 @@ WHERE at >= ? AND NOT (model = '' AND input = 0 AND output = 0)`
 		query += ` AND at < ?`
 		args = append(args, to.UTC().Format(time.RFC3339Nano))
 	}
+	off, offArgs := s.shown("agent")
+	query, args = query+off, append(args, offArgs...)
 	query += `
 ORDER BY at ASC`
 	rows, err := s.readDB.Query(query, args...)
@@ -863,7 +871,8 @@ func scanEvents(rows *sql.Rows) ([]schema.Event, error) {
 // polling AllEvents every 2 seconds re-groups the whole table in memory on
 // every tick.
 func (s *Store) AllEvents() ([]schema.Event, error) {
-	rows, err := s.readDB.Query(`SELECT ` + eventColumns + ` FROM events ORDER BY at ASC`)
+	off, offArgs := s.shown("agent")
+	rows, err := s.readDB.Query(`SELECT `+eventColumns+` FROM events WHERE 1=1`+off+` ORDER BY at ASC`, offArgs...)
 	if err != nil {
 		return nil, err
 	}
@@ -877,8 +886,9 @@ func (s *Store) AllEvents() ([]schema.Event, error) {
 // of rows, not the whole history (F1: burnmon.exe was measured at 1,886 MB
 // and thrashing before this fix).
 func (s *Store) EventsSince(from time.Time) ([]schema.Event, error) {
-	rows, err := s.readDB.Query(`SELECT `+eventColumns+` FROM events WHERE at >= ? ORDER BY at ASC`,
-		from.UTC().Format(time.RFC3339Nano))
+	off, offArgs := s.shown("agent")
+	rows, err := s.readDB.Query(`SELECT `+eventColumns+` FROM events WHERE at >= ?`+off+` ORDER BY at ASC`,
+		append([]any{from.UTC().Format(time.RFC3339Nano)}, offArgs...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -896,8 +906,9 @@ func (s *Store) EventsSince(from time.Time) ([]schema.Event, error) {
 // not a correctness one, no vendor has ever repeated another's id in
 // practice.
 func (s *Store) EventsForSession(sessionID string) ([]schema.Event, error) {
-	rows, err := s.readDB.Query(`SELECT `+eventColumns+` FROM events WHERE session_id = ? ORDER BY at ASC`,
-		sessionID)
+	off, offArgs := s.shown("agent")
+	rows, err := s.readDB.Query(`SELECT `+eventColumns+` FROM events WHERE session_id = ?`+off+` ORDER BY at ASC`,
+		append([]any{sessionID}, offArgs...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -971,8 +982,10 @@ SELECT vendor, session_id, model,
 	MIN(at) AS min_at, MAX(at) AS max_at, ` + longPromptSQL + ` AS long_prompt
 FROM events
 WHERE (` + strings.Join(clauses, " OR ") + `)
-	AND NOT (model = '' AND input = 0 AND output = 0)
-GROUP BY vendor, session_id, model, long_prompt`
+	AND NOT (model = '' AND input = 0 AND output = 0)`
+	off, offArgs := s.shown("agent")
+	query, args = query+off+`
+GROUP BY vendor, session_id, model, long_prompt`, append(args, offArgs...)
 	rows, err := s.readDB.Query(query, args...)
 	if err != nil {
 		return nil, err
@@ -1022,8 +1035,9 @@ func (s *Store) SubagentSessions(keys []SessionKey) ([]SubagentRef, error) {
 		want[k] = true
 		args[i] = k.SessionID
 	}
+	off, offArgs := s.shown("agent")
 	rows, err := s.readDB.Query(`SELECT DISTINCT vendor, session_id, parent_id FROM events NOT INDEXED WHERE parent_id IN (?`+strings.Repeat(",?", len(keys)-1)+`)
-	AND NOT (model = '' AND input = 0 AND output = 0) ORDER BY vendor, session_id`, args...)
+	AND NOT (model = '' AND input = 0 AND output = 0)`+off+` ORDER BY vendor, session_id`, append(args, offArgs...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -1058,18 +1072,21 @@ type UnattendedSession struct {
 // claude adapter's synthetic tool-only events are excluded, as in SessionTotals.
 func (s *Store) UnattendedSessions(from, to time.Time) ([]UnattendedSession, error) {
 	const real = `NOT (model = '' AND input = 0 AND output = 0)`
+	off, offArgs := s.shown("agent")
+	args := append([]any{pricing.LongPromptTokens}, offArgs...)
+	args = append(args, offArgs...)
+	args = append(args, from.UTC().Format(time.RFC3339Nano), to.UTC().Format(time.RFC3339Nano))
 	rows, err := s.readDB.Query(`
 SELECT vendor, CASE WHEN parent_id <> '' THEN parent_id ELSE session_id END AS root, model,
 	SUM(input), SUM(COALESCE(cache_write,0)), SUM(COALESCE(cache_write_1h,0)), SUM(COALESCE(cache_read,0)), SUM(output),
 	SUM(COALESCE(reasoning,0)), COUNT(*), MIN(at), MAX(at), MAX(project), `+longPromptSQL+` AS long_prompt
 FROM events
-WHERE `+real+` AND (vendor, CASE WHEN parent_id <> '' THEN parent_id ELSE session_id END) IN (
+WHERE `+real+off+` AND (vendor, CASE WHEN parent_id <> '' THEN parent_id ELSE session_id END) IN (
 	SELECT vendor, session_id FROM events
-	WHERE agent <> 'cowork-cloud' AND parent_id = '' AND `+real+`
+	WHERE agent <> 'cowork-cloud' AND parent_id = '' AND `+real+off+`
 	GROUP BY vendor, session_id
 	HAVING MAX(at) >= ? AND MAX(at) <= ? AND MAX(CASE WHEN entrypoint = 'sdk-cli' THEN at END) = MAX(at))
-GROUP BY vendor, root, model, long_prompt`,
-		pricing.LongPromptTokens, from.UTC().Format(time.RFC3339Nano), to.UTC().Format(time.RFC3339Nano))
+GROUP BY vendor, root, model, long_prompt`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -1170,10 +1187,12 @@ func (s *Store) DeleteEventsForOtherPaths(keepPaths []string, keepFolders ...str
 		return err
 	}
 	defer tx.Rollback()
+	// The history of a tool that is off stays, also when its file is gone.
+	off, offArgs := s.shown("agent")
 	for _, p := range stale {
 		sessionID := sessionIDFromPath(p)
 		if sessionID != "" && !kept[sessionID] {
-			if _, err := tx.Exec(`DELETE FROM events WHERE session_id = ?`, sessionID); err != nil {
+			if _, err := tx.Exec(`DELETE FROM events WHERE session_id = ?`+off, append([]any{sessionID}, offArgs...)...); err != nil {
 				return fmt.Errorf("store: delete events for %s: %w", p, err)
 			}
 		}

@@ -18,6 +18,7 @@ var devBindingNames = []string{
 	"bdevSetToast",
 	"bdevSetCloudPull",
 	"bdevClaudeLogin",
+	"bdevToolSwitch",
 	"bdevSetLamp",
 	"bdevPreviewLamp",
 	"bdevSections",

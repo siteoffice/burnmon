@@ -28,6 +28,7 @@ import (
 	"burnmon/internal/schema"
 	"burnmon/internal/store"
 	"burnmon/internal/sysmon"
+	"burnmon/internal/toolswitch"
 )
 
 // parseExportTime accepts a bare local day (YYYY-MM-DD) or a full RFC3339
@@ -143,6 +144,7 @@ func buildExportBundle(st *store.Store, sys *sysmon.Store, cfg *pricing.Config, 
 
 	machine := sysmon.CollectMachineProfile()
 	b := devexport.Assemble(events, cfg, sysHistory, groups, machine, since, until, time.Now(), findings)
+	b.OffLine = toolswitch.OffLine(st.HiddenAgents())
 	return b, nil
 }
 
@@ -227,6 +229,12 @@ func runExport(args []string) int {
 		return 1
 	}
 	defer st.Close()
+	// A tool that is off stays out of the export.
+	toolsPath := cfgFile
+	if toolsPath == "" {
+		toolsPath = filepath.Join(dataDir, "burnmon.json")
+	}
+	toolswitch.Apply(toolsPath, st)
 
 	cache := dataset.Cache{Store: st}
 	opts := dataset.CollectOpts{Seat: "Standard", MonthsN: 2, RefreshSlow: true}

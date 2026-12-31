@@ -27,6 +27,7 @@ import (
 	"burnmon/internal/look"
 	"burnmon/internal/pricing"
 	"burnmon/internal/store"
+	"burnmon/internal/toolswitch"
 	"burnmon/internal/vendorstrip"
 	"burnmon/internal/winbind"
 )
@@ -178,6 +179,8 @@ func main() {
 		loadedCfg:   cfgFile,
 	}
 	a.cache.Store = st
+	// Before the first read of any tool.
+	toolswitch.Apply(a.cfgPath, st)
 
 	w := newAppWindow(dataDir)
 	if w == nil {
@@ -226,6 +229,7 @@ func main() {
 		startCopilotVSCPoll(a, st)
 		a.startSnapshotWriter(st)
 		a.startCloudPull()
+		a.followTools(func() { w.Dispatch(func() { w.Eval(updatePageJS) }) })
 
 		// Keep looking until a session folder exists. The failure goes in as a
 		// whole new page (SetHtml), not as an Eval into the page on screen: on
@@ -504,6 +508,13 @@ func bindApp(w winbind.Window, a *app, st *store.Store, resetWSLTicker func()) {
 		return nil
 	}); err != nil {
 		log.Println("could not bind ccSaveSettings:", err)
+	}
+
+	// bmToolSwitch: the settings switches per tool.
+	if err := w.Bind("bmToolSwitch", func(agent string, on bool) ([]toolswitch.Row, error) {
+		return a.toolSwitch(agent, on)
+	}); err != nil {
+		log.Println("could not bind bmToolSwitch:", err)
 	}
 
 	// bmClaudeLogin: the settings list of further Claude logins.

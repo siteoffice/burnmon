@@ -51,6 +51,10 @@ type glassOpts struct {
 
 	untitled []string // session ids without a stored title
 	tree     string   // a folder with the waiting list, "" for none
+
+	meter   *meter.Block // replaces the made-up meter block
+	runs    int          // unattended runs that ended in the last 24 hours
+	offLine string       // the line of the tools that are switched off
 }
 
 func glassTestPage(t *testing.T, o glassOpts) string {
@@ -113,6 +117,14 @@ func glassTestPage(t *testing.T, o glassOpts) string {
 		WaitItems: items, WaitCounts: waits.Counts{Blocked: len(items)}, AgentCounts: &agentcount.Counts{Open: o.sessions, Working: (o.sessions*2 + 4) / 5, Blocked: len(items)}}
 	if o.full {
 		file.Meter = &meter.Block{Files: 1, FiveHour: &meter.Limit{Pct: 62, WrittenAt: iso(2 * time.Minute)}, Sessions: []meter.SessionFill{}}
+	}
+	if o.meter != nil {
+		file.Meter = o.meter
+	}
+	file.OffLine = o.offLine
+	for i := 0; i < o.runs; i++ {
+		file.EndedRuns = append(file.EndedRuns, live.RecentUnattended{Vendor: "anthropic", SessionID: fmt.Sprintf("run-%d", i),
+			Ended: iso(time.Duration(i+4) * time.Hour), Project: fmt.Sprintf("night-%d", i+1), Turns: 7, Tokens: 9000})
 	}
 	for i := 0; i < o.ended; i++ {
 		file.OutcomeItems = append(file.OutcomeItems, waits.Item{Kind: "finished", ID: fmt.Sprintf("done-%d", i), Title: fmt.Sprintf("Made-up finished job %d", i+1), Since: iso(3 * time.Hour), AgeSeconds: 10800, Source: "fixture", Group: "done"})

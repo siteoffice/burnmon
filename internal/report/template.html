@@ -225,6 +225,7 @@ code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px
 
   <div class="pane n-strip">
   <h2>Vendor strip</h2>
+  <p class="note tools-off hidden"></p>
   <div id="vs_empty" class="note">Loading&hellip;</div>
   <div class="scroll"><table id="t_vendorstrip"><thead><tr>
     <th class="nosort">Vendor</th><th>Today</th><th>This week</th><th>This month</th>
@@ -271,6 +272,7 @@ code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px
   <!-- Everything a failed read hides: no old number stays under a new filter. -->
   <div id="h_body">
   <div class="pane">
+  <p class="note tools-off hidden"></p>
   <div class="grid g4" id="h_totals"></div>
 
   <h2>Burn per period</h2>
@@ -307,6 +309,7 @@ code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px
      40B, then deleted outright in 41A once History (above) rendered everything they
      did: see SESSION_LOG.md. -->
 <section id="overview" class="hidden">
+  <p class="note tools-off hidden"></p>
   <div class="controls">
     <div class="sub-only"><label>Cost basis</label>
       <select id="basis">
@@ -351,6 +354,7 @@ code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px
 <section id="sessions" class="hidden">
   <div class="pane">
   <h2>Every session</h2>
+  <p class="note tools-off hidden"></p>
   <p class="lede">Newest first. Click a column header to sort by it. Long titles are cut off: hover over one to read the whole thing. Sessions marked with a yellow edge ran past the point where cost per call climbs steeply, because the model is re-reading a very large context on every turn. Start times are shown in your device's local time zone; hover a time to see the UTC value used for grouping.</p>
   <div class="controls">
     <div><label>Tool</label><select id="f_harness"><option value="">All</option></select></div>
@@ -376,6 +380,7 @@ code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px
 <section id="tools" class="hidden">
   <div class="pane t-chart">
   <h2>Tools and connectors</h2>
+  <p class="note tools-off hidden"></p>
   <p class="lede">Which connectors, plugins and skills your sessions actually call, over the whole window. Tool traffic is not charged separately; this is here to show what is earning its place in the context and what is dead weight.</p>
   <p class="small" id="tools_builtin" style="display:none;margin:-8px 0 14px"></p>
   <div class="chartbox" style="margin-bottom:18px;height:320px"><canvas id="ch_tools"></canvas></div>
@@ -548,6 +553,8 @@ code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px
       <div class="row nw" style="align-items:baseline"><span class="num" id="st_total"></span><span class="m" id="st_unit"></span></div>
       <p class="s m" id="st_price"></p>
       <div class="scr" id="st_tools"></div>
+      <p class="xs m" id="st_off"></p>
+      <p class="xs m" id="st_cloud"></p>
     </section>
     <section class="g p col keep">
       <h2>Why this day</h2>
@@ -2686,10 +2693,17 @@ window.sessionFilter = function(saved){
 };
 
 // ---------- wiring ----------
+// The line under the totals that names the tools that are switched off.
+function renderOffLine(){
+  document.querySelectorAll('.tools-off').forEach(function(el){
+    el.textContent = D.off_line || '';
+    el.classList.toggle('hidden', !D.off_line);
+  });
+}
 function renderAll(){
   // Each stage runs independently: one broken stage (e.g. a chart library that
   // failed to load) must not blank out the tables that come after it.
-  [renderStamp, renderSubtitle, renderOverview, renderSessions, renderTools, renderBasisDetail].forEach(function(fn){
+  [renderStamp, renderSubtitle, renderOffLine, renderOverview, renderSessions, renderTools, renderBasisDetail].forEach(function(fn){
     try { fn(); } catch(e){ console.error('claude-cost-user render stage failed:', fn.name, e); }
   });
 }

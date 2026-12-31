@@ -11,6 +11,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"time"
 
@@ -25,6 +26,7 @@ import (
 	"burnmon/internal/snapshot"
 	"burnmon/internal/store"
 	"burnmon/internal/sysmon"
+	"burnmon/internal/toolswitch"
 	"burnmon/internal/waits"
 )
 
@@ -335,7 +337,8 @@ func (gr *GraphReaders) buildGraph(st *store.Store, sessions []graph.Session, m 
 	}
 
 	var agentEntries []waits.AgentEntry
-	if gr.AgentView != nil {
+	viewOn := gr.AgentView != nil && !st.Hidden("claude-code")
+	if viewOn {
 		gr.startAgentViewIfDue(now)
 		entries, _, _, _ := gr.agentViewState()
 		agentEntries = entries
@@ -349,7 +352,7 @@ func (gr *GraphReaders) buildGraph(st *store.Store, sessions []graph.Session, m 
 		source(graph.SourceNetTables, stamp, netErr), source(graph.SourceGit, stamp, nil))
 
 	wi := waits.Input{Now: now, Sprints: in.Sprints, Flows: in.Flows, Graph: g, TokensSince: TokensSince(events, now)}
-	if gr.AgentView != nil {
+	if viewOn {
 		_, at, done, aerr := gr.agentViewState()
 		wi.Agents = agentEntries
 		if !done {
@@ -396,6 +399,35 @@ type Writer struct {
 	Started time.Time
 
 	kick chan struct{} // made by Run; Kick sends on it
+
+	// The ended runs are read over the whole store, so once a minute is enough.
+	// endedOff are the switches they were read with.
+	ended    []live.RecentUnattended
+	endedAt  time.Time
+	endedOff []string
+}
+
+const (
+	endedWindow = 24 * time.Hour
+	endedEvery  = time.Minute
+	endedCap    = 50
+)
+
+// endedRuns lists the unattended runs that ended in the last 24 hours and are
+// past the running window, newest first. A failed read keeps the last list.
+func (w *Writer) endedRuns(cfg *pricing.Config, now time.Time) []live.RecentUnattended {
+	off := w.Store.HiddenAgents()
+	if !w.endedAt.IsZero() && slices.Equal(off, w.endedOff) && now.Sub(w.endedAt) >= 0 && now.Sub(w.endedAt) < endedEvery {
+		return w.ended
+	}
+	to := now.Add(-time.Duration(cfg.RunningWindowSeconds()) * time.Second)
+	runs, err := live.UnattendedRuns(w.Store, cfg, now.Add(-endedWindow), to)
+	if err != nil {
+		log.Println("snapshot: ended runs:", err)
+		return w.ended
+	}
+	w.ended, w.endedAt, w.endedOff = runs[:min(len(runs), endedCap)], now, off
+	return w.ended
 }
 
 // Run is the writer loop. Every w.Tick, a process that does not hold lock
@@ -488,6 +520,9 @@ func (w *Writer) Once() error {
 	var procsAt time.Time
 	if gr != nil {
 		machine, procsAt = gr.machine()
+		if st.Hidden("claude-code") {
+			machine.Pids = nil // Claude Code's own list of open sessions
+		}
 		if perr != nil {
 			machine.Procs = nil // rows of an older walk do not say what lives now
 		}
@@ -543,7 +578,14 @@ func (w *Writer) Once() error {
 		sources = append(sources, more...)
 	}
 
+	agentSessions := gr.agentSessions()
+	if st.Hidden("claude-code") {
+		agentSessions = nil
+	}
 	return snapshot.Write(w.Path, snapshot.Build(snapshot.Input{
+		EndedRuns: w.endedRuns(&cfg, now),
+		OffLine:   toolswitch.OffLine(st.HiddenAgents()),
+
 		Now:         now,
 		TickSeconds: int(w.Tick / time.Second),
 		FXUSDEUR:    cfg.FXUSDEUR,
@@ -555,7 +597,7 @@ func (w *Writer) Once() error {
 		WaitItems:    waitItems,
 		OutcomeItems: outcomeItems,
 
-		AgentSessions: gr.agentSessions(),
+		AgentSessions: agentSessions,
 		AgentView:     gr.agentViewStatus(),
 
 		SessionsList:  tick.Rows,

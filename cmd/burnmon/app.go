@@ -134,6 +134,9 @@ type app struct {
 	building   atomic.Bool
 
 	liveWatcher *watch.Watcher
+
+	// showTools draws the page again after a tool switch (followTools).
+	showTools func()
 }
 
 // startLiveWatch starts the Now page's file watcher on nativeClaudeRoots and
@@ -422,6 +425,16 @@ func (a *app) cloudPullBlockHTML() string {
    </details>
   </div>`
 }
+
+// toolSwitchBlockHTML is the switch per tool; the script of the overlay fills
+// it. Each switch saves at once.
+const toolSwitchBlockHTML = `
+  <div style="margin-top:16px;border-top:1px solid var(--pine-40);padding-top:12px;font-size:13px">
+   <div style="color:#fff">Tools that are counted</div>
+   <p style="margin:4px 0 0;color:#9fb4bd;font-size:12px">A tool that is off is not read and is in no total. Its stored history stays. Saved at once, for BurnMon Dev too.</p>
+   <ul id="cc_tools" style="list-style:none;margin:4px 0;padding:0"></ul>
+   <div id="cc_tools_note" role="status" style="color:#ff8a65;font-size:12px"></div>
+  </div>`
 
 // claudeLoginsBlockHTML is the list of further Claude logins
 // (claude_config_dirs); the script of the overlay fills it.
@@ -721,7 +734,7 @@ func (a *app) settingsModalHTML() string {
    </div>
   </details>
   </div>
-  <div data-tab="src">` + saved + a.cloudPullBlockHTML() + claudeLoginsBlockHTML + `</div>
+  <div data-tab="src">` + saved + toolSwitchBlockHTML + a.cloudPullBlockHTML() + claudeLoginsBlockHTML + `</div>
   <div data-tab="hist">` + a.historyBlockHTML() + `</div>
 </div>
 <script>
@@ -755,7 +768,28 @@ func (a *app) settingsModalHTML() string {
   }
   var loginAdd = document.getElementById('cc_login_add');
   if(loginAdd) loginAdd.onclick = function(){ loginCall('add', loginBox.value); };
-  // The settings that Save writes; the logins and the history act at once.
+  var toolList = document.getElementById('cc_tools');
+  function toolCall(agent, on){
+    if(!window.bmToolSwitch || !toolList) return;
+    document.getElementById('cc_tools_note').textContent = '';
+    window.bmToolSwitch(agent, on).then(function(rows){
+      toolList.textContent = '';
+      (rows || []).forEach(function(r){
+        var li = document.createElement('li'), label = document.createElement('label'), box = document.createElement('input');
+        box.type = 'checkbox';
+        box.checked = r.on;
+        box.setAttribute('data-tool', r.agent);
+        box.onchange = function(){ toolCall(r.agent, box.checked); };
+        label.style.cssText = 'display:flex;flex-direction:row;align-items:center;gap:8px;margin-top:4px';
+        label.appendChild(box);
+        label.appendChild(document.createTextNode(r.label));
+        li.appendChild(label);
+        toolList.appendChild(li);
+      });
+    }).catch(function(err){ document.getElementById('cc_tools_note').textContent = String(err); });
+  }
+
+  // The settings that Save writes; the tools, the logins and the history act at once.
   var fields = function(){ return Array.prototype.slice.call(document.querySelectorAll('[data-tab="sub"] input, [data-tab="sub"] select option, #cc_s_cloudPull')); };
 
   window.ccSettingsRebuildFailed = function(msg){
@@ -799,7 +833,7 @@ func (a *app) settingsModalHTML() string {
 
   // What the settings panel of the frame asks of these tabs.
   window.bmSettings = {
-    open: function(){ loginCall('list', ''); },
+    open: function(){ loginCall('list', ''); toolCall('', true); },
     draft: function(){ return fields().some(function(f){
       if(f.tagName === 'OPTION') return f.selected !== f.defaultSelected;
       return f.type === 'checkbox' ? f.checked !== f.defaultChecked : f.value !== f.defaultValue; }); },

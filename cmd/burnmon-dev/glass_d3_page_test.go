@@ -5,6 +5,7 @@
 package main
 
 import (
+	"burnmon/internal/meter"
 	"encoding/json"
 	"fmt"
 	"html"
@@ -13,6 +14,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 )
 
 var probeRe = regexp.MustCompile(`(?s)<pre id="probe">(.*?)</pre>`)
@@ -164,9 +166,31 @@ r.gap=text('#glass .gl-strip[data-m="processor"] .slot:first-of-type');r.line=St
 func TestGlassEnded(t *testing.T) {
 	t.Parallel()
 	r := glassRun(t, glassOpts{sessions: 2, ended: 2, look: "glass", theme: "dark", scene: "lanes"}, 1440, 890, `r.list=text('#glass .gl-list');`)
-	has(t, r, "list", "Ended in the last 24 hours", "Made-up finished job 2", "show for 30 minutes")
+	has(t, r, "list", "Ended in the last 24 hours: sprints and unattended runs", "Made-up finished job 2", "show for 30 minutes")
 	r = glassRun(t, glassOpts{sessions: 2, ended: 0, look: "glass", theme: "dark", scene: "lanes"}, 1440, 890, `r.list=text('#glass .gl-list');`)
-	has(t, r, "list", "Nothing finished or failed")
+	has(t, r, "list", "Nothing ended in the last 24 hours")
+	r = glassRun(t, glassOpts{sessions: 2, runs: 11, offLine: "Not counted: Codex", look: "glass", theme: "dark", scene: "lanes"}, 1440, 890,
+		`r.list=text('#glass .gl-list');r.off=text('#glass .gl-foot');`)
+	has(t, r, "list", "night-1", "night-8", "and 3 more")
+	lacks(t, r, "list", "night-9", "Nothing ended")
+	has(t, r, "off", "Not counted: Codex")
+}
+
+// One answer on the plan limit: with only the week known, the week is shown
+// with its age, and the 5 hours are said to have reset.
+func TestGlassLimitWeek(t *testing.T) {
+	t.Parallel()
+	week := &meter.Block{Files: 1, FiveHourPassed: true, Sessions: []meter.SessionFill{},
+		SevenDay: &meter.Limit{Pct: 13, WrittenAt: time.Now().Add(-5 * time.Hour).UTC().Format(time.RFC3339)}}
+	r := glassText(t, glassOpts{sessions: 2, meter: week, look: "glass", theme: "dark", scene: "lanes"})
+	if r["#glLimit"] != "13%" {
+		t.Errorf("limit = %q", r["#glLimit"])
+	}
+	for _, want := range []string{"of your week used", "5 h", "old", "the 5 hours have reset"} {
+		if !strings.Contains(r["#glLimitSub"], want) {
+			t.Errorf("sub = %q, want %q", r["#glLimitSub"], want)
+		}
+	}
 }
 
 func TestGlassStationInScene(t *testing.T) {

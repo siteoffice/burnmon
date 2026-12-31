@@ -28,9 +28,12 @@ function span(sec){
   if(h%24 || !d) parts.push((h%24) + (h%24 === 1 ? ' hour' : ' hours'));
   return parts.join(' and ');
 }
+// A tool that is switched off has no lane.
 function lanes(){
   var other = data && data.days.some(function(d){ return d.tools && d.tools.Other; });
-  return other ? LANES.concat('Other') : LANES;
+  var off = (data && data.off) || [];
+  var on = LANES.filter(function(l){ return off.indexOf(l) < 0; });
+  return other ? on.concat('Other') : on;
 }
 function tokensOf(d, lane){ return d.tools && d.tools[lane] ? d.tools[lane].tokens : 0; }
 // Why a lane of day d has no number, or '' when its number is measured.
@@ -69,6 +72,8 @@ function renderDay(){
   }
   $('st_price').textContent = price;
   $('st_price').title = bmPage.rateText();
+  $('st_off').textContent = data.off_line || '';
+  $('st_cloud').textContent = data.cloud_line || '';
   var max = 1;
   lanes().forEach(function(l){ max = Math.max(max, tokensOf(d, l)); });
   var reasons = [];

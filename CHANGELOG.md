@@ -4,6 +4,13 @@ Releases up to `v0.6.0` are described on the GitHub releases page.
 
 ## Next version, not released
 
+- Settings of BurnMon and BurnMon Dev have a switch per tool. A tool that is off is not read and is in no total, and a
+  line under the totals names it. Its stored history stays.
+- Street says when the `burnmon-cloud` plugin delivered last, and marks later days as not read.
+- The `burnmon-cloud` plugin 2.3.1: one missing subagent transcript no longer stops the delivery, and a failed step
+  leaves one line in the session's outputs folder.
+- BurnMon Dev shows the week limit with its age when the 5 hour reading is over, and lists the unattended runs that
+  ended in the last 24 hours.
 - A release is made only after the Windows and macOS tests passed and all four zips are there. Before, a release page
   could appear without the Windows zip.
 - `znd --version` prints the version of the release, for example `v1.2.3`, instead of always `0.1.0`. A build without

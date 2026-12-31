@@ -3,7 +3,7 @@
 Counts the tokens of Cowork sessions that run in Anthropic's cloud, for
 [BurnMon](https://github.com/siteoffice/burnmon), the local token and cost monitor.
 
-Version 2.3.0 is a mod. It runs in Cowork (Cloud) when the plugin is published to your Claude organization (measured
+Version 2.3.1 is a mod. It runs in Cowork (Cloud) when the plugin is published to your Claude organization (measured
 2026-12-16). Added as a personal plugin only, its hooks do not run there, so it does nothing yet on Pro and Max.
 
 ## What it does
@@ -22,7 +22,8 @@ Version 2.3.0 is a mod. It runs in Cowork (Cloud) when the plugin is published t
   - **Your own Dropbox.** Used when the Dropbox connector is on and the folder `/burnmon/cloud` exists in your Dropbox. Each
     turn becomes one small file there, and a turn longer than two minutes sends one about every two minutes. For people whose Claude app is signed in to another account.
 - No server of ours, no telemetry. A failing step never stops your session; the rows then stay in the
-  session's outputs folder.
+  session's outputs folder, and the last failure stands as one line (time and step) in
+  `burnmon-cloud-<session>-fault.txt` next to them.
 
 ## Set up
 

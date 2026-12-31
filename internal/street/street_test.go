@@ -2,6 +2,7 @@ package street
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -25,7 +26,7 @@ func ev(sid string, when time.Time, tokens int64) schema.Event {
 
 func build(events []schema.Event) Payload {
 	cfg := pricing.Defaults()
-	return Build(events, &cfg, now)
+	return Build(events, &cfg, now, Sources{})
 }
 
 // day finds the row daysAgo days before today.
@@ -168,7 +169,7 @@ func BenchmarkBuild90FullDays(b *testing.B) {
 	cfg := pricing.Defaults()
 	b.ResetTimer()
 	for range b.N {
-		Build(events, &cfg, now)
+		Build(events, &cfg, now, Sources{})
 	}
 }
 
@@ -192,7 +193,7 @@ func TestBuildNamesLanesWithoutASource(t *testing.T) {
 		return schema.Event{Vendor: "anthropic", Agent: agent, SessionID: agent, RequestID: "1",
 			At: now.AddDate(0, 0, -days), Model: "claude-sonnet-4-5", Input: 10}
 	}
-	p := Build([]schema.Event{at("claude-code", 0), at("cowork-cloud", 3)}, &pricing.Config{}, now)
+	p := Build([]schema.Event{at("claude-code", 0), at("cowork-cloud", 3)}, &pricing.Config{}, now, Sources{})
 	if p.Missing["Codex"] == "" || p.Missing["Claude Code"] != "" || p.Missing["Cowork (Cloud)"] != "" {
 		t.Errorf("missing: %v", p.Missing)
 	}
@@ -210,5 +211,41 @@ func TestStreetWhyNamesANightTurn(t *testing.T) {
 	d := day(t, build([]schema.Event{night, ev("b", at(1, 11, 0), 100)}), 1)
 	if d.Why != "One session took 85 percent: lane-a night turn 09:00." {
 		t.Errorf("why = %q", d.Why)
+	}
+}
+
+// TestStreetCloudLine: Street says how Cowork (Cloud) arrives as Settings
+// does; "not read" shows only when nothing delivers.
+func TestStreetCloudLine(t *testing.T) {
+	cloud := ev("c", at(3, 9, 0), 50)
+	cloud.Agent = "cowork-cloud"
+	events := []schema.Event{ev("a", at(20, 9, 0), 10), cloud}
+	cfg := pricing.Defaults()
+	lane := history.AgentLabel["cowork-cloud"]
+
+	delivered := Build(events, &cfg, now, Sources{CloudPlugin: at(3, 13, 4)})
+	if !strings.Contains(delivered.CloudLine, "delivered by the plugin, last on 2026-06-27 at 13:04") {
+		t.Fatalf("line = %q", delivered.CloudLine)
+	}
+	if why := day(t, delivered, 3).NotRead[lane]; why != "" {
+		t.Fatalf("the day of the delivery: %q", why)
+	}
+	if why := day(t, delivered, 1).NotRead[lane]; why != "Not read since 27 June 13:04." {
+		t.Fatalf("a later day: %q", why)
+	}
+	nothing := Build(events, &cfg, now, Sources{})
+	if !strings.Contains(nothing.CloudLine, "not measured") || !strings.HasPrefix(day(t, nothing, 1).NotRead[lane], "Not read") {
+		t.Fatalf("nothing delivers: %q, %q", nothing.CloudLine, day(t, nothing, 1).NotRead[lane])
+	}
+}
+
+func TestStreetToolOff(t *testing.T) {
+	cfg := pricing.Defaults()
+	p := Build(nil, &cfg, now, Sources{Off: []string{"cowork-cloud", "hermes"}})
+	if p.OffLine != "Not counted: Cowork (Cloud), Hermes" || p.CloudLine != "" || len(p.Off) != 2 {
+		t.Fatalf("off %v, line %q, cloud %q", p.Off, p.OffLine, p.CloudLine)
+	}
+	if _, ok := p.Missing["Hermes"]; ok {
+		t.Fatal("a tool that is off is not missing, it is off")
 	}
 }

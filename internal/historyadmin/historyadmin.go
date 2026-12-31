@@ -14,6 +14,7 @@ import (
 	"burnmon/internal/export"
 	"burnmon/internal/pricing"
 	"burnmon/internal/store"
+	"burnmon/internal/toolswitch"
 )
 
 // Delete scopes.
@@ -100,6 +101,7 @@ func Export(st *store.Store, cfg *pricing.Config, req ExportRequest, now time.Ti
 		return ExportResult{}, err
 	}
 	doc := export.Build(selected, cfg, req.Label, now)
+	doc.OffLine = toolswitch.OffLine(st.HiddenAgents())
 	path, err := export.WriteToDir(req.Dir, doc, now)
 	if err != nil {
 		return ExportResult{}, err

@@ -13,10 +13,12 @@ import (
 	"strconv"
 	"time"
 
+	"burnmon/internal/cloudpull"
 	"burnmon/internal/history"
 	"burnmon/internal/pricing"
 	"burnmon/internal/schema"
 	"burnmon/internal/sessionname"
+	"burnmon/internal/toolswitch"
 )
 
 const (
@@ -34,8 +36,9 @@ const (
 )
 
 const (
-	noTurnsText  = "BurnMon has no turns of it."
-	cloudOffText = "The cloud pull is off, so later cloud sessions are not read."
+	noTurnsText = "BurnMon has no turns of it."
+	noCloudText = "Not read: the plugin delivers nothing and the copy is off."
+	cloudAgent  = "cowork-cloud"
 )
 
 // Lanes are the fixed tool lanes, in order.
@@ -66,6 +69,23 @@ type Payload struct {
 	// Missing names the lanes without any stored turn, with why: their zeros
 	// have no source.
 	Missing map[string]string `json:"missing,omitempty"`
+	// Off names the lanes of the tools that are switched off, OffLine is the
+	// line that says so.
+	Off     []string `json:"off,omitempty"`
+	OffLine string   `json:"off_line,omitempty"`
+	// CloudLine says how Cowork (Cloud) arrives, the same line as in Settings.
+	CloudLine string `json:"cloud_line,omitempty"`
+}
+
+// Sources is what Build knows beside the stored turns.
+type Sources struct {
+	// CloudPlugin is the newest request the burnmon-cloud plugin delivered,
+	// zero when it delivered none.
+	CloudPlugin time.Time
+	// CloudCopy is the state of the copy of cloud sessions.
+	CloudCopy cloudpull.Status
+	// Off are the tools that are switched off.
+	Off []string
 }
 
 // facts is what the rules read about one day. A helper counts in the session
@@ -102,7 +122,7 @@ func dayKey(t time.Time) string { return t.In(time.Local).Format("2006-01-02") }
 
 // Build makes the street of the DayCount days that end on now's local day.
 // events is the store's whole history, oldest first or not.
-func Build(events []schema.Event, cfg *pricing.Config, now time.Time) Payload {
+func Build(events []schema.Event, cfg *pricing.Config, now time.Time, src Sources) Payload {
 	n := now.In(time.Local)
 	today := time.Date(n.Year(), n.Month(), n.Day(), 0, 0, 0, 0, time.Local)
 	from := today.AddDate(0, 0, -(DayCount - 1))
@@ -121,7 +141,7 @@ func Build(events []schema.Event, cfg *pricing.Config, now time.Time) Payload {
 			first = e.At
 		}
 		stored[history.AgentLabel[e.Agent]] = true
-		if e.Agent == "cowork-cloud" {
+		if e.Agent == cloudAgent {
 			lastCloud = max(lastCloud, dayKey(e.At))
 		}
 		if e.ParentID == "" && e.Title != "" && titles[sessionKey(e)] == "" {
@@ -167,9 +187,15 @@ func Build(events []schema.Event, cfg *pricing.Config, now time.Time) Payload {
 		rows[r.Key] = r
 	}
 
-	p := Payload{Days: make([]Day, 0, DayCount), StandOut: []string{}, Missing: map[string]string{}}
+	p := Payload{Days: make([]Day, 0, DayCount), StandOut: []string{}, Missing: map[string]string{},
+		Off: toolswitch.Labels(src.Off), OffLine: toolswitch.OffLine(src.Off)}
+	cloudOff := slices.Contains(src.Off, cloudAgent)
+	copyOn := cfg != nil && cfg.CloudPull
+	if !cloudOff {
+		p.CloudLine = cloudpull.Line(now, src.CloudPlugin, copyOn, src.CloudCopy)
+	}
 	for _, l := range Lanes {
-		if !stored[l] {
+		if !stored[l] && !slices.Contains(p.Off, l) {
 			p.Missing[l] = noTurnsText
 		}
 	}
@@ -180,9 +206,21 @@ func Build(events []schema.Event, cfg *pricing.Config, now time.Time) Payload {
 			day.Tokens, day.CostUSD, day.UnpricedTokens = r.Tokens, r.CostUSD, r.UnpricedTokens
 			day.Tools = lanes(r)
 		}
-		// With the cloud pull off, nothing after the newest cloud turn is read.
-		if (cfg == nil || !cfg.CloudPull) && lastCloud != "" && key > lastCloud {
-			day.NotRead = map[string]string{history.AgentLabel["cowork-cloud"]: cloudOffText}
+		// With the copy off, a day after the plugin's newest delivery is not
+		// read. Without any delivery, so is a day after the newest cloud turn.
+		if !copyOn && !cloudOff {
+			why := ""
+			switch {
+			case !src.CloudPlugin.IsZero():
+				if key > dayKey(src.CloudPlugin) {
+					why = "Not read since " + src.CloudPlugin.In(time.Local).Format("2 January 15:04") + "."
+				}
+			case lastCloud != "" && key > lastCloud:
+				why = noCloudText
+			}
+			if why != "" {
+				day.NotRead = map[string]string{history.AgentLabel[cloudAgent]: why}
+			}
 		}
 		f := byDay[key]
 		if f != nil {
