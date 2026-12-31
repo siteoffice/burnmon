@@ -1,3 +1,5 @@
+//go:build windows
+
 package main
 
 // The Glass look follows look.json, ticks every 2 s and uses one text, in

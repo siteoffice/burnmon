@@ -1,3 +1,5 @@
+//go:build windows
+
 package main
 
 // The new look on the grid of 12 columns, its lists as wide as their data, and

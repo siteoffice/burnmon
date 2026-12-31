@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -122,9 +123,18 @@ func actDryHash(t *testing.T, d deps, args ...string) string {
 	return strings.TrimSpace(out[i+len("# plan "):])
 }
 
+// needWorker skips off Windows: znd starts a worker of its own on Windows only (main.go).
+func needWorker(t *testing.T) {
+	t.Helper()
+	if runtime.GOOS != "windows" {
+		t.Skip("znd has no worker off Windows")
+	}
+}
+
 // startLand runs a whole znd as its own process and waits for it to end and for its pipes to close, as Herdr does.
 func startLand(t *testing.T, audit, repo string, delay time.Duration, exit int) (string, time.Duration) {
 	t.Helper()
+	needWorker(t)
 	hash := actDryHash(t, landDeps(audit, 0, 0, ""), "git", "land", "--cwd", repo)
 	c := testexec.Command(os.Args[0], "git", "land", "--cwd", repo, "--yes", "--seen", hash)
 	c.Env = append(os.Environ(), envRole+"=znd", envAudit+"="+audit,
@@ -215,6 +225,7 @@ func TestWorkerOutlivesZnd(t *testing.T) {
 
 // A refusal of the worker comes back through znd with its own exit code, and leaves no act.
 func TestWorkerRefusalComesBack(t *testing.T) {
+	needWorker(t)
 	audit, repo := newAudit(t), madeUpRepo(t)
 	c := testexec.Command(os.Args[0], "git", "land", "--cwd", repo, "--yes", "--seen", "0000")
 	c.Env = append(os.Environ(), envRole+"=znd", envAudit+"="+audit)
