@@ -125,7 +125,6 @@ html.look-glass[data-theme="light"],html.look-glass[data-theme="light"] body{bac
 #glass .gl-strip svg{width:100%;height:2.2rem;display:block}
 #glass .gl-strip .hit{fill:transparent}
 /* A measure keeps its colour on every tab. */
-#glass .gl-strip[data-m="tokens"] .gl-v{fill:var(--c5)}
 #glass .gl-strip[data-m="processor"] .gl-v{fill:var(--c1)}
 #glass .gl-strip[data-m="memory"] .gl-v{fill:var(--c2)}
 #glass .gl-strip[data-m="graphics"] .gl-v{fill:var(--c3)}
@@ -175,6 +174,18 @@ html.look-glass[data-theme="light"],html.look-glass[data-theme="light"] body{bac
 #glass .ctlprev,#glass .ctlres{display:block}
 #glass code.ctlcmd{display:block;overflow-wrap:anywhere}
 
+/* The totals: the Classic vendor strip, whole, under the name of its tab. */
+#glass .gl-totals{grid-area:totals;display:flex;flex-direction:column;gap:4px;padding:8px;overflow:auto}
+#glass .gl-totals *:not(svg *){font-size:.86rem!important}
+#glass .gl-totals h3{margin:0 8px;font-size:1rem!important}
+#glass .gl-totals #vendorStripPanel{display:block!important;flex:none!important;height:auto!important;max-height:none!important;margin:0;padding:0;border:0;background:none;box-shadow:none;overflow:visible}
+#glass .gl-totals .panelhead{display:none}
+#glass .gl-totals table{width:100%}
+#glass .gl-totals #vendorStripNote{white-space:normal!important}
+#glass .gl-benchbody .gl-totals{padding:0;border:0;background:none;box-shadow:none;overflow:visible}
+#glass .gl-benchbody .gl-totals h3{display:none}
+#glass .gl-tabs button:disabled{opacity:.45;cursor:default}
+
 /* The full map in Glass: columns of glass cards, links as SVG, no blur inside
    the map. Classic keeps its own map. */
 html.look-glass #mapOverlay{background:radial-gradient(90% 80% at 40% 20%,#1c3358,#0a1626 60%,#060d18);font-family:"IBM Plex Sans","Segoe UI",system-ui,sans-serif}
@@ -198,6 +209,13 @@ html.look-glass #mapStage{flex:1 0 auto;display:flex;flex-direction:column}
 #mapStage .gl-node.dim,#mapStage .gl-links .dim{opacity:.3}
 #mapStage .gl-node .cut{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 #mapStage .gl-hd{display:flex;gap:8px;align-items:center;min-width:0}
+/* From six cards in a column: less room between them, the state beside its age,
+   and the frame's name only in the hover text. */
+#mapStage .gl-plane.dense .gl-col{gap:8px}
+#mapStage .gl-plane.dense{padding-bottom:8px}
+#mapStage .gl-plane.dense .gl-node{grid-template-columns:max-content minmax(0,1fr);gap:2px 8px}
+#mapStage .gl-plane.dense .gl-node>:is(.gl-hd,.bar){grid-column:1/-1}
+#mapStage .gl-plane.dense .gl-frame{display:none}
 #mapStage .gl-bot{position:static;width:1.8rem;height:1.8rem;flex:none}
 #mapStage .gl-bot .shell{fill:#dce7f5}#mapStage .gl-bot .face{fill:#0b1626}#mapStage .gl-bot .eye{fill:#cff7ff}
 #mapStage .gl-node .bar{display:block;height:6px;border-radius:3px;background:var(--in2);overflow:hidden}
@@ -231,7 +249,7 @@ html.gl-away #mapStage .gl-links path.gl-run{animation-play-state:paused}
 #glass[data-tab="now"] #pageScroll [data-part]:not([data-part="system"]),
 #glass[data-tab="waits"] #pageScroll [data-part]:not([data-part="waits"]):not([data-part="outcomes"]):not([data-part="git"]),
 #glass[data-tab="burn"] #pageScroll [data-part]:not([data-part="burn"]):not([data-part="burn_30min"]),
-#glass[data-tab="tools"] #pageScroll [data-part]:not([data-part="vendor_strip"]),
+#glass[data-tab="totals"] #pageScroll [data-part],
 #glass[data-tab="activity"] #pageScroll [data-part]:not([data-part="activity"]):not([data-part="heatmap"]),
 #glass[data-tab="turns"] #pageScroll [data-part]:not([data-part="turn_ticker"]),
 #glass[data-tab="programs"] #pageScroll [data-part]:not([data-part="process_groups"]):not([data-part="processes"]),
@@ -244,11 +262,13 @@ html.gl-away #mapStage .gl-links path.gl-run{animation-play-state:paused}
    columns. A list with little in it takes only its own height. */
 /* On an upright screen the scene takes what the lists and the panels leave. */
 #glass[data-size="tall"]{grid-template:3.9rem minmax(480px,1fr) 88px max-content fit-content(20%) fit-content(30%) 1.9rem / repeat(12,minmax(0,1fr));
-  grid-template-areas:"top top top top top top top top top top top top" "scene scene scene scene scene scene scene scene scene scene scene scene" "nums nums nums nums nums nums nums nums nums nums nums nums" "card card card card card card card card card card card card" "list list list list list list list list list list list list" "bench bench bench bench bench bench bench bench bench bench bench bench" "foot foot foot foot foot foot foot foot foot foot foot foot"}
+  grid-template-areas:"top top top top top top top top top top top top" "scene scene scene scene scene scene scene scene scene scene scene scene" "nums nums nums nums nums nums nums nums nums nums nums nums" "card card card card card card card totals totals totals totals totals" "list list list list list list list list list list list list" "bench bench bench bench bench bench bench bench bench bench bench bench" "foot foot foot foot foot foot foot foot foot foot foot foot"}
 #glass[data-size="mid1"]{grid-template:3.9rem 480px 88px minmax(200px,max-content) minmax(0,1fr) 1.9rem / repeat(12,minmax(0,1fr));
-  grid-template-areas:"top top top top top top top top top top top top" "scene scene scene scene scene scene scene scene scene scene scene scene" "nums nums nums nums nums nums nums nums nums nums nums nums" "card card card card card card card bench bench bench bench bench" "list list list list list list list bench bench bench bench bench" "foot foot foot foot foot foot foot foot foot foot foot foot"}
+  grid-template-areas:"top top top top top top top top top top top top" "scene scene scene scene scene scene scene scene scene scene scene scene" "nums nums nums nums nums nums nums nums nums nums nums nums" "card card card card card card card totals totals totals totals totals" "list list list list list list list bench bench bench bench bench" "foot foot foot foot foot foot foot foot foot foot foot foot"}
 #glass[data-size="mid2"]{grid-template:3.9rem minmax(200px,max-content) minmax(0,1fr) minmax(72px,max-content) fit-content(22%) 1.9rem / repeat(12,minmax(0,1fr));
   grid-template-areas:"top top top top top top top top top top top top" "scene scene scene scene scene scene scene card card card card card" "scene scene scene scene scene scene scene bench bench bench bench bench" "nums nums nums nums nums nums nums bench bench bench bench bench" "list list list list list list list bench bench bench bench bench" "foot foot foot foot foot foot foot foot foot foot foot foot"}
+/* With the totals switched off the card takes their room. */
+#glass:is([data-size="tall"],[data-size="mid1"]):has(>.gl-totals[hidden])>.gl-card{grid-column:1/-1}
 /* A wide window has the numbers over the card, so the scene gets their height. */
 @media(min-width:1300px){#glass[data-size="mid2"]{grid-template:3.9rem 88px minmax(200px,max-content) minmax(0,1fr) fit-content(22%) 1.9rem / repeat(12,minmax(0,1fr));
   grid-template-areas:"top top top top top top top top top top top top" "scene scene scene scene scene scene scene nums nums nums nums nums" "scene scene scene scene scene scene scene card card card card card" "scene scene scene scene scene scene scene bench bench bench bench bench" "list list list list list list list bench bench bench bench bench" "foot foot foot foot foot foot foot foot foot foot foot foot"}}

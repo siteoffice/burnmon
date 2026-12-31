@@ -117,7 +117,7 @@ var p=d.createElement('pre');p.id='probe';p.textContent=JSON.stringify(r);d.body
 			t.Errorf("before the first tick the page says %q: %s", not, got)
 		}
 	}
-	for _, want := range []string{`"list":"not measured | not measured"`, "Tokens: not measured"} {
+	for _, want := range []string{`"list":"not measured | not measured"`, "Processor: not measured"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("want %q in %s", want, got)
 		}

@@ -52,7 +52,7 @@ q('#secGlTabList [data-gl-down="0"]').click();r.order=q('#secGlTabs').value.spli
 q('[data-gear-discard="tabs"]').click();
 btn.click();r.closed=String(!g.classList.contains('open'));`)
 	for k, want := range map[string]string{"first": "Look|Save Look", "look": "truefalse", "off": "true", "same": "true",
-		"changed": "false", "back": "true", "order": "waits,now", "closed": "true"} {
+		"changed": "false", "back": "true", "order": "now,totals", "closed": "true"} {
 		if r[k] != want {
 			t.Errorf("%s = %v, want %s", k, r[k], want)
 		}
@@ -75,11 +75,11 @@ func TestTabsShowAndOrder(t *testing.T) {
 		}
 	}
 	o := glassOpts{sessions: 2, full: true, look: "glass", theme: "dark", scene: "lanes"}
-	r := glassRun(t, o, 1456, 985, `d.documentElement.setAttribute('data-tabs','tools,now,-burn');
+	r := glassRun(t, o, 1456, 985, `d.documentElement.setAttribute('data-tabs','waits,now,-burn');
 q('#glass [data-view="lanes"]').click();window.__bdevPaintFake(window.__fixtureSnap);
 var ids=Array.prototype.map.call(d.querySelectorAll('#glass .gl-tabs [data-tab-id]'),function(b){return b.getAttribute('data-tab-id');});
 r.first=ids.slice(0,2).join(',');r.burn=String(ids.indexOf('burn'));`)
-	if r["first"] != "tools,now" || r["burn"] != "-1" {
+	if r["first"] != "totals,waits" || r["burn"] != "-1" {
 		t.Errorf("tabs: first %v, burn at %v", r["first"], r["burn"])
 	}
 	if !strings.Contains(glassJS, "data-tabs") {

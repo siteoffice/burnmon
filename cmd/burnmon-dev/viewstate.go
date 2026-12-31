@@ -27,7 +27,7 @@ type viewState struct {
 }
 
 // glassTabs are the panel tabs of Glass that the settings can hide and order.
-var glassTabs = []string{"now", "waits", "burn", "tools", "activity", "turns", "programs", "todo"}
+var glassTabs = []string{"totals", "now", "waits", "burn", "activity", "turns", "programs", "todo"}
 
 // tabsOK reports whether v is a list like "waits,-now": the order of the tabs,
 // with "-" before a tab that is off, each tab once at most.
@@ -45,7 +45,9 @@ func tabsOK(v string) bool {
 
 // loadTabs returns the saved list, or "" for the default.
 func loadTabs(dataDir string) string {
-	if v := loadView(dataDir).Tabs; tabsOK(v) {
+	// The tab Tools became Totals; a list saved with it keeps its other choices.
+	parts := slices.DeleteFunc(strings.Split(loadView(dataDir).Tabs, ","), func(p string) bool { return strings.TrimPrefix(p, "-") == "tools" })
+	if v := strings.Join(parts, ","); tabsOK(v) {
 		return v
 	}
 	return ""

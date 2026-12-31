@@ -293,7 +293,7 @@ func TestGlassShots(t *testing.T) {
 			shot(at+"_station", w, h, glassOpts{sessions: 5, theme: theme, scene: "station", station: true, frames: true, frameMS: 100}, "")
 			shot(at+"_map", w, h, glassOpts{sessions: 5, theme: theme, helpers: 8},
 				"document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'m',bubbles:true}))")
-			for _, tab := range []string{"now", "waits", "burn", "tools", "activity", "turns", "programs", "todo"} {
+			for _, tab := range []string{"totals", "now", "waits", "burn", "activity", "turns", "programs", "todo"} {
 				shot(at+"_tab_"+tab, w, h, five, `var b=document.querySelector('#glass [data-tab-id="`+tab+`"]');if(b)b.click()`)
 			}
 			shot(at+"_empty", w, h, glassOpts{sessions: 1, theme: theme}, "")

@@ -137,31 +137,28 @@ func TestNoFramesInClassicOrHidden(t *testing.T) {
 	}
 }
 
+// The laptop tab holds four strips and no tokens, whatever the Classic layout
+// has switched off.
 func TestGlassLaptopAxis(t *testing.T) {
 	t.Parallel()
 	probe := `click('#glass [data-tab-id="now"]');r.lap=text('#glass .gl-laptop');r.slots=String(qa('#glass .gl-axis .slot').length);
-r.gap=text('#glass .gl-strip[data-m="processor"] .slot:first-of-type');r.line=String(qa('#glass .gl-axis path').length);r.bars=String(qa('#glass .gl-strip[data-m="tokens"] rect.gl-v').length>0);`
-	r := glassRun(t, glassOpts{sessions: 3, full: true, look: "glass", theme: "dark", scene: "lanes"}, 1440, 890, probe)
-	has(t, r, "lap", "Laptop", "Memory", "25%", "Disks", "not measured", "Network", "16 threads", "Who uses it", "Claude Code", "Processor")
-	has(t, r, "gap", "processor not measured")
-	// Five strips of 30 minutes each, and no line over another.
-	for k, want := range map[string]string{"slots": "150", "line": "0", "bars": "true"} {
-		if r[k] != want {
-			t.Errorf("%s = %v, want %s", k, r[k], want)
+r.name=text('#glass [data-tab-id="now"]');r.gap=text('#glass .gl-strip[data-m="processor"] .slot:first-of-type');r.line=String(qa('#glass .gl-axis path').length);
+r.strips=Array.prototype.map.call(qa('#glass .gl-strip'),function(e){return e.getAttribute('data-m')}).join(',');`
+	for _, off := range [][]string{nil, {"process_groups", "burn_30min"}, {"system"}} {
+		r := glassRun(t, glassOpts{sessions: 3, full: true, off: off, look: "glass", theme: "dark", scene: "lanes"}, 1440, 890, probe)
+		has(t, r, "lap", "Laptop", "Memory", "25%", "Disks", "not measured", "Network", "16 threads", "Processor")
+		has(t, r, "gap", "processor not measured")
+		for k, want := range map[string]string{"name": "Laptop", "strips": "processor,memory,graphics,disk", "slots": "120", "line": "0"} {
+			if r[k] != want {
+				t.Errorf("%v off: %s = %v, want %s", off, k, r[k], want)
+			}
 		}
-	}
-	// A part that is off leaves every place.
-	r = glassRun(t, glassOpts{sessions: 3, full: true, off: []string{"process_groups", "burn_30min"}, look: "glass", theme: "dark", scene: "lanes"}, 1440, 890, probe)
-	has(t, r, "lap", "Laptop", "Processor")
-	lacks(t, r, "lap", "Memory", "Who uses it", "Disks")
-	if r["bars"] != "false" {
-		t.Errorf("token bars with burn_30min off")
-	}
-	r = glassRun(t, glassOpts{sessions: 3, full: true, off: []string{"system"}, look: "glass", theme: "dark", scene: "lanes"}, 1440, 890,
-		`r.tab=String(!!q('#glass [data-tab-id="now"]'));r.lap=text('#glass .gl-laptop');`)
-	lacks(t, r, "lap", "Laptop", "Processor", "threads")
-	if r["tab"] != "false" {
-		t.Errorf("a Now tab with system off: %v", r["tab"])
+		// The list of programs belongs to its own Classic part.
+		if len(off) == 2 {
+			lacks(t, r, "lap", "Who uses it")
+		} else {
+			has(t, r, "lap", "Who uses it", "Claude Code")
+		}
 	}
 }
 

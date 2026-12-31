@@ -11,6 +11,9 @@ Releases up to `v0.6.0` are described on the GitHub releases page.
   leaves one line in the session's outputs folder.
 - BurnMon Dev shows the week limit with its age when the 5 hour reading is over, and lists the unattended runs that
   ended in the last 24 hours.
+- BurnMon Dev has a first tab Totals with today, week and month per tool. The tab Tools is gone, its table is this one.
+  The tab Now is called Laptop and shows four strips, with memory and disk also when a Classic pane is off.
+- In BurnMon Dev a tab that is off stays in the bar in grey, and the full map shows seven sessions without scrolling.
 - A release is made only after the Windows and macOS tests passed and all four zips are there. Before, a release page
   could appear without the Windows zip.
 - `znd --version` prints the version of the release, for example `v1.2.3`, instead of always `0.1.0`. A build without

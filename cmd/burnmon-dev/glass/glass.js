@@ -13,7 +13,7 @@
     agents_map: ['crew'],
     sessions_list: ['list'],
     burn_30min: ['lanes', 'burn'],
-    vendor_strip: ['tools'],
+    vendor_strip: ['totals'],
     activity: ['activity'],
     heatmap: ['activity'],
     turn_ticker: ['turns'],
@@ -22,8 +22,11 @@
     processes: ['programs'],
     todo: ['todo']
   };
-  var GL_TABS = [['sessions', 'Sessions'], ['card', 'Card'], ['now', 'Now'], ['waits', 'Waits'], ['burn', 'Burn'], ['tools', 'Tools'],
+  var GL_TABS = [['sessions', 'Sessions'], ['card', 'Card'], ['totals', 'Totals'], ['now', 'Laptop'], ['waits', 'Waits'], ['burn', 'Burn'],
     ['activity', 'Activity'], ['turns', 'Turns'], ['programs', 'Programs'], ['todo', 'To Do']];
+  // The names the Classic layout gives the parts, for the reason of a grey tab.
+  var GL_PART_NAME = { waits: 'Waits', outcomes: 'Outcomes', git: 'Git', burn: 'Burn', burn_30min: 'Chart', activity: 'Activity',
+    heatmap: 'Heatmap', turn_ticker: 'Turn ticker', process_groups: 'Process groups', processes: 'Processes', todo: 'To Do' };
   var GL_WORD = { need: 'needs you', work: 'working', done: 'your turn', idle: 'ended' };
   var GL_TOOL = { 'claude-code': 'Claude Code', cowork: 'Cowork', 'cowork-cloud': 'Cowork (Cloud)', codex: 'Codex', 'copilot-cli': 'Copilot CLI', 'copilot-vscode': 'Copilot in VS Code', hermes: 'Hermes' };
   // The label of the cloud switch in each look: cloudpull.SwitchLabel and CopyLabel.
@@ -596,7 +599,7 @@
       '<span class="gl-hd">' + (b.kind === 'session' || b.kind === 'sub' ? glBot(st) : '') + '<b class="cut">' + esc(b.title) + '</b></span>' +
       (b.pill ? '<span class="st ' + st + '">' + esc(b.pill) + '</span>' : '') +
       (line ? '<span class="cut m">' + esc(line) + '</span>' : '') +
-      (frame ? '<span class="cut m">' + esc(frame.label) + '</span>' : '') +
+      (frame ? '<span class="cut m gl-frame">' + esc(frame.label) + '</span>' : '') +
       (ctx === null ? '' : '<span class="bar" title="context used ' + ctx + '%"><i style="width:' + ctx + '%"></i></span>') + '</button>';
   }
   // A link over a column with cards runs level through a free height between
@@ -668,7 +671,7 @@
       return { name: name, boxes: (L.boxes || []).filter(function(b){ return b.column === i; }).sort(function(a, b){ return a.row - b.row; }) };
     }).filter(function(c){ return c.boxes.length; });
     stage.style.width = stage.style.height = stage.style.zoom = '';
-    stage.innerHTML = '<div class="kit gl-plane' + (glMapMoves() ? '' : ' still') + '" data-t="' + gl$('').getAttribute('data-t') + '" style="--n:' + cols.length + '">' +
+    stage.innerHTML = '<div class="kit gl-plane' + (glMapMoves() ? '' : ' still') + (cols.some(function(c){ return c.boxes.length > 5; }) ? ' dense' : '') + '" data-t="' + gl$('').getAttribute('data-t') + '" style="--n:' + cols.length + '">' +
       '<svg class="gl-links" aria-hidden="true"></svg>' +
       cols.map(function(c){ return '<h3 class="cut" title="' + esc(c.name) + '">' + esc(c.name) + '</h3>'; }).join('') +
       cols.map(function(c){ return '<div class="gl-col">' + c.boxes.map(function(b){ return glMapNode(b, L, related); }).join('') + '</div>'; }).join('') + '</div>';
@@ -728,11 +731,24 @@
   }
 
   // ---- bench and layout ---------------------------------------------------
+  // With room the totals stand open as a pane of their own.
+  function glPane(){ return GL.size === 'tall' || GL.size === 'mid1'; }
+  // Totals and the laptop read no Classic part, so no Classic part hides them.
   function glTabOn(id){
-    if(id === 'sessions') return (GL.size === 'low') && glPartOn('sessions_list');
+    if(id === 'sessions') return (GL.size === 'low' || GL.size === 'narrow') && glPartOn('sessions_list');
     if(id === 'card') return GL.size === 'narrow';
-    if(id === 'sessions_narrow') return false;
+    if(id === 'totals' || id === 'now') return true;
     return glPlaceOn(id);
+  }
+  // Whether the bar holds the tab. A panel tab stays in it when its parts are
+  // off, in grey.
+  function glTabIn(id){
+    if(id === 'sessions' || id === 'card') return glTabOn(id);
+    return !(id === 'totals' && glPane());
+  }
+  function glWhyOff(id){
+    var names = Object.keys(GL_PLACES).filter(function(p){ return GL_PLACES[p].indexOf(id) >= 0; }).map(function(p){ return GL_PART_NAME[p] || p; });
+    return 'Switched off in the Classic layout: ' + names.join(', ') + '. Choose Classic in Settings to switch it on.';
   }
   function glTab(id){
     gl$('').setAttribute('data-tab', id);
@@ -742,29 +758,32 @@
     if(typeof lastHeatmapPayload !== 'undefined'){ renderHeatmap(lastHeatmapPayload); renderHarnessHeatmap(lastProcessGroupsHistory); }
   }
   function glTabs(){
-    var root = gl$(''), shown = GL_TABS.filter(function(t){
-      return glTabOn(t[0]) || (t[0] === 'sessions' && GL.size === 'narrow' && glPartOn('sessions_list'));
-    });
-    // The order and the choice of the settings; the two size tabs stay in front.
+    var root = gl$('');
+    // The order and the choice of the settings; the two size tabs stay in front,
+    // and Totals is first until the list says otherwise.
     var saved = (document.documentElement.getAttribute('data-tabs') || '').split(',').filter(Boolean);
     var rank = function(id){
       if(id === 'sessions' || id === 'card') return -1;
       var i = saved.map(function(p){ return p.replace('-', ''); }).indexOf(id);
-      return i < 0 ? saved.length : i;
+      return i >= 0 ? i : id === 'totals' ? -.5 : saved.length;
     };
-    shown = shown.filter(function(t){ return saved.indexOf('-' + t[0]) < 0; }).sort(function(a, b){ return rank(a[0]) - rank(b[0]); });
+    var shown = GL_TABS.filter(function(t){ return glTabIn(t[0]) && saved.indexOf('-' + t[0]) < 0; })
+      .sort(function(a, b){ return rank(a[0]) - rank(b[0]); });
+    var open = shown.filter(function(t){ return glTabOn(t[0]); });
     var cur = root.getAttribute('data-tab');
-    if(!shown.some(function(t){ return t[0] === cur; })){
-      cur = shown.length ? shown[0][0] : 'now';
+    if(!open.some(function(t){ return t[0] === cur; })){
+      cur = open.length ? open[0][0] : 'now';
       root.setAttribute('data-tab', cur);
     }
     glHTML(gl$('.gl-tabs'), shown.map(function(t){
-      return '<button type="button" role="tab" data-tab-id="' + t[0] + '" aria-selected="' + (t[0] === cur) + '" aria-pressed="' + (t[0] === cur) + '">' + t[1] + '</button>';
+      return '<button type="button" role="tab" data-tab-id="' + t[0] + '" aria-selected="' + (t[0] === cur) + '" aria-pressed="' + (t[0] === cur) + '"' +
+        (glTabOn(t[0]) ? '' : ' disabled title="' + esc(glWhyOff(t[0])) + '"') + '>' + t[1] + '</button>';
     }).join(''));
-    var list = document.querySelector('.gl-list'), card = document.querySelector('.gl-card');
+    var list = document.querySelector('.gl-list'), card = document.querySelector('.gl-card'), totals = document.querySelector('.gl-totals');
     var inBench = function(el){ return el.parentNode === gl$('.gl-benchbody'); };
     if(list) list.hidden = !glPartOn('sessions_list') || (inBench(list) && cur !== 'sessions');
     if(card) card.hidden = inBench(card) && cur !== 'card';
+    totals.hidden = inBench(totals) ? cur !== 'totals' : saved.indexOf('-totals') >= 0;
   }
   function glSizeName(){
     // The frame decides, not the window: the width setting can make it narrower.
@@ -779,8 +798,10 @@
     if(size === GL.size) return;
     GL.size = size;
     var root = gl$(''), body = gl$('.gl-benchbody'), list = document.querySelector('.gl-list'), card = document.querySelector('.gl-card');
-    var nums = document.querySelector('.gl-nums');
+    var nums = document.querySelector('.gl-nums'), totals = document.querySelector('.gl-totals');
     root.setAttribute('data-size', size);
+    root.insertBefore(totals, gl$('.gl-bench'));
+    if(!glPane()) body.appendChild(totals);
     root.insertBefore(card, gl$('.gl-bench'));
     root.insertBefore(list, gl$('.gl-bench'));
     root.insertBefore(nums, card);
@@ -803,7 +824,7 @@
     return '<div class="gl-strip" data-m="' + id + '"><p class="row nw"><b>' + name + '</b><span class="sp"></span><span class="gl-val mono">' + esc(value) + '</span></p>' +
       '<svg viewBox="0 0 300 30" preserveAspectRatio="none" role="img" aria-label="' + esc(name + ', last 30 minutes: ' + value) + '">' + slots + '</svg></div>';
   }
-  function glAxis(sys, burn, procs){
+  function glAxis(){
     var from = GL.tick && GL.tick.burn && Date.parse(GL.tick.burn.window_start) || Date.now() - 30 * 60000;
     var at = [], by = [], out = '', notes = [], i;
     for(i = 0; i < 30; i++){ at.push(new Date(from + i * 60000).toTimeString().slice(0, 5)); by.push([]); }
@@ -811,20 +832,6 @@
       var k = Math.floor((Date.parse(s.Ts) - from) / 60000);
       if(k >= 0 && k <= 30) by[Math.min(29, k)].push(s);
     });
-    if(burn){
-      var tokens = [], top = [], tips = [];
-      for(i = 0; i < 30; i++){ tokens.push(GL.lanes ? 0 : null); top.push(null); }
-      Object.keys(GL.lanes || {}).forEach(function(id){
-        GL.lanes[id].forEach(function(v, k){ tokens[k] += v; if(v && (!top[k] || v > GL.lanes[top[k]][k])) top[k] = id; });
-      });
-      for(i = 0; i < 30; i++){
-        var r = GL.rows.filter(function(x){ return x.id === top[i]; })[0];
-        tips.push(at[i] + ', ' + (tokens[i] === null ? 'tokens not measured' : fmtTokens(tokens[i]) + ' tokens') +
-          (top[i] ? ', most from ' + (r ? glTitle(r) : top[i].slice(0, 8)) : ''));
-      }
-      out += glStrip('tokens', 'Tokens', tokens, tips, 0, fmtTokens);
-      if(!GL.lanes) notes.push('Tokens: not measured, there is no tick yet.');
-    }
     // The average of each minute; a reading that is missing or below 0 is not measured.
     var measure = function(id, name, read, top, fmt){
       var vals = by.map(function(list){
@@ -834,23 +841,19 @@
       out += glStrip(id, name, vals, vals.map(function(v, k){ return at[k] + ', ' + name.toLowerCase() + ' ' + (v === null ? 'not measured' : fmt(v)); }), top, fmt);
     };
     var pct = function(v){ return Math.round(v) + '%'; };
-    if(sys){
-      measure('processor', 'Processor', function(s){ return s.CPUPct; }, 100, pct);
-      if(procs) measure('memory', 'Memory', function(s){ return s.MemTotalMB > 0 ? 100 * s.MemUsedMB / s.MemTotalMB : null; }, 100, pct);
-      measure('graphics', 'Graphics', function(s){ return s.GPUPct; }, 100, pct);
-      if(procs) measure('disk', 'Disk', function(s){ return s.DiskReadBps >= 0 && s.DiskWriteBps >= 0 ? s.DiskReadBps + s.DiskWriteBps : null; }, 0, fmtBytes);
-      if(!by.some(function(list){ return list.length; })) notes.push('Processor: not measured, no system sample yet.');
-    }
+    measure('processor', 'Processor', function(s){ return s.CPUPct; }, 100, pct);
+    measure('memory', 'Memory', function(s){ return s.MemTotalMB > 0 ? 100 * s.MemUsedMB / s.MemTotalMB : null; }, 100, pct);
+    measure('graphics', 'Graphics', function(s){ return s.GPUPct; }, 100, pct);
+    measure('disk', 'Disk', function(s){ return s.DiskReadBps >= 0 && s.DiskWriteBps >= 0 ? s.DiskReadBps + s.DiskWriteBps : null; }, 0, fmtBytes);
+    if(!by.some(function(list){ return list.length; })) notes.push('Processor: not measured, no system sample yet.');
     return '<div class="gl-axis"><p><b>The same 30 minutes</b></p>' + out + (notes.length ? '<p class="s m">' + esc(notes.join(' ')) + '</p>' : '') + '</div>';
   }
-  function glFigures(procs){
+  function glFigures(){
     var sm = GL.tick && GL.tick.sysmon || {}, gb = function(mb){ return (mb / 1024).toFixed(1); };
     var none = function(why){ return 'not measured: ' + why; }, figs = [];
-    if(procs){
-      figs.push(['Memory', sm.MemTotalMB > 0 ? Math.round(100 * sm.MemUsedMB / sm.MemTotalMB) + '%, ' + gb(sm.MemUsedMB) + ' of ' + gb(sm.MemTotalMB) + ' GB' : none('no memory reading')]);
-      figs.push(['Disks', (sm.Disks || []).length ? sm.Disks.map(function(x){ return x.Mount + ' ' + Math.round(x.UsedPercent) + '%'; }).join(', ') : none('no drive read')]);
-      figs.push(['Network', sm.NetDownBps >= 0 ? 'down ' + fmtBytes(sm.NetDownBps) + ', up ' + fmtBytes(sm.NetUpBps) : none('no network reading')]);
-    }
+    figs.push(['Memory', sm.MemTotalMB > 0 ? Math.round(100 * sm.MemUsedMB / sm.MemTotalMB) + '%, ' + gb(sm.MemUsedMB) + ' of ' + gb(sm.MemTotalMB) + ' GB' : none('no memory reading')]);
+    figs.push(['Disks', (sm.Disks || []).length ? sm.Disks.map(function(x){ return x.Mount + ' ' + Math.round(x.UsedPercent) + '%'; }).join(', ') : none('no drive read')]);
+    figs.push(['Network', sm.NetDownBps >= 0 ? 'down ' + fmtBytes(sm.NetDownBps) + ', up ' + fmtBytes(sm.NetUpBps) : none('no network reading')]);
     figs.push(['Graphics', sm.GPUPct >= 0 ? Math.round(sm.GPUPct) + '%' : none('the counter could not be read')]);
     figs.push(['Processor', (sm.Cores || []).length ? sm.Cores.length + ' threads, busiest ' + Math.round(Math.max.apply(null, sm.Cores)) + '%' : none('no thread reading')]);
     return '<dl class="gl-fig">' + figs.map(function(f){ return '<dt class="m">' + f[0] + '</dt><dd>' + esc(f[1]) + '</dd>'; }).join('') + '</dl>';
@@ -863,10 +866,10 @@
   }
   function glLaptop(){
     var t = function(id){ return document.getElementById(id).textContent; };
-    var sys = glPartOn('system'), burn = glPartOn('burn_30min'), procs = glPartOn('process_groups');
+    var procs = glPartOn('process_groups');
     var sm = t('hdrCPU') === '-' ? 'not measured: no system sample yet' : 'CPU ' + t('hdrCPU') + ', RAM ' + t('hdrRAM');
-    glHTML(gl$('.gl-laptop'), (sys ? '<p><b>Laptop</b> <span class="m">' + esc(sm) + '. ' + esc(t('pressureChip')) + '</span></p>' : '') +
-      (sys || burn ? glAxis(sys, burn, procs) : '') + (sys ? glFigures(procs) : '') + (procs ? glWho() : ''));
+    glHTML(gl$('.gl-laptop'), '<p><b>Laptop</b> <span class="m">' + esc(sm) + '. ' + esc(t('pressureChip')) + '</span></p>' +
+      glAxis() + glFigures() + (procs ? glWho() : ''));
   }
 
   function glDraw(){
@@ -1015,7 +1018,11 @@
     var at = function(id){ return document.getElementById(id); };
     var saved = (at('secGlTabs').value || '').split(',').filter(Boolean);
     var order = saved.map(function(p){ return p.replace('-', ''); });
-    GL_PANELS.forEach(function(t){ if(order.indexOf(t[0]) < 0){ order.push(t[0]); saved.push(t[0]); } });
+    GL_PANELS.forEach(function(t){
+      if(order.indexOf(t[0]) >= 0) return;
+      var add = t[0] === 'totals' ? 'unshift' : 'push';
+      order[add](t[0]); saved[add](t[0]);
+    });
     var ul = at('secGlTabList');
     ul.textContent = '';
     saved.forEach(function(part, i){
@@ -1114,6 +1121,11 @@
       GL.home = document.createComment('pageScroll');
       page.parentNode.insertBefore(GL.home, page);
       gl$('.gl-benchbody').appendChild(page);
+      // The totals are the Classic vendor strip itself, so both show one number.
+      var strip = document.getElementById('vendorStripPanel');
+      GL.stripHome = document.createComment('vendorStrip');
+      strip.parentNode.insertBefore(GL.stripHome, strip);
+      gl$('.gl-totals').appendChild(strip);
       GL.view = document.documentElement.getAttribute('data-scene') || 'lanes';
       GL.size = '';
       glThemeNow();
@@ -1129,6 +1141,7 @@
         skinPoll();
       }
       glDropScene();
+      GL.stripHome.parentNode.replaceChild(document.getElementById('vendorStripPanel'), GL.stripHome);
       GL.home.parentNode.insertBefore(page, GL.home);
       GL.home.parentNode.removeChild(GL.home);
       GL.home = null;

@@ -4,7 +4,7 @@
   function q(s){ return d.querySelector(s); }
   var root = d.documentElement;
   if(root.scrollWidth > W + 1 || root.scrollHeight > H + 1) faults.push('the page scrolls: ' + root.scrollWidth + 'x' + root.scrollHeight + ' in ' + W + 'x' + H);
-  var names = ['.gl-top', '.gl-scene', '.gl-nums', '.gl-card', '.gl-list', '.gl-bench', '.gl-foot'];
+  var names = ['.gl-top', '.gl-scene', '.gl-nums', '.gl-totals', '.gl-card', '.gl-list', '.gl-bench', '.gl-foot'];
   var boxes = names.map(function(n){ return [n, q('#glass > ' + n)]; }).filter(function(b){ return shown(b[1]); })
     .map(function(b){ return [b[0], b[1].getBoundingClientRect()]; });
   boxes.forEach(function(a, i){
@@ -19,16 +19,18 @@
   // Every function of today has a control or a place that can be seen and used.
   var need = ['.gl-total', '.gl-foot', '#glTok', '#glNeed', '#glWork', '#glLimit', '#glSettings', '#glTheme', '#glBack', '.zf-full',
     '[data-view="lanes"]', '[data-view="crew"]', '[data-view="station"]'];
-  // A tab whose parts are all off is not shown.
+  // Every tab is in the bar, grey when its parts are off. With room the totals
+  // are a pane of their own.
   var on = window.__bdevSections.state().parts || {};
-  var tabs = { now: ['system'], waits: ['waits', 'outcomes', 'git'], burn: ['burn', 'burn_30min'], tools: ['vendor_strip'], activity: ['activity', 'heatmap'],
+  var tabs = { now: [], waits: ['waits', 'outcomes', 'git'], burn: ['burn', 'burn_30min'], activity: ['activity', 'heatmap'],
     turns: ['turn_ticker'], programs: ['process_groups', 'processes'], todo: ['todo'] };
   Object.keys(tabs).forEach(function(t){
-    if(tabs[t].some(function(p){ return on[p] !== false; })) need.push('[data-tab-id="' + t + '"]');
+    if(!tabs[t].length || tabs[t].some(function(p){ return on[p] !== false; })) need.push('[data-tab-id="' + t + '"]');
   });
   need.forEach(function(s){
     if(!shown(q('#glass ' + s))) faults.push('not reachable: ' + s);
   });
+  if(!shown(q('#glass>.gl-totals')) && !shown(q('#glass [data-tab-id="totals"]'))) faults.push('not reachable: the totals');
   if(!shown(q('#glass .gl-list')) && !shown(q('#glass [data-tab-id="sessions"]'))) faults.push('not reachable: the session list');
   if(!shown(q('#glass .gl-card')) && !shown(q('#glass [data-tab-id="card"]'))) faults.push('not reachable: the card');
   ['#plainToggle', '#exportBtn', '#secGear'].forEach(function(s){ if(!q(s)) faults.push('missing: ' + s); });
