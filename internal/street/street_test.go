@@ -102,7 +102,7 @@ func TestWhyWeekday(t *testing.T) {
 	if d = day(t, build([]schema.Event{today}), 0); d.Why != "No earlier day to compare with." || d.Times != 0 {
 		t.Errorf("first day: %q %v", d.Why, d.Times)
 	}
-	if d = day(t, build([]schema.Event{ev("a", at(0, 9, 0), 40), past(1, 100)}), 0); d.Why != "0.4 times a normal day." {
+	if d = day(t, build([]schema.Event{ev("a", at(0, 9, 0), 40), past(1, 100)}), 0); d.Why != "0.4 times a normal day. Few earlier days to compare with." {
 		t.Errorf("low day: %q", d.Why)
 	}
 }
@@ -181,7 +181,8 @@ func TestQuietDay(t *testing.T) {
 		before int64
 		normal bool
 	}{{100, true}, {149, true}, {67, true}, {66, false}, {151, false}} {
-		d := day(t, build(append([]schema.Event{past(1, c.before)}, two...)), 0)
+		earlier := []schema.Event{past(1, c.before), past(2, c.before), past(3, c.before), past(4, c.before)}
+		d := day(t, build(append(earlier, two...)), 0)
 		if got := d.Why == "A normal day."; got != c.normal {
 			t.Errorf("against %d: %q", c.before, d.Why)
 		}
@@ -213,10 +214,10 @@ func TestDayBeforeStoreIsNotMeasured(t *testing.T) {
 // TestStandOutHighestFirst: the three days highest against normal, from 1.5
 // times.
 func TestStandOutHighestFirst(t *testing.T) {
-	events := []schema.Event{past(20, 100), ev("a", at(3, 9, 0), 200), ev("b", at(2, 9, 0), 900),
-		ev("c", at(1, 9, 0), 1000), ev("d", at(0, 9, 0), 300)}
+	events := []schema.Event{past(20, 100), past(19, 100), past(18, 100), past(17, 100), ev("a", at(3, 9, 0), 200),
+		ev("b", at(2, 9, 0), 900), ev("c", at(1, 9, 0), 1000), ev("d", at(0, 9, 0), 300)}
 	got := build(events).StandOut
-	want := []string{"2026-06-28", "2026-06-29", "2026-06-27"}
+	want := []string{"2026-06-29", "2026-06-28", "2026-06-30"}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Errorf("stand out %v, want %v", got, want)
 	}
@@ -289,11 +290,11 @@ func TestStreetCloudLine(t *testing.T) {
 	if why := day(t, delivered, 3).NotRead[lane]; why != "" {
 		t.Fatalf("the day of the delivery: %q", why)
 	}
-	if why := day(t, delivered, 1).NotRead[lane]; why != "Not read since 27 June 13:04." {
+	if why := day(t, delivered, 1).NotRead[lane]; why != "The plugin delivered nothing since 27 June 13:04." {
 		t.Fatalf("a later day: %q", why)
 	}
 	nothing := Build(events, &cfg, now, Sources{})
-	if !strings.Contains(nothing.CloudLine, "not measured") || !strings.HasPrefix(day(t, nothing, 1).NotRead[lane], "Not read") {
+	if !strings.Contains(nothing.CloudLine, "not measured") || !strings.HasPrefix(day(t, nothing, 1).NotRead[lane], "The plugin delivers nothing") {
 		t.Fatalf("nothing delivers: %q, %q", nothing.CloudLine, day(t, nothing, 1).NotRead[lane])
 	}
 }
@@ -312,8 +313,9 @@ func TestStreetToolOff(t *testing.T) {
 // TestHelps: what helps names the rules that hold over the last 7 days of the
 // Claude plan, with their share, and nothing from older days or other tools.
 func TestHelps(t *testing.T) {
+	cfg := pricing.Defaults()
 	texts := func(events []schema.Event) (out string) {
-		for _, h := range Helps(events, now) {
+		for _, h := range Helps(events, now, &cfg) {
 			out += h.Title + ": " + h.Text + "\n"
 		}
 		return out
@@ -322,9 +324,11 @@ func TestHelps(t *testing.T) {
 	helper.ParentID = "a"
 	codex := ev("c", at(1, 11, 0), 100000)
 	codex.Agent, codex.Model = "codex", "gpt-5-codex"
-	got := texts([]schema.Event{ev("a", at(1, 9, 0), 60), helper, codex, ev("old", at(8, 9, 0), 100000)})
+	main := ev("a", at(1, 9, 0), 60)
+	main.Model, helper.Model = "claude-opus-4-6", "claude-opus-4-6"
+	got := texts([]schema.Event{main, helper, codex, ev("old", at(8, 9, 0), 100000)})
 	for _, want := range []string{"Fewer subagents: Subagents took 40 percent of the last 7 days.",
-		"A smaller model for simple work: claude-sonnet-4-5 took 100 percent of the last 7 days."} {
+		"A smaller model for simple work: claude-opus-4-6 took 100 percent of the last 7 days."} {
 		if !strings.Contains(got, want) {
 			t.Errorf("got %q, want %q", got, want)
 		}

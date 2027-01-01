@@ -188,22 +188,37 @@ func main() {
 		return
 	}
 
-	// A dashboard.html from a previous run is shown immediately, stale
-	// "Snapshot taken" stamp and all: that stamp is already honest about
-	// its own age, so no extra "refreshing" banner is needed on top of it.
-	// A true first run has nothing to show yet, so it keeps the warming
-	// page with the progress bar instead.
-	hadDashboard := fileExists(a.htmlPath)
-	if hadDashboard {
-		w.Navigate(toFileURL(a.htmlPath))
-	} else {
-		w.SetHtml(warmingPageHTML())
+	// wslTicker drives the slow (WSL) cadence; nil when wsl_scan is off, so
+	// that case never even starts a background timer for it. resetWSLTicker
+	// is what "Refresh now and Settings-save reset it" (Two refresh
+	// cadences) means in practice: without this, pressing Refresh right
+	// before the four-hour mark would still trigger a second full WSL walk
+	// moments later.
+	var wslTicker *time.Ticker
+	var tickerMu sync.Mutex
+	if wslEnabled {
+		wslTicker = time.NewTicker(a.wslInterval)
 	}
+	resetWSLTicker := func() {
+		if wslTicker == nil {
+			return
+		}
+		tickerMu.Lock()
+		wslTicker.Reset(a.wslInterval)
+		tickerMu.Unlock()
+	}
+
+	// The functions are bound before the first page. A dashboard.html from a
+	// previous run is shown as soon as they are proven there, stale "Snapshot
+	// taken" stamp and all: that stamp is already honest about its own age. A
+	// true first run keeps the warming page with the progress bar.
+	hadDashboard := fileExists(a.htmlPath)
+	saved := openFirstPage(w, a, st, resetWSLTicker, hadDashboard)
 
 	// W1 (02_roadmap\2026-09-23_v0.2.3_window_check_patch.md): everything
 	// from here down used to run synchronously on this goroutine, which is
 	// the UI thread w.Run() below pumps messages on (runtime.LockOSThread
-	// in this file's init). w.SetHtml/w.Navigate above only queue a
+	// in this file's init). w.SetHtml above only queues a
 	// navigation; nothing paints until the message loop is actually
 	// running, so scan.DefaultSourcesWithOptions and codex.NativeSources
 	// (both walk the filesystem) blocked the very first paint, reading as a
@@ -246,48 +261,29 @@ func main() {
 			_, err := a.rebuild(true, progress)
 			if err != nil && !errors.Is(err, errRebuildBusy) {
 				log.Println("initial collection failed:", err)
+				// Said again on every try: one that came before the saved
+				// page was loaded is lost.
+				if hadDashboard {
+					msg := startupFailureMessage(err, a.cfg.ClaudeConfigDirs...)
+					w.Dispatch(func() { w.Eval(staleDashboardFailureJS(msg)) })
+				}
 			}
 			return err
 		}, func(msg string) {
 			if !hadDashboard {
 				w.Dispatch(func() { w.SetHtml(warmingFailPageHTML(msg)) })
-			} else {
-				w.Dispatch(func() { w.Eval(staleDashboardFailureJS(msg)) })
 			}
 		}, firstCollectionRetry, time.Sleep, a.cfg.ClaudeConfigDirs...)
 		// The backfill above has now resolved the WSL roots (if any); add
 		// them to the watcher already running on native roots.
 		a.extendLiveWatchWSL(nativeClaudeRoots, nativeCodexRoots)
-		if hadDashboard {
-			w.Dispatch(func() { w.Eval(updatePageJS) })
+		if saved != nil {
+			saved.afterCollection()
 			return
 		}
 		fileURL := toFileURL(a.htmlPath)
 		w.Dispatch(func() { w.Navigate(fileURL) })
 	}()
-
-	// wslTicker drives the slow (WSL) cadence; nil when wsl_scan is off, so
-	// that case never even starts a background timer for it. resetWSLTicker
-	// is what "Refresh now and Settings-save reset it" (Two refresh
-	// cadences) means in practice: without this, pressing Refresh right
-	// before the four-hour mark would still trigger a second full WSL walk
-	// moments later.
-	var wslTicker *time.Ticker
-	var tickerMu sync.Mutex
-	if wslEnabled {
-		wslTicker = time.NewTicker(a.wslInterval)
-	}
-	resetWSLTicker := func() {
-		if wslTicker == nil {
-			return
-		}
-		tickerMu.Lock()
-		wslTicker.Reset(a.wslInterval)
-		tickerMu.Unlock()
-	}
-
-	bindApp(w, a, st, resetWSLTicker)
-	startUICheckServer(w)
 
 	go func() {
 		timer := time.NewTimer(*interval)
@@ -545,6 +541,15 @@ func bindApp(w winbind.Window, a *app, st *store.Store, resetWSLTicker func()) {
 		}()
 	}); err != nil {
 		log.Println("could not bind bmExportHistory:", err)
+	}
+
+	// Bound last: a page that has it has every function above.
+	if err := w.Bind("bmPageReady", func() {
+		if a.pageReady != nil {
+			a.pageReady()
+		}
+	}); err != nil {
+		log.Println("could not bind bmPageReady:", err)
 	}
 }
 

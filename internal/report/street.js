@@ -127,7 +127,7 @@ function renderStand(){
     return '<button type="button" class="li" data-i="'+i+'" aria-current="'+(i === sel)+'" title="'+esc(d.why + ' ' + text)+'">' +
       '<b>'+esc(dayName(d))+', '+tok(d.tokens)+'</b><span class="s m cut">'+esc(text)+'</span></button>';
   });
-  $('st_stand').innerHTML = items.join('') || '<p class="s m">No day stands out.</p>';
+  $('st_stand').innerHTML = items.join('') || '<p class="s m">No day of the last 30 days stands out.</p>';
 }
 
 // Without WebGL: a flat grid, one row per day, one column per tool.
@@ -276,12 +276,12 @@ function make3D(){
     $('st_lbs').innerHTML = '';
     labels = names.map(function(l, j){
       var n = tokensOf(d, l);
-      // Every lane has its name: without tokens it says "0", or "not read".
+      // Every lane has its name: without tokens it says "0", or "not measured".
       var why = n ? '' : notRead(d, l) || (d.measured && !empty(d) ? '' : amount(d));
-      var v = n ? tok(n) : why ? 'not read' : '0';
+      var v = n ? tok(n) : why ? 'not measured' : '0';
       var el = document.createElement('div');
       el.className = 'lb xs';
-      el.title = l + ': ' + (why ? 'not read. ' + why : v + ' tokens');
+      el.title = l + ': ' + (why ? 'not measured. ' + why : v + ' tokens');
       el.innerHTML = '<b>'+esc(l)+'</b><span class="mono m">'+v+'</span>';
       $('st_lbs').appendChild(el);
       return {el:el, x:xOf(j, names.length)};
@@ -447,6 +447,8 @@ function start(){
   setInterval(function(){
     if(!document.hidden && (onPage() || !$('last').classList.contains('hidden'))) ask();
   }, 60000);
+  // The week line is drawn to the size of its pane, so a new size draws it again.
+  new ResizeObserver(function(){ if(limits && $('lw_graph').clientHeight) graph(limits.week); }).observe($('lw_graph').parentNode);
   window.addEventListener('bm3d', function(){ scene = make3D(); });
   bmLook3D.listeners.push(function(){ if(scene) scene.look(); });
   var strip = $('st_days'), dragging = false;

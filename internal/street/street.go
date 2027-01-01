@@ -34,6 +34,7 @@ const (
 	quietFrom    = .67
 	standOutFrom = 1.5 // times normal; a normal day is under it
 	standOutDays = 3
+	recentDays   = 30 // a day that stands out is one of these, today included
 	topSessions  = 3
 
 	modelShare  = 70  // percent: one model took most of a day
@@ -44,7 +45,7 @@ const (
 
 const (
 	noTurnsText = "BurnMon has no turns of it."
-	noCloudText = "Not read: the plugin delivers nothing and the copy is off."
+	noCloudText = "The plugin delivers nothing and the copy is off."
 	cloudAgent  = "cowork-cloud"
 )
 
@@ -212,7 +213,7 @@ func Build(events []schema.Event, cfg *pricing.Config, now time.Time, src Source
 		if e.Agent == cloudAgent {
 			lastCloud = max(lastCloud, dayKey(e.At))
 		}
-		if e.ParentID == "" && e.Title != "" && titles[sessionKey(e)] == "" {
+		if e.ParentID == "" && e.Title != "" && titles[sessionKey(e)] == "" && !sessionname.IsSkillText(e.Title) {
 			titles[sessionKey(e)] = e.Title
 		}
 		if h, ok := heads[sessionKey(e)]; !ok || e.At.Before(h.At) {
@@ -263,7 +264,7 @@ func Build(events []schema.Event, cfg *pricing.Config, now time.Time, src Source
 			switch {
 			case !src.CloudPlugin.IsZero():
 				if key > dayKey(src.CloudPlugin) {
-					why = "Not read since " + src.CloudPlugin.In(time.Local).Format("2 January 15:04") + "."
+					why = "The plugin delivered nothing since " + src.CloudPlugin.In(time.Local).Format("2 January 15:04") + "."
 				}
 			case lastCloud != "" && key > lastCloud:
 				why = noCloudText
@@ -281,7 +282,7 @@ func Build(events []schema.Event, cfg *pricing.Config, now time.Time, src Source
 			day.Rule, day.Why = 1, "No turns are stored for this day."
 		default:
 			day.Rule, day.Sessions = 2, len(f.tokens)
-			ratio, name, ok := normal(d, f, byDay)
+			ratio, name, earlier, ok := normal(d, f, byDay)
 			if ok {
 				against[key] = ratio
 				day.Times = math.Floor(ratio*10) / 10
@@ -297,6 +298,10 @@ func Build(events []schema.Event, cfg *pricing.Config, now time.Time, src Source
 			default:
 				day.Why = strconv.FormatFloat(day.Times, 'f', -1, 64) + " times a normal " + name + "."
 			}
+			few := earlier < minWeekdays
+			if ok && few {
+				day.Why += " Few earlier days to compare with."
+			}
 			day.Top = biggest(f, titles, heads)
 			day.Project, day.ProjectPct = biggestProject(f, heads)
 			if quiet {
@@ -306,7 +311,7 @@ func Build(events []schema.Event, cfg *pricing.Config, now time.Time, src Source
 			if !ok || ratio >= standOutFrom {
 				day.Cause = cause(f)
 			}
-			if ok && ratio >= standOutFrom {
+			if ok && !few && ratio >= standOutFrom && d.After(today.AddDate(0, 0, -recentDays)) {
 				p.StandOut = append(p.StandOut, key)
 			}
 		}
@@ -344,8 +349,9 @@ func median(v []float64) float64 {
 
 // normal compares the day d with its normal: the middle value of the same
 // weekday in the last 8 weeks, or of all active days of the last 4 weeks when
-// there are under 4 such days. name is the word for what it was compared with.
-func normal(d time.Time, f *facts, byDay map[string]*facts) (ratio float64, name string, ok bool) {
+// there are under 4 such days. name is the word for what it was compared with,
+// earlier how many days the middle value rests on.
+func normal(d time.Time, f *facts, byDay map[string]*facts) (ratio float64, name string, earlier int, ok bool) {
 	totals := func(step, count int) (out []float64) {
 		for i := 1; i <= count; i++ {
 			if old := byDay[dayKey(d.AddDate(0, 0, -i*step))]; old != nil && old.total > 0 {
@@ -360,9 +366,9 @@ func normal(d time.Time, f *facts, byDay map[string]*facts) (ratio float64, name
 	}
 	m := median(v)
 	if m <= 0 {
-		return 0, "", false
+		return 0, "", len(v), false
 	}
-	return float64(f.total) / m, name, true
+	return float64(f.total) / m, name, len(v), true
 }
 
 // ranked are the keys of m, the biggest first.
@@ -442,7 +448,7 @@ var claudePlan = []string{"claude-code", "cowork", cloudAgent}
 
 // Helps names every rule of cause that holds over the last 7 days of the Claude
 // plan. It gives no figure for what a change saves: BurnMon cannot measure it.
-func Helps(events []schema.Event, now time.Time) []Help {
+func Helps(events []schema.Event, now time.Time, cfg *pricing.Config) []Help {
 	f, from := newFacts(), now.AddDate(0, 0, -7)
 	for _, e := range events {
 		if slices.Contains(claudePlan, e.Agent) && e.At.After(from) {
@@ -470,11 +476,18 @@ func Helps(events []schema.Event, now time.Time) []Help {
 	if f.helpers*100 >= f.total*helperShare {
 		out = append(out, Help{"Fewer subagents", fmt.Sprintf("Subagents took %d percent of the last 7 days.", f.pct(f.helpers))})
 	}
-	if m := ranked(f.models)[0]; m != "" && f.models[m]*100 >= f.total*modelShare {
+	if m := ranked(f.models)[0]; m != "" && f.models[m]*100 >= f.total*modelShare && worthSmaller(m, cfg) {
 		out = append(out, Help{"A smaller model for simple work", fmt.Sprintf("%s took %d percent of the last 7 days.", m, f.pct(f.models[m]))})
 	}
 	if out == nil {
 		out = []Help{{"Nothing stands out", "No rule holds for the last 7 days."}}
 	}
 	return out
+}
+
+// worthSmaller is true when the maker of model sells a smaller one. Sonnet and
+// Haiku are already the models for simple work.
+func worthSmaller(model string, cfg *pricing.Config) bool {
+	name := strings.ToLower(model)
+	return !strings.Contains(name, "sonnet") && !strings.Contains(name, "haiku") && cfg.HasSmallerModel(model)
 }

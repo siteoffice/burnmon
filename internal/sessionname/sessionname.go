@@ -8,11 +8,17 @@ import (
 	"time"
 
 	"burnmon/internal/scan"
+	"burnmon/internal/schema"
 	"burnmon/internal/waits"
 )
 
 // Untitled is what a session without a title was called before.
 const Untitled = "(untitled session)"
+
+// IsSkillText is true for such a text. It is never a title.
+func IsSkillText(text string) bool {
+	return strings.HasPrefix(strings.TrimSpace(text), schema.SkillPrefix)
+}
 
 // A night turn starts with one fixed sentence and names its own card file.
 const nightStart = "You run alone"
@@ -44,7 +50,7 @@ func Name(title, agent, surface, id string, at time.Time) string {
 	switch {
 	case strings.HasPrefix(title, nightStart):
 		return "lane-a night turn" + clock
-	case title != "" && title != Untitled:
+	case title != "" && title != Untitled && !IsSkillText(title):
 		return title
 	case agent == "cowork-cloud" || surface == "cloud":
 		return "Cloud session" + clock

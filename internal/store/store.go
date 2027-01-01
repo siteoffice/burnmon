@@ -1756,8 +1756,8 @@ func (s *Store) PurgePullCopies(projectDir string) (events, toolCalls, cursors i
 // computer.
 func (s *Store) FirstTitle(vendor, sessionID string) (string, error) {
 	var t string
-	err := s.readDB.QueryRow(`SELECT title FROM events WHERE vendor = ? AND session_id = ? AND title <> '' ORDER BY at LIMIT 1`,
-		vendor, sessionID).Scan(&t)
+	err := s.readDB.QueryRow(`SELECT title FROM events WHERE vendor = ? AND session_id = ? AND title <> '' AND title NOT LIKE ? ORDER BY at LIMIT 1`,
+		vendor, sessionID, schema.SkillPrefix+"%").Scan(&t)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}

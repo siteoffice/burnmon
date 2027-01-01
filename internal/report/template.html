@@ -600,20 +600,15 @@ code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px
       <p class="xs m" id="lw_used"></p>
       <svg id="lw_graph" role="img" aria-label="Week limit: used so far, the forecast and an even pace"></svg>
     </section>
-  </div>
-  <div class="col">
-    <section class="g p col" id="lw_fc">
+    <section class="g p col grow" id="lw_fc">
       <h2>Forecast</h2>
       <div id="now_forecast_note" class="note">Loading&hellip;</div>
       <div class="chartbox" id="now_forecast_chartbox"><div class="chart-loading" id="ch_forecast_loading">Loading&hellip;</div><canvas id="ch_forecast"></canvas></div>
       <div class="card plain" id="now_forecast"></div>
     </section>
-    <section class="g p col keep">
-      <h2>What helps</h2>
-      <div id="lw_helps"></div>
-    </section>
   </div>
-  <div class="col">
+  <div class="col" id="lw_side">
+    <div class="col" id="lw_upper">
     <section class="g p col keep">
       <h2>Your 5 hours</h2>
       <span class="num" id="lf_head">Not measured</span>
@@ -621,6 +616,11 @@ code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px
       <span class="bar hidden" id="lf_bar"><i class="work"></i></span>
       <p class="xs m" id="lf_used"></p>
     </section>
+    <section class="g p col" id="lw_helpcard">
+      <h2>What helps</h2>
+      <div id="lw_helps"></div>
+    </section>
+    </div>
     <section class="g p col grow">
       <h2>Other tools</h2>
       <div class="scr" id="lw_tools"></div>
@@ -1675,7 +1675,9 @@ function drawForecastChart(p){
   if(box) box.style.display = '';
   try {
     var P = chartPalette();
-    var labels = p.plan.map(function(d){ return d.date; });
+    // As the rest of the page: "Mon 28 Dec".
+    var labels = p.plan.map(function(d){ var k = d.date.split('-');
+      return new Date(+k[0], +k[1]-1, +k[2]).toLocaleDateString('en-GB', {weekday:'short', day:'numeric', month:'short'}); });
     var planData = p.plan.map(function(d){ return d.tokens; });
     var liveData = (p.live||[]).map(function(d){ return d.tokens; });
     var band = p.error_band_pct || 0;
@@ -1693,6 +1695,10 @@ function drawForecastChart(p){
         fill:false, tension:0.4, borderWidth:2, pointRadius:0, order:1}
     ];
 
+    // Grid and ticks take their colour when the chart is made: another theme
+    // makes it again.
+    if(charts.forecast && charts.forecast.bmTheme !== UI.theme){ charts.forecast.destroy(); charts.forecast = null; }
+
     if(!charts.forecast){
       charts.forecast = new Chart(document.getElementById('ch_forecast'), {
         type:'line',
@@ -1706,10 +1712,13 @@ function drawForecastChart(p){
             legend:{position:'bottom', labels:{font:{size:fs(.8)}, boxWidth:10,
               filter:function(item){ return !item.text || item.text.indexOf('(low)') === -1; }}}
           }}});
+      charts.forecast.bmTheme = UI.theme;
     } else {
       charts.forecast.data.labels = labels;
       charts.forecast.data.datasets = datasets;
       charts.forecast.update();
+      // A chart made while its page was hidden has no size yet.
+      charts.forecast.resize();
     }
   } catch(e){
     chartFallback('ch_forecast', 'Forecast');

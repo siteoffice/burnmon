@@ -135,6 +135,9 @@ type app struct {
 
 	liveWatcher *watch.Watcher
 
+	// pageReady is bmPageReady: the first page found the functions.
+	pageReady func()
+
 	// showTools draws the page again after a tool switch (followTools).
 	showTools func()
 }
@@ -618,6 +621,9 @@ const appChromeScript = `
   // ccUpdate puts the last collection in the page. Nothing loads again, so the
   // scroll place, the filters and what is open stay.
   window.ccUpdate = function(){
+    // Without the functions the page loads again; the update is sent once per
+    // collection, so this cannot loop.
+    if(typeof window.bmPageData !== 'function'){ window.ccReload(); return Promise.resolve(); }
     return Promise.resolve(window.bmPageData()).then(function(p){
       if(p && p.version !== "__CC_VERSION__"){ window.ccReload(); return; }
       if(p){
@@ -651,6 +657,8 @@ const appChromeScript = `
   };
 
   btn.onclick = function(){
+    // Without the function nothing would answer: the page loads again.
+    if(typeof window.ccRefresh !== 'function'){ window.ccReload(); return; }
     btn.disabled = true;
     btn.style.borderColor = '';
     btn.style.color = '';
@@ -676,7 +684,7 @@ func (a *app) applyAppChrome(html string) string {
 		log.Println("warning: no </body> in the rendered template; chrome not injected")
 		return html
 	}
-	script := strings.Replace(appChromeScript, "__CC_VERSION__", version, 1)
+	script := buildMark() + strings.Replace(appChromeScript, "__CC_VERSION__", pageStamp(), 1)
 	return strings.Replace(html, "</body>", script+a.settingsModalHTML()+"</body>", 1)
 }
 

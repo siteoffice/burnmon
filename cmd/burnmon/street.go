@@ -108,11 +108,12 @@ func (a *app) limitsPayload(st *store.Store, now time.Time) limitsPayload {
 		}
 	}
 	events, err := st.EventsSince(now.Add(-7 * 24 * time.Hour))
+	cfg := a.cfgSnapshot()
 	if err != nil {
 		log.Println("bmLimits:", err)
 		p.Helps = []street.Help{{Title: "Not measured", Text: "BurnMon could not read its store."}}
 	} else {
-		p.Helps = street.Helps(events, now)
+		p.Helps = street.Helps(events, now, &cfg)
 	}
 	return p
 }

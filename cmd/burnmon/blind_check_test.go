@@ -147,7 +147,7 @@ func TestStreetNamesStayApart(t *testing.T) {
 }
 
 // On a day where three tools have no tokens, the street still names all seven,
-// with "0" or "not read" under the name.
+// with "0" or "not measured" under the name.
 func TestStreetNamesEveryTool(t *testing.T) {
 	_, a, st := madeUp(t, 0, "dark")
 	var events []schema.Event
@@ -170,7 +170,7 @@ func TestStreetNamesEveryTool(t *testing.T) {
 			t.Errorf("%dx%d width %d: %s", c[0], c[1], c[2], got)
 			continue
 		}
-		for _, want := range []string{"Claude Code=1K", "Cowork (Cloud)=not read", "Copilot CLI=not read", "Copilot (VS Code)=not read"} {
+		for _, want := range []string{"Claude Code=1K", "Cowork (Cloud)=not measured", "Copilot CLI=not measured", "Copilot (VS Code)=not measured"} {
 			if !strings.Contains(got, want) {
 				t.Errorf("%dx%d width %d: want %q in %q", c[0], c[1], c[2], want, got)
 			}

@@ -92,8 +92,8 @@ func TestWhyFits(t *testing.T) {
 	}
 }
 
-// TestLastUsesRoom: the forecast and the limits stand right of the line, and
-// nothing on the page needs a scroll.
+// TestLastUsesRoom: the forecast stands under the line, the limits right of it,
+// and nothing on the page needs a scroll.
 func TestLastUsesRoom(t *testing.T) {
 	page := madeUpPage(t, 90, "dark")
 	streetShot(t, page, "last", 1536, 864)
@@ -102,7 +102,8 @@ func TestLastUsesRoom(t *testing.T) {
 	var el=function(i){return document.getElementById(i);};
 	var line=el('lw_graph').closest('section').getBoundingClientRect();
 	['lw_fc','lf_head','lw_tools'].forEach(function(id){var s=el(id).closest('section'),r=s.getBoundingClientRect();
-	if(r.left<line.right)bad.push(id+' is not right of the line');
+	if(id==='lw_fc'){if(r.top<line.bottom)bad.push(id+' is not under the line');}
+	else if(r.left<line.right)bad.push(id+' is not right of the line');
 	[s].concat([].slice.call(s.querySelectorAll('.scr'))).forEach(function(e){if(e.scrollHeight>e.clientHeight+1)bad.push(id+' scrolls '+(e.scrollHeight-e.clientHeight));});});
 	return bad.join('; ')||'ok';`)
 	if got != "ok" {
