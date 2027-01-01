@@ -38,6 +38,7 @@ type brView struct {
 	Days         int
 	WindowDays   int
 	Names        string
+	OffLine      string
 	Footer       string
 	Turns        int
 	Tokens       string
@@ -85,7 +86,8 @@ footer{margin-top:2rem;padding-top:1rem;border-top:1px solid #ddd}
 <h1>BurnMon burn report</h1>
 <p>Period: {{.Since}} to {{.Until}} (local time). Data on {{.Days}} of {{.WindowDays}} days.</p>
 <p>Names: {{.Names}}.</p>
-<p>{{.Turns}} turns, {{.Tokens}} tokens, {{.Cost}} (allocated estimate, not an invoice).</p>
+{{if .OffLine}}<p>{{.OffLine}}.</p>
+{{end}}<p>{{.Turns}} turns, {{.Tokens}} tokens, {{.Cost}} (allocated estimate, not an invoice).</p>
 <h2>By vendor</h2>
 <table><tr><th>Vendor</th><th class="n">Tokens</th><th class="n">Cost</th></tr>
 {{range .Vendors}}<tr><td>{{.Vendor}}</td><td class="n">{{.Tokens}}</td><td class="n">{{.Cost}}</td></tr>
@@ -116,7 +118,7 @@ func BuildBurnReportHTML(b Bundle) (string, error) {
 	v := brView{
 		Since: b.Since.In(time.Local).Format(tf), Until: b.Until.In(time.Local).Format(tf),
 		Days: DaysWithData(b), WindowDays: BurnReportDays,
-		Names: "names shown", Footer: BurnReportFooter, Turns: len(b.Turns),
+		OffLine: b.OffLine, Names: "names shown", Footer: BurnReportFooter, Turns: len(b.Turns),
 		Models: b.HarnessModelTotals, Daily: b.Daily,
 	}
 	if b.Redacted {

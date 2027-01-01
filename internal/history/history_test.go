@@ -321,6 +321,7 @@ func TestBuildByVendorSumsToRowTotals(t *testing.T) {
 // filter, independent of the vendor/period tests above.
 func TestBuildOwnerFilter(t *testing.T) {
 	cfg := pricing.Defaults()
+	cfg.Owners = []pricing.OwnerRule{{Match: `C:\example\*`, Owner: "ZND"}}
 	at := time.Date(2026, 9, 10, 9, 0, 0, 0, time.UTC)
 	events := []schema.Event{
 		{Vendor: "anthropic", Agent: "claude-code", SessionID: "s1", RequestID: "r1", At: at, Model: "claude-sonnet-5", Input: 10, Output: 5, Owner: "ZND"},

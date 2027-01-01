@@ -17,6 +17,23 @@ window.ZLook = {
   updated: function(at, source){ return 'updated ' + this.age((Date.now()-at)/1000) + ' ago, source: ' + source; }
 };
 
+// Each slider of root shows its number at its right. A call again brings the
+// numbers up to date after a value was set from the outside.
+window.ZSliders = function(root){
+  if(!root) return;
+  Array.prototype.forEach.call(root.querySelectorAll('input[type=range]'), function(r){
+    if(!r.zfNum){
+      var row = document.createElement('span'), num = document.createElement('output');
+      row.className = 'zf-slide'; num.className = 'zf-num';
+      r.parentNode.insertBefore(row, r);
+      row.appendChild(r); row.appendChild(num);
+      r.zfNum = num;
+      r.addEventListener('input', function(){ num.textContent = r.value; });
+    }
+    r.zfNum.textContent = r.value;
+  });
+};
+
 /* The one frame of every app: top bar (Back, name, free room, own buttons,
    Theme, Full screen), side menu (pages, icon switch, Settings), foot line and
    the settings panel. root has class kit.
@@ -115,7 +132,7 @@ window.ZFrame = function(root, o){
   }
 
   // ---- the settings panel ------------------------------------------------
-  var panel = null, tabBar, body, pfoot, state, tabs = [], feet = [], current = null, armed = false;
+  var panel = null, tabBar, body, pfoot, close, state, tabs = [], feet = [], current = null, armed = false;
   var stored = false; // the last press saved, and nothing changed since
   function makePanel(){
     panel = el('div', 'zf-panel zf-size g', ids.panel);
@@ -129,7 +146,10 @@ window.ZFrame = function(root, o){
     state = el('span', 'zf-state', ids.state);
     state.setAttribute('role', 'status');
     pfoot.appendChild(state);
+    close = el('button', 'btn zf-close', null, 'Close');
+    close.addEventListener('click', function(){ toggle(false); });
     add(panel, tabBar, body, pfoot);
+    window.addEventListener('resize', size);
     panel.addEventListener('input', function(){ armed = false; stored = false; refresh(); });
     panel.addEventListener('change', function(){ armed = false; stored = false; refresh(); });
     root.appendChild(panel);
@@ -143,6 +163,7 @@ window.ZFrame = function(root, o){
   // Save and Discard are off until a change of a tab that shares them.
   function refresh(){
     if(!current) return;
+    ZSliders(body);
     feet.forEach(function(f){
       var here = current.foot === f.of;
       f.save.style.display = f.discard.style.display = here ? '' : 'none';
@@ -157,15 +178,29 @@ window.ZFrame = function(root, o){
       f.discard.setAttribute('aria-disabled', String(off));
     });
   }
+  function only(t){
+    tabs.forEach(function(x){ x.el.style.display = x === t ? 'block' : 'none'; });
+  }
+  // One height for all tabs: that of the longest one. The CSS holds it inside
+  // the frame.
+  function size(){
+    if(!open()) return;
+    panel.style.height = '';
+    var high = 0;
+    tabs.forEach(function(x){ only(x); high = Math.max(high, panel.offsetHeight); });
+    only(current);
+    panel.style.height = high + 'px';
+  }
   function show(t){
     current = t;
+    only(t);
     tabs.forEach(function(x){
-      x.el.style.display = x === t ? 'block' : 'none';
       x.button.setAttribute('aria-pressed', String(x === t));
       x.button.setAttribute('aria-selected', String(x === t));
     });
     if(t.show) t.show();
     refresh();
+    size();
   }
   function press(button, f){
     button.addEventListener('click', function(){
@@ -200,6 +235,7 @@ window.ZFrame = function(root, o){
         feet.push(f);
       }
     });
+    tabBar.appendChild(close); // after the tabs, at the right
     if(settings) settings.style.display = '';
     show(tabs[0]);
   }

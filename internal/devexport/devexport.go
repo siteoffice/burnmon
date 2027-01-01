@@ -114,6 +114,8 @@ type Bundle struct {
 	Since       time.Time `json:"since"`
 	Until       time.Time `json:"until"`
 	Redacted    bool      `json:"redacted"`
+	// OffLine names the tools that are switched off and so not in the bundle.
+	OffLine string `json:"off_line,omitempty"`
 
 	Machine sysmon.MachineProfile `json:"machine"`
 
@@ -452,6 +454,9 @@ func BuildSummaryMD(b Bundle) string {
 	var s strings.Builder
 
 	s.WriteString("# BurnMon Dev export\n\n")
+	if b.OffLine != "" {
+		fmt.Fprintf(&s, "%s.\n\n", b.OffLine)
+	}
 	s.WriteString("## Ready prompt\n\n")
 	s.WriteString(readyPrompt)
 	s.WriteString("\n\n")

@@ -58,6 +58,8 @@ type Doc struct {
 	ExportedAt     time.Time         `json:"exported_at"`
 	PriceBookDates map[string]string `json:"price_book_dates"`
 	Rows           []Row             `json:"rows"`
+	// OffLine names the tools that are switched off and so have no row.
+	OffLine string `json:"off_line,omitempty"`
 }
 
 // DefaultLabel is K4's default export label: "dev-1", never the hostname

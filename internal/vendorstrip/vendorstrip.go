@@ -8,6 +8,7 @@ package vendorstrip
 import (
 	"fmt"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -19,6 +20,7 @@ import (
 	"burnmon/internal/pricing"
 	"burnmon/internal/scan"
 	"burnmon/internal/store"
+	"burnmon/internal/toolswitch"
 )
 
 // AgentLabel mirrors internal/history.AgentLabel: the same display names,
@@ -130,6 +132,8 @@ type Payload struct {
 	// account-wide plan balance does not need sub-minute freshness. nil when
 	// Config.CopilotPlan is unset or unknown.
 	CopilotCreditsLeft *CreditsLeft `json:"copilot_credits_left,omitempty"`
+	// OffLine names the tools that are switched off, "" when all are on.
+	OffLine string `json:"off_line,omitempty"`
 }
 
 // dayStart, weekStart and monthStart are LOCAL calendar boundaries (Wilco's
@@ -172,6 +176,11 @@ func Build(st *store.Store, cfg *pricing.Config, now time.Time) (Payload, error)
 
 	last, haveLast := cloudLastMeasured()
 	modAt, modDelivered := cloudModNewest()
+	// Cowork (Cloud) switched off: no row, so also no word on how it arrives.
+	cloudOff := st.Hidden("cowork-cloud")
+	if cloudOff {
+		haveLast, modDelivered = false, false
+	}
 
 	// With the cloud pull on, the drop rows of the retired 1.x plugin do not
 	// decide the marker: a good pull means plain numbers, a failing one means
@@ -180,7 +189,7 @@ func Build(st *store.Store, cfg *pricing.Config, now time.Time) (Payload, error)
 	pull, reason, unread := CloudPullOff, "", 0
 	var copied time.Time // newest cloud usage inside the copies; zero when the status does not say
 	var reasons []cloudpull.Reason
-	if cfg != nil && cfg.CloudPull {
+	if cfg != nil && cfg.CloudPull && !cloudOff {
 		if s := cloudPullStatus(); s.OK {
 			pull = CloudPullOK
 			if s.Unread > 0 {
@@ -262,7 +271,12 @@ func Build(st *store.Store, cfg *pricing.Config, now time.Time) (Payload, error)
 	if haveLast {
 		p.CloudMeasuredUntil = last.In(time.Local).Format("2006-01-02 15:04")
 	}
+	p.OffLine = toolswitch.OffLine(st.HiddenAgents())
+	p.NotFound = slices.DeleteFunc(p.NotFound, func(label string) bool { return slices.Contains(toolswitch.Labels(st.HiddenAgents()), label) })
 	p.CloudMod = "cloud mod: no delivery yet"
+	if cloudOff {
+		p.CloudMod = ""
+	}
 	if modDelivered {
 		p.CloudMod = "cloud mod: newest delivery " + modAt.In(time.Local).Format("2006-01-02 15:04")
 		p.CloudModDelivered = true

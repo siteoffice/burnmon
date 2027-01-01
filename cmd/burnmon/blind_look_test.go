@@ -25,9 +25,9 @@ return bad.join('; ')||'ok';`
 	}
 }
 
-// The chosen day with a tall bar does not hide the lane behind it: such a bar
-// is drawn see-through.
-func TestStreetTallBarDoesNotHideItsLane(t *testing.T) {
+// The bars of the chosen day are solid, the tall ones too: none of them reads
+// like a ghost. data-see counts those that are not.
+func TestStreetChosenDayIsSolid(t *testing.T) {
 	// Each day is chosen in turn, so the day with the tallest bar is among them.
 	const script = `var c=document.getElementById('st_cv'),s=document.getElementById('st_days'),most=c.getAttribute('data-see'),n=+s.getAttribute('aria-valuemax');
 if(most===null)return 'none';most=+most;
@@ -35,9 +35,8 @@ var key=function(k){s.dispatchEvent(new KeyboardEvent('keydown',{key:k,bubbles:t
 key('Home');for(var i=0;i<n;i++)key('ArrowRight');return String(most);`
 	page := madeUpPage(t, 90, "dark")
 	for _, size := range [][2]int{{960, 900}, {1536, 864}} {
-		got := probe(t, page, size[0], size[1], script)
-		if got == "none" || got == "0" || strings.HasPrefix(got, "error") {
-			t.Errorf("%v: %s see-through bars on a day with the most tokens", size, got)
+		if got := probe(t, page, size[0], size[1], script); got != "0" {
+			t.Errorf("%v: %s see-through bars on the chosen day", size, got)
 		}
 	}
 }

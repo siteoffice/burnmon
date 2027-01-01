@@ -11,7 +11,7 @@ function kit(o){
     face: new T.SphereGeometry(.31, 24, 16), eye: new T.SphereGeometry(.05, 10, 8),
     helmet: new T.SphereGeometry(.385, 26, 14, 0, Math.PI * 2, 0, Math.PI * .46), brim: new T.CylinderGeometry(.47, .47, .035, 26),
     arm: new T.CylinderGeometry(.075, .07, .56, 10), hand: new T.SphereGeometry(.095, 12, 10),
-    ring: new T.TorusGeometry(1.75, .085, 14, 72)
+    ring: new T.TorusGeometry(1.8, .1, 14, 72)
   };
   var mats = {}, eyes = new T.MeshBasicMaterial({color: K('#CFF7FF')});
   var hidden = new T.MeshBasicMaterial({visible: false});
@@ -34,6 +34,7 @@ function kit(o){
     hd.add(head, face, eL, eR, mesh(geo.helmet, m.hat, 0, .1, -.01), mesh(geo.brim, m.hat, 0, .13, .04));
     function arm(x){ var a = new T.Group(); a.position.set(x, .77, .04); a.add(mesh(geo.arm, M.shell, 0, -.27, 0), mesh(geo.hand, M.dark, 0, -.56, 0)); b.add(a); return a; }
     b.add(mesh(geo.body, M.shell, 0, .5, 0), mesh(geo.neck, M.shell, 0, .86, 0), hd);
+    b.name = 'robot';
     return {b: b, hd: hd, eL: eL, eR: eR, aL: arm(-.36), aR: arm(.36), st: st};
   }
   // Working types, needing waves, the rest sits still.
@@ -47,7 +48,7 @@ function kit(o){
   }
   var ray = new T.Raycaster(), p = new T.Vector2();
   function pick(cv, x, y, hits){
-    p.set(x / (cv.clientWidth || 1) * 2 - 1, 1 - y / (cv.clientHeight || 1) * 2); ray.setFromCamera(p, C);
+    p.set((x + o.pane.x) / (cv.clientWidth || 1) * 2 - 1, 1 - (y + o.pane.y) / (cv.clientHeight || 1) * 2); ray.setFromCamera(p, C);
     var h = ray.intersectObjects(hits)[0];
     return h ? h.object.userData.i : -1;
   }
@@ -63,55 +64,109 @@ function kit(o){
 }
 
 /* Lanes: one lane is one session, its last 30 minutes run away from you, the
-   robot sits at "now". set(list) takes [{st, m:[30 numbers, oldest first]}]. */
+   robot sits at "now". set(list) takes [{st, m:[30 numbers, oldest first]}].
+   Under five sessions the other lanes stand empty. bare leaves the floor alone. */
 window.ZGlassLanes = function(cv){
-  var o = window.ZBase(cv, 34);
+  var o = window.ZBase(cv, 30);
   if(!o.ok) return o;
-  var T = o.T, S = o.S, C = o.C, M = o.M, mesh = o.mesh, NEAR = 3.35, GX = NEAR, MIN = .92, N = 30, MAX = 14;
-  o.fogN = 28; o.fogF = 62;
+  var T = o.T, S = o.S, C = o.C, M = o.M, K = o.K, mesh = o.mesh, NEAR = 3.35, FAR = 4.2, GX = FAR, MIN = .92, N = 30, MAX = 14, LEAST = 5, LONG = N * MIN + .8;
+  var END = -15 * MIN - 1.6 - LONG / 2;
   var k = kit(o), geo = k.geo;
-  geo.bed = o.slab(2.5, N * MIN + .8, .16, .3);
+  // The light edge around a rounded slab, at its top.
+  function outline(w, d, h, r){
+    var s = new T.Shape(), a = w / 2, b = d / 2;
+    s.moveTo(-a + r, -b); s.lineTo(a - r, -b); s.quadraticCurveTo(a, -b, a, -b + r); s.lineTo(a, b - r); s.quadraticCurveTo(a, b, a - r, b);
+    s.lineTo(-a + r, b); s.quadraticCurveTo(-a, b, -a, b - r); s.lineTo(-a, -b + r); s.quadraticCurveTo(-a, -b, -a + r, -b);
+    return new T.BufferGeometry().setFromPoints(s.getPoints(6).map(function(p){ return new T.Vector3(p.x, h + .06, p.y); }));
+  }
+  geo.bed = o.slab(2.5, LONG, .16, .3);
+  geo.bedEdge = outline(2.5, LONG, .16, .3);
+  geo.padEdge = outline(2.8, 2.7, .42, .45);
   geo.block = new T.BoxGeometry(1.7, 1, MIN * .72);
   geo.cap = new T.BoxGeometry(1.72, .06, MIN * .74);
   geo.hit = new T.BoxGeometry(3, 4, 5);
+  geo.outer = new T.TorusGeometry(2.05, .16, 14, 72);
+  geo.ball = new T.SphereGeometry(.16, 14, 10);
+  geo.minute = new T.BufferGeometry().setFromPoints([new T.Vector3(-.5, 0, 0), new T.Vector3(.5, 0, 0)]);
   geo.block.translate(0, .5, 0);
-  var blocks = new T.InstancedMesh(geo.block, M.top, MAX * N), caps = {}, lanes = [], root = new T.Group(), data = [], m4 = new T.Matrix4();
-  blocks.frustumCulled = false; blocks.count = 0; S.add(root, blocks);
+  // The curve of the total: a see-through wall with a line on top, one point a minute.
+  geo.wall = new T.BufferGeometry(); geo.wall.setAttribute('position', new T.BufferAttribute(new Float32Array(N * 6), 3));
+  var ix = [];
+  for(var w = 0; w < N - 1; w++) ix.push(w * 2, w * 2 + 1, w * 2 + 2, w * 2 + 1, w * 2 + 3, w * 2 + 2);
+  geo.wall.setIndex(ix);
+  geo.crest = new T.BufferGeometry(); geo.crest.setAttribute('position', new T.BufferAttribute(new Float32Array(N * 3), 3));
+  var wallMat = new T.MeshBasicMaterial({transparent: true, opacity: .3, side: T.DoubleSide, depthWrite: false});
+  var crestMat = new T.LineBasicMaterial({color: K('#8FC4FF')}), minuteMat = new T.LineBasicMaterial({transparent: true, opacity: .6});
+  var emptyMat = new T.MeshStandardMaterial({metalness: .55, roughness: .34, transparent: true, opacity: .35});
+  var emptyEdge = new T.LineBasicMaterial({transparent: true, opacity: .2});
+  var blocks = new T.InstancedMesh(geo.block, M.top, MAX * N), caps = {}, lanes = [], made = {}, root = new T.Group(), data = [], m4 = new T.Matrix4();
+  var curve = new T.Group(), crest = new T.Line(geo.crest, crestMat), minutes = [10, 20, 30].map(function(min){
+    var line = new T.Line(geo.minute, minuteMat); line.name = 'minute'; line.position.set(0, .22, -min * MIN); root.add(line); return line;
+  });
+  var wall = new T.Mesh(geo.wall, wallMat);
+  wall.frustumCulled = crest.frustumCulled = false; wall.userData.flat = true;
+  curve.name = 'curve'; curve.add(wall, crest); root.add(curve);
+  blocks.frustumCulled = false; blocks.count = 0; S.add(root); root.add(blocks);
+  o.paint = function(){
+    wallMat.color.copy(M.rail.color); minuteMat.color.copy(M.rail.color); emptyMat.color.copy(M.body.color); emptyEdge.color.copy(M.edge.color);
+  };
+  function bed(g, body, edge){
+    var far = -15 * MIN - 1.6, a = new T.LineLoop(geo.bedEdge, edge), b = new T.LineLoop(geo.padEdge, edge);
+    a.position.z = far; b.position.z = .6;
+    g.add(mesh(geo.bed, body, 0, 0, far), mesh(geo.pad, body, 0, 0, .6), a, b);
+  }
+  // A lane is made once per place and state and kept, so a tick adds nothing.
   function lane(i, st){
-    var g = new T.Group(), m = k.stateMats(st), r = k.robot(st);
+    var key = i + ' ' + st;
+    if(made[key]) return made[key];
+    var g = new T.Group(), l = made[key] = {g: g, st: st, r: null, hit: null, rings: []};
+    g.name = 'lane'; g.userData.st = st; g.userData.empty = !st;
+    if(!st){ bed(g, emptyMat, emptyEdge); return l; }
+    var m = k.stateMats(st), r = l.r = k.robot(st);
+    bed(g, M.body, M.edge);
     r.b.position.set(0, .36, .35); r.b.scale.setScalar(1.25);
     var sc = mesh(geo.screen, m.screen, 0, 1.34, 1.25); sc.rotation.x = -.12;
-    g.add(mesh(geo.bed, M.body, 0, 0, -15 * MIN - 1.6), mesh(geo.pad, M.body, 0, 0, .6), r.b, mesh(geo.desk, M.top, 0, .95, 1.2), sc);
-    if(st === 'need') g.add(mesh(geo.ring, m.flat, 0, 2.0, -.7));
-    var hit = mesh(geo.hit, k.hidden, 0, 1.5, 0); hit.userData.i = i; g.add(hit);
-    root.add(g);
-    return {g: g, r: r, st: st, hit: hit};
+    g.add(r.b, mesh(geo.desk, M.top, 0, .95, 1.2), sc);
+    var halo = function(size, op, x, y, z){ var s = o.glow(o.DC[st], size, op); s.position.set(x, y, z); g.add(s); };
+    if(st === 'need'){
+      [mesh(geo.outer, M.top, 0, 2.0, -.75), mesh(geo.ring, m.flat, 0, 2.0, -.7)].forEach(function(ring){ ring.name = 'ring'; l.rings.push(ring); g.add(ring); });
+      halo(5.2, .55, 0, 2.0, -.7);
+    }
+    if(st === 'work'){
+      halo(4.5, .35, 0, 1.6, .35);
+      [-3, -9, -15, -21].forEach(function(z){ g.add(mesh(geo.ball, m.flat, 1.55, .45, z)); halo(1.4, .8, 1.55, .45, z); });
+    }
+    l.hit = mesh(geo.hit, k.hidden, 0, 1.5, 0); l.hit.userData.i = i; g.add(l.hit);
+    return l;
   }
   function cap(st){
     if(caps[st]) return caps[st];
     var c = caps[st] = new T.InstancedMesh(geo.cap, k.stateMats(st).flat, MAX * N);
-    c.frustumCulled = false; c.count = 0; S.add(c);
+    c.frustumCulled = false; c.count = 0; root.add(c);
     return c;
   }
-  function cx(i){ return (i - (data.length - 1) / 2) * GX; }
+  function count(){ return Math.max(LEAST, data.length); }
+  function cx(i){ return (i - (count() - 1) / 2) * GX; }
   o.set = function(list){
     data = list.slice(0, MAX);
-    var max = 1, made = false;
+    var max = 1, changed = false, total = [], top = 0;
     data.forEach(function(s){ s.m.forEach(function(v){ if(v > max) max = v; }); });
-    while(lanes.length > data.length){ root.remove(lanes.pop().g); made = true; }
-    data.forEach(function(s, i){
-      if(!lanes[i] || lanes[i].st !== s.st){
+    for(var i = 0; i < count(); i++){
+      var l = lane(i, data[i] ? data[i].st : '');
+      if(lanes[i] !== l){
         if(lanes[i]) root.remove(lanes[i].g);
-        lanes[i] = lane(i, s.st); made = true;
+        lanes[i] = l; root.add(l.g); changed = true;
       }
-      lanes[i].g.position.x = cx(i);
-    });
+      l.g.position.x = cx(i);
+    }
+    while(lanes.length > count()){ root.remove(lanes.pop().g); changed = true; }
     Object.keys(caps).forEach(function(key){ caps[key].count = 0; });
     var n = 0;
     data.forEach(function(s, i){
       var c = cap(s.st);
       for(var j = 0; j < N; j++){
         var v = s.m[N - 1 - j];
+        total[j] = (total[j] || 0) + (v || 0);
         if(!v) continue;
         var h = Math.max(.04, v / max * 3.6), z = -1.9 - j * MIN;
         m4.makeScale(1, h, 1); m4.setPosition(cx(i), .2, z); blocks.setMatrixAt(n++, m4);
@@ -120,32 +175,51 @@ window.ZGlassLanes = function(cv){
     });
     blocks.count = n; blocks.instanceMatrix.needsUpdate = true;
     Object.keys(caps).forEach(function(key){ caps[key].instanceMatrix.needsUpdate = true; });
-    if(made && o.themed) o.theme(o.themed);
+    total.forEach(function(v){ if(v > top) top = v; });
+    curve.visible = top > 0;
+    var at = cx(count() - 1) + 3, a = geo.wall.attributes.position, c = geo.crest.attributes.position;
+    for(var m = 0; m < N; m++){
+      var y = .2 + (top ? (total[m] || 0) / top * 2.4 : 0), z = -1.9 - m * MIN;
+      a.setXYZ(m * 2, at, 0, z); a.setXYZ(m * 2 + 1, at, y, z); c.setXYZ(m, at, y, z);
+    }
+    a.needsUpdate = c.needsUpdate = true;
+    var left = cx(0) - 1.5, right = at + .3;
+    minutes.forEach(function(line){ line.scale.x = right - left; line.position.x = (left + right) / 2; });
+    if(changed && o.themed) o.theme(o.themed);
     o.dirty = 60;
   };
   o.frame = function(t){
-    // Far enough for the height of the lanes and for all of them side by side;
-    // the fog moves back with the camera, so many lanes do not fade to black.
-    var as = C.aspect, close = (as < 1.62 ? 1.62 / as : 1) * 1.2;
-    // A wide picture has room beside the lanes: they stand further apart, up to
-    // twice as far, so the names under them are not cut.
-    var gap = Math.min(2 * NEAR, Math.max(NEAR, (close * 17 * .61 * as - 4) / (data.length || 1)));
+    root.visible = !o.bare;
+    // The lanes stand apart as far as the picture is wide; the camera steps back
+    // only when they do not fit side by side.
+    var as = C.aspect, n = count(), wide = 13 * as;
+    var gap = Math.min(FAR, Math.max(NEAR, (wide - 4.7) / (n - 1)));
     if(Math.abs(gap - GX) > .01){ GX = gap; o.set(data); }
-    var far = Math.max(close, (data.length * GX + 4) / (.61 * as) / 17);
-    if(S.fog){ S.fog.near = 28 * far / 1.2; S.fog.far = 62 * far / 1.2; }
-    C.position.set(.4, 9.6 * far, 14.6 * far); C.lookAt(.4, .7, -3.2);
-    lanes.forEach(function(l, i){ k.pose(l.r, t + i * 1.37); });
+    var far = Math.max(1, ((n - 1) * GX + 4.7) / wide);
+    // A narrow, high picture looks further down, so the lanes fill its height,
+    // but never so far that their far end leaves it at the top.
+    var deg = Math.PI / 180, d = 29.2 * far, tip = (26 + Math.min(1, Math.max(0, (1.6 - as) / .8)) * 20) * deg, x = .9;
+    while(tip > 26 * deg && tip - Math.atan((d * Math.sin(tip) + .5) / (d * Math.cos(tip) - 2.24 - END)) > 12 * deg) tip -= deg;
+    lanes.forEach(function(l){ l.rings.forEach(function(q){ q.scale.setScalar(Math.min(1, GX / FAR)); }); });
+    if(S.fog){ S.fog.near = 34 * far; S.fog.far = 80 * far; }
+    C.position.set(x, .7 + d * Math.sin(tip), -2.24 + d * Math.cos(tip)); C.lookAt(x, .7, -2.24);
+    lanes.forEach(function(l, i){ if(l.r) k.pose(l.r, t + i * 1.37); });
   };
   // The near end of lane i: its name stands under this place.
   o.foot = function(i){ return o.proj(cx(i), .2, 2); };
-  o.pick = function(x, y){ return k.pick(cv, x, y, lanes.map(function(l){ return l.hit; })); };
+  o.farEnd = function(i){ return o.proj(cx(i), .2, END); };
+  o.pick = function(x, y){ return k.pick(cv, x, y, lanes.filter(function(l){ return l.hit; }).map(function(l){ return l.hit; })); };
   k.ends();
+  var end = o.dispose;
+  o.dispose = function(){ [wallMat, crestMat, minuteMat, emptyMat, emptyEdge].forEach(function(m){ m.dispose(); }); end(); };
   return o;
 };
 
 /* Crew: one glass box per project, a robot per session, small robots for its
    helpers. set(boxes) takes [{robots:[{st, h:[st]}]}]. at(i) is the place above
-   robot i, counted over all boxes; boxAt(b) is the front edge of box b. */
+   robot i, counted over all boxes; boxAt(b) is the front edge of box b. With no
+   box, three stand there with their desks and nobody at them. under is the room
+   the page needs below a box for its names. */
 window.ZGlassCrew = function(cv){
   var o = window.ZBase(cv, 30);
   if(!o.ok) return o;
@@ -174,6 +248,8 @@ window.ZGlassCrew = function(cv){
       var g = new T.Group(), gx = (i % cols - (Math.min(cols, data.length) - 1) / 2) * (width + .8), gz = (Math.floor(i / cols) - (rows - 1) / 2) * (D + gap(rows));
       g.position.set(gx, 0, gz);
       var need = box.robots.some(function(r){ return r.st === 'need'; });
+      g.name = 'box';
+      if(box.desks) for(var d = 0; d < box.desks; d++){ var spare = mesh(geo.desk, M.top, (d - (box.desks - 1) / 2) * SLOT, .95, .05); spare.name = 'desk'; g.add(spare); }
       var walls = mesh(sh.walls, M.glass, 0, .4 + H / 2, 0), edges = new T.LineSegments(sh.edges, need ? k.stateMats('need').line : M.edge);
       walls.renderOrder = 2; edges.position.y = .4 + H / 2;
       g.add(mesh(sh.floor, M.body), walls, edges);
@@ -181,7 +257,8 @@ window.ZGlassCrew = function(cv){
         var x = (j - (box.robots.length - 1) / 2) * SLOT, m = k.stateMats(s.st), r = k.robot(s.st), idx = places.length;
         r.b.position.set(x, .4, -.95); r.b.scale.setScalar(1.15);
         var sc = mesh(geo.screen, m.screen, x, 1.34, .1); sc.rotation.x = -.12;
-        g.add(r.b, mesh(geo.desk, M.top, x, .95, .05), sc);
+        var desk = mesh(geo.desk, M.top, x, .95, .05); desk.name = 'desk';
+        g.add(r.b, desk, sc);
         if(s.st === 'need'){ var ring = mesh(geo.ring, m.flat, x, 1.9, -1.7); ring.scale.setScalar(.62); g.add(ring); }
         robots.push(r);
         s.h.forEach(function(st, n){
@@ -204,16 +281,17 @@ window.ZGlassCrew = function(cv){
     var rows = Math.ceil(n / c), across = c * (w + .8), deep = rows * (D + gap(rows)) * .62 + H;
     return Math.max(across / (.536 * as), deep / .536);
   }
+  // The room above a robot, for its state and the buttons over the picture.
   var head = 28;
-  // Up to this many robots carry their name in the picture.
+  o.over = 0;
+  // Up to this many robots carry their title under their box.
   o.named = 8;
+  o.under = 36;
   o.set = function(list){
+    if(!list.length) list = [{robots: [], desks: 2}, {robots: [], desks: 2}, {robots: [], desks: 2}];
     data = list;
-    // The room above a robot: a name needs two lines more than a number. With
-    // many robots the names would turn the picture into the flat crew.
-    head = list.reduce(function(n, b){ return n + b.robots.length; }, 0) <= o.named ? 58 : 28;
     // 2 to 7 columns: the number that lets the camera come closest.
-    var as = (cv.clientWidth || 800) / (cv.clientHeight || 500), most = 2;
+    var as = o.pane.w > 1 ? o.pane.w / o.pane.h : (cv.clientWidth || 800) / (cv.clientHeight || 500), most = 2;
     list.forEach(function(b){ most = Math.max(most, b.robots.length); });
     cols = 1;
     var best = Infinity;
@@ -231,7 +309,7 @@ window.ZGlassCrew = function(cv){
     // until every corner and every name is inside the picture.
     for(var n = 0; n < 40; n++){
       C.position.set(0, far * .62, far * .785); C.lookAt(0, .3, rows > 1 ? 1.5 : .5); C.updateMatrixWorld();
-      if(!outside(4, head, 36)) break;
+      if(!outside(4, head + o.over, o.under)) break;
       far *= 1.05;
     }
     if(S.fog){ S.fog.near = far * .9; S.fog.far = far * 2.2; }
@@ -239,7 +317,7 @@ window.ZGlassCrew = function(cv){
   // True when each row's box names end above the robot names of the row in front.
   function clear(){
     var low = {}, high = {};
-    fronts.forEach(function(f, i){ var r = Math.floor(i / cols); low[r] = Math.max(low[r] || 0, o.proj(f.x, .2, f.z)[1] + 26); });
+    fronts.forEach(function(f, i){ var r = Math.floor(i / cols); low[r] = Math.max(low[r] || 0, o.proj(f.x, .2, f.z)[1] + o.under - 8); });
     places.forEach(function(p){ var r = p.r, y = o.proj(p.x, 3.3, p.z)[1] - head; if(high[r] === undefined || y < high[r]) high[r] = y; });
     return Object.keys(high).every(function(r){ return +r === 0 || low[r - 1] <= high[r]; });
   }
@@ -260,14 +338,16 @@ window.ZGlassCrew = function(cv){
     }
   }
   o.frame = function(t){
-    var key = sig + cv.clientWidth + 'x' + cv.clientHeight;
+    var key = sig + o.pane.w + 'x' + o.pane.h + ' ' + o.under + ' ' + o.over;
     if(key !== solved){ solved = key; solve(); }
     else aim(Math.ceil(data.length / cols) || 1);
+    // Crowded boxes give way to the flat crew; the floor stays.
+    root.visible = !o.crowded;
     robots.forEach(function(r, i){ k.pose(r, t + i * 1.37); });
   };
   // How many box corners and name places are nearer to an edge than the room given.
   function outside(side, top, bottom){
-    var w = cv.clientWidth || 1, h = cv.clientHeight || 1, count = 0;
+    var w = o.pane.w > 1 ? o.pane.w : cv.clientWidth || 1, h = o.pane.h > 1 ? o.pane.h : cv.clientHeight || 1, count = 0;
     function test(x, y, z, t, b){ var p = o.proj(x, y, z); if(p[0] < side || p[0] > w - side || p[1] < t || p[1] > h - b) count++; }
     fronts.forEach(function(f){
       [-width / 2, width / 2].forEach(function(dx){

@@ -5,6 +5,7 @@
 package main
 
 import (
+	"burnmon/internal/meter"
 	"encoding/json"
 	"fmt"
 	"html"
@@ -13,6 +14,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 )
 
 var probeRe = regexp.MustCompile(`(?s)<pre id="probe">(.*?)</pre>`)
@@ -82,7 +84,7 @@ func TestCrewHelpersPerTool(t *testing.T) {
 func TestCrewScene(t *testing.T) {
 	t.Parallel()
 	r := glassRun(t, glassOpts{sessions: 5, full: true, assets: true, helpers: 8, look: "glass", theme: "dark", scene: "crew"}, 1440, 890,
-		`r.canvas=String(qa('#glass .gl-3d canvas').length);r.boxes=String(qa('#glass .gl-labels [data-at^="b"]').length);
+		`r.canvas=String(qa('#glass>canvas').length);r.boxes=String(qa('#glass .gl-labels [data-at^="b"]').length);
 r.robots=String(qa('#glass .gl-labels [data-at^="r"]').length);r.labels=text('#glass .gl-labels');`)
 	for k, want := range map[string]string{"canvas": "1", "boxes": "4", "robots": "5"} {
 		if r[k] != want {
@@ -101,6 +103,8 @@ func TestScenePoolAndDispose(t *testing.T) {
     var o=c[1](cv);if(!o.ok){r[c[0]]='no WebGL';return}
     o.theme('dark');
     function count(){var n=0;o.S.traverse(function(){n++});o.R.render(o.S,o.C);return n+'/'+o.R.info.memory.geometries}
+    // A shape is uploaded when it is first in view, so both pictures come once first.
+    o.set(c[2](14));count();o.set(c[2](0));count();
     o.set(c[2](14));var a=count();o.set(c[2](0));var none=count();o.set(c[2](14));var b=count();o.set(c[2](0));o.set(c[2](14));
     r[c[0]]=a===b&&b===count()&&none!==a?'same':a+' then '+none+' then '+b;
     o.dispose();
@@ -133,40 +137,59 @@ func TestNoFramesInClassicOrHidden(t *testing.T) {
 	}
 }
 
+// The laptop tab holds four strips and no tokens, whatever the Classic layout
+// has switched off.
 func TestGlassLaptopAxis(t *testing.T) {
 	t.Parallel()
 	probe := `click('#glass [data-tab-id="now"]');r.lap=text('#glass .gl-laptop');r.slots=String(qa('#glass .gl-axis .slot').length);
-r.gap=text('#glass .gl-strip[data-m="processor"] .slot:first-of-type');r.line=String(qa('#glass .gl-axis path').length);r.bars=String(qa('#glass .gl-strip[data-m="tokens"] rect.gl-v').length>0);`
-	r := glassRun(t, glassOpts{sessions: 3, full: true, look: "glass", theme: "dark", scene: "lanes"}, 1440, 890, probe)
-	has(t, r, "lap", "Laptop", "Memory", "25%", "Disks", "not measured", "Network", "16 threads", "Who uses it", "Claude Code", "Processor")
-	has(t, r, "gap", "processor not measured")
-	// Five strips of 30 minutes each, and no line over another.
-	for k, want := range map[string]string{"slots": "150", "line": "0", "bars": "true"} {
-		if r[k] != want {
-			t.Errorf("%s = %v, want %s", k, r[k], want)
+r.name=text('#glass [data-tab-id="now"]');r.gap=text('#glass .gl-strip[data-m="processor"] .slot:first-of-type');r.line=String(qa('#glass .gl-axis path').length);
+r.strips=Array.prototype.map.call(qa('#glass .gl-strip'),function(e){return e.getAttribute('data-m')}).join(',');`
+	for _, off := range [][]string{nil, {"process_groups", "burn_30min"}, {"system"}} {
+		r := glassRun(t, glassOpts{sessions: 3, full: true, off: off, look: "glass", theme: "dark", scene: "lanes"}, 1440, 890, probe)
+		has(t, r, "lap", "Laptop", "Memory", "25%", "Disks", "not measured", "Network", "16 threads", "Processor")
+		has(t, r, "gap", "processor not measured")
+		for k, want := range map[string]string{"name": "Laptop", "strips": "processor,memory,graphics,disk", "slots": "120", "line": "0"} {
+			if r[k] != want {
+				t.Errorf("%v off: %s = %v, want %s", off, k, r[k], want)
+			}
 		}
-	}
-	// A part that is off leaves every place.
-	r = glassRun(t, glassOpts{sessions: 3, full: true, off: []string{"process_groups", "burn_30min"}, look: "glass", theme: "dark", scene: "lanes"}, 1440, 890, probe)
-	has(t, r, "lap", "Laptop", "Processor")
-	lacks(t, r, "lap", "Memory", "Who uses it", "Disks")
-	if r["bars"] != "false" {
-		t.Errorf("token bars with burn_30min off")
-	}
-	r = glassRun(t, glassOpts{sessions: 3, full: true, off: []string{"system"}, look: "glass", theme: "dark", scene: "lanes"}, 1440, 890,
-		`r.tab=String(!!q('#glass [data-tab-id="now"]'));r.lap=text('#glass .gl-laptop');`)
-	lacks(t, r, "lap", "Laptop", "Processor", "threads")
-	if r["tab"] != "false" {
-		t.Errorf("a Now tab with system off: %v", r["tab"])
+		// The list of programs belongs to its own Classic part.
+		if len(off) == 2 {
+			lacks(t, r, "lap", "Who uses it")
+		} else {
+			has(t, r, "lap", "Who uses it", "Claude Code")
+		}
 	}
 }
 
 func TestGlassEnded(t *testing.T) {
 	t.Parallel()
 	r := glassRun(t, glassOpts{sessions: 2, ended: 2, look: "glass", theme: "dark", scene: "lanes"}, 1440, 890, `r.list=text('#glass .gl-list');`)
-	has(t, r, "list", "Ended in the last 24 hours", "Made-up finished job 2", "show for 30 minutes")
+	has(t, r, "list", "Ended in the last 24 hours: sprints and unattended runs", "Made-up finished job 2", "show for 30 minutes")
 	r = glassRun(t, glassOpts{sessions: 2, ended: 0, look: "glass", theme: "dark", scene: "lanes"}, 1440, 890, `r.list=text('#glass .gl-list');`)
-	has(t, r, "list", "Nothing finished or failed")
+	has(t, r, "list", "Nothing ended in the last 24 hours")
+	r = glassRun(t, glassOpts{sessions: 2, runs: 11, offLine: "Not counted: Codex", look: "glass", theme: "dark", scene: "lanes"}, 1440, 890,
+		`r.list=text('#glass .gl-list');r.off=text('#glass .gl-foot');`)
+	has(t, r, "list", "night-1", "night-8", "and 3 more")
+	lacks(t, r, "list", "night-9", "Nothing ended")
+	has(t, r, "off", "Not counted: Codex")
+}
+
+// One answer on the plan limit: with only the week known, the week is shown
+// with its age, and the 5 hours are said to have reset.
+func TestGlassLimitWeek(t *testing.T) {
+	t.Parallel()
+	week := &meter.Block{Files: 1, FiveHourPassed: true, Sessions: []meter.SessionFill{},
+		SevenDay: &meter.Limit{Pct: 13, WrittenAt: time.Now().Add(-5 * time.Hour).UTC().Format(time.RFC3339)}}
+	r := glassText(t, glassOpts{sessions: 2, meter: week, look: "glass", theme: "dark", scene: "lanes"})
+	if r["#glLimit"] != "13%" {
+		t.Errorf("limit = %q", r["#glLimit"])
+	}
+	for _, want := range []string{"of your week used", "5 h", "old", "the 5 hours have reset"} {
+		if !strings.Contains(r["#glLimitSub"], want) {
+			t.Errorf("sub = %q, want %q", r["#glLimitSub"], want)
+		}
+	}
 }
 
 func TestGlassStationInScene(t *testing.T) {

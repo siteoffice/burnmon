@@ -28,9 +28,12 @@ function span(sec){
   if(h%24 || !d) parts.push((h%24) + (h%24 === 1 ? ' hour' : ' hours'));
   return parts.join(' and ');
 }
+// A tool that is switched off has no lane.
 function lanes(){
   var other = data && data.days.some(function(d){ return d.tools && d.tools.Other; });
-  return other ? LANES.concat('Other') : LANES;
+  var off = (data && data.off) || [];
+  var on = LANES.filter(function(l){ return off.indexOf(l) < 0; });
+  return other ? on.concat('Other') : on;
 }
 function tokensOf(d, lane){ return d.tools && d.tools[lane] ? d.tools[lane].tokens : 0; }
 // Why a lane of day d has no number, or '' when its number is measured.
@@ -69,10 +72,15 @@ function renderDay(){
   }
   $('st_price').textContent = price;
   $('st_price').title = bmPage.rateText();
+  $('st_off').textContent = data.off_line || '';
+  $('st_cloud').textContent = data.cloud_line || '';
   var max = 1;
   lanes().forEach(function(l){ max = Math.max(max, tokensOf(d, l)); });
   var reasons = [];
-  $('st_tools').innerHTML = !counted ? '' : lanes().map(function(l){
+  // The biggest tool stands first: on a low screen the list scrolls, and what
+  // made the day big stays in view.
+  var byTokens = lanes().slice().sort(function(a, b){ return tokensOf(d, b) - tokensOf(d, a); });
+  $('st_tools').innerHTML = !counted ? '' : byTokens.map(function(l){
     var n = tokensOf(d, l), why = n ? '' : notRead(d, l);
     if(why){
       if(reasons.indexOf(why) < 0) reasons.push(why);
@@ -83,6 +91,11 @@ function renderDay(){
   }).join('') + reasons.map(function(r){ return '<p class="xs m">Not measured: '+esc(r)+'</p>'; }).join('');
   $('st_why').textContent = d.why;
   $('st_why').title = d.why;
+  $('st_top').innerHTML = (d.top || []).map(function(t){
+    return '<button type="button" class="li wt xs" data-sid="'+esc(t.id)+'" title="'+esc(t.title + ', ' + t.project + ', ' + t.pct + ' percent of the day. Open it in Sessions.')+'">' +
+      '<span class="cut">'+esc(t.title)+'</span><span class="mono r">'+t.pct+'%</span><span class="cut m">'+esc(t.project)+'</span></button>';
+  }).join('');
+  $('st_cause').textContent = d.cause || '';
   var old = (Date.now() - date(d.day)) > 30*864e5;
   $('st_old').textContent = d.measured && old ? 'An old day can be low when session files were removed.' : '';
 }
@@ -110,10 +123,11 @@ function renderStrip(){
 function renderStand(){
   var items = (data.stand_out || []).map(function(key){
     var i = data.days.findIndex(function(d){ return d.day === key; }), d = data.days[i];
-    return '<button type="button" class="li" data-i="'+i+'" aria-current="'+(i === sel)+'" title="'+esc(d.why)+'">' +
-      '<b>'+esc(dayName(d))+', '+tok(d.tokens)+'</b><span class="s m cut">'+esc(d.why)+'</span></button>';
+    var text = d.times + ' times normal, ' + d.project + ' ' + d.project_pct + '%';
+    return '<button type="button" class="li" data-i="'+i+'" aria-current="'+(i === sel)+'" title="'+esc(d.why + ' ' + text)+'">' +
+      '<b>'+esc(dayName(d))+', '+tok(d.tokens)+'</b><span class="s m cut">'+esc(text)+'</span></button>';
   });
-  $('st_stand').innerHTML = items.join('') || '<p class="s m">No day stands out.</p>';
+  $('st_stand').innerHTML = items.join('') || '<p class="s m">No day of the last 30 days stands out.</p>';
 }
 
 // Without WebGL: a flat grid, one row per day, one column per tool.
@@ -185,6 +199,9 @@ function renderLimits(){
   $('lw_tools').innerHTML = limits.tools.map(function(t){
     return '<p class="s"><b>'+esc(t.tool)+'</b> <span class="m">'+esc(t.text)+'</span></p>';
   }).join('');
+  $('lw_helps').innerHTML = (limits.helps || []).map(function(h){
+    return '<p class="s"><b>'+esc(h.title)+'</b> <span class="m">'+esc(h.text)+'</span></p>';
+  }).join('');
   graph(w);
 }
 
@@ -200,29 +217,37 @@ function make3D(){
   var zOf = function(i){ return -(data.days.length - 1 - i) * GAP; };
   var xOf = function(j, n){ return (j - (n-1)/2) * WIDE; };
   var labels = [];
-  // A tall bar of the chosen day would hide the lane behind it: it is drawn
-  // see-through, in a group of its own.
-  var bars = [], ghost = new T.Group(), none = new T.Matrix4().makeScale(0, 0, 0);
-  o.S.add(ghost);
+  // The days in front of the chosen one are low and see-through, so the chosen
+  // day is free to see. Its own bars are solid, the tall ones too.
+  var bars = [], front = null, none = new T.Matrix4().makeScale(0, 0, 0);
+  var LOW = .35, FAINT = .25;
+  var faint = new T.MeshStandardMaterial({metalness:.3, roughness:.4, transparent:true, opacity:FAINT, depthWrite:false});
   function seeThrough(){
-    while(ghost.children.length){ var g = ghost.children[0]; ghost.remove(g); g.material.dispose(); }
+    var low = 0, high = 0, m = new T.Matrix4(), pos = new T.Vector3(), q = new T.Quaternion(), size = new T.Vector3();
     bars.forEach(function(b, k){
-      var see = b.i === sel && b.h > 3;
-      mesh.setMatrixAt(k, see ? none : b.m);
-      if(!see) return;
-      var one = new T.Mesh(box, new T.MeshStandardMaterial({color:b.c, metalness:.3, roughness:.4, transparent:true, opacity:.35, depthWrite:false}));
-      b.m.decompose(one.position, one.quaternion, one.scale);
-      ghost.add(one);
+      var before = b.i > sel;
+      mesh.setMatrixAt(k, before ? none : b.m);
+      if(before){
+        b.m.decompose(pos, q, size);
+        size.y = Math.min(size.y, LOW);
+        low++; high = Math.max(high, size.y);
+        front.setMatrixAt(k, m.compose(pos, q, size));
+      } else front.setMatrixAt(k, none);
     });
-    mesh.instanceMatrix.needsUpdate = true;
-    cv.setAttribute('data-see', ghost.children.length);
+    mesh.instanceMatrix.needsUpdate = front.instanceMatrix.needsUpdate = true;
+    // A ray skips an instance outside the box it measured before.
+    mesh.boundingSphere = front.boundingSphere = null;
+    // How many bars of the chosen day are not drawn solid.
+    cv.setAttribute('data-see', bars.filter(function(b, k){ mesh.getMatrixAt(k, m); return b.i === sel && !m.elements[5]; }).length);
+    cv.setAttribute('data-front', [low, high.toFixed(2), faint.opacity].join(','));
   }
   function build(){
-    if(mesh){ o.S.remove(mesh); }
+    if(mesh){ o.S.remove(mesh, front); mesh.dispose(); front.dispose(); }
     bars = [];
     var names = lanes(), max = 1;
     data.days.forEach(function(d){ names.forEach(function(l){ max = Math.max(max, tokensOf(d, l)); }); });
     mesh = new T.InstancedMesh(box, mat, data.days.length * names.length);
+    front = new T.InstancedMesh(box, faint, data.days.length * names.length);
     ids = [];
     var m = new T.Matrix4(), q = new T.Quaternion(), pos = new T.Vector3(), size = new T.Vector3();
     data.days.forEach(function(d, i){ names.forEach(function(l, j){
@@ -232,11 +257,12 @@ function make3D(){
       mesh.setMatrixAt(ids.length, m);
       var c = o.K(d.today ? '#F5B445' : '#3A74C8');
       mesh.setColorAt(ids.length, c);
-      bars.push({i:i, h:size.y, m:m.clone(), c:c});
+      front.setColorAt(ids.length, c);
+      bars.push({i:i, m:m.clone()});
       ids.push(i);
     }); });
-    mesh.count = ids.length;
-    o.S.add(mesh);
+    mesh.count = front.count = ids.length;
+    o.S.add(mesh, front);
     o.dirty = 60;
   }
   function show(){
@@ -250,75 +276,88 @@ function make3D(){
     $('st_lbs').innerHTML = '';
     labels = names.map(function(l, j){
       var n = tokensOf(d, l);
-      // Every lane has its name: without tokens it says "0", or "not read".
+      // Every lane has its name: without tokens it says "0", or "not measured".
       var why = n ? '' : notRead(d, l) || (d.measured && !empty(d) ? '' : amount(d));
-      var v = n ? tok(n) : why ? 'not read' : '0';
+      var v = n ? tok(n) : why ? 'not measured' : '0';
       var el = document.createElement('div');
       el.className = 'lb xs';
-      el.title = l + ': ' + (why ? 'not read. ' + why : v + ' tokens');
+      el.title = l + ': ' + (why ? 'not measured. ' + why : v + ' tokens');
       el.innerHTML = '<b>'+esc(l)+'</b><span class="mono m">'+v+'</span>';
       $('st_lbs').appendChild(el);
-      return {el:el, x:xOf(j, names.length), n:n};
+      return {el:el, x:xOf(j, names.length)};
     });
     o.dirty = 60;
   }
   var half = function(){ return (lanes().length - 1) / 2 * WIDE + .45; };
+  // The distance along the view from the camera at z to the floor at pz.
+  var depthAt = function(z, pz){ return (121 + 31 * (z - pz)) / Math.hypot(11, 31); };
+  var pixels = function(){ return (cv.clientHeight || 1) / 2 / Math.tan(o.C.fov * Math.PI / 360); };
   o.frame = function(){
     var z = o.C.position.z + (camZ + 19 - o.C.position.z) * .12;
-    // The lanes fit in the open middle: zoom out when it is narrow, and move
-    // the camera so the middle of the street is the middle of that room.
-    var mid = $('st_mid').getBoundingClientRect(), shift = 0;
+    var mid = $('st_mid').getBoundingClientRect(), shift = 0, depth = 0;
     if(data && mid.width){
-      var depth = (121 + 31 * (z - camZ - .4)) / Math.hypot(11, 31);
-      var px = (cv.clientHeight || 1) / 2 / Math.tan(o.C.fov * Math.PI / 360);
+      // The lanes stand apart as far as the free room allows, and the camera
+      // zooms out when even the narrow lanes do not fit.
+      var n = lanes().length, px = pixels();
+      var room = (mid.width - 16) * depthAt(19, .4) / (2 * px);
+      var wide = n > 1 ? Math.round(Math.max(1.3, Math.min(2, (room - .45) * 2 / (n - 1))) * 100) / 100 : 1.3;
+      if(wide !== WIDE){ WIDE = wide; build(); show(); }
+      depth = depthAt(z, camZ + .4);
       o.C.zoom = Math.min(1, (mid.width - 16) * depth / (2 * half() * px));
       o.C.updateProjectionMatrix();
       shift = ((mid.left + mid.right) / 2 - (cv.clientWidth || 1) / 2) * depth / (px * o.C.zoom);
     }
     o.C.position.set(-shift, 11, z);
     o.C.lookAt(-shift, 0, z - 31);
+    // The street moves up or down so the row of the chosen day ends right above
+    // the names, also on an upright screen.
+    if(o.C.view) o.C.clearViewOffset();
+    if(data && mid.width){
+      o.C.updateMatrixWorld();
+      var w = cv.clientWidth || 1, h = cv.clientHeight || 1;
+      var up = o.proj(0, 0, o.C.position.z - 18.6)[1] - ($('st_names').getBoundingClientRect().top - 2);
+      if(Math.abs(up) > 1) o.C.setViewOffset(w, h, 0, up, w, h);
+    }
   };
+  // One row of names, in the order of the lanes, at least 8 px apart, inside
+  // the free middle. A name that does not fit in one row takes two or more: no
+  // name is hidden or cut.
+  function rowsOf(list, room){
+    for(var k = 1; k < list.length; k++){
+      var fits = true;
+      for(var r = 0; r < k; r++){
+        var sum = -8;
+        for(var j = r; j < list.length; j += k) sum += list[j].w + 8;
+        fits = fits && sum <= room;
+      }
+      if(fits) return k;
+    }
+    return list.length;
+  }
   o.onframe = function(){
-    var top = 1;
-    if(!data || sel < 0) return;
-    lanes().forEach(function(l){ data.days.forEach(function(d){ top = Math.max(top, tokensOf(d, l)); }); });
-    var mid = $('st_mid').getBoundingClientRect(), placed = [];
+    if(!data || sel < 0 || !labels.length) return;
+    var row = $('st_names'), area = row.getBoundingClientRect();
     $('st_lbs').setAttribute('data-span', [-half(), half()].map(function(x){ return Math.round(o.proj(x, 0, camZ + .4)[0]); }).join(','));
-    // A name stays in the open middle and moves up past a name it would cover.
-    // With no room for one of them above its lane, all names lie along the
-    // floor of their lanes. A name is never hidden.
-    var lying = !labels.every(function(b){
-      b.el.classList.remove('floor');
-      b.el.style.width = '';
-      var p = o.proj(b.x, Math.max(.08, b.n/top*7) + .6, camZ);
-      var w = b.el.offsetWidth, h = b.el.offsetHeight;
-      var x = Math.max(mid.left + w/2, Math.min(mid.right - w/2, p[0]));
-      var y = Math.max(mid.top + h, Math.min(mid.bottom, p[1])), hit;
-      do{
-        hit = placed.filter(function(q){ return Math.abs(q.x - x) < (q.w + w)/2 + 2 && y - h < q.y + 2 && q.y - q.h < y + 2; })[0];
-        if(hit) y = hit.y - hit.h - 3;
-      } while(hit);
-      if(w > mid.width || y - h < mid.top) return false;
-      placed.push({x:x, y:y, w:w, h:h});
-      b.el.style.visibility = 'visible';
-      b.el.style.transform = 'translate(-50%,-100%) translate('+x+'px,'+y+'px)';
-      return true;
-    });
-    if(!lying) return;
+    $('st_lbs').setAttribute('data-base', Math.round(o.proj(0, 0, camZ + .4)[1]));
+    var high = 0;
     labels.forEach(function(b){
-      b.el.classList.add('floor');
-      // From the front of the chosen day back over the lane, kept in the middle.
-      var a = o.proj(b.x, 0, camZ + .5), z = o.proj(b.x, 0, camZ - 12);
-      var half = b.el.offsetHeight / 2 + 1, dx = z[0] - a[0], dy = z[1] - a[1];
-      var from = dy ? Math.max(0, (mid.bottom - half - a[1]) / dy) : 0;
-      var to = dy ? Math.min(1, (mid.top + half - a[1]) / dy) : 1;
-      var x = a[0] + dx * from, y = a[1] + dy * from;
-      x = Math.max(mid.left + half, Math.min(mid.right - half, x));
-      b.el.style.width = Math.max(48, Math.hypot(dx, dy) * (to - from)) + 'px';
-      b.el.style.visibility = 'visible';
-      b.el.setAttribute('data-x', Math.round(x));
-      b.el.style.transform = 'translate('+x+'px,'+y+'px) rotate('+Math.atan2(dy, dx)+'rad) translate(0,-50%)';
+      b.w = b.el.offsetWidth; b.px = o.proj(b.x, 0, camZ + 1.6)[0];
+      high = Math.max(high, b.el.offsetHeight);
     });
+    var rows = rowsOf(labels, area.width), need = rows * (high + 4) - 4;
+    // A new height moves the street, so it is drawn once more.
+    if(Math.abs(need - area.height) > 1){ row.style.height = need + 'px'; o.dirty = Math.max(o.dirty || 0, 2); area = row.getBoundingClientRect(); }
+    for(var r = 0; r < rows; r++){
+      var line = labels.filter(function(b, j){ return j % rows === r; });
+      var edge = area.left;
+      line.forEach(function(b){ b.at = Math.max(edge, b.px - b.w/2); edge = b.at + b.w + 8; });
+      edge = area.right;
+      for(var i = line.length - 1; i >= 0; i--){ line[i].at = Math.min(line[i].at, edge - line[i].w); edge = line[i].at - 8; }
+      line.forEach(function(b){
+        b.el.style.visibility = 'visible';
+        b.el.style.transform = 'translate('+Math.round(b.at)+'px,'+Math.round(area.top + r * (high + 4))+'px)';
+      });
+    }
   };
   o.C.position.set(0, 11, 19);
   var ray = new T.Raycaster(), ptr = new T.Vector2();
@@ -327,7 +366,7 @@ function make3D(){
     var r = cv.getBoundingClientRect();
     ptr.set((e.clientX - r.left)/r.width*2 - 1, 1 - (e.clientY - r.top)/r.height*2);
     ray.setFromCamera(ptr, o.C);
-    var hit = ray.intersectObject(mesh)[0];
+    var hit = ray.intersectObjects([mesh, front])[0];
     if(hit) select(ids[hit.instanceId]);
   });
   var run = {
@@ -341,7 +380,8 @@ function make3D(){
     }
   };
   // A still street is drawn again when its free middle changes size.
-  new ResizeObserver(function(){ o.dirty = 60; }).observe($('st_mid'));
+  var watch = new ResizeObserver(function(){ o.dirty = 60; });
+  watch.observe($('st_mid')); watch.observe($('st_names'));
   run.look();
   if(data) run.build();
   o.start();
@@ -407,6 +447,8 @@ function start(){
   setInterval(function(){
     if(!document.hidden && (onPage() || !$('last').classList.contains('hidden'))) ask();
   }, 60000);
+  // The week line is drawn to the size of its pane, so a new size draws it again.
+  new ResizeObserver(function(){ if(limits && $('lw_graph').clientHeight) graph(limits.week); }).observe($('lw_graph').parentNode);
   window.addEventListener('bm3d', function(){ scene = make3D(); });
   bmLook3D.listeners.push(function(){ if(scene) scene.look(); });
   var strip = $('st_days'), dragging = false;
@@ -420,6 +462,10 @@ function start(){
   strip.addEventListener('keydown', function(e){
     var step = {ArrowLeft:-1, ArrowDown:-1, ArrowRight:1, ArrowUp:1, PageDown:-7, PageUp:7, Home:-1e3, End:1e3}[e.key];
     if(step){ e.preventDefault(); select(sel + step); }
+  });
+  $('st_top').addEventListener('click', function(e){
+    var b = e.target.closest('[data-sid]');
+    if(b) bmPage.openSession(data.days[sel].day, b.getAttribute('data-sid'));
   });
   [$('st_stand'), $('st_flat')].forEach(function(el){
     el.addEventListener('click', function(e){

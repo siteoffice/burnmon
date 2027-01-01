@@ -27,7 +27,8 @@ func (s *Store) StartFolders(keys []SessionKey) (map[SessionKey]string, error) {
 		return out, nil
 	}
 	where, args := keyClauses(keys)
-	rows, err := s.readDB.Query(`SELECT vendor, session_id, project, MIN(julianday(at)) FROM events WHERE `+where+` AND project <> '' GROUP BY vendor, session_id`, args...)
+	off, offArgs := s.shown("agent")
+	rows, err := s.readDB.Query(`SELECT vendor, session_id, project, MIN(julianday(at)) FROM events WHERE `+where+off+` AND project <> '' GROUP BY vendor, session_id`, append(args, offArgs...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -51,8 +52,9 @@ func (s *Store) LastTurns(keys []SessionKey) ([]schema.Event, error) {
 		return nil, nil
 	}
 	where, args := keyClauses(keys)
-	rows, err := s.readDB.Query(`SELECT `+eventColumns+` FROM (SELECT *, MAX(julianday(at)) FROM events WHERE `+where+`
-	AND NOT (model = '' AND input = 0 AND output = 0) GROUP BY vendor, session_id) ORDER BY at ASC`, args...)
+	off, offArgs := s.shown("agent")
+	rows, err := s.readDB.Query(`SELECT `+eventColumns+` FROM (SELECT *, MAX(julianday(at)) FROM events WHERE `+where+off+`
+	AND NOT (model = '' AND input = 0 AND output = 0) GROUP BY vendor, session_id) ORDER BY at ASC`, append(args, offArgs...)...)
 	if err != nil {
 		return nil, err
 	}

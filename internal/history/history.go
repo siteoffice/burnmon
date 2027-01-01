@@ -208,7 +208,7 @@ func Build(events []schema.Event, cfg *pricing.Config, f Filter) Payload {
 		if e.Agent != "" {
 			vendorSeen[e.Agent] = true
 		}
-		if e.Owner != "" {
+		if e.Owner != "" && len(cfg.Owners) > 0 {
 			ownerSeen[e.Owner] = true
 		}
 		if e.Client != "" {

@@ -94,6 +94,7 @@ thead th.nosort{cursor:default}
 tbody tr:hover{background:var(--merc-l)}
 tfoot td{font-weight:700;background:var(--merc-l);border-top:2px solid var(--pine-40)}
 tr.flag td:first-child{border-left:3px solid var(--sun)}
+tr.picked td{background:var(--acct)}
 .chartbox{position:relative;height:280px;background:var(--merc-l);border:1px solid var(--merc);border-radius:10px;padding:12px}
 .note{font-size:12.5px;color:var(--muted);background:var(--merc-l);border-left:3px solid var(--pine-40);padding:11px 14px;border-radius:0 6px 6px 0;margin:14px 0}
 .note.warn{border-left-color:var(--sun);background:var(--sun-20);color:var(--ink)}
@@ -225,6 +226,7 @@ code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px
 
   <div class="pane n-strip">
   <h2>Vendor strip</h2>
+  <p class="note tools-off hidden"></p>
   <div id="vs_empty" class="note">Loading&hellip;</div>
   <div class="scroll"><table id="t_vendorstrip"><thead><tr>
     <th class="nosort">Vendor</th><th>Today</th><th>This week</th><th>This month</th>
@@ -249,7 +251,7 @@ code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px
 
 <section id="history" class="hidden">
   <div class="pane h-top">
-  <p class="lede">Tokens and cost across every vendor. Filters set the period, range, vendor and (when owner rules are configured) owner; the totals, chart and table below always describe exactly what is selected. State lives in the page's URL, so a view can be reopened.</p>
+  <p class="lede">Tokens and cost across every vendor. Filters set the period, range and vendor; the totals, chart and table below always describe exactly what is selected. State lives in the page's URL, so a view can be reopened.</p>
   <div class="controls">
     <div><label>Period</label><select id="h_period">
       <option value="day">Day</option><option value="week">Week</option><option value="month">Month</option>
@@ -271,6 +273,7 @@ code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px
   <!-- Everything a failed read hides: no old number stays under a new filter. -->
   <div id="h_body">
   <div class="pane">
+  <p class="note tools-off hidden"></p>
   <div class="grid g4" id="h_totals"></div>
 
   <h2>Burn per period</h2>
@@ -307,6 +310,7 @@ code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px
      40B, then deleted outright in 41A once History (above) rendered everything they
      did: see SESSION_LOG.md. -->
 <section id="overview" class="hidden">
+  <p class="note tools-off hidden"></p>
   <div class="controls">
     <div class="sub-only"><label>Cost basis</label>
       <select id="basis">
@@ -351,6 +355,7 @@ code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px
 <section id="sessions" class="hidden">
   <div class="pane">
   <h2>Every session</h2>
+  <p class="note tools-off hidden"></p>
   <p class="lede">Newest first. Click a column header to sort by it. Long titles are cut off: hover over one to read the whole thing. Sessions marked with a yellow edge ran past the point where cost per call climbs steeply, because the model is re-reading a very large context on every turn. Start times are shown in your device's local time zone; hover a time to see the UTC value used for grouping.</p>
   <div class="controls">
     <div><label>Tool</label><select id="f_harness"><option value="">All</option></select></div>
@@ -360,6 +365,8 @@ code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px
     <div><label>Only marathon sessions</label><select id="f_long"><option value="">No</option><option value="1">Yes</option></select></div>
     <div id="f_owner_wrap" class="hidden"><label>Owner</label><select id="f_owner"><option value="">All</option></select></div>
     <div id="f_client_wrap" class="hidden"><label>Client</label><select id="f_client"><option value="">All</option></select></div>
+    <input type="hidden" id="f_day"><input type="hidden" id="f_sid">
+    <button type="button" id="f_day_chip" class="tglbtn hidden"></button>
     <div style="flex:1"></div>
     <div class="small" id="s_count"></div>
   </div>
@@ -376,6 +383,7 @@ code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px
 <section id="tools" class="hidden">
   <div class="pane t-chart">
   <h2>Tools and connectors</h2>
+  <p class="note tools-off hidden"></p>
   <p class="lede">Which connectors, plugins and skills your sessions actually call, over the whole window. Tool traffic is not charged separately; this is here to show what is earning its place in the context and what is dead weight.</p>
   <p class="small" id="tools_builtin" style="display:none;margin:-8px 0 14px"></p>
   <div class="chartbox" style="margin-bottom:18px;height:320px"><canvas id="ch_tools"></canvas></div>
@@ -548,11 +556,17 @@ code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px
       <div class="row nw" style="align-items:baseline"><span class="num" id="st_total"></span><span class="m" id="st_unit"></span></div>
       <p class="s m" id="st_price"></p>
       <div class="scr" id="st_tools"></div>
+      <p class="xs m" id="st_off"></p>
+      <p class="xs m" id="st_cloud"></p>
     </section>
-    <section class="g p col keep">
+    <section class="g p col" id="st_whycard">
       <h2>Why this day</h2>
-      <p class="s" id="st_why"></p>
-      <p class="xs m" id="st_old"></p>
+      <div id="st_whybody">
+        <p class="s" id="st_why"></p>
+        <div id="st_top"></div>
+        <p class="xs" id="st_cause"></p>
+        <p class="xs m" id="st_old"></p>
+      </div>
     </section>
   </div>
   <div id="st_mid"><div id="st_flat" class="hidden" aria-label="The last 90 days per tool"></div></div>
@@ -574,6 +588,7 @@ code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px
     <div id="st_days" role="slider" tabindex="0" aria-label="Walk to a day" aria-valuemin="0" aria-valuemax="89" aria-valuenow="89"></div>
     <div class="row nw xs m"><span id="st_first"></span><span class="sp"></span><span>today</span></div>
   </section>
+  <div id="st_names" aria-hidden="true"></div>
   <div id="st_lbs"></div>
 </div>
 
@@ -585,14 +600,15 @@ code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px
       <p class="xs m" id="lw_used"></p>
       <svg id="lw_graph" role="img" aria-label="Week limit: used so far, the forecast and an even pace"></svg>
     </section>
-    <section class="g p col" id="lw_fc">
+    <section class="g p col grow" id="lw_fc">
       <h2>Forecast</h2>
       <div id="now_forecast_note" class="note">Loading&hellip;</div>
       <div class="chartbox" id="now_forecast_chartbox"><div class="chart-loading" id="ch_forecast_loading">Loading&hellip;</div><canvas id="ch_forecast"></canvas></div>
       <div class="card plain" id="now_forecast"></div>
     </section>
   </div>
-  <div class="col">
+  <div class="col" id="lw_side">
+    <div class="col" id="lw_upper">
     <section class="g p col keep">
       <h2>Your 5 hours</h2>
       <span class="num" id="lf_head">Not measured</span>
@@ -600,6 +616,11 @@ code{background:var(--merc-l);padding:1px 5px;border-radius:4px;font-size:12.5px
       <span class="bar hidden" id="lf_bar"><i class="work"></i></span>
       <p class="xs m" id="lf_used"></p>
     </section>
+    <section class="g p col" id="lw_helpcard">
+      <h2>What helps</h2>
+      <div id="lw_helps"></div>
+    </section>
+    </div>
     <section class="g p col grow">
       <h2>Other tools</h2>
       <div class="scr" id="lw_tools"></div>
@@ -621,7 +642,7 @@ catch(e){ document.querySelector('.wrap').innerHTML =
 
 var LS = 'claude-cost-user-v1';
 var UI = {cur:'eur', fx:0.92, basis:'sub', sort:'start', dir:-1, theme:'dark',
-  f:{harness:'',surface:'',month:'',q:'',long:'',owner:'',client:''}};
+  f:{harness:'',surface:'',month:'',q:'',long:'',owner:'',client:'',day:'',sid:''}};
 var savedBasis;
 try { var st = JSON.parse(localStorage.getItem(LS)||'null');
   if(st){ UI.cur = st.cur||UI.cur; UI.fx = st.fx>0?st.fx:UI.fx; UI.basis = st.basis||UI.basis;
@@ -1167,9 +1188,15 @@ function renderSessions(){
     if(f.long && !s.long) return false;
     if(f.owner && s.owner !== f.owner) return false;
     if(f.client && s.client !== f.client) return false;
+    if(f.day && !(localStamp(s.start).slice(0,10) <= f.day && f.day <= localStamp(s.end).slice(0,10))) return false;
     if(f.q && [s.title, s.project, AL[s.agent]||s.agent].join('\n').toLowerCase().indexOf(f.q.toLowerCase()) === -1) return false;
     return true;
   });
+  var chip = document.getElementById('f_day_chip');
+  if(chip){
+    chip.classList.toggle('hidden', !f.day);
+    chip.textContent = f.day ? 'Day ' + f.day + ', show all days' : '';
+  }
   var key = UI.sort, dir = UI.dir;
   if(UI.basis !== 'list'){
     if(key === 'cost') key = 'cost_sub';
@@ -1196,6 +1223,8 @@ function renderSessions(){
     if(mkeys.length > 1) models += '<span class="pill">+'+(mkeys.length-1)+'</span>';
     var tr = document.createElement('tr');
     if(s.long) tr.className = 'flag';
+    tr.setAttribute('data-sid', s.session_id);
+    if(UI.f && UI.f.sid === s.session_id){ tr.classList.add('picked'); tr.setAttribute('aria-current', 'true'); }
     var noPrice = !(s.cost||0) && (s.unpriced_tokens||0) > 0;
     tr.innerHTML = '<td title="UTC '+esc(s.start.slice(0,16).replace('T',' '))+'">'+esc(localStamp(s.start))+'</td>'
       + '<td data-full="'+esc((s.project || 'no project')+': '+s.title)+'"><span class="small">'+esc(s.project || 'no project')+'</span> '+esc(s.title)+'</td>'
@@ -1461,6 +1490,24 @@ function fillFilters(){
   applyOwnerColumnVisibility();
 }
 
+// setFilters puts the filters of Sessions on the given values, the rest empty.
+function setFilters(values){
+  Object.keys(UI.f).forEach(function(k){
+    UI.f[k] = values[k] || '';
+    var el = document.getElementById('f_'+k);
+    if(el) el.value = UI.f[k];
+  });
+}
+
+// openSession shows Sessions with one day and one session of it marked.
+function openSession(day, id){
+  setFilters({day:day, sid:id});
+  goToTab('sessions');
+  renderSessions();
+  var row = document.querySelector('#t_sessions tr.picked');
+  if(row) row.scrollIntoView({block:'nearest'});
+}
+
 function buildFilters(){
   fillFilters();
   ['f_harness','f_surface','f_month','f_long','f_owner','f_client'].forEach(function(id){
@@ -1469,6 +1516,8 @@ function buildFilters(){
   });
   document.getElementById('f_q').addEventListener('input', function(){
     UI.f.q = this.value; renderSessions(); });
+  var chip = document.getElementById('f_day_chip');
+  if(chip) chip.addEventListener('click', function(){ setFilters({}); renderSessions(); });
 
   document.querySelectorAll('#t_sessions thead th[data-s]').forEach(function(th){
     th.addEventListener('click', function(){
@@ -1626,7 +1675,9 @@ function drawForecastChart(p){
   if(box) box.style.display = '';
   try {
     var P = chartPalette();
-    var labels = p.plan.map(function(d){ return d.date; });
+    // As the rest of the page: "Mon 28 Dec".
+    var labels = p.plan.map(function(d){ var k = d.date.split('-');
+      return new Date(+k[0], +k[1]-1, +k[2]).toLocaleDateString('en-GB', {weekday:'short', day:'numeric', month:'short'}); });
     var planData = p.plan.map(function(d){ return d.tokens; });
     var liveData = (p.live||[]).map(function(d){ return d.tokens; });
     var band = p.error_band_pct || 0;
@@ -1644,6 +1695,10 @@ function drawForecastChart(p){
         fill:false, tension:0.4, borderWidth:2, pointRadius:0, order:1}
     ];
 
+    // Grid and ticks take their colour when the chart is made: another theme
+    // makes it again.
+    if(charts.forecast && charts.forecast.bmTheme !== UI.theme){ charts.forecast.destroy(); charts.forecast = null; }
+
     if(!charts.forecast){
       charts.forecast = new Chart(document.getElementById('ch_forecast'), {
         type:'line',
@@ -1657,10 +1712,13 @@ function drawForecastChart(p){
             legend:{position:'bottom', labels:{font:{size:fs(.8)}, boxWidth:10,
               filter:function(item){ return !item.text || item.text.indexOf('(low)') === -1; }}}
           }}});
+      charts.forecast.bmTheme = UI.theme;
     } else {
       charts.forecast.data.labels = labels;
       charts.forecast.data.datasets = datasets;
       charts.forecast.update();
+      // A chart made while its page was hidden has no size yet.
+      charts.forecast.resize();
     }
   } catch(e){
     chartFallback('ch_forecast', 'Forecast');
@@ -2686,10 +2744,17 @@ window.sessionFilter = function(saved){
 };
 
 // ---------- wiring ----------
+// The line under the totals that names the tools that are switched off.
+function renderOffLine(){
+  document.querySelectorAll('.tools-off').forEach(function(el){
+    el.textContent = D.off_line || '';
+    el.classList.toggle('hidden', !D.off_line);
+  });
+}
 function renderAll(){
   // Each stage runs independently: one broken stage (e.g. a chart library that
   // failed to load) must not blank out the tables that come after it.
-  [renderStamp, renderSubtitle, renderOverview, renderSessions, renderTools, renderBasisDetail].forEach(function(fn){
+  [renderStamp, renderSubtitle, renderOffLine, renderOverview, renderSessions, renderTools, renderBasisDetail].forEach(function(fn){
     try { fn(); } catch(e){ console.error('claude-cost-user render stage failed:', fn.name, e); }
   });
 }
@@ -2805,7 +2870,7 @@ window.bmPage = {
   rateText: function(){ return UI.cur === 'eur' ? 'US dollar list price times ' + rate() + ' euro, the rate of this page.' : 'US dollar.'; },
   theme: function(){ return UI.theme; },
   setTheme: function(v){ UI.theme = v; persist(); applyTheme(); renderAll(); },
-  current: currentTab, go: goToTab,
+  current: currentTab, go: goToTab, openSession: openSession,
   update: update
 };
 

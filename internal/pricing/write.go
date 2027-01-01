@@ -2,6 +2,8 @@ package pricing
 
 import (
 	"encoding/json"
+	"errors"
+	"io/fs"
 	"maps"
 	"os"
 
@@ -48,4 +50,24 @@ func ReadCloudPull(path string) bool {
 		return false
 	}
 	return v.CloudPull
+}
+
+// ReadToolsOff reads only the tools_off list from the file at path: the tools
+// that are switched off. A missing file is an empty list. ok is false when the
+// file cannot be read or parsed.
+func ReadToolsOff(path string) (off []string, ok bool) {
+	b, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, true
+	}
+	if err != nil {
+		return nil, false
+	}
+	var v struct {
+		ToolsOff []string `json:"tools_off"`
+	}
+	if json.Unmarshal(fsutil.TrimBOM(b), &v) != nil {
+		return nil, false
+	}
+	return v.ToolsOff, true
 }

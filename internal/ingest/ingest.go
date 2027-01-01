@@ -78,6 +78,9 @@ func StartHermesPoll(st *store.Store, cfgFn func() pricing.Config) {
 		ticker := time.NewTicker(pollEvery)
 		defer ticker.Stop()
 		for range ticker.C {
+			if st.Hidden("hermes") {
+				continue
+			}
 			events, err := hermes.PollOnce(dbPath)
 			applyPolled("hermes poll", events, err, st, cfgFn, false)
 		}
@@ -99,6 +102,9 @@ func StartCopilotCLIPoll(st *store.Store, cfgFn func() pricing.Config) {
 		ticker := time.NewTicker(pollEvery)
 		defer ticker.Stop()
 		for range ticker.C {
+			if st.Hidden("copilot-cli") {
+				continue
+			}
 			events, err := copilotcli.PollOnce(dbPath)
 			applyPolled("copilot cli poll", events, err, copilotCLISink{st}, cfgFn, true)
 		}
@@ -121,6 +127,9 @@ func StartCopilotVSCPoll(st *store.Store, cfgFn func() pricing.Config) {
 		defer ticker.Stop()
 		var tail copilotvsc.Tail
 		for range ticker.C {
+			if st.Hidden("copilot-vscode") {
+				continue // the tail keeps its place and reads the rest later
+			}
 			cfg := cfgFn() // one copy per tick: the path and the stamping use the same config
 			events, err := tail.Poll(cfg.CopilotVSCodeOtelFile)
 			applyPolled("copilot vscode poll", events, err, st, func() pricing.Config { return cfg }, true)

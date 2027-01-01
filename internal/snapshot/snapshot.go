@@ -195,6 +195,12 @@ type Snapshot struct {
 	// the writer read no meter file of the last 24 hours.
 	Meter *meter.Block `json:"meter,omitempty"`
 
+	// Added to version 1 as new fields only: the "claude -p" runs that ended in
+	// the last 24 hours, newest first, at most 50; and the line that names the
+	// tools that are switched off, left out when all are on.
+	EndedRuns []live.RecentUnattended `json:"ended_runs,omitempty"`
+	OffLine   string                  `json:"off_line,omitempty"`
+
 	// R10, added to version 1 as new fields only: the entries of the last
 	// finished "claude agents --json" poll. BurnMon Dev uses them to decide
 	// which control buttons show; cwd and name are never written.
@@ -269,6 +275,9 @@ type Input struct {
 
 	// B24: the meter files of the last 24 hours (meter.Read); nil leaves meter out.
 	Meter *meter.Block
+
+	EndedRuns []live.RecentUnattended
+	OffLine   string
 
 	// Run B43: the events of the last SparkWindow, for burn_spark. nil leaves the field out; an empty,
 	// non-nil list writes burn_spark with no sessions (measured: none).
@@ -358,6 +367,7 @@ func Build(in Input) Snapshot {
 	s.BurnUnitsTotal = BurnUnitsTotal(s.BurnUnits)
 	s.BurnChart = BuildBurnChart(in.Live)
 	s.Meter = in.Meter
+	s.EndedRuns, s.OffLine = in.EndedRuns, in.OffLine
 	if in.SparkEvents != nil {
 		bs := BuildBurnSpark(in.SparkEvents, in.Now)
 		s.BurnSpark = &bs

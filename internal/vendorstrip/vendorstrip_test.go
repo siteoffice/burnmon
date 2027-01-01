@@ -151,3 +151,30 @@ func TestBuildCopilotCreditsLeft(t *testing.T) {
 		t.Errorf("MonthlyCredits = %v, want %v", payload.CopilotCreditsLeft.MonthlyCredits, monthly)
 	}
 }
+
+// TestCloudOff: with Cowork (Cloud) switched off the strip has no row for it
+// and no word on how it arrives; the copy switch keeps its value.
+func TestCloudOff(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "burnmon.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	now := time.Now()
+	if err := st.UpsertEvents([]schema.Event{{Vendor: "anthropic", Agent: "cowork-cloud", SessionID: "session_1", RequestID: "r1", At: now.UTC(), Model: "m", Input: 5}}); err != nil {
+		t.Fatal(err)
+	}
+	st.SetHidden([]string{"cowork-cloud"})
+	cfg := pricing.Defaults()
+	cfg.CloudPull = true
+	p, err := Build(st, &cfg, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Rows) != 0 || p.Total.Today != 0 || p.CloudMod != "" || p.CloudTip != "" || p.CloudPull != CloudPullOff {
+		t.Fatalf("payload = %+v", p)
+	}
+	if p.OffLine != "Not counted: Cowork (Cloud)" || !cfg.CloudPull {
+		t.Fatalf("line %q, cloud_pull %v", p.OffLine, cfg.CloudPull)
+	}
+}

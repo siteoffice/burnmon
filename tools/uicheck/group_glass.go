@@ -109,7 +109,7 @@ const glassStateJS = `(function(){
   var c = document.querySelector('#glass .gl-station canvas'), lit = 0;
   if(c){ var d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; for(var i = 0; i < d.length; i += 400) if(d[i] + d[i+1] + d[i+2] > 60) lit++; }
   return {view: document.documentElement.getAttribute('data-scene'), station: c ? window.__bdevStationView() : '', lit: lit,
-    full: document.querySelectorAll('#stationOverlay canvas').length, canvases: document.querySelectorAll('#glass .gl-3d canvas').length,
+    full: document.querySelectorAll('#stationOverlay canvas').length, canvases: document.querySelectorAll('#glass > canvas.gl-room').length,
     frames: window.__bdevGlassFrames() === null ? -1 : window.__bdevGlassFrames()};
 })()`
 
@@ -137,7 +137,8 @@ func caseGlassKeys(hwnd uintptr, _ []string) error {
 		{"l", "L draws the lanes in 3D", func(s glassState) bool { return s.View == "lanes" && s.Canvases == 1 && s.Frames > 0 }},
 		{"c", "C draws the crew in 3D", func(s glassState) bool { return s.View == "crew" && s.Canvases == 1 && s.Frames > 0 }},
 		{"s", "S draws the Station in the scene", func(s glassState) bool {
-			return s.View == "station" && s.Station == "iso" && s.Lit > 0 && s.Canvases == 0
+			// The room's one canvas stays behind the window as the bare floor.
+			return s.View == "station" && s.Station == "iso" && s.Lit > 0 && s.Canvases == 1
 		}},
 		{"3", "3 draws the flat Station", func(s glassState) bool { return s.Station == "top" && s.Lit > 0 }},
 		{"3", "3 again draws the 3D Station", func(s glassState) bool { return s.Station == "iso" && s.Lit > 0 }},

@@ -79,8 +79,10 @@ A number without a source reads "not measured".
 | T | Station theme |
 | Esc | One step back |
 
-The tab Now shows tokens and the processor on the same 30 minutes, the laptop's memory, disks, network and
-graphics, and who uses it. Under the session list: what finished or failed in the last 24 hours. Codex and
+The first tab, Totals, shows today, week and month per tool: the same table as the vendor strip of Classic. On an
+upright or a large window it stands open as its own pane. The tab Laptop shows processor, memory, graphics and disk
+on the same 30 minutes, the disks, the network, and who uses it. A Classic switch does not hide a strip. A tab whose
+parts are off in Classic stays in the bar, in grey, with the reason on hover. Under the session list: what finished or failed in the last 24 hours. Codex and
 both Copilots do not record their helpers, and Crew says so.
 
 The session titles (your first message, cleaned) are shown on screen only. They are not written to

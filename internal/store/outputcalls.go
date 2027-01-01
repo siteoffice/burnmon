@@ -21,10 +21,11 @@ type OutputCall struct {
 // julianday so a stored time with trimmed zeros still sorts right (choice L6). The rows come oldest call
 // first per path; the caller sorts the result.
 func (s *Store) OutputCalls(since time.Time) ([]OutputCall, error) {
+	off, offArgs := s.shown("agent")
 	rows, err := s.readDB.Query(`
 SELECT path, tool, agent, session_id, at FROM tool_calls
-WHERE at >= ? AND tool IN ('Write', 'Edit', 'NotebookEdit') AND path != '' AND agent != 'cowork-cloud'
-ORDER BY julianday(at) ASC`, since.UTC().Format(time.RFC3339Nano))
+WHERE at >= ? AND tool IN ('Write', 'Edit', 'NotebookEdit') AND path != '' AND agent != 'cowork-cloud'`+off+`
+ORDER BY julianday(at) ASC`, append([]any{since.UTC().Format(time.RFC3339Nano)}, offArgs...)...)
 	if err != nil {
 		return nil, err
 	}

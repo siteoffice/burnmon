@@ -9,8 +9,8 @@ var f = window.bmFrame = ZFrame($('kit'), {
   ids: {back:'tab_back', name:'bmName', theme:'btn_theme', menu:'rail', settings:'cc_settings_btn',
     panel:'cc_settings_overlay', state:'cc_settings_error'},
   cls: {top:'top', menu:'rail'},
-  menu: [page('street','Street','\u25a6'), page('last','Will it last','\u25ef'), page('sessions','Sessions','\u25a4'),
-    page('history','History','\u2630'), page('now','Now','\u25cf'), page('tools','Tools','\u2692'), page('about','About','\u2139')],
+  menu: [page('street','Street','\u25a6'), page('now','Now','\u25cf'), page('history','History','\u2630'),
+    page('sessions','Sessions','\u25a4'), page('tools','Tools','\u2692'), page('last','Will it last','\u25ef'), page('about','About','\u2139')],
   // The window does full screen; in a plain browser the frame uses the browser's.
   fullscreen: function(){ return window.bmToggleFullscreen ? window.bmToggleFullscreen() : false; },
   exitFullscreen: function(){ if(window.bmExitFullscreen) window.bmExitFullscreen(); },

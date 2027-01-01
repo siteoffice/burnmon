@@ -394,3 +394,24 @@ func (b CreditBook) CreditUnitUSD() float64 {
 	}
 	return 0.01
 }
+
+// HasSmallerModel is true when the API price list of model's maker holds a
+// model with a lower output price. A model in no list has none.
+func (c *Config) HasSmallerModel(model string) bool {
+	if rate, ok := modelRate(c.AnthropicBook.Models, model); ok {
+		for _, other := range c.AnthropicBook.Models {
+			if other.Out < rate.Out {
+				return true
+			}
+		}
+		return false
+	}
+	if rate, ok := c.OpenAIBook.Models[model]; ok {
+		for _, other := range c.OpenAIBook.Models {
+			if other.Out < rate.Out {
+				return true
+			}
+		}
+	}
+	return false
+}

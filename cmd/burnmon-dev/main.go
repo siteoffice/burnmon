@@ -35,6 +35,7 @@ import (
 	"burnmon/internal/snapshot"
 	"burnmon/internal/store"
 	"burnmon/internal/sysmon"
+	"burnmon/internal/toolswitch"
 	"burnmon/internal/todo"
 	"burnmon/internal/uistyle"
 	"burnmon/internal/vendorstrip"
@@ -169,6 +170,9 @@ func main() {
 	if a.cloudCfgPath == "" {
 		a.cloudCfgPath = filepath.Join(dataDir, "burnmon.json")
 	}
+	// Before the first read of any tool.
+	toolswitch.Apply(a.cloudCfgPath, st)
+	a.followTools(st)
 	// A uicheck run is a test window: it never starts the CLI.
 	if !uicheckActive() {
 		a.startCloudPull()
@@ -409,6 +413,16 @@ func bindDev(e devBindEnv) {
 		return nil
 	}); err != nil {
 		log.Println("could not bind bdevSetCloudPull:", err)
+	}
+	// bdevToolSwitch: the gear switches per tool.
+	if err := w.Bind("bdevToolSwitch", func(agent string, on bool) ([]toolswitch.Row, error) {
+		rows, err := a.toolSwitch(st, agent, on)
+		if err != nil {
+			log.Println("bdevToolSwitch:", err)
+		}
+		return rows, err
+	}); err != nil {
+		log.Println("could not bind bdevToolSwitch:", err)
 	}
 	// bdevClaudeLogin: the gear list of further Claude logins.
 	if err := w.Bind("bdevClaudeLogin", func(op, dir string) ([]pricing.ClaudeLogin, error) {

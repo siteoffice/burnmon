@@ -268,7 +268,7 @@ func TestUpdateLoadsAgainOnlyForAnotherBuild(t *testing.T) {
 	var got struct{ Same, Other int }
 	runAppPage(t, `var reloads = 0, r = {};
 window.ccReload = function(){ reloads++; };
-var page = {version:'`+version+`', data:{sessions:[], months:{}}, modal:'', wsl:''};
+var page = {version:'`+pageStamp()+`', data:{sessions:[], months:{}}, modal:'', wsl:''};
 window.bmPageData = function(){ return Promise.resolve(page); };
 setTimeout(function(){
   window.ccUpdate().then(function(){
@@ -383,14 +383,19 @@ func TestReloadKeepsTabAndSessionFilter(t *testing.T) {
 	}
 }
 
-// Refresh now, Save and the timers update the page in place.
+// Refresh now, Save, the timers and a tool switch update the page in place.
 func TestCollectionsUpdateInPlace(t *testing.T) {
 	src, err := os.ReadFile("main.go")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := strings.Count(string(src), "w.Eval(updatePageJS)"); n != 5 {
-		t.Errorf("main.go updates the page %d times, want 5", n)
+	// The one after the first collection on a saved page stands in start_page.go.
+	start, err := os.ReadFile("start_page.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(string(src)+string(start), "w.Eval(updatePageJS)"); n != 6 {
+		t.Errorf("the window updates the page %d times, want 6", n)
 	}
 	if strings.Contains(string(src), "ccReload") {
 		t.Error("main.go still loads the page again")

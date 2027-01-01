@@ -11,7 +11,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"strings"
 	"time"
 
 	"burnmon/internal/controls"
@@ -70,7 +69,7 @@ var (
 	ErrChanged        = errors.New("the plan changed since you looked at it")
 	ErrNoLog          = errors.New("the audit line cannot be written")
 	ErrResultLine     = errors.New("the result line could not be written")
-	ErrAgent          = errors.New("an agent does not approve: this gate is Wilco's to answer")
+	ErrAgent          = errors.New("an agent does not approve, nor does a script: this gate is the owner's to answer, use a window or a terminal")
 )
 
 // ErrNotSeen is a hard command confirmed without the hash of its plan. It is
@@ -196,11 +195,11 @@ type GateRequest struct {
 // Gate runs a control through internal\controls, whose own checks and lines
 // stay as they are. It adds the confirm of the plan that was shown: without
 // Yes the last line it shows is "# plan <hash>". An agent does not decide a
-// gate.
+// gate, and neither does a script (caller not known and no console).
 func Gate(log Log, svc Service, r GateRequest) (controls.RunResult, error) {
 	none := controls.RunResult{ExitCode: -1}
 	decides := r.Control == controls.Approve || r.Control == controls.SendBack
-	if r.Yes && decides && strings.HasPrefix(log.Caller, agentPrefix) {
+	if r.Yes && decides && log.needsVerdict() {
 		log.refuse(r.Control, r.Target, "answer "+r.Control, ErrAgent.Error())
 		return none, ErrAgent
 	}

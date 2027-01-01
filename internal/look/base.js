@@ -6,7 +6,12 @@
    off=true stops the frames. move is false when the system asks for less
    movement: the scene then gets one time value and is drawn only after a change
    (set dirty, or call theme or size). A window without focus is drawn the same
-   way. */
+   way.
+
+   view() may name the place in the canvas the lens frames, {x,y,w,h} in CSS
+   pixels from the canvas corner: the picture then goes on around that place.
+   pane is the place in use, the whole canvas without view; proj counts from its
+   corner. */
 (()=>{
 const PAL={dark:{sky:'#060D18',floor:'#0A1626',grid:'#27456F',body:'#22395E',top:'#33527F',glass:'#8FC4FF',rail:'#5AA8FF',exp:1.15,amb:.55,sun:1.5,add:true},
  light:{sky:'#DCE6F0',floor:'#B2BCCC',grid:'#8FA8C6',body:'#4F76B0',top:'#7FA4DB',glass:'#3A74C8',rail:'#1A54BD',exp:1.0,amb:.62,sun:1.05,add:false}};
@@ -50,7 +55,15 @@ const base=(cv,fov)=>{
   // by day: true colours and real shadows. By night: film colours, and the light comes from the things themselves
   R.toneMapping=lc?T.NoToneMapping:T.ACESFilmicToneMapping;sun.castShadow=lc;floor.receiveShadow=lc;S.traverse(q=>{if(!q.isMesh)return;const m=q.material;if(q!==floor){q.castShadow=lc&&!m.transparent&&m.visible!==false&&!q.userData.flat;q.receiveShadow=lc&&!!m.isMeshStandardMaterial}m.needsUpdate=true});
   o.paint&&o.paint();o.dirty=60};
- o.size=()=>{const w=cv.clientWidth||1,h=cv.clientHeight||1;R.setPixelRatio(low?.6:Math.min(devicePixelRatio||1,w*h>2.4e6?1:1.5));R.setSize(w,h,false);C.aspect=w/h;C.updateProjectionMatrix();o.dirty=60};
+ o.view=null;o.pane={x:0,y:0,w:1,h:1};
+ let framed='';
+ // puts the lens on its place; true when the place or the canvas changed
+ o.lens=()=>{const w=cv.clientWidth||1,h=cv.clientHeight||1,v=o.view&&o.view(),p=v||{x:0,y:0,w,h},key=[w,h,p.x,p.y,p.w,p.h].join();
+  if(key===framed)return false;
+  framed=key;o.pane=p;C.aspect=p.w/p.h;
+  if(v)C.setViewOffset(p.w,p.h,-p.x,-p.y,w,h);else{C.view=null;C.updateProjectionMatrix()}
+  return true};
+ o.size=()=>{const w=cv.clientWidth||1,h=cv.clientHeight||1;R.setPixelRatio(low?.6:Math.min(devicePixelRatio||1,w*h>2.4e6?1:1.5));R.setSize(w,h,false);framed='';o.lens();o.dirty=60};
  // The mouse over the canvas turns the picture a little around the point the
  // camera looks at: at most 2.5 degrees sideways and 2 up or down. It is laid
  // over the camera the scene placed and taken off before the next frame, so a
@@ -68,7 +81,7 @@ const base=(cv,fov)=>{
  const point=e=>{const b=cv.getBoundingClientRect(),x=(e.clientX-b.left)/(b.width||1)-.5,y=(e.clientY-b.top)/(b.height||1)-.5;
   if(Math.abs(x)>.5||Math.abs(y)>.5)leave();else{mx=x;my=y}};
  addEventListener('pointermove',point);document.documentElement.addEventListener('pointerleave',leave);
- const v=new T.Vector3();o.proj=(x,y,z)=>{v.set(x,y,z).project(C);return[(v.x+1)/2*(cv.clientWidth||1),(1-v.y)/2*(cv.clientHeight||1),v.z<1]};
+ const v=new T.Vector3();o.proj=(x,y,z)=>{v.set(x,y,z).project(C);return[(v.x+1)/2*(cv.clientWidth||1)-o.pane.x,(1-v.y)/2*(cv.clientHeight||1)-o.pane.y,v.z<1]};
  const ro=new ResizeObserver(o.size);ro.observe(cv);
  const draw=()=>{R.render(S,C);o.onframe&&o.onframe()};
  // a still picture: let the scene settle on one time value, then draw it once
@@ -82,6 +95,8 @@ const base=(cv,fov)=>{
   // the next frame is due one step after this one was due, so the rate holds on
   // any screen; after a pause the count starts again from now
   next=t-next<STEP?next+STEP:t+STEP;
+  // the place of the lens can move while the canvas keeps its size
+  if(o.view&&o.lens())o.dirty=Math.max(o.dirty||0,1);
   if(!o.move||!front){if(o.dirty>0){o.dirty=0;settle()}last=0;return}
   if(o.dirty>0)o.dirty--;
   // a slow computer gets a coarser picture

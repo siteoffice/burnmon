@@ -74,10 +74,11 @@ func buildSession(events []schema.Event, cfg *pricing.Config) *scan.Session {
 	title, owner, client, sessionID, surface := "", "", "", events[0].SessionID, events[0].Surface
 	vendor, agent := events[0].Vendor, ""
 	for _, e := range events {
-		if title == "" && e.Title != "" {
+		if title == "" && e.Title != "" && !sessionname.IsSkillText(e.Title) {
 			title = e.Title
 		}
-		if owner == "" && e.Owner != "" {
+		// A stored name counts only while the settings still hold owner rules.
+		if owner == "" && e.Owner != "" && len(cfg.Owners) > 0 {
 			owner = e.Owner
 		}
 		if client == "" && e.Client != "" {

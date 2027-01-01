@@ -156,9 +156,9 @@ type Block struct {
 	SevenDay *Limit        `json:"seven_day,omitempty"`
 	Sessions []SessionFill `json:"sessions"`
 	// FiveHourPassed and SevenDayPassed say that a window has no value because
-	// its reset is over, not because no file ever held one. Not part of the JSON.
-	FiveHourPassed bool `json:"-"`
-	SevenDayPassed bool `json:"-"`
+	// its reset is over, not because no file ever held one.
+	FiveHourPassed bool `json:"five_hour_passed,omitempty"`
+	SevenDayPassed bool `json:"seven_day_passed,omitempty"`
 }
 
 func lastFolder(p string) string {

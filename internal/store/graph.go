@@ -132,9 +132,10 @@ type HistorySession struct {
 // its parent, project and last turn. It reads the events table, so it
 // outlives a deleted transcript.
 func (s *Store) SessionsBetween(from, to time.Time) ([]HistorySession, error) {
+	off, offArgs := s.shown("agent")
 	rows, err := s.readDB.Query(`SELECT vendor, MAX(agent), session_id, MAX(parent_id), MAX(project), MIN(at), MAX(at)
-FROM events WHERE at >= ? AND at <= ? GROUP BY vendor, session_id`,
-		from.UTC().Format(time.RFC3339Nano), to.UTC().Format(time.RFC3339Nano))
+FROM events WHERE at >= ? AND at <= ?`+off+` GROUP BY vendor, session_id`,
+		append([]any{from.UTC().Format(time.RFC3339Nano), to.UTC().Format(time.RFC3339Nano)}, offArgs...)...)
 	if err != nil {
 		return nil, err
 	}

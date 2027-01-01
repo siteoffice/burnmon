@@ -108,25 +108,31 @@ func readPNG(t *testing.T, file string) image.Image {
 	return img
 }
 
-// streetNames reads the names on the 3D street. A name stands above its lane,
-// or all of them lie along the floor of their lanes: there the start of each
-// name (data-x) tells whether two share a place.
+// streetNames reads the names on the 3D street: they stand in front of the
+// lanes, under the bars of the chosen day, in one row or more. rows is how many.
 const streetNames = `var mid=document.getElementById('st_mid').getBoundingClientRect(),bad=[];
-	var all=[].slice.call(document.querySelectorAll('#st_lbs .lb'));
+	var page=document.getElementById('street').getBoundingClientRect();
+	var panes=[].slice.call(document.querySelectorAll('#street section'));
+	var lbs=document.getElementById('st_lbs'),base=+lbs.getAttribute('data-base');
+	var all=[].slice.call(lbs.querySelectorAll('.lb'));
 	var l=all.filter(function(e){var s=getComputedStyle(e);return s.visibility==='visible'&&s.display!=='none';}).map(function(e){return {n:e.firstChild.textContent,v:e.lastChild.textContent,
-	r:e.getBoundingClientRect(),floor:e.classList.contains('floor'),x:+e.getAttribute('data-x'),h:e.offsetHeight,w:e.offsetWidth,title:e.title};});
+	r:e.getBoundingClientRect(),w:e.offsetWidth,cut:e.scrollWidth>e.clientWidth,title:e.title};});
 	if(l.length!==all.length)bad.push((all.length-l.length)+' hidden');
-	l.forEach(function(a,i){var r=a.r;if(r.left<mid.left-1||r.right>mid.right+1||r.top<mid.top-1||r.bottom>mid.bottom+1)bad.push(a.n+' is outside the middle');
-	if(a.w<40||a.title.indexOf(a.n)<0)bad.push(a.n+' is '+a.w+' px, hover: '+a.title);
+	var tops=[];
+	l.forEach(function(a,i){var r=a.r;if(tops.indexOf(Math.round(r.top))<0)tops.push(Math.round(r.top));
+	if(r.left<page.left-1||r.right>page.right+1||r.top<page.top-1||r.bottom>page.bottom+1)bad.push(a.n+' is outside the page');
+	panes.forEach(function(p){var q=p.getBoundingClientRect();if(r.left<q.right-1&&q.left<r.right-1&&r.top<q.bottom-1&&q.top<r.bottom-1)bad.push(a.n+' covers a pane');});
+	if(r.top<base-1)bad.push(a.n+' starts at '+Math.round(r.top)+', the bars end at '+base);
+	if(a.cut||a.w<40||a.title.indexOf(a.n)<0)bad.push(a.n+' is '+a.w+' px, hover: '+a.title);
 	l.slice(i+1).forEach(function(b){var q=b.r;
-	if(a.floor&&b.floor){if(Math.abs(a.x-b.x)<a.h*.8)bad.push(a.n+' lies on '+b.n);}
-	else if(r.left<q.right-1&&q.left<r.right-1&&r.top<q.bottom-1&&q.top<r.bottom-1)bad.push(a.n+' covers '+b.n);});});
-	var span=(document.getElementById('st_lbs').getAttribute('data-span')||'').split(',').map(Number);
+	if(r.left<q.right-1&&q.left<r.right-1&&r.top<q.bottom-1&&q.top<r.bottom-1)bad.push(a.n+' covers '+b.n);});});
+	var rows=tops.length;
+	var span=(lbs.getAttribute('data-span')||'').split(',').map(Number);
 	if(span.length!==2||span[0]<mid.left-1||span[1]>mid.right+1)bad.push('lanes '+span.join('-')+' in middle '+Math.round(mid.left)+'-'+Math.round(mid.right));
 	`
 
-// R2: the names on the street stay in the open middle and off each other, and
-// so do the lanes themselves. Every lane has its name.
+// R2: the names on the street stay off the panes and off each other, and the
+// lanes stay in the open middle. Every lane has its name.
 func TestStreetNamesStayApart(t *testing.T) {
 	const script = streetNames + `return l.length+' names '+(bad.join('; ')||'ok');`
 	for _, c := range [][3]int{{1600, 900, 80}, {1366, 768, 80}, {1366, 768, 60}, {1024, 640, 80}} {
@@ -141,7 +147,7 @@ func TestStreetNamesStayApart(t *testing.T) {
 }
 
 // On a day where three tools have no tokens, the street still names all seven,
-// with "0" or "not read" under the name.
+// with "0" or "not measured" under the name.
 func TestStreetNamesEveryTool(t *testing.T) {
 	_, a, st := madeUp(t, 0, "dark")
 	var events []schema.Event
@@ -164,7 +170,7 @@ func TestStreetNamesEveryTool(t *testing.T) {
 			t.Errorf("%dx%d width %d: %s", c[0], c[1], c[2], got)
 			continue
 		}
-		for _, want := range []string{"Claude Code=1K", "Cowork (Cloud)=not read", "Copilot CLI=not read", "Copilot (VS Code)=not read"} {
+		for _, want := range []string{"Claude Code=1K", "Cowork (Cloud)=not measured", "Copilot CLI=not measured", "Copilot (VS Code)=not measured"} {
 			if !strings.Contains(got, want) {
 				t.Errorf("%dx%d width %d: want %q in %q", c[0], c[1], c[2], want, got)
 			}

@@ -580,6 +580,10 @@ body.plain #mapOverlay{font-size:13.5px}
 #secLogins{list-style:none; margin:4px 0; padding:0}
 #secLogins li{display:flex; gap:8px; align-items:center; margin-top:4px}
 #secLogins span{flex:1; overflow-wrap:anywhere}
+/*tools-row*/
+#secTools{list-style:none; margin:4px 0; padding:0}
+#secTools li{margin-top:4px}
+/*/tools-row*/
 /* One look for every gear input and select; color-scheme follows the theme so an open list is dark in the dark theme. */
 #secSettings .setin{background:var(--bg); color:inherit; border:1px solid var(--bd); font:inherit; color-scheme:dark}
 :root[data-theme="light"] #secSettings .setin{color-scheme:light}
@@ -744,6 +748,9 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
            outright. -->
       <div class="panel" id="vendorStripPanel" data-part="vendor_strip" style="flex:0 0 auto; max-height:clamp(180px, calc(100vh - 780px), 260px)">
         <div class="panelhead">Vendor strip</div>
+        <!--tools-row-->
+        <div class="dim" id="vendorStripOff" style="padding:2px 8px;font-size:11px" hidden></div>
+        <!--/tools-row-->
         <table>
           <thead><tr><th></th><th>Today</th><th>Week</th><th>Month</th></tr></thead>
           <tbody id="vendorStrip"></tbody>
@@ -856,6 +863,13 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     <div class="sechint">Needs Claude Code installed and signed in to the same account.</div>
     <div class="sechint">Reads cloud sessions you start in the Claude app on this computer. Sessions started from your phone, the browser or another computer are not read, and neither is subagent usage inside a cloud session.</div>
   </div>
+  <!--tools-row-->
+  <div class="setrow settools">Tools that are counted
+    <div class="sechint">A tool that is off is not read and is in no total. Its stored history stays. Saved at once, for BurnMon too.</div>
+    <ul id="secTools"></ul>
+    <div class="sechint" id="secToolNote" role="status"></div>
+  </div>
+  <!--/tools-row-->
   <div class="setrow setlogins">Further Claude logins
     <div class="sechint">The config folder of another Claude login, read like .claude. Saved at once. The history follows at the next read, the live chart and the sessions list after a restart.</div>
     <div class="sechint">Questions from Claude's agent view are read for your main login only.</div>
@@ -1764,6 +1778,11 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     vendorCell(total.week, tot.week || 0, tot.week_note, cloudTip);
     vendorCell(total.month, tot.month || 0, tot.month_note, cloudTip);
     // The reason on screen while the pull is partial or failed, not only in a hover.
+    var offLine = document.getElementById('vendorStripOff');
+    if(offLine){
+      offLine.textContent = (payload && payload.off_line) || '';
+      offLine.hidden = !offLine.textContent;
+    }
     var note = document.getElementById('vendorStripNote');
     if(note){
       var showNote = !!cloudTip && payload && (payload.cloud_pull === 'partial' || payload.cloud_pull === 'failed');
@@ -4765,6 +4784,19 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
     html += secList(rows);
     return html;
   }
+  // The plan limits of the meter files, the same reading as the numbers of the
+  // new look. A limit that is not known has a reason and no number.
+  function secPlanLine(snap){
+    var m = (snap && snap.meter) || {}, out = [];
+    [[m.five_hour, '5 hours'], [m.seven_day, 'week']].forEach(function(l){
+      if(!l[0]) return;
+      var at = new Date(l[0].written_at).getTime();
+      out.push(l[1] + ' ' + Math.round(l[0].pct) + '% used' + (at ? ', ' + secDur((Date.now() - at) / 1000) + ' old' : ''));
+    });
+    if(out.length && !m.five_hour && m.five_hour_passed) out.push('the 5 hours have reset');
+    return 'Plan limits: ' + (out.join('; ') || 'not measured, ' + (m.five_hour_passed || m.seven_day_passed ?
+      'the limits have reset since the last reading' : 'no meter file of the last 24 hours'));
+  }
   // Burn leads with tokens, then plan limits, then the price figure.
   function secBodyBurn(snap){
     var b = snap.burn || {};
@@ -4772,7 +4804,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
       esc(secState.plain ? 'tokens a minute' : 'tokens/min') + '</small></div>' +
       '<div class="dim">' + esc(fmtTokensFull(b.tokens_last_5min || 0)) + ' tokens in the last 5 minutes</div>' +
       ((b.tokens_per_minute || 0) || (b.tokens_last_5min || 0) ? '' : '<div class="dim">No session burned tokens in the last 5 minutes.</div>') +
-      '<div class="dim">Plan limits: not in the snapshot yet</div>' +
+      '<div class="dim">' + esc(secPlanLine(snap)) + '</div>' +
       '<div>' + esc(fmtCost(b.cost && b.cost.usd)) + ' <span class="dim">' + esc(secLabel(b.cost)) + ', last 5 minutes</span></div>';
     if(secState.plain) html += '<div class="sechint">' + esc('This is what the tokens would cost at list price. It is not a bill.') + '</div>';
     return html;
@@ -5118,8 +5150,9 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
       var r = secGearEl.getBoundingClientRect();
       secSettingsEl.style.top = Math.round(r.bottom + 6) + 'px';
     }
-    if(open){ histLoadInfo(); loginCall('list', ''); gearSelectTab(gearTab); gearCheckEl().hidden = true; glGearSync(); }
+    if(open){ histLoadInfo(); loginCall('list', ''); toolCall('', true); gearSelectTab(gearTab); gearCheckEl().hidden = true; glGearSync(); }
     secSettingsEl.classList.toggle('open', open);
+    glGearSize();
     secGearEl.classList.toggle('on', open);
     secGearEl.setAttribute('aria-expanded', open ? 'true' : 'false');
   }
@@ -5178,6 +5211,8 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
   function gearIsOff(btn){ return btn.getAttribute('aria-disabled') === 'true'; }
   function gearSetOff(btn, off){ btn.setAttribute('aria-disabled', off ? 'true' : 'false'); }
   function gearRender(tab){
+    // A saved or discarded value moves the slider without an input event.
+    if(tab === 'layout' && window.ZSliders) ZSliders(document.getElementById('secGlLook'));
     var n = gearChanges(tab).length, why = n ? gearWhy(tab) : '', busy = !!gearBusy[tab];
     var text = 'No changes', cls = '';
     if(gearFail[tab]){ text = 'Not saved: ' + gearFail[tab]; cls = 'bad'; }
@@ -5270,6 +5305,27 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
         off.addEventListener('click', function(){ loginCall('remove', l.path); });
         li.appendChild(name);
         li.appendChild(off);
+        ul.appendChild(li);
+      });
+    }).catch(function(e){ note.textContent = String(e && e.message || e); });
+  }
+  // The switch per tool. Each saves at once, apart from Save controls.
+  function toolCall(agent, on){
+    var f = window.bdevToolSwitch, ul = document.getElementById('secTools'), note = document.getElementById('secToolNote');
+    if(typeof f !== 'function' || !ul) return;
+    note.textContent = '';
+    Promise.resolve(f(agent, on)).then(function(rows){
+      ul.textContent = '';
+      (rows || []).forEach(function(r){
+        var li = document.createElement('li'), label = document.createElement('label'), box = document.createElement('input');
+        box.type = 'checkbox';
+        box.checked = r.on;
+        box.setAttribute('data-gear-act', 'tool');
+        box.setAttribute('data-tool', r.agent);
+        box.addEventListener('change', function(){ toolCall(r.agent, box.checked); });
+        label.appendChild(box);
+        label.appendChild(document.createTextNode(' ' + r.label));
+        li.appendChild(label);
         ul.appendChild(li);
       });
     }).catch(function(e){ note.textContent = String(e && e.message || e); });
@@ -5679,7 +5735,7 @@ function stateWordCap(s){ var w = stateWord(s); return w.charAt(0).toUpperCase()
       if(box.getAttribute('data-n') === String(owners.length)) return;
       box.textContent = '';
       box.setAttribute('data-n', String(owners.length));
-      if(!owners.length){ box.textContent = 'No owner rules in burnmon.json, so no owner is needed.'; return; }
+      box.hidden = !owners.length;
       owners.forEach(function(o){
         var l = document.createElement('label'), c = document.createElement('input');
         c.type = 'checkbox'; c.value = o; c.setAttribute('data-gear-act', '');

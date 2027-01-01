@@ -28,7 +28,12 @@ function world(on: any, opts: { entry?: string; files?: Record<string, string>; 
       ? [{ role: 'assistant', text: '', toolUses: [], uuid: 'u-sub' }]
       : [{ role: 'user', text: '', toolUses: [], uuid: 'u-0' }, { role: 'assistant', text: '', toolUses: [], uuid: 'u-main' }],
   }))
-  on('fs.stat', (_: any, e: any) => ({ value: { size: (files[norm(e.path)] ?? '').length, mtimeMs: 0, kind: 'file' } }))
+  // The real stat throws for a missing file.
+  on('fs.stat', (_: any, e: any) => {
+    const text = files[norm(e.path)]
+    if (text === undefined) throw new Error('ENOENT')
+    return { value: { size: text.length, mtimeMs: 0, kind: 'file' } }
+  })
   on('fs.read', (_: any, e: any) => ({ value: (files[norm(e.path)] ?? '').slice(e.offset ?? 0) }))
   on('fs.write', (_: any, e: any) => { writes.push({ path: norm(e.path), text: e.text }); files[norm(e.path)] = e.text; return { value: undefined } })
   on('mcp.call', (_: any, e: any) => { calls.push(e); return { value: opts.reply?.(e) ?? { content: [], isError: false } } })
@@ -222,4 +227,34 @@ test('a row without ids waits for the end of a long turn', async ($, on) => {
   expect(w.calls).toEqual([])
   await $.turn.complete(end('t1'))
   expect(rowsOf(w.calls[0].args.content).length).toBe(2)
+})
+
+const FAULT = '/mnt/user-data/outputs/burnmon-cloud-sess-1-fault.txt'
+const failed = (step: string, at: number) => `${new Date(at).toISOString()} ${step} failed\n`
+
+test('a subagent transcript that is not there does not stop the delivery', async ($, on) => {
+  const files: Record<string, string> = { [MAIN]: line('u-main', 'req_1', 'msg_1') + '\n' }
+  const w = world(on, { entry: 'remote_cowork', tools: DROPBOX, files })
+  await step($, { turnId: 't1', index: 0, model: 'claude-opus-5-5', messageCount: 1, agentId: 'a1' })
+  await step($, { turnId: 't1', index: 1, model: 'claude-opus-5-5', messageCount: 3 })
+  await $.turn.complete(end('t1'))
+  expect(rowsOf(w.calls[0].args.content).length).toBe(2)
+  expect(rowsOf(w.files[OUT]).length).toBe(2)
+})
+
+test('a failed send leaves one line: time, step and a fixed word', async ($, on) => {
+  const reply = () => ({ content: [{ type: 'text', text: 'secret message about /home/u' }], isError: true })
+  const w = world(on, { entry: 'remote_cowork', tools: DROPBOX, files: { [MAIN]: line('u-main', 'req_1', 'msg_1') + '\n' }, reply })
+  await step($, { turnId: 't1', index: 0, model: 'claude-opus-5-5', messageCount: 3 })
+  await $.turn.complete(end('t1'))
+  expect(w.files[FAULT]).toBe(failed('dropbox', NOW))
+})
+
+test('an error answer of the desktop copy counts as failed', async ($, on) => {
+  const reply = () => ({ content: [{ type: 'text', text: 'no folder' }], isError: true })
+  const w = world(on, { entry: 'remote_cowork', files: { [MAIN]: line('u-main', 'req_1', 'msg_1') + '\n' }, reply })
+  await step($, { turnId: 't1', index: 0, model: 'claude-opus-5-5', messageCount: 3 })
+  await $.turn.complete(end('t1'))
+  await w.clock.advance(10000)
+  expect(w.files[FAULT]).toBe(failed('copy', NOW + 10000))
 })

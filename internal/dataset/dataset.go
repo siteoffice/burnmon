@@ -27,6 +27,7 @@ import (
 	"burnmon/internal/pricing"
 	"burnmon/internal/scan"
 	"burnmon/internal/store"
+	"burnmon/internal/toolswitch"
 )
 
 // Distinct errors Collect can return. Callers map each to their own message
@@ -114,6 +115,8 @@ type Payload struct {
 	Months                 map[string]*agg.Bucket `json:"months"`
 	Days                   map[string]*agg.Bucket `json:"days"`
 	Sessions               []*scan.Session        `json:"sessions"`
+	// OffLine names the tools that are switched off, "" when all are on.
+	OffLine string `json:"off_line,omitempty"`
 }
 
 func round4(x float64) float64 { return math.Round(x*1e4) / 1e4 }
@@ -419,6 +422,20 @@ func adapterForPath(path string, roots map[string][]string) adapter.Adapter {
 	return nil
 }
 
+// pathAgent names the tool a transcript file belongs to, by its place alone,
+// so the file of a tool that is off is never opened.
+func pathAgent(path, adapterName string) string {
+	switch {
+	case adapterName == "codex":
+		return "codex"
+	case scan.IsCloudDropPath(path), underRoot(path, cloudpull.PullDir()), underRoot(path, cloudpull.ProjectDir()):
+		return "cowork-cloud"
+	case strings.Contains(strings.ToLower(path), "local-agent-mode-sessions"):
+		return "cowork"
+	}
+	return "claude-code"
+}
+
 // subtractCaseInsensitive returns the entries of all that are not present in
 // remove, comparing case-insensitively (Windows paths), preserving all's
 // order.
@@ -518,7 +535,9 @@ func (c *Cache) ingest(cfg *pricing.Config, files []string, trustSlow map[string
 	clientFor := memo(cfg.ClientFor)
 	for i, f := range files {
 		a := adapterForPath(f, roots)
-		if a == nil {
+		// A tool that is off is not read: its cursor stays, so what it did
+		// meanwhile is read once when the switch goes on.
+		if a == nil || c.Store.Hidden(pathAgent(f, a.Name())) {
 			if progress != nil {
 				progress(i+1, total)
 			}
@@ -841,11 +860,13 @@ func (c *Cache) Collect(cfg *pricing.Config, opts CollectOpts, progress func(don
 	months, weeks, days, kept := agg.Build(sessions, cutoff)
 	log.Printf("stage agg.Build: %v, %d months, %d weeks, %d days, %d sessions kept",
 		time.Since(aggStart), len(months), len(weeks), len(days), len(kept))
-	if len(kept) == 0 {
+	// With a tool off, nothing left is an empty report, not an error.
+	if len(kept) == 0 && len(c.Store.HiddenAgents()) == 0 {
 		return Payload{}, ErrNoSessions
 	}
 	buildPayloadStart := time.Now()
 	payload := BuildPayload(cfg, opts.Seat, cutoff, today, months, weeks, days, kept)
+	payload.OffLine = toolswitch.OffLine(c.Store.HiddenAgents())
 	log.Printf("stage BuildPayload: %v", time.Since(buildPayloadStart))
 	return payload, nil
 }

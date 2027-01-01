@@ -86,7 +86,8 @@ func (a *app) startCloudPull() {
 		a.mu.Lock()
 		a.cfg.CloudPull = on
 		a.mu.Unlock()
-		return on
+		// The switch of Cowork (Cloud) stops the copy and keeps cloud_pull.
+		return on && !a.st.Hidden("cowork-cloud")
 	}, snapshotwriter.NewLock(cloudpull.LockPath()))
 	s.Ready = a.cloudPullReady(cloudPullReadyAfter, cloudPullReadyFallback)
 	go s.Run(context.Background(), func(err error) {

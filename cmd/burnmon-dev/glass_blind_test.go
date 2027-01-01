@@ -31,7 +31,7 @@ func TestGlassBarPanelAndNumbers(t *testing.T) {
 			r := glassRun(t, glassOpts{sessions: 8, full: true, width: 80, look: "glass", theme: "dark", scene: "lanes"}, w, h, `
 setTimeout(function(){
   var x=function(s){return q(s).getBoundingClientRect().left};
-  r.order=String(x('#glSettings')<x('#glMore')&&x('#glMore')<x('#glTheme')&&x('#glTheme')<x('#glass .zf-full'));
+  r.order=String(x('#glSettings')<x('#glTheme')&&x('#glTheme')<x('#glass .zf-full'));
   var cut=[];Array.prototype.forEach.call(qa('#glass .gl-nums .s'),function(e){if(e.scrollWidth>e.clientWidth+1||e.scrollHeight>e.clientHeight+1)cut.push(e.textContent)});
   var n=q('#glass .gl-nums');if(n.scrollHeight>n.clientHeight+1)cut.push('the row of numbers, by '+(n.scrollHeight-n.clientHeight));
   r.cut=cut.join('; ');r.rate=text('#glTokSub');r.head=text('#glass .gl-head');
@@ -59,7 +59,7 @@ func TestGlassLanesFillAndCrewNames(t *testing.T) {
 			w, h := windowFor(width, 864)
 			r := glassRun(t, glassOpts{sessions: 8, full: true, assets: true, frames: true, width: 80, look: "glass", theme: "dark", scene: "lanes"}, w, h, `
 setTimeout(function(){
-  var stage=q('#glass .gl-stage').getBoundingClientRect(),pic=q('#glass .gl-3d canvas').getBoundingClientRect(),tops={};
+  var stage=q('#glass .gl-stage').getBoundingClientRect(),pic=q('#glass .gl-3d').getBoundingClientRect(),tops={};
   Array.prototype.forEach.call(qa('#glass .gl-labels .lb'),function(e){tops[Math.round(e.getBoundingClientRect().top)]=1});
   r.rows=String(Object.keys(tops).length<=2);r.fill=String(pic.height>=stage.height*.7);r.share=Math.round(100*pic.height/stage.height)+' percent, '+Object.keys(tops).length+' rows';
   key('c');
@@ -69,9 +69,11 @@ setTimeout(function(){
     // The names are placed by a screen frame, which comes late on a busy laptop.
     Array.prototype.forEach.call(l,function(e){if(e.style.transform)spots[e.style.transform]=1});
     if(Object.keys(spots).length<2&&tries++<8){setTimeout(look,100);return}
-    Array.prototype.forEach.call(l,function(e){var n=e.querySelector('.nm');
-      if(!n||!n.textContent.trim()||n.getBoundingClientRect().width<20)none.push(e.textContent);
-      if(getComputedStyle(e).visibility==='visible')b.push(e.getBoundingClientRect())});
+    // The titles stand under the boxes, one for each robot.
+    var names=qa('#glass .gl-labels .box .nm');
+    if(names.length!==l.length)none.push(names.length+' titles');
+    Array.prototype.forEach.call(names,function(n){if(!n.textContent.trim()||n.getBoundingClientRect().width<20)none.push(n.textContent)});
+    Array.prototype.forEach.call(l,function(e){if(getComputedStyle(e).visibility==='visible')b.push(e.getBoundingClientRect())});
     b.forEach(function(a,i){b.slice(i+1).forEach(function(c){if(a.left<c.right-1&&c.left<a.right-1&&a.top<c.bottom-1&&c.top<a.bottom-1)over.push(i)})});
     r.robots=String(l.length);r.none=none.join(',');r.over=over.join(',');
     r.seen=String(b.length);

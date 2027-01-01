@@ -12,7 +12,7 @@ import (
 // offers Approve and SendBack only. --yes calls Preview then Run in this one
 // process, so the preview token never leaves it. Run keeps its fresh gate check
 // and writes its start line before it runs anything. --yes needs --seen, the
-// hash the dry run printed, and an agent is refused.
+// hash the dry run printed. An agent and a script are refused.
 func runAnswer(args []string, stdout, stderr io.Writer, d deps) int {
 	args, seen, ok := takeSeen(args)
 	if !ok {
@@ -42,7 +42,7 @@ func runAnswer(args []string, stdout, stderr io.Writer, d deps) int {
 		control = controlsSendBack
 	}
 	svc := newService(d, z)
-	log := act.Log{Path: svc.Env.AuditPath, Now: svc.Env.Now, Caller: svc.Env.Caller}
+	log := d.withPerson(act.Log{Path: svc.Env.AuditPath, Now: svc.Env.Now, Caller: svc.Env.Caller})
 	res, err := act.Gate(log, svc, act.GateRequest{Control: control, Target: pos[0], Yes: yes, Seen: seen, Wait: d.wait, Show: stdout})
 	switch {
 	case dry && errors.Is(err, act.ErrNotConfirmed):

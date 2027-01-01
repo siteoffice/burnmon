@@ -264,7 +264,8 @@ func (a *app) closedDayRows(st *store.Store, cfg *pricing.Config) (closed []hist
 	dayStart = time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.Local)
 	today = dayStart.Format("2006-01-02")
 
-	prices := fmt.Sprintf("%p", cfg.Prices)
+	// The switches are part of the key: the days are built again after one moves.
+	prices := fmt.Sprintf("%p %v", cfg.Prices, st.HiddenAgents())
 	a.heatmapMu.Lock()
 	if a.heatmapAsOf == today && a.heatmapPrices == prices {
 		closed = a.heatmapClosed

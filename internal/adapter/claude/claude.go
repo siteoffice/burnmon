@@ -72,6 +72,9 @@ func cleanTitle(text string) string {
 	}
 	stripped = anyTagRe.ReplaceAllString(stripped, " ")
 	stripped = collapseWS(stripped)
+	if sessionname.IsSkillText(stripped) {
+		return "" // the next message of the person names the session
+	}
 	if cmd != nil {
 		name := strings.TrimLeft(collapseWS(cmd[1]), "/")
 		return truncRunes(strings.TrimSpace("/"+name+" "+stripped), 110)

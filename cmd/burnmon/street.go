@@ -8,13 +8,16 @@ import (
 	"log"
 	"math"
 	"path/filepath"
+	"slices"
 	"time"
 
+	"burnmon/internal/cloudpull"
 	"burnmon/internal/forecast"
 	"burnmon/internal/look"
 	"burnmon/internal/meter"
 	"burnmon/internal/store"
 	"burnmon/internal/street"
+	"burnmon/internal/toolswitch"
 )
 
 // streetPayload is bmStreet: the 90 days, from the whole store.
@@ -25,7 +28,10 @@ func (a *app) streetPayload(st *store.Store) (street.Payload, error) {
 	if err != nil {
 		return street.Payload{}, err
 	}
-	p := street.Build(events, &cfg, time.Now())
+	plugin, _ := cloudDelivered() // zero when the plugin delivered nothing
+	p := street.Build(events, &cfg, time.Now(), street.Sources{
+		CloudPlugin: plugin, CloudCopy: cloudpull.ReadStatus(cloudpull.StatePath()), Off: st.HiddenAgents(),
+	})
 	if elapsed := time.Since(start); elapsed > 50*time.Millisecond {
 		log.Printf("bound bmStreet: %v, %d rows", elapsed, len(events))
 	}
@@ -51,6 +57,9 @@ type limitsPayload struct {
 	FiveHour       *limitReading `json:"five_hour,omitempty"`
 	FiveHourReason string        `json:"five_hour_reason,omitempty"`
 	Tools          []toolLine    `json:"tools"`
+	// Helps is what would save on the Claude plan, by the stored turns of the
+	// last 7 days.
+	Helps []street.Help `json:"helps"`
 }
 
 const (
@@ -87,9 +96,24 @@ func (a *app) limitsPayload(st *store.Store, now time.Time) limitsPayload {
 			}
 		}
 	}
-	p.Tools = []toolLine{{"Codex", codexLimitText(st, now)}}
+	// A tool that is switched off has no line.
+	off := toolswitch.Labels(st.HiddenAgents())
+	p.Tools = []toolLine{}
+	if !slices.Contains(off, "Codex") {
+		p.Tools = append(p.Tools, toolLine{"Codex", codexLimitText(st, now)})
+	}
 	for _, tool := range []string{"Cowork", "Copilot CLI", "Copilot (VS Code)", "Hermes"} {
-		p.Tools = append(p.Tools, toolLine{tool, noToolText})
+		if !slices.Contains(off, tool) {
+			p.Tools = append(p.Tools, toolLine{tool, noToolText})
+		}
+	}
+	events, err := st.EventsSince(now.Add(-7 * 24 * time.Hour))
+	cfg := a.cfgSnapshot()
+	if err != nil {
+		log.Println("bmLimits:", err)
+		p.Helps = []street.Help{{Title: "Not measured", Text: "BurnMon could not read its store."}}
+	} else {
+		p.Helps = street.Helps(events, now, &cfg)
 	}
 	return p
 }

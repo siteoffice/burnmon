@@ -64,7 +64,7 @@ func TestGlassKeys(t *testing.T) {
 	has(t, r, "tips", "Lanes (L)", "Crew (C)", "Station (S", "T for site", "Full map (M)", "Back (Esc)", "(F11)")
 }
 
-// In the tab Now one strip per measure, always in the same order, each with its
+// In the tab Laptop one strip per measure, always in the same order, each with its
 // name and its own colour.
 func TestOneStripPerMeasure(t *testing.T) {
 	t.Parallel()
@@ -79,19 +79,19 @@ r.fills=Array.prototype.map.call(qa('#glass .gl-strip'),function(e){var b=e.quer
 r.old=String(q('#pageScroll .histwrap').getClientRects().length);`
 	for theme, want := range map[string]map[string]string{
 		"dark": {"bars": "rgb(24, 166, 188) rgb(168, 98, 58) rgb(115, 145, 43)",
-			"fills": "rgb(124, 92, 224) rgb(24, 166, 188) rgb(115, 145, 43) rgb(194, 64, 138) rgb(168, 98, 58)"},
+			"fills": "rgb(24, 166, 188) rgb(115, 145, 43) rgb(194, 64, 138) rgb(168, 98, 58)"},
 		"light": {"bars": "rgb(0, 137, 163) rgb(143, 78, 40) rgb(95, 122, 28)",
-			"fills": "rgb(107, 70, 201) rgb(0, 137, 163) rgb(95, 122, 28) rgb(176, 48, 122) rgb(143, 78, 40)"},
+			"fills": "rgb(0, 137, 163) rgb(95, 122, 28) rgb(176, 48, 122) rgb(143, 78, 40)"},
 	} {
 		t.Run(theme, func(t *testing.T) {
-			// A graphics reading and a disk load, so all five strips have a bar.
+			// A graphics reading and a disk load, so all four strips have a bar.
 			r := glassRun(t, glassOpts{sessions: 3, full: true, look: "glass", theme: theme, scene: "lanes"}, 1440, 890, `
 var s=JSON.parse(JSON.stringify(window.__fixtureSnap));s.sysmon.Cores=[10,60];s.sysmon.GPUPct=20;s.sysmon.Disks=[{Mount:'C:',UsedPercent:91,FreeGB:5,ReadBps:1,WriteBps:1}];
 s.sysmon_history[0].GPUPct=20;s.sysmon_history[0].DiskReadBps=4000;window.__bdevPaintFake(s);`+body)
-			if r["names"] != "Tokens,Processor,Memory,Graphics,Disk" {
+			if r["names"] != "Processor,Memory,Graphics,Disk" {
 				t.Errorf("names = %v", r["names"])
 			}
-			if r["slots"] != "30,30,30,30,30" || r["old"] != "0" {
+			if r["slots"] != "30,30,30,30" || r["old"] != "0" {
 				t.Errorf("slots %v, crossing lines shown %v", r["slots"], r["old"])
 			}
 			has(t, r, "heads", "peak")

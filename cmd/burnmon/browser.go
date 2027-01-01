@@ -325,6 +325,14 @@ func (b *browserBridge) serveAPI(w http.ResponseWriter, r *http.Request) {
 				result = map[string]string{"rebuildError": rebuildErr}
 			}
 		}
+	case "bmToolSwitch":
+		var agent string
+		var on bool
+		if err = arg(0, &agent); err == nil {
+			if err = arg(1, &on); err == nil {
+				result, err = b.a.toolSwitch(agent, on)
+			}
+		}
 	case "bmClaudeLogin":
 		var op, dir string
 		if err = arg(0, &op); err == nil {
@@ -422,6 +430,7 @@ const bridgeScript = `<script>
     });
   };
   window.bmClaudeLogin = function(op, dir){ return call('bmClaudeLogin', [op, dir]); };
+  window.bmToolSwitch = function(agent, on){ return call('bmToolSwitch', [agent, on]); };
   window.ccRefresh = function(){
     call('ccRefresh').then(update).catch(function(){ window.ccRefreshFailed && window.ccRefreshFailed(); });
   };

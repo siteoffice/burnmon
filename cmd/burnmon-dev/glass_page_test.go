@@ -40,6 +40,7 @@ type glassOpts struct {
 	ended    int      // items that ended in the last 24 hours
 	station  bool     // the Station's own script is in the page
 	off      []string // sections switched off
+	on       []string // sections switched on
 	frames   bool     // screen frames come from a timer: headless Chrome hardly fires them
 	frameMS  int      // the time between those frames, 0 means 16
 
@@ -51,6 +52,10 @@ type glassOpts struct {
 
 	untitled []string // session ids without a stored title
 	tree     string   // a folder with the waiting list, "" for none
+
+	meter   *meter.Block // replaces the made-up meter block
+	runs    int          // unattended runs that ended in the last 24 hours
+	offLine string       // the line of the tools that are switched off
 }
 
 func glassTestPage(t *testing.T, o glassOpts) string {
@@ -114,6 +119,14 @@ func glassTestPage(t *testing.T, o glassOpts) string {
 	if o.full {
 		file.Meter = &meter.Block{Files: 1, FiveHour: &meter.Limit{Pct: 62, WrittenAt: iso(2 * time.Minute)}, Sessions: []meter.SessionFill{}}
 	}
+	if o.meter != nil {
+		file.Meter = o.meter
+	}
+	file.OffLine = o.offLine
+	for i := 0; i < o.runs; i++ {
+		file.EndedRuns = append(file.EndedRuns, live.RecentUnattended{Vendor: "anthropic", SessionID: fmt.Sprintf("run-%d", i),
+			Ended: iso(time.Duration(i+4) * time.Hour), Project: fmt.Sprintf("night-%d", i+1), Turns: 7, Tokens: 9000})
+	}
 	for i := 0; i < o.ended; i++ {
 		file.OutcomeItems = append(file.OutcomeItems, waits.Item{Kind: "finished", ID: fmt.Sprintf("done-%d", i), Title: fmt.Sprintf("Made-up finished job %d", i+1), Since: iso(3 * time.Hour), AgeSeconds: 10800, Source: "fixture", Group: "done"})
 	}
@@ -141,6 +154,9 @@ func glassTestPage(t *testing.T, o glassOpts) string {
 	p.Waiting = waitingFor(o.tree, p.Reading, now)
 	for _, id := range o.off {
 		p.Parts[id] = false
+	}
+	for _, id := range o.on {
+		p.Parts[id] = true
 	}
 	if o.helpers > 0 {
 		card := agentmap.Card{ID: "session:v:fixture-00", Children: []agentmap.Card{}}
@@ -281,7 +297,7 @@ func TestGlassShots(t *testing.T) {
 			shot(at+"_station", w, h, glassOpts{sessions: 5, theme: theme, scene: "station", station: true, frames: true, frameMS: 100}, "")
 			shot(at+"_map", w, h, glassOpts{sessions: 5, theme: theme, helpers: 8},
 				"document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'m',bubbles:true}))")
-			for _, tab := range []string{"now", "waits", "burn", "tools", "activity", "turns", "programs", "todo"} {
+			for _, tab := range []string{"totals", "now", "waits", "burn", "activity", "turns", "programs", "todo"} {
 				shot(at+"_tab_"+tab, w, h, five, `var b=document.querySelector('#glass [data-tab-id="`+tab+`"]');if(b)b.click()`)
 			}
 			shot(at+"_empty", w, h, glassOpts{sessions: 1, theme: theme}, "")

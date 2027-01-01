@@ -4,6 +4,36 @@ Releases up to `v0.6.0` are described on the GitHub releases page.
 
 ## Next version, not released
 
+- A spec gate is not approved or sent back by a script: a caller that is not known and has no console is refused. A
+  press in a window, in Herdr or in a terminal still works.
+- No message names a person; a refusal says "the owner".
+- The file description of BurnMon is "BurnMon, AI usage dashboard", and the icon of BurnMon Dev has a mark, so the
+  two can be told apart on the taskbar.
+- Street: "Why this day" says how the day stands against a normal one, names its three biggest sessions and one cause.
+  A click on a session opens Sessions on that day. "What stands out" lists the days highest against normal.
+- Street: the names of the tools stand in one row from 1440 wide, and the days in front of the chosen day are low and
+  see-through.
+- Settings of BurnMon and BurnMon Dev have a switch per tool. A tool that is off is not read and is in no total, and a
+  line under the totals names it. Its stored history stays.
+- Street says when the `burnmon-cloud` plugin delivered last, and marks later days as not read.
+- The `burnmon-cloud` plugin 2.3.1: one missing subagent transcript no longer stops the delivery, and a failed step
+  leaves one line in the session's outputs folder.
+- BurnMon Dev shows the week limit with its age when the 5 hour reading is over, and lists the unattended runs that
+  ended in the last 24 hours.
+- BurnMon Dev has a first tab Totals with today, week and month per tool. The tab Tools is gone, its table is this one.
+  The tab Now is called Laptop and shows four strips, with memory and disk also when a Classic pane is off.
+- In BurnMon Dev a tab that is off stays in the bar in grey, and the full map shows seven sessions without scrolling.
+- BurnMon no longer stays on "Loading..." or "Rebuilding..." when a saved page opened before the window had its
+  functions. The saved page waits for them, a page without them loads again once, and a page of another build is
+  replaced after the first collection.
+- Street: "What stands out" names only days of the last 30 days, against at least 4 earlier days. "Why this day" says
+  when there are few earlier days to compare with.
+- A text that a skill puts in the chat is no longer the title of a session.
+- Street says "not measured" in both places, with the reason on hover.
+- Will it last has two columns: the week limit with the forecast under it, and a small column beside them. The dates
+  of the forecast read like "Mon 28 Dec".
+- The forecast chart takes the grid colour of a changed theme, and the week line is drawn again on a new size.
+- "A smaller model for simple work" is said only of a model that has a smaller one, never of Sonnet or Haiku.
 - A release is made only after the Windows and macOS tests passed and all four zips are there. Before, a release page
   could appear without the Windows zip.
 - `znd --version` prints the version of the release, for example `v1.2.3`, instead of always `0.1.0`. A build without

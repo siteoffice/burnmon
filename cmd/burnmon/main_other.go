@@ -24,6 +24,7 @@ import (
 	"burnmon/internal/fatalbox"
 	"burnmon/internal/pricing"
 	"burnmon/internal/store"
+	"burnmon/internal/toolswitch"
 )
 
 func main() {
@@ -94,6 +95,7 @@ func main() {
 		loadedCfg: cfgFile,
 	}
 	a.cache.Store = st
+	toolswitch.Apply(a.cfgPath, st)
 
 	// Serve the page before the first collection: the browser opens on the
 	// last snapshot (or the warming page on a first run) straight away, and
@@ -142,6 +144,7 @@ func main() {
 	startCopilotCLIPoll(a, st)
 	startCopilotVSCPoll(a, st)
 	a.startSnapshotWriter(st)
+	a.followTools(nil)
 
 	// Keep looking until a session folder exists: the open page shows the
 	// failure text from /api/built and reloads once dashboard.html is written.

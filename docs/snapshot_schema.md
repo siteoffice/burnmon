@@ -408,6 +408,16 @@ The snapshot file and `znd live --json` carry the key `meter`, built from the fi
 carries it too, so the Burn mod reads one document, not two). It is absent when no file is younger than 24 hours. Fields: `files`, `five_hour` and `seven_day` (each `pct`, `resets_at` in
 epoch seconds, `written_at`; the newest file wins per window, and a window whose reset has passed is
 left out) and `sessions[]` (`session_id`, `project` as the last folder name, `context_pct`, `written_at`).
+`five_hour_passed` and `seven_day_passed` are `true` when that window has no value because its reset is over; left
+out else.
+
+## Ended runs and tools that are off: ended_runs[] and off_line (still version 1)
+
+`ended_runs[]` lists the `claude -p` runs whose last turn is past the running window and at most 24 hours old, newest
+first, at most 50, read once a minute: `vendor`, `session_id`, `ended`, `project` (last folder name), `model`, `turns`,
+`tokens`, `cost_usd`, `no_price`. Left out when there is none. `off_line` names the tools that are switched off in
+`burnmon.json` (`tools_off`), for example `Not counted: Codex, Hermes`; left out when all are on. A tool that is off is
+in none of the file's numbers.
 
 ## Git repos: removed from the snapshot (run B26, still version 1)
 
@@ -424,7 +434,7 @@ and `worktrees`.
 - `recent_unattended[]` and `recent_unattended_hours` (run E) are removed. A reader gets the one
   list `sessions_list[]` and the counts `session_counts` (run U). The setting
   `recent_unattended_hours` in `burnmon.json` is gone with them.
-- Old unattended runs are not in the snapshot. BurnMon reads them from the store (its history list
+- Unattended runs older than 24 hours are not in the snapshot. BurnMon reads them from the store (its history list
   "Unattended runs").
 - A `processes[]` row for a harness with no running process: absent, not zero.
 - Machine-wide CPU and memory: `processes[]` covers harnesses only.

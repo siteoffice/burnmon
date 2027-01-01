@@ -19,12 +19,17 @@
 .zf-nomenu .zf-main{grid-column:1/-1}
 .zf-foot{grid-column:1/-1;display:flex;gap:24px;align-items:center;font-size:.8rem;color:var(--mut);padding:0 8px;white-space:nowrap;overflow:hidden}
 .zf-foot b{font-weight:500;color:var(--ink)}
-/* The settings panel: one size for all tabs, it lies over the page. */
-.zf-size{width:44rem;max-width:92%;height:70vh;max-height:calc(100% - 3.9rem - 48px)}
+/* The settings panel lies over the page. frame.js gives all tabs the height of the
+   longest one; Save follows the content of the tab. */
+.zf-size{width:44rem;max-width:92%;max-height:min(56rem,calc(100% - 3.9rem - 48px))}
 .zf-panel{position:absolute;right:calc((100% - var(--pw,100%))/2 + 16px);top:calc(3.9rem + 32px);z-index:1000;display:flex;flex-direction:column;gap:8px;padding:16px;pointer-events:auto;--ga:.98}
 .zf-tabs{display:flex;flex-wrap:wrap;gap:8px;flex:none}
+.zf-tabs .zf-close{margin-left:auto}
+.zf-slide{display:flex;align-items:center;gap:8px}
+.zf-slide input{flex:1;min-width:0}
+.zf-num{min-width:3ch;text-align:right;font-variant-numeric:tabular-nums}
 .zf-tabs [aria-selected=true]{background:var(--acct);border-color:var(--acc);color:var(--ink)}
-.zf-body{flex:1;min-height:0;overflow:auto}
+.zf-body{flex:0 1 auto;min-height:0;overflow:auto}
 .zf-pfoot{display:flex;flex-wrap:wrap;align-items:center;gap:8px;flex:none}
 .zf-pfoot [aria-disabled=true]{opacity:.42;cursor:not-allowed}
 .zf-state{flex:1;font-size:.86rem;color:var(--mut)}
